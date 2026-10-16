@@ -23,10 +23,13 @@ def validate(title: str, body: str, base: str) -> list[str]:
         errors.append("PR description needs exactly one Jira: SCRUM-N line.")
     elif len(keys) == 1 and declarations[0] != next(iter(keys)):
         errors.append("PR title Jira key must match the declared Jira key.")
-    if len(declarations) == 1:
-        expected = "Jira URL: " + JIRA_BASE + declarations[0]
-        if expected not in body:
-            errors.append("PR must link the canonical Jira issue URL on a Jira URL: line.")
+    urls = re.findall(r"(?m)^Jira URL:[ \t]*(\S+)[ \t]*$", body)
+    if len(urls) != 1:
+        errors.append("PR needs exactly one Jira URL: line with the canonical issue link.")
+    elif len(declarations) == 1 and urls[0] != JIRA_BASE + declarations[0]:
+        errors.append("PR must link the exact canonical Jira issue URL matching the Jira key.")
+    # Guidance in the PR template is HTML-commented, not evidence of completed fields.
+    body = re.sub(r"<!--[\s\S]*?-->", "", body)
     for heading in REQUIRED_HEADINGS:
         m = re.search(r"(?m)^## " + re.escape(heading) + r"\s*$", body)
         if not m:
