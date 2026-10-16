@@ -44,6 +44,24 @@ class PullRequestMetadataTests(unittest.TestCase):
     def test_multiple_title_keys(self):
         self.assertTrue(any("exactly one" in e for e in validate("[SCRUM-126] [SCRUM-127] Setup", BODY, "main")))
 
+    def test_jira_url_prefix_collision(self):
+        bad = BODY.replace("/browse/SCRUM-126", "/browse/SCRUM-1260")
+        self.assertTrue(any("exact canonical" in e for e in validate("[SCRUM-126] Setup", bad, "main")))
+
+    def test_duplicate_jira_url(self):
+        bad = BODY.replace("## What and why", "Jira URL: https://fyp-ai-restaurant-manager.atlassian.net/browse/SCRUM-126\\n\\n## What and why")
+        self.assertTrue(any("exactly one Jira URL" in e for e in validate("[SCRUM-126] Setup", bad, "main")))
+
+    def test_comment_only_section_is_not_valid(self):
+        bad = BODY.replace("Create a reviewed developer collaboration foundation; this only supports SCRUM-126.", "<!-- Instructions: explain what changed. -->")
+        self.assertTrue(any("Fill section" in e for e in validate("[SCRUM-126] Setup", bad, "main")))
+
+    def test_unfilled_actual_pr_template_is_invalid(self):
+        from pathlib import Path
+        template = Path(".github/pull_request_template.md").read_text(encoding="utf-8")
+        self.assertTrue(any("Fill section" in e for e in validate("[SCRUM-126] Setup", template.replace("SCRUM-<number>", "SCRUM-126"), "main")))
+
+
 
 if __name__ == "__main__":
     unittest.main()
