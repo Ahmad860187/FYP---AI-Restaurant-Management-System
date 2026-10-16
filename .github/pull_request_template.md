@@ -2,19 +2,16 @@ Jira: SCRUM-<number>
 Jira URL: https://fyp-ai-restaurant-manager.atlassian.net/browse/SCRUM-<number>
 
 ## What and why
-Describe the specific work and which acceptance criteria this PR addresses.
-State explicitly if this is a partial delivery or only supports the Jira ticket.
+<!-- Describe the specific work, acceptance criteria and partial/full scope. Replace this guidance with your own evidence. -->
 
 ## Research and decision evidence
-Link an ADR for major technology, architecture, scope or security decisions.
-Summarize relevant options/experiments and any decision still awaiting human approval.
-For ordinary scoped changes, state why an ADR is not necessary.
+<!-- Link an ADR for major decisions, summarize evidence/experiments or explain why this PR does not need an ADR. -->
 
 ## How tested
-State exact commands and observed results, including skipped checks and known gaps.
+<!-- List exact test commands and observed results or state unambiguously what was not run. -->
 
 ## Risks and limitations
-Describe security/privacy/performance risks, assumptions and remaining work.
+<!-- Describe specific risks, assumptions, limitations and follow-up work. -->
 
 ## Review handoff
 - [ ] Jira issue/acceptance criteria reviewed
