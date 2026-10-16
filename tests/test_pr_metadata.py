@@ -49,7 +49,7 @@ class PullRequestMetadataTests(unittest.TestCase):
         self.assertTrue(any("exact canonical" in e for e in validate("[SCRUM-126] Setup", bad, "main")))
 
     def test_duplicate_jira_url(self):
-        bad = BODY.replace("## What and why", "Jira URL: https://fyp-ai-restaurant-manager.atlassian.net/browse/SCRUM-126\\n\\n## What and why")
+        bad = BODY.replace("## What and why", "Jira URL: https://fyp-ai-restaurant-manager.atlassian.net/browse/SCRUM-126\n\n## What and why")
         self.assertTrue(any("exactly one Jira URL" in e for e in validate("[SCRUM-126] Setup", bad, "main")))
 
     def test_comment_only_section_is_not_valid(self):
