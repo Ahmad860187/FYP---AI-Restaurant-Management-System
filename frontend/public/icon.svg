@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Restaurant system icon">
+  <rect width="512" height="512" rx="112" fill="#152f2c"/>
+  <circle cx="256" cy="256" r="154" fill="#f1eadc"/>
+  <path d="M173 154v204M205 154v84c0 31-17 48-48 48M339 154v204M339 154c-48 0-76 36-76 86s28 86 76 86" fill="none" stroke="#cf5d3b" stroke-linecap="round" stroke-width="28"/>
+</svg>

@@ -54,11 +54,24 @@ Team: Ahmad (GitHub Ahmad860187, Claude), Sidra (sidrasmadi, Claude), Sleiman (k
 
 ## Verification and safety
 
-Before claiming completion: run applicable local tests, lint/typechecks/contract checks and CI; report the **commands and observed results**, or state that they were not run. For this foundation only, the dependency-free governance check is:
+Before claiming completion: run applicable local tests, lint/typechecks/contract checks and CI; report the **commands and observed results**, or state that they were not run. The dependency-free governance check is:
 
     python -m unittest discover -s tests -v
 
-Do not invent production CI/test commands while the app stack is undecided. After architecture approval, amend this policy with actual commands and environments.
+Application foundation checks are:
+
+    cd backend
+    python -m ruff format --check .
+    python -m ruff check .
+    python -m pytest
+
+    cd frontend
+    npm run format
+    npm run lint
+    npm test
+    npm run build
+
+These commands verify the proposed SCRUM-127 foundation. They do not make ADR-0001 accepted or prove the restaurant workflow is implemented.
 
 No paid cloud services, production deploys, external messages, changes to Jira scope/status, or secret-bearing operations without separate authorization. Use least privilege, synthetic data and development fixtures. Security/privacy decisions must be documented and reviewed.
 
