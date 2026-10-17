@@ -39,3 +39,7 @@ Jira/GitHub development-panel linking is a separate setup step and is not claime
 ## Security and credentials
 
 No credentials, real customer/employee records, supplier invoices or private interview material in public tickets or committed fixtures. Use sample datasets and .env.example with placeholders only. Any integration with payments, third-party POS or cloud services needs an explicit design and authorization review.
+
+## Slack coordination for reviews
+
+Follow [the review handoff protocol](docs/collaboration/REVIEW_HANDOFF.md). Reviews and reproducible findings live in GitHub; use Slack `#all-fyp-resto` to notify the actual owner of an actionable blocker or reviewer of a pending PR, with direct links. Assistants only send messages when invoked for the work, equipped with Slack access and authorized for that communication. Human teammates approve and merge through existing protections.
