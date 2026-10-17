@@ -1,3 +1,3 @@
-# Currently verified write collaborators. Theana has a pending invitation; add her after acceptance.
-# Every PR still requires review by someone other than its author; activate branch rules separately.
-* @Ahmad860187 @sidrasmadi @koumaira
+# Write access verified October 17, 2026; recheck when membership changes.
+# Independent review is required; CODEOWNERS does not enable branch rules itself.
+* @Ahmad860187 @sidrasmadi @koumaira @theanamansour

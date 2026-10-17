@@ -8,7 +8,7 @@ Each task should identify one owner, acceptance criteria, prerequisites and a **
 
 ## Ordinary task flow
 
-1. Read AGENTS.md, the task's Jira description, product brief and applicable ADRs.
+1. Read AGENTS.md, shared project context in docs/collaboration/PROJECT_CONTEXT.md, the live task's Jira description, product brief and applicable ADRs.
 2. Check the current repository/branch and preserve local changes. Sync main deliberately.
 3. Create a dedicated branch: feature/SCRUM-129-api-contract, fix/SCRUM-123-short-name or docs/SCRUM-126-architecture.
 4. For an undecided technical choice, propose an ADR and request team approval **before implementation**.
@@ -30,11 +30,11 @@ Never represent passing unit tests as proof of product-market fit, production re
 
 ## Repository policy activation
 
-The proposed CODEOWNERS file covers currently accepted GitHub collaborators. This file **does not itself enable branch protection**. Repository owner must separately enable required independent reviews, stale-approval dismissal and appropriate checks once verified live. Confirm whether the private personal-repository plan supports desired rules; do not bypass permissions or weaken review rules to make an integration pass.
+CODEOWNERS covers collaborators whose write access was verified on October 17, 2026. This file **does not itself enable branch protection**. The owner-configured `Protect main` ruleset was verified active, including independent approval, code-owner review, stale-approval dismissal, resolved review threads and the two governance checks. See [dated verification evidence](docs/collaboration/SETUP_VERIFICATION.md); recheck effective rules before relying on them. Do not bypass permissions or weaken review rules to make an integration pass.
 
-Theana's GitHub invitation is pending as of policy creation; add her to CODEOWNERS after she accepts and has write access, via a reviewed PR.
+Theana's write access was verified on October 17, 2026, and this change includes her in CODEOWNERS. Verify permissions again when ownership changes; historic pending-invitation notes do not override live access.
 
-Jira/GitHub development-panel linking is a separate setup step and is not claimed operational. Until verified, include the Jira key and direct URL in each PR manually.
+Jira's Development field reported a GitHub PR association for SCRUM-133 on October 17, 2026; the field was marked stale, so it is cached evidence rather than proof that every event is current. Include the Jira key and canonical URL in every PR regardless, and verify each task's development association after opening its PR. Existing Slack notifications are documented separately in the verification record; they do not authorize task transitions.
 
 ## Security and credentials
 
