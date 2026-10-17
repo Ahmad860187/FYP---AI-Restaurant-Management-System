@@ -53,9 +53,10 @@ No branch rule was changed, and no deliberately rejected push or merge was attem
 - Channel history contained a GitHub subscription confirmation on October 16 at 15:19 EEST for this repository's `pulls`, `reviews` and pull-request workflows targeting the default branch.
 - Observed successful notifications for [Governance foundation #8](https://github.com/Ahmad860187/FYP---AI-Restaurant-Management-System/actions/runs/39034697750) on October 17 at 15:59 EEST and [Application foundation #1](https://github.com/Ahmad860187/FYP---AI-Restaurant-Management-System/actions/runs/38992858090) at 04:55 EEST.
 - Channel history contained Jira project-connection setup messages, task summaries, and the SCRUM-133 creation notification on October 17 at 15:49 EEST.
-- No assistant test message was sent, subscription changed, or notification destination added. Existing integration-generated notifications may occur as a result of the authorized setup task and PR.
+- After Ahmad explicitly requested Slack updates, Codex posted the [PR review summary](https://fyp--resto.slack.com/archives/C0C9X7961TN/p1792261238047089) on October 17 at 21:20 EEST. The send operation returned that message link, verifying assistant write access through the selected FYP connection. His scoped standing authorization is recorded in [shared project context](PROJECT_CONTEXT.md#ahmads-slack-updates).
+- No subscription was changed or notification destination added. Existing integration-generated notifications may occur as a result of the authorized setup task and PR.
 
-This confirms observed reads and notification delivery. It does not establish Slack assistant write access, every configured Jira event filter, or automatic Jira transitions. Notifications do not start a development assistant or synchronize its memory.
+This confirms observed reads, the authorized assistant post and notification delivery. It does not establish every configured Jira event filter or automatic Jira transitions. Notifications do not start a development assistant or synchronize its memory.
 
 ## Remaining human decisions
 

@@ -32,6 +32,14 @@ Record material decisions, changed interfaces, unresolved blockers, original-sou
 
 Keep volatile status in its source system. Do not copy the whole backlog or maintain a competing task tracker here. Never store access tokens, temporary login codes, invite tokens, private datasets or machine-specific account-link identifiers in shared context.
 
+## Ahmad's Slack updates
+
+On October 17, 2026, Ahmad explicitly requested: "did you send the update on slack? pls do that everytime". For work he initiates, this is standing authorization to send concise project updates to [FYP--Resto / #all-fyp-resto](https://fyp--resto.slack.com/archives/C0C9X7961TN) after each meaningful task or review, and when a material blocker or handoff arises. Verify the workspace/account before sending; if posting is unavailable, report that the update was not sent.
+
+Include the outcome, relevant Jira/PR links, actual validation results, remaining blockers and next action. Identify the update as AI-assisted. Use a thread for related follow-ups when appropriate and avoid duplicate summaries or routine tool-by-tool messages. Slack supplements the evidence in Jira/GitHub; it does not replace it or imply human approval.
+
+This records Ahmad's personal communication authorization, not permission to speak for another teammate, change notification subscriptions, approve/merge PRs, transition Jira issues or change sprint scope. It does not create a background monitor. Other teammates' assistants need their own human authorization to post updates.
+
 ## What persistence provides
 
 When an assistant loads these files, it can recover shared context in a new session. Codex supports repository AGENTS.md guidance; Claude's entry point imports the common policy. Other chat surfaces may require explicitly requesting these files from the correct branch. Verify loading instead of assuming it.
