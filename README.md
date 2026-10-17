@@ -14,6 +14,9 @@ The repository is in **collaboration and architecture discovery**, not applicati
 - **Startup discovery:** [product validation process](docs/product/DISCOVERY_LOOP.md).
 - **Known identifier discrepancies:** [traceability notes](docs/TRACEABILITY.md).
 
+
+- **Review notifications and teammate fix requests:** [GitHub review → Slack handoff protocol](docs/collaboration/REVIEW_HANDOFF.md).
+
 ## First working slice
 
 The first Jira foundation tasks (SCRUM-126 to SCRUM-132) cover architecture selection and a vertical slice: menu retrieval, order creation, storage, a basic frontend and a reproducible integration demonstration. Each task retains its existing Jira assignee. A Jira item being present does not imply an approved technology or a completed implementation.
