@@ -71,3 +71,7 @@ No paid cloud services, production deploys, external messages, changes to Jira s
 5. Author and their assistant address findings and repeat checks.
 6. Independent human approves. Merge only via the agreed protected-branch process.
 7. Human confirms Jira acceptance criteria and updates Jira. Merged code alone is not business/product acceptance.
+
+## Team communication and PR fix handoffs
+
+Follow [GitHub review → Slack handoff protocol](docs/collaboration/REVIEW_HANDOFF.md). Put verified, actionable technical findings on the PR first, then, during a human-initiated review with authorized Slack access, @mention the responsible teammate in `#all-fyp-resto` with a concise blocker or review request and exact GitHub link. GitHub notifications are not autonomous AI reviews; avoid duplicate alerts. The PR author fixes their branch, requests re-review, and a human reviewer decides approval. Never invent findings or claim a Slack message was sent without confirmation.
