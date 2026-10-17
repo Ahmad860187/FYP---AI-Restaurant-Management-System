@@ -14,6 +14,10 @@ The repository is in **collaboration and architecture discovery**, not applicati
 - **Startup discovery:** [product validation process](docs/product/DISCOVERY_LOOP.md).
 - **Known identifier discrepancies:** [traceability notes](docs/TRACEABILITY.md).
 
+## Sprint planning and routine Jira progress
+
+The team's [AI-assisted sprint planning protocol](docs/collaboration/SPRINT_PLANNING.md) explains how agents prepare dependency-aware Sprint 2+ proposals while the human Product Owner and team approve priorities, capacity, and scope. The shared [agent rules](AGENTS.md#routine-jira-status-updates-after-team-approval) permit narrowly scoped owner-initiated routine Jira transitions once approved; **Done**, merges and scope changes remain human decisions.
+
 ## First working slice
 
 The first Jira foundation tasks (SCRUM-126 to SCRUM-132) cover architecture selection and a vertical slice: menu retrieval, order creation, storage, a basic frontend and a reproducible integration demonstration. Each task retains its existing Jira assignee. A Jira item being present does not imply an approved technology or a completed implementation.
