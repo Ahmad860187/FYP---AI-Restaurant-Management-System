@@ -14,6 +14,7 @@ The repository is in **collaboration and architecture discovery**, not applicati
 - **Architecture research and decisions:** [decision protocol](docs/architecture/DECISION_PROTOCOL.md) and [ADR template](docs/architecture/ADR_TEMPLATE.md).
 - **Startup discovery:** [product validation process](docs/product/DISCOVERY_LOOP.md).
 - **Known identifier discrepancies:** [traceability notes](docs/TRACEABILITY.md).
+- **Review notifications and teammate fix requests:** [GitHub review → Slack handoff protocol](docs/collaboration/REVIEW_HANDOFF.md).
 
 ## Sprint planning and routine Jira progress
 

@@ -72,3 +72,7 @@ Repository permissions verified October 17: Ahmad admin; Sidra, Sleiman and Thea
 ## Before rollout
 
 The owner-configured Protect main ruleset was returned by the effective branch-rules endpoint on October 17. It requires one approval, code-owner review, dismissed stale approvals, resolved review threads, and the governance-tests and jira-pr-policy checks; it blocks deletion and force pushes and has no bypass actors. See SETUP_VERIFICATION.md for details and limits. Recheck live enforcement before rollout; CODEOWNERS alone does not enforce it. Never weaken safeguards to make setup pass.
+
+## Slack review handoffs
+
+**After the SCRUM-135 policy PR is independently approved and merged into `main`**, use [REVIEW_HANDOFF.md](REVIEW_HANDOFF.md) for the TechScout-style handoff. This section does **not** authorize assistant Slack messages while the policy is an unmerged proposal. After activation, a human-invoked AI assistant reviews a teammate's PR, records verified findings on GitHub, then (with Slack authorization) posts one concise fix request mentioning the correct Slack user in `#all-fyp-resto`. The author fixes their own branch and requests re-review. Without Slack integration, provide a draft; never claim a message was delivered. GitHub bot notifications do not start AI reviews.

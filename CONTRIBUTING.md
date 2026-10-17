@@ -45,3 +45,7 @@ Jira's Development field reported a GitHub PR association for SCRUM-133 on Octob
 ## Security and credentials
 
 No credentials, real customer/employee records, supplier invoices or private interview material in public tickets or committed fixtures. Use sample datasets and .env.example with placeholders only. Any integration with payments, third-party POS or cloud services needs an explicit design and authorization review.
+
+## Slack coordination for reviews
+
+**Only after the SCRUM-135 policy PR is reviewed, approved and merged into `main`**, follow [the review handoff protocol](docs/collaboration/REVIEW_HANDOFF.md). Until then, this proposed guidance does not authorize Slack messages from assistants. Reviews and reproducible findings live in GitHub; after activation, use Slack `#all-fyp-resto` to notify the actual owner of an actionable blocker or reviewer of a pending PR, with direct links. Assistants only send messages when invoked for the work, equipped with Slack access and authorized for that communication. Human teammates approve and merge through existing protections.
