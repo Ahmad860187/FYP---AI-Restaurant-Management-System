@@ -30,6 +30,14 @@ Roles/ownership must continue to follow Jira assignees, not this roster. GitHub 
 
 Before touching anything: identify the actual repo, branch and available integrations; read AGENTS.md, CONTRIBUTING.md, and the assigned Jira SCRUM task; distinguish approved decisions from unapproved proposals; name the PR target, required human approvals, available tests and unknowns. Don't edit, deploy, send messages or change Jira status.
 
+## Jira state and sprint-planning onboarding
+
+Once the policy PR is approved and merged, assistants invoked by the assigned human owner may make the routine **To Do → In Progress**, **In Progress → In Review** and **In Review → In Progress** Jira updates described in [AGENTS.md](../../AGENTS.md#routine-jira-status-updates-after-team-approval), if the Jira connector is writable. Verify the live issue before every update, and never move a draft PR to In Review. Ask a human for Done, scope changes or sprint commitments.
+
+Before a future sprint, ask an agent to prepare a proposal using [SPRINT_PLANNING.md](SPRINT_PLANNING.md), then have the human Product Owner set backlog priority and the development team approve capacity and scope. Do not treat an agent's proposed sprint as an approved Jira plan.
+
+Repository permissions verified October 17: Ahmad admin; Sidra, Sleiman and Theana write. The older roster above preserves setup history and must not be read as current access status.
+
 ## Collaboration rules
 
 - One writer per implementation branch; review assistants leave notes on the PR and do not push to another author's branch without agreement.
