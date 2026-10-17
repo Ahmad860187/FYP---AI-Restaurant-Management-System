@@ -42,3 +42,7 @@ Before touching anything: identify the actual repo, branch and available integra
 ## Before rollout
 
 The repo owner must review and enable suitable main-branch protections and required checks after observing them on a test PR. CODEOWNERS alone doesn't enforce them. Verify plan-specific availability on the private personal repository. Never weaken safeguards to make setup pass.
+
+## Slack review handoffs
+
+Use [REVIEW_HANDOFF.md](REVIEW_HANDOFF.md) for the TechScout-style handoff: a human-invoked AI assistant reviews a teammate's PR, records verified findings on GitHub, then (with Slack authorization) posts one concise fix request mentioning the correct Slack user in `#all-fyp-resto`. The author fixes their own branch and requests re-review. Without Slack integration, provide a draft; never claim a message was delivered. GitHub bot notifications do not start AI reviews.
