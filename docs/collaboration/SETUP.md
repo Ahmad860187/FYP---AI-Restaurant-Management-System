@@ -1,15 +1,37 @@
 # Four-person assistant onboarding and collaboration
 
+Start each session with [shared project context](PROJECT_CONTEXT.md). See [October 17 setup verification](SETUP_VERIFICATION.md) for dated evidence; refresh live sources before relying on it.
+
 ## Team roster (check permissions before use)
 
-| Member | GitHub | AI coding tool | Repo access observed Oct 16 |
+| Member | GitHub | AI coding tool | Repo access observed Oct 17, 2026 |
 |---|---|---|---|
-| Ahmad | Ahmad860187 | Claude | Admin |
+| Ahmad | Ahmad860187 | Claude/ChatGPT | Admin |
 | Sidra | sidrasmadi | Claude | Write |
 | Sleiman | koumaira | Claude | Write |
-| Theana | theanamansour | ChatGPT | Pending invitation / no write access |
+| Theana | theanamansour | ChatGPT | Write |
 
-Roles/ownership must continue to follow Jira assignees, not this roster. GitHub review permissions and CODEOWNERS membership can change. Theana must accept her GitHub invitation before she can review or push.
+Roles/ownership must continue to follow Jira assignees, not this roster. GitHub review permissions and CODEOWNERS membership can change. Recheck live access rather than relying on historic invitation notes.
+
+## Local GitHub setup
+
+1. Check `gh auth status`. If the local CLI token is invalid, run `gh auth login --hostname github.com --git-protocol https --web` and complete GitHub's browser confirmation with the intended account. Plugin authentication and terminal authentication are separate.
+2. For an existing **empty** project directory, run `gh repo clone Ahmad860187/FYP---AI-Restaurant-Management-System .` from that directory. If a checkout already exists, inspect it instead of cloning over it.
+3. Verify `git rev-parse --show-toplevel`, `git remote -v`, `git status --short --branch` and `git log -1 --oneline`. The remote must identify the FYP repository. Preserve uncommitted work.
+4. Read the common guidance and live Jira acceptance criteria before editing. Fetch origin deliberately and create a dedicated Jira-key branch from the appropriate main revision; never push directly to main.
+5. For the governance foundation, run `python -m unittest discover -s tests -v` with a trusted Python interpreter. On Windows, check `py --version` if Python is not on PATH. If neither is installed, use a known available runtime or install a compatible Python before claiming local tests passed. Report the interpreter and actual result.
+
+Keep sign-in credentials in the operating system's credential store. Never paste access tokens, device codes or OAuth callback URLs into committed documentation or fixtures.
+
+## Connect and verify project services
+
+- GitHub: verify the authenticated account can read this exact repository; verify write access separately through the task branch/PR when authorized.
+- Jira: select `https://fyp-ai-restaurant-manager.atlassian.net`, project `SCRUM`, verify the account identity, and read the actual ticket. Connection availability does not imply permission to change task status or sprint scope.
+- Slack: select the connected account for workspace **FYP--Resto** (`T0C9C58HJCF`), then verify read access to **#all-fyp-resto** (`C0C9X7961TN`). Its [channel link](https://fyp--resto.slack.com/archives/C0C9X7961TN) avoids reusable invitation links.
+- Multiple Slack accounts may be connected. Choose the intended workspace from the available account metadata; do not assume the account labelled Primary belongs to FYP or hardcode a session's account-link identifier.
+- To add FYP access, use the Slack plugin's **Connect another account** control and select FYP--Resto on Slack's approval screen. Preserve unrelated existing connections.
+- If the desktop flow reports `OAuth state not found` after Allow, start a fresh attempt from ChatGPT web in the same account and ChatGPT workspace. Completing the web flow succeeded during the October 17 setup; this is an observed workaround, not a guaranteed fix. Close stale authorization tabs rather than replaying an old callback URL.
+- After a new connection, recheck tools in the intended chat. If the chat still exposes only the old account, try a new project chat and verify again. Successful authorization alone does not prove channel access.
 
 ## Claude Code (Ahmad, Sidra, Sleiman)
 
@@ -19,26 +41,26 @@ Roles/ownership must continue to follow Jira assignees, not this roster. GitHub 
 - Attach or give access to the actual relevant original Product Vision report if decisions depend on detailed source sections.
 - Use GitHub PR comments as the cross-agent handoff, not a teammate's private Claude memory.
 
-## ChatGPT (Theana)
+## ChatGPT (Ahmad and Theana)
 
-- Accept repository invitation and connect permitted GitHub/Jira sources.
+- Verify repository access and connect the permitted GitHub, Jira and FYP Slack accounts. Theana already had write access at the October 17 verification.
 - ChatGPT ordinary web conversations may not automatically load AGENTS.md. Explicitly ask it to fetch AGENTS.md, CONTRIBUTING.md, the task and relevant ADRs from the **correct repository/branch**.
-- Confirm the loaded versions before the first change and after instruction updates.
+- Read PROJECT_CONTEXT.md and confirm the loaded versions before the first change and after instruction updates. Refresh the actual Jira task, current main, relevant PRs and approved ADRs in each session.
 - If a tool cannot access the code, give exact relevant files/diffs and never claim automated local testing.
 
 ## Read-only onboarding prompt
 
-Before touching anything: identify the actual repo, branch and available integrations; read AGENTS.md, CONTRIBUTING.md, and the assigned Jira SCRUM task; distinguish approved decisions from unapproved proposals; name the PR target, required human approvals, available tests and unknowns. Don't edit, deploy, send messages or change Jira status.
+Before touching anything: identify the actual repo, branch and available integrations; read AGENTS.md, docs/collaboration/PROJECT_CONTEXT.md, CONTRIBUTING.md, and the assigned Jira SCRUM task; distinguish approved decisions from unapproved proposals; name the PR target, required human approvals, available tests and unknowns. Don't edit, deploy, send messages or change Jira status.
 
 ## Collaboration rules
 
 - One writer per implementation branch; review assistants leave notes on the PR and do not push to another author's branch without agreement.
 - Keep Jira as task source of truth and GitHub as code/ADR source of truth. Link ticket keys in branch names, commits and PR titles for development tracking.
-- Jira's GitHub integration, if installed by an admin, should be checked with a test PR. It is **not** assumed connected by this file.
-- PR and code review notifications in Slack are optional and need separate team authorization; a Slack message does not start a Claude/ChatGPT session.
+- Verify the Jira/GitHub association for the actual task/PR; the October 17 record includes cached evidence for SCRUM-133. Keep explicit Jira keys and URLs even when linking is available.
+- Existing GitHub pulls/reviews/workflow subscriptions and Jira notifications in Slack were observed on October 17. Changes to their destinations, event filters or new assistant messages require authorization; a Slack notification does not start a Claude/ChatGPT session.
 - No autonomous merge, Jira Done transition, production release or procurement; a human reviews and approves.
 - Re-run the onboarding check after architecture decisions or policy changes.
 
 ## Before rollout
 
-The repo owner must review and enable suitable main-branch protections and required checks after observing them on a test PR. CODEOWNERS alone doesn't enforce them. Verify plan-specific availability on the private personal repository. Never weaken safeguards to make setup pass.
+The owner-configured Protect main ruleset was returned by the effective branch-rules endpoint on October 17. It requires one approval, code-owner review, dismissed stale approvals, resolved review threads, and the governance-tests and jira-pr-policy checks; it blocks deletion and force pushes and has no bypass actors. See SETUP_VERIFICATION.md for details and limits. Recheck live enforcement before rollout; CODEOWNERS alone does not enforce it. Never weaken safeguards to make setup pass.

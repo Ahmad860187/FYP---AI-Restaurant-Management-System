@@ -10,6 +10,7 @@ The repository is in **collaboration and architecture discovery**, not applicati
 - **Work tracking:** [Jira SCRUM project](https://fyp-ai-restaurant-manager.atlassian.net/jira/software/projects/SCRUM/boards/1), with existing backlog and four current workflow statuses.
 - **Agent rules:** [AGENTS.md](AGENTS.md), imported by [CLAUDE.md](CLAUDE.md).
 - **Human workflow:** [CONTRIBUTING.md](CONTRIBUTING.md) and [collaborator setup](docs/collaboration/SETUP.md).
+- **Shared session context:** [project context and refresh checklist](docs/collaboration/PROJECT_CONTEXT.md), with [dated setup verification](docs/collaboration/SETUP_VERIFICATION.md).
 - **Architecture research and decisions:** [decision protocol](docs/architecture/DECISION_PROTOCOL.md) and [ADR template](docs/architecture/ADR_TEMPLATE.md).
 - **Startup discovery:** [product validation process](docs/product/DISCOVERY_LOOP.md).
 - **Known identifier discrepancies:** [traceability notes](docs/TRACEABILITY.md).

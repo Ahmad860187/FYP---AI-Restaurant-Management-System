@@ -14,6 +14,16 @@ Help build a credible restaurant product and a rigorous final-year deliverable, 
 
 When sources disagree, highlight the conflict and seek a documented human decision; see docs/TRACEABILITY.md. Never quietly rename feature IDs or rewrite Jira backlog requirements.
 
+## Session context and freshness
+
+- At the start of every project session, read [shared project context](docs/collaboration/PROJECT_CONTEXT.md), CONTRIBUTING.md, the live Jira task and relevant approved ADRs.
+- Verify the actual repository, branch, working tree and main revision. Refresh task ownership/acceptance criteria, dependencies, active sprints and relevant PRs through the available integrations before acting.
+- Check which connected account belongs to the intended Slack workspace; a connection named Primary is not necessarily the FYP connection.
+- For Ahmad-invoked work, follow his explicitly authorized [Slack update preference](docs/collaboration/PROJECT_CONTEXT.md#ahmads-slack-updates) after meaningful project work and when material blockers arise.
+- Dated verification notes and previous chat summaries are historical evidence. Recheck live sources before relying on permissions, statuses, CI results or policy approval. A proposed policy becomes applicable only after its required human approval and merge into main.
+- Record material decisions, blockers and verification evidence in the task, PR, ADR or reviewed documentation. Keep credentials, OAuth codes and account-link identifiers out of shared context.
+- These files provide reusable context when loaded; they do not create universal cross-chat memory, continuous synchronization or a background agent. If access is unavailable, state what could not be refreshed.
+
 ## Technical decisions are evidence-led
 
 The initial frontend, backend, database, cloud provider and AI architecture are **undecided**. Do not treat familiarity or model preference as evidence. For substantial decisions:
@@ -42,7 +52,7 @@ Do not confuse *development assistants* (Claude/ChatGPT helping this team) with 
 
 ## Collaboration and scope
 
-Team: Ahmad (GitHub Ahmad860187, Claude), Sidra (sidrasmadi, Claude), Sleiman (koumaira, Claude), Theana (theanamansour, ChatGPT; repository invitation pending at setup time). Verify access before requesting reviews.
+Team: Ahmad (GitHub Ahmad860187, Claude/ChatGPT), Sidra (sidrasmadi, Claude), Sleiman (koumaira, Claude), Theana (theanamansour, ChatGPT). Verify access before requesting reviews; dated observations are in docs/collaboration/SETUP_VERIFICATION.md.
 
 - Jira site: https://fyp-ai-restaurant-manager.atlassian.net ; project key: SCRUM. Jira is the sole task backlog. Do **not** recreate tickets in GitHub Issues.
 - One task owner and one active writer per branch. Always identify the Jira key and acceptance criteria before implementing.
