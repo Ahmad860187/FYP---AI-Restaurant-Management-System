@@ -20,6 +20,12 @@ Each task should identify one owner, acceptance criteria, prerequisites and a **
 Suggested PR title: [SCRUM-129] Define the menu, order and kitchen API contract.
 A PR can **support** a ticket without completing it. Say so explicitly in the description.
 
+## Routine Jira state and future-sprint planning
+
+After this policy is reviewed and merged, the assigned owner's human-invoked AI assistant may perform **To Do → In Progress**, **In Progress → In Review**, and **In Review → In Progress** only as specified in [AGENTS.md](AGENTS.md#routine-jira-status-updates-after-team-approval). Confirm the live Jira issue and evidence first; for code, a draft PR is not ready for In Review. A human still confirms acceptance and performs **Done**. Agents may not autonomously change sprint, priority, estimates, assignment or scope.
+
+For Sprint 2 and beyond use [the AI-assisted sprint planning protocol](docs/collaboration/SPRINT_PLANNING.md): assistants analyze and propose; the human Product Owner orders the backlog, and the team approves feasible sprint scope. Record decisions in Jira before moving work into a sprint.
+
 ## Review quality
 
 Check task fit, shared contracts, correctness and performance, privilege boundaries, privacy, test coverage, migration risks, data evidence and user impact. For changes affecting restaurant workflows, test relevant usability, outage and partial-failure cases.
