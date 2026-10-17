@@ -14,6 +14,16 @@ Help build a credible restaurant product and a rigorous final-year deliverable, 
 
 When sources disagree, highlight the conflict and seek a documented human decision; see docs/TRACEABILITY.md. Never quietly rename feature IDs or rewrite Jira backlog requirements.
 
+## Session context and freshness
+
+- At the start of every project session, read [shared project context](docs/collaboration/PROJECT_CONTEXT.md), CONTRIBUTING.md, the live Jira task and relevant approved ADRs.
+- Verify the actual repository, branch, working tree and main revision. Refresh task ownership/acceptance criteria, dependencies, active sprints and relevant PRs through the available integrations before acting.
+- Check which connected account belongs to the intended Slack workspace; a connection named Primary is not necessarily the FYP connection.
+- For Ahmad-invoked work, follow his explicitly authorized [Slack update preference](docs/collaboration/PROJECT_CONTEXT.md#ahmads-slack-updates) after meaningful project work and when material blockers arise.
+- Dated verification notes and previous chat summaries are historical evidence. Recheck live sources before relying on permissions, statuses, CI results or policy approval. A proposed policy becomes applicable only after its required human approval and merge into main.
+- Record material decisions, blockers and verification evidence in the task, PR, ADR or reviewed documentation. Keep credentials, OAuth codes and account-link identifiers out of shared context.
+- These files provide reusable context when loaded; they do not create universal cross-chat memory, continuous synchronization or a background agent. If access is unavailable, state what could not be refreshed.
+
 ## Technical decisions are evidence-led
 
 The initial frontend, backend, database, cloud provider and AI architecture are **undecided**. Do not treat familiarity or model preference as evidence. For substantial decisions:
@@ -42,7 +52,7 @@ Do not confuse *development assistants* (Claude/ChatGPT helping this team) with 
 
 ## Collaboration and scope
 
-Team: Ahmad (GitHub Ahmad860187, Claude), Sidra (sidrasmadi, Claude), Sleiman (koumaira, Claude), Theana (theanamansour, ChatGPT; repository invitation pending at setup time). Verify access before requesting reviews.
+Team: Ahmad (GitHub Ahmad860187, Claude/ChatGPT), Sidra (sidrasmadi, Claude), Sleiman (koumaira, Claude), Theana (theanamansour, ChatGPT). Verify access before requesting reviews; dated observations are in docs/collaboration/SETUP_VERIFICATION.md.
 
 - Jira site: https://fyp-ai-restaurant-manager.atlassian.net ; project key: SCRUM. Jira is the sole task backlog. Do **not** recreate tickets in GitHub Issues.
 - One task owner and one active writer per branch. Always identify the Jira key and acceptance criteria before implementing.
@@ -52,6 +62,20 @@ Team: Ahmad (GitHub Ahmad860187, Claude), Sidra (sidrasmadi, Claude), Sleiman (k
 - Record reusable findings in the PR, Jira issue, ADR or docs; private AI chat histories are not a shared source of truth.
 - Protect working trees and uncommitted files. Do not reset, force-push, delete work or rewrite unrelated files without explicit authorization.
 
+## Routine Jira status updates (after team approval)
+
+Once this policy is merged, the **assigned task owner's** authorized Claude/ChatGPT assistant may perform only the following routine Jira transitions during a human-initiated session explicitly working on that task, provided it has Jira write access:
+
+- **To Do → In Progress:** The assigned owner has started the task. Check the current assignee, ticket acceptance criteria, dependencies and approved ADRs; record an accurate start/progress note.
+- **In Progress → In Review:** The task has reviewable output and an identified independent human reviewer. For code tasks, the Jira-linked PR must be **ready for review (not draft)**, with tests, risks and limitations reported; for non-code tasks, provide a linked reviewable artifact.
+- **In Review → In Progress:** The owner is actively addressing review feedback. Record the reason for returning the task to implementation.
+
+Before each transition, re-read the live Jira issue and verify its key, assignee, current status, evidence and allowed workflow transition. Use the Jira transition API rather than pretending a GitHub notification changed Jira. Log what changed and why. If the assigned owner, evidence, permissions, reviewer or transition is unclear, **do not change the issue: ask the owner**.
+
+**Human authority remains mandatory** for moving issues to or out of **Done**, accepting task outcomes, changing Jira scope, priority, estimate, assignee or sprint, re-opening completed work, approving architectural/product decisions, PR approval/merge and production deployment. A passing check or merged PR never automatically means Done. Do not bulk-change historical statuses or perform status updates on other owners' tasks.
+
+**These are permissions for an assistant invoked by a teammate, not a background agent or automatic GitHub/Jira/Slack automation.** A draft PR is normally still In Progress; do not transition it to In Review merely because it exists. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Verification and safety
 
 Before claiming completion: run applicable local tests, lint/typechecks/contract checks and CI; report the **commands and observed results**, or state that they were not run. For this foundation only, the dependency-free governance check is:
@@ -60,7 +84,7 @@ Before claiming completion: run applicable local tests, lint/typechecks/contract
 
 Do not invent production CI/test commands while the app stack is undecided. After architecture approval, amend this policy with actual commands and environments.
 
-No paid cloud services, production deploys, external messages, changes to Jira scope/status, or secret-bearing operations without separate authorization. Use least privilege, synthetic data and development fixtures. Security/privacy decisions must be documented and reviewed.
+No paid cloud services, production deploys, external messages, Jira scope changes, or secret-bearing operations without separate authorization. The narrowly scoped routine status transitions above are pre-authorized only after this policy is approved. Use least privilege, synthetic data and development fixtures. Security/privacy decisions must be documented and reviewed.
 
 ## Handoff and completion
 
@@ -70,7 +94,11 @@ No paid cloud services, production deploys, external messages, changes to Jira s
 4. Reviewer (human and optionally their own AI assistant) leaves actionable findings on the PR.
 5. Author and their assistant address findings and repeat checks.
 6. Independent human approves. Merge only via the agreed protected-branch process.
-7. Human confirms Jira acceptance criteria and updates Jira. Merged code alone is not business/product acceptance.
+7. Human confirms Jira acceptance criteria and moves the issue to Done. Merged code alone is not business/product acceptance; an authorized assistant may make only the earlier routine transitions.
+
+## AI-assisted planning for future sprints
+
+Before creating or changing future sprints, follow [the sprint planning protocol](docs/collaboration/SPRINT_PLANNING.md). Assistants may inspect Jira, product evidence, approved ADRs, delivery history and dependencies and **propose** an ordered sprint candidate list. A designated **human Product Owner** decides backlog priority; the whole development team confirms feasible scope, capacity and owners. An AI proposal alone never authorizes creating, reordering, assigning, transitioning or moving Jira issues into a sprint.
 
 ## Team communication and PR fix handoffs
 
