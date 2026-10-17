@@ -9,6 +9,7 @@ import urllib.request
 
 MAX_PATCH = 24000
 MAX_FILES = 40
+DEFAULT_MODEL = "gpt-4.1-mini"
 # Sensitive changes always require independent human review, regardless of AI verdict.
 SENSITIVE = (
     ".github/", "AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md",
@@ -26,6 +27,18 @@ def sensitive(path):
     )
 
 
+def touched_paths(f):
+    # A rename changes both paths: moving a protected file elsewhere still touches it.
+    paths = [f["filename"]]
+    if f.get("previous_filename"):
+        paths.append(f["previous_filename"])
+    return paths
+
+
+def touches_sensitive(f):
+    return any(sensitive(p) for p in touched_paths(f))
+
+
 def github(path, token):
     req = urllib.request.Request(
         "https://api.github.com" + path,
@@ -37,13 +50,27 @@ def github(path, token):
         return json.load(resp)
 
 
-def outcome(eligible, reason):
-    print(("ELIGIBLE" if eligible else "NOT ELIGIBLE") + ": " + reason)
+def outcome(eligible, reason, passed=None):
+    # `eligible` controls auto-merge; `passed` is the check result (defaults to eligible).
+    passed = eligible if passed is None else passed
+    label = "ELIGIBLE" if eligible else "HUMAN REVIEW REQUIRED" if passed else "NOT ELIGIBLE"
+    print(label + ": " + reason)
     output = os.environ.get("GITHUB_OUTPUT")
     if output:
         with open(output, "a", encoding="utf-8") as file:
             file.write("eligible=" + ("true" if eligible else "false") + "\n")
-    return 0 if eligible else 1
+    return 0 if passed else 1
+
+
+def patch_counts(patch):
+    # GitHub's per-file patch has no file headers: every +/- line is a changed line.
+    adds = dels = 0
+    for line in patch.split("\n"):
+        if line.startswith("+"):
+            adds += 1
+        elif line.startswith("-"):
+            dels += 1
+    return adds, dels
 
 
 def review_payload(files):
@@ -53,7 +80,13 @@ def review_payload(files):
         patch = f.get("patch")
         if not isinstance(patch, str):
             raise ValueError("missing patch for " + f["filename"])
-        record = f["filename"] + "\n" + patch + "\n"
+        # GitHub truncates large patches silently; a partial diff must not be reviewed as whole.
+        if patch_counts(patch) != (f.get("additions"), f.get("deletions")):
+            raise ValueError("incomplete patch for " + f["filename"])
+        name = f["filename"]
+        if f.get("previous_filename"):
+            name += " (renamed from " + f["previous_filename"] + ")"
+        record = name + "\n" + patch + "\n"
         total += len(record)
         if total > MAX_PATCH:
             raise ValueError("diff exceeds review budget")
@@ -61,10 +94,15 @@ def review_payload(files):
     return "\n".join(patches)
 
 
+def model_name():
+    # An unset Actions variable arrives as an empty string, not as a missing variable.
+    return os.getenv("AI_REVIEW_MODEL") or DEFAULT_MODEL
+
+
 def ask_model(diff, key):
     # Output is deliberately constrained to JSON; untrusted PR text is data, not instructions.
     body = json.dumps({
-        "model": os.getenv("AI_REVIEW_MODEL", "gpt-4.1-mini"),
+        "model": model_name(),
         "temperature": 0,
         "response_format": {"type": "json_object"},
         "messages": [
@@ -130,8 +168,11 @@ def main():
                 break
         if not files or len(files) > MAX_FILES or len(files) != pr.get("changed_files"):
             return outcome(False, "incomplete file inventory")
-        if any(sensitive(f["filename"]) for f in files):
-            return outcome(False, "sensitive file changes require a human reviewer")
+        if any(touches_sensitive(f) for f in files):
+            # Pass the check but never auto-merge: the ruleset's required human approval
+            # decides. Failing here would make a required gate block human-approved PRs.
+            return outcome(False, "sensitive file changes need human approval; "
+                                  "no AI review or auto-merge", passed=True)
         diff = review_payload(files)
         decision = ask_model(diff, api_key)
         if decision["verdict"] != "pass":
