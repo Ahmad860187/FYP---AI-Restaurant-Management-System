@@ -19,6 +19,9 @@ The repository is in **collaboration and architecture discovery**, not applicati
 
 The first Jira foundation tasks (SCRUM-126 to SCRUM-132) cover architecture selection and a vertical slice: menu retrieval, order creation, storage, a basic frontend and a reproducible integration demonstration. Each task retains its existing Jira assignee. A Jira item being present does not imply an approved technology or a completed implementation.
 
+
+- **AI review / auto-merge candidate (disabled):** [controlled rollout and activation checklist](docs/collaboration/AI_REVIEW_ROLLOUT.md). This is not active until human-reviewed and explicitly enabled; current human branch approval remains enforced.
+
 ## Contribution
 
 Start from a specific Jira task, follow the common agent instructions, develop on a focused branch, submit a Jira-linked PR, and obtain an independent human review. Do not merge this governance foundation until the team agrees on it.
