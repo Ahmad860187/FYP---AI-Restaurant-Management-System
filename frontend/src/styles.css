@@ -1,0 +1,148 @@
+:root {
+  color: #17312e;
+  background: #eee6d7;
+  font-family:
+    Inter,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+}
+
+button,
+a {
+  font: inherit;
+}
+
+.page-shell {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: 2rem;
+  background:
+    radial-gradient(circle at top right, rgb(207 93 59 / 25%), transparent 35%),
+    linear-gradient(145deg, #f8f2e7, #e4dac8);
+}
+
+.status-card {
+  width: min(100%, 720px);
+  padding: clamp(2rem, 6vw, 4.5rem);
+  border: 1px solid rgb(21 47 44 / 14%);
+  border-radius: 2rem;
+  background: rgb(255 252 246 / 90%);
+  box-shadow: 0 2rem 5rem rgb(55 45 31 / 14%);
+}
+
+.eyebrow {
+  margin: 0 0 1rem;
+  color: #a54026;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+h1 {
+  max-width: 12ch;
+  margin: 0;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(2.5rem, 8vw, 5.25rem);
+  font-weight: 500;
+  letter-spacing: -0.055em;
+  line-height: 0.96;
+}
+
+.intro {
+  max-width: 58ch;
+  margin: 1.75rem 0 0;
+  color: #52625f;
+  font-size: 1.05rem;
+  line-height: 1.7;
+}
+
+.checks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 2rem 0;
+}
+
+.checks > div {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 1rem;
+  border-radius: 1rem;
+  background: #edf2eb;
+}
+
+.checks span {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  color: white;
+  background: #2f7569;
+  font-weight: 800;
+}
+
+.checks p {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0;
+}
+
+.checks small {
+  color: #66736f;
+}
+
+.health-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3rem;
+  padding: 0.8rem 1.25rem;
+  border-radius: 999px;
+  color: #fffaf2;
+  background: #152f2c;
+  font-weight: 750;
+  text-decoration: none;
+}
+
+.health-link:hover {
+  background: #254c47;
+}
+
+.health-link:focus-visible {
+  outline: 3px solid #cf5d3b;
+  outline-offset: 3px;
+}
+
+@media (max-width: 600px) {
+  .page-shell {
+    padding: 1rem;
+  }
+
+  .status-card {
+    border-radius: 1.25rem;
+  }
+
+  .checks {
+    grid-template-columns: 1fr;
+  }
+}

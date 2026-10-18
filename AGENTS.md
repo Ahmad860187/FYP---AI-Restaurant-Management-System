@@ -78,11 +78,24 @@ Before each transition, re-read the live Jira issue and verify its key, assignee
 
 ## Verification and safety
 
-Before claiming completion: run applicable local tests, lint/typechecks/contract checks and CI; report the **commands and observed results**, or state that they were not run. For this foundation only, the dependency-free governance check is:
+Before claiming completion: run applicable local tests, lint/typechecks/contract checks and CI; report the **commands and observed results**, or state that they were not run. The dependency-free governance check is:
 
     python -m unittest discover -s tests -v
 
-Do not invent production CI/test commands while the app stack is undecided. After architecture approval, amend this policy with actual commands and environments.
+Application foundation checks are:
+
+    cd backend
+    python -m ruff format --check .
+    python -m ruff check .
+    python -m pytest
+
+    cd frontend
+    npm run format
+    npm run lint
+    npm test
+    npm run build
+
+These commands verify the proposed SCRUM-127 foundation. They do not make ADR-0001 accepted or prove the restaurant workflow is implemented.
 
 No paid cloud services, production deploys, external messages, Jira scope changes, or secret-bearing operations without separate authorization. The narrowly scoped routine status transitions above are pre-authorized only after this policy is approved. Use least privilege, synthetic data and development fixtures. Security/privacy decisions must be documented and reviewed.
 

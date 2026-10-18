@@ -1,0 +1,2 @@
+# Keep repository text consistent across Windows, macOS, and Linux checkouts.
+* text=auto eol=lf
