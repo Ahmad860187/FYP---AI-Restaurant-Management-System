@@ -4,7 +4,7 @@
 
 Jira SCRUM is the canonical backlog: https://fyp-ai-restaurant-manager.atlassian.net. Do not duplicate tasks in GitHub Issues. Respect the existing Jira statuses: To Do, In Progress, In Review and Done.
 
-Each task should identify one owner, acceptance criteria, prerequisites and a **different human reviewer**. If no reviewer is specified, ask the team before requesting final approval.
+Each task should identify one owner, acceptance criteria and prerequisites. A separate trusted AI gate reviews each ready PR for merge; the author must not bypass that gate.
 
 ## Ordinary task flow
 
@@ -14,8 +14,8 @@ Each task should identify one owner, acceptance criteria, prerequisites and a **
 4. For an undecided technical choice, propose an ADR and request team approval **before implementation**.
 5. Implement only approved scope; add focused tests, relevant documentation and reproducible validation.
 6. Open a PR to main. Include the Jira key in the PR title, a Jira: line, its actual issue URL, summary, validation evidence and limitations.
-7. Obtain independent human review of the latest commit. AI review is advisory; no assistant may impersonate a human approval.
-8. After review/CI and applicable branch protections, a person merges. Then a person checks the Jira acceptance criteria and moves the ticket to Done.
+7. The single automated AI reviewer evaluates the latest PR head and reports findings. Blocked or uncertain reviews must be corrected and rerun; AI approval must not be represented as a human review.
+8. When the AI gate and all required CI checks pass, GitHub automatically squash-merges the PR under branch protections. A person separately checks Jira acceptance criteria and moves the ticket to Done.
 
 Suggested PR title: [SCRUM-129] Define the menu, order and kitchen API contract.
 A PR can **support** a ticket without completing it. Say so explicitly in the description.
@@ -36,7 +36,7 @@ Never represent passing unit tests as proof of product-market fit, production re
 
 ## Repository policy activation
 
-CODEOWNERS covers collaborators whose write access was verified on October 17, 2026. This file **does not itself enable branch protection**. The owner-configured `Protect main` ruleset was verified active, including independent approval, code-owner review, stale-approval dismissal, resolved review threads and the two governance checks. See [dated verification evidence](docs/collaboration/SETUP_VERIFICATION.md); recheck effective rules before relying on them. Do not bypass permissions or weaken review rules to make an integration pass.
+CODEOWNERS covers collaborators whose write access was verified on October 17, 2026. This file **does not itself enable branch protection**. The previously verified `Protect main` ruleset historically required human approval. Under SCRUM-137 the intended final configuration is a required AI-review status check plus existing CI checks, resolved review threads and force-push/deletion protection, with **zero mandatory human PR approvals**. Verify the live rules before claiming activation; merging documentation alone never changes GitHub settings. See [dated verification evidence](docs/collaboration/SETUP_VERIFICATION.md); recheck effective rules before relying on them. Do not bypass permissions or weaken review rules to make an integration pass.
 
 Theana's write access was verified on October 17, 2026, and this change includes her in CODEOWNERS. Verify permissions again when ownership changes; historic pending-invitation notes do not override live access.
 
@@ -48,4 +48,4 @@ No credentials, real customer/employee records, supplier invoices or private int
 
 ## Slack coordination for reviews
 
-**Only after the SCRUM-135 policy PR is reviewed, approved and merged into `main`**, follow [the review handoff protocol](docs/collaboration/REVIEW_HANDOFF.md). Until then, this proposed guidance does not authorize Slack messages from assistants. Reviews and reproducible findings live in GitHub; after activation, use Slack `#all-fyp-resto` to notify the actual owner of an actionable blocker or reviewer of a pending PR, with direct links. Assistants only send messages when invoked for the work, equipped with Slack access and authorized for that communication. Human teammates approve and merge through existing protections.
+**Only after the SCRUM-135 policy PR is reviewed, approved and merged into `main`**, follow [the review handoff protocol](docs/collaboration/REVIEW_HANDOFF.md). Until then, this proposed guidance does not authorize Slack messages from assistants. Reviews and reproducible findings live in GitHub; after activation, use Slack `#all-fyp-resto` to notify the actual owner of an actionable blocker or reviewer of a pending PR, with direct links. Assistants only send messages when invoked for the work, equipped with Slack access and authorized for that communication. The trusted AI gate and GitHub auto-merge handle routine PR review and merge after activation; required status checks and issue acceptance remain separate.
