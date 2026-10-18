@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import {
   addItem,
+  canAdd,
   cents,
   changeQuantity,
+  MAX_NOTES_LENGTH,
+  MAX_ORDER_LINES,
   MAX_QUANTITY,
   money,
   orderBody,
+  quantityOf,
+  removeLine,
+  setLineNotes,
   subtotalCents,
 } from './menu'
 import type { CartLine, MenuItem } from './menu'
@@ -20,18 +26,18 @@ const hummus: MenuItem = {
   available: true,
   accent: 'sand',
 }
+const line = (item: MenuItem, quantity: number, notes = ''): CartLine => ({
+  key: item.id + ':' + notes,
+  item,
+  quantity,
+  notes,
+})
 
 describe('API-backed order calculations', () => {
   it('keeps decimal totals exact with integer cents', () => {
     const lines: CartLine[] = [
-      {
-        item: { ...hummus, price: { amount: '0.10', currency: 'USD' } },
-        quantity: 3,
-      },
-      {
-        item: { ...hummus, price: { amount: '0.20', currency: 'USD' } },
-        quantity: 1,
-      },
+      line({ ...hummus, price: { amount: '0.10', currency: 'USD' } }, 3),
+      line({ ...hummus, price: { amount: '0.20', currency: 'USD' } }, 1),
     ]
     expect(subtotalCents(lines)).toBe(50n)
     expect(money({ amount: '0.50', currency: 'USD' })).toBe('USD 0.50')
@@ -42,21 +48,51 @@ describe('API-backed order calculations', () => {
     expect(addItem([], { ...hummus, available: false })).toEqual([])
     let lines: CartLine[] = []
     for (let i = 0; i < 110; i++) lines = addItem(lines, hummus)
+    expect(lines).toHaveLength(1)
     expect(lines[0].quantity).toBe(MAX_QUANTITY)
-    expect(changeQuantity(lines, hummus.id, 1)[0].quantity).toBe(MAX_QUANTITY)
-    expect(
-      changeQuantity([{ item: hummus, quantity: 1 }], hummus.id, -1),
-    ).toEqual([])
+    expect(canAdd(lines, hummus)).toBe(false)
+    expect(changeQuantity(lines, lines[0].key, 1)[0].quantity).toBe(
+      MAX_QUANTITY,
+    )
+    expect(changeQuantity([line(hummus, 1)], hummus.id + ':', -1)).toEqual([])
   })
 
-  it('builds dine-in and takeaway API requests without a synthetic table for takeaway', () => {
-    const lines = [{ item: hummus, quantity: 2 }]
-    expect(orderBody(lines, 'Dine in', ' T12 ', ' No onions ')).toEqual({
+  it('keeps a line with a kitchen note separate from a new plain line', () => {
+    let lines = addItem([], hummus)
+    lines = setLineNotes(lines, lines[0].key, 'no garlic')
+    lines = addItem(lines, hummus)
+
+    expect(lines.map((l) => [l.item.id, l.quantity, l.notes])).toEqual([
+      [hummus.id, 1, 'no garlic'],
+      [hummus.id, 1, ''],
+    ])
+    expect(quantityOf(lines, hummus.id)).toBe(2)
+    expect(removeLine(lines, lines[0].key)).toEqual([lines[1]])
+  })
+
+  it('limits notes to 140 characters and orders to 50 lines', () => {
+    let lines: CartLine[] = []
+    for (let i = 0; i < MAX_ORDER_LINES; i++) {
+      lines = addItem(lines, hummus)
+      lines = setLineNotes(lines, lines[lines.length - 1].key, 'x'.repeat(200))
+    }
+    expect(lines).toHaveLength(MAX_ORDER_LINES)
+    expect(lines[0].notes).toHaveLength(MAX_NOTES_LENGTH)
+    expect(canAdd(lines, hummus)).toBe(false)
+    expect(addItem(lines, hummus)).toBe(lines)
+  })
+
+  it('builds dine-in and takeaway API requests with per-line notes', () => {
+    const lines = [line(hummus, 2, ' No onions '), line(hummus, 1)]
+    expect(orderBody(lines, 'Dine in', ' T12 ')).toEqual({
       channel: 'dine_in',
       table_label: 'T12',
-      lines: [{ menu_item_id: hummus.id, quantity: 2, notes: 'No onions' }],
+      lines: [
+        { menu_item_id: hummus.id, quantity: 2, notes: 'No onions' },
+        { menu_item_id: hummus.id, quantity: 1 },
+      ],
     })
-    expect(orderBody(lines, 'Takeaway', 'T12', '')).toEqual({
+    expect(orderBody([line(hummus, 2)], 'Takeaway', 'T12')).toEqual({
       channel: 'takeaway',
       lines: [{ menu_item_id: hummus.id, quantity: 2 }],
     })

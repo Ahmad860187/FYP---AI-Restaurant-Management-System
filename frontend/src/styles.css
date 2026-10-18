@@ -1502,3 +1502,25 @@ p {
     transform: none;
   }
 }
+
+/* Per-line kitchen notes (lines stay separate per the SCRUM-129 contract) */
+.line-note-input {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  border: 1px solid #e4e8dd;
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 11px;
+  background: #fafbf6;
+  color: #4b5f40;
+}
+.line-note-input::placeholder {
+  color: #859375;
+}
+.line-note {
+  display: block;
+  font-size: 11px;
+  color: var(--muted);
+  font-style: italic;
+}

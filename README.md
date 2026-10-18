@@ -142,10 +142,11 @@ python -m pytest
 The tests create `restaurant_test` if needed and drop/recreate its schema; they refuse any
 database whose name does not end in `_test`.
 
-Frontend:
+Frontend (after any API contract change, regenerate the types with `npm run api:types` and commit them):
 
 ```bash
 cd frontend
+npm run api:check   # generated src/api/schema.d.ts matches docs/api/openapi.json
 npm run format
 npm run lint
 npm test

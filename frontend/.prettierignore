@@ -2,3 +2,5 @@ dist
 coverage
 node_modules
 package-lock.json
+# Generated from docs/api/openapi.json (npm run api:types)
+src/api/schema.d.ts
