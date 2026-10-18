@@ -1,10 +1,10 @@
 # ADR-0001: Application architecture and technology stack
 
 Status: Proposed
-Date: 2026-10-16
+Date: 2026-10-16 (revised 2026-10-18 after PR #2 review)
 Decision owner: Sidra Smadi
 Jira: SCRUM-126 (https://fyp-ai-restaurant-manager.atlassian.net/browse/SCRUM-126)
-Reviewers: Ahmad Karnib (requested on GitHub), Sleiman Koumaira (requested), Theana Mansour (via Jira/Slack until her GitHub invitation is accepted)
+Reviewers: Ahmad Karnib, Sleiman Koumaira, Theana Mansour (all have GitHub write access as of 2026-10-17)
 
 > This ADR is a recommendation, not an approved decision. It becomes Accepted only after team review and an explicit human decision recorded under "Human approval".
 
@@ -18,7 +18,15 @@ SCRUM-126 acceptance criteria:
 - The repository structure and local environments are agreed. → [Repository structure](#repository-structure) and [Local environment strategy](#local-environment-strategy) (agreement pending review)
 - The team has reviewed the decisions and unresolved risks are listed. → [Risks and unresolved questions](#risks-and-unresolved-questions) (review pending)
 
-Sources: Jira SCRUM-126 to SCRUM-132 (read 2026-10-16; no comments on any of them), [AGENTS.md](../../AGENTS.md), [PROJECT_BRIEF.md](../PROJECT_BRIEF.md) and the decision owner's stated project requirements. The full September 2026 Product Vision report and the "stakeholder prototype" named in SCRUM-126/129/131 were **not available** while this was written (see Unknowns).
+Sources: Jira SCRUM-126 to SCRUM-132 (read 2026-10-16; no comments on any of them), [AGENTS.md](../../AGENTS.md), [PROJECT_BRIEF.md](../PROJECT_BRIEF.md) and the decision owner's stated project requirements.
+
+Product Vision and Market Analysis (September 2026), sections cited in Ahmad's [PR #2 review](https://github.com/Ahmad860187/FYP---AI-Restaurant-Management-System/pull/2#pullrequestreview-5559194834) of 2026-10-17. The ADR author has not independently re-read the report, so the page references are as given by that review:
+- **Section 9.4, CF-10** (printed p.42 / PDF p.43): bounded offline scope covers order capture, kitchen dispatch, printing and cash payment. Globally dependent actions are refused. Reconciliation conflicts go to a named person.
+- **US-001** (printed p.46 / PDF p.47): confirmed items reach the correct station within **3 seconds**; unavailable items cannot be added; a trained user enters and confirms four items in **under 45 seconds**.
+- **US-019** (printed p.47 / PDF p.48): station-specific routing, legibility, and clear allergen/modifier display.
+- **Section 12.7** (printed p.55 / PDF p.56): no automatic repricing, employee rankings, unconsented guest profiles or unapproved consequential actions.
+
+These sections inform the architecture. The preliminary feature register does **not** automatically expand Sprint 1 scope. The "stakeholder prototype" named in SCRUM-126/129/131 is still unavailable (see Unknowns).
 
 ## Decision criteria
 
@@ -33,7 +41,8 @@ Criteria were proposed and approved by the decision owner **before** options wer
 | H3 | Arabic/English with right-to-left layout | Frontend supports translation and RTL | Brief |
 | H4 | Guests order without installing an app or creating an account | Runs in a mobile browser / installable PWA | AGENTS.md, brief |
 | H5 | Kitchen screens update live | Server push (WebSocket or Server-Sent Events), no manual refresh | Decision owner, brief |
-| H6 | Bounded offline operation for order capture and kitchen dispatch | ADR names the mechanism and its limits; card authorization is never silently queued offline | Brief |
+| H6a | **First slice (Sprint 1):** offline order capture | Orders can be captured without internet and are submitted later exactly once (queued, retried, de-duplicated); card authorization is never silently queued offline | Brief, CF-10 |
+| H6b | **Full product (CF-10):** offline kitchen dispatch, printing and cash payment; globally dependent actions refused; conflicts routed to a named person | ADR names the mechanism and its limits | CF-10 (Section 9.4) |
 | H7 | Python-friendly AI/analytics later | Python can be used in the backend or as a separate service | Decision owner |
 | H8 | Zero paid services for now | Open source, runs locally; CI on a free tier | Decision owner, AGENTS.md |
 | H9 | Reproducible setup | Clone → start from README → migrate from an empty database; no committed secrets | SCRUM-127, SCRUM-128 |
@@ -53,10 +62,10 @@ Criteria were proposed and approved by the decision owner **before** options wer
 
 ### Unknowns
 
-- **Team skills.** Not yet known; asked in Slack #all-fyp-resto on 2026-10-16. Deliverability scores below assume equal familiarity and must be revisited with the answers.
+- **Team skills.** Asked in Slack #all-fyp-resto on 2026-10-16; no answers are recorded here. Deliverability scores below assume equal familiarity. Every reviewer who has responded so far (see Human approval) supports Option A.
 - **Stakeholder prototype.** Referenced by SCRUM-126/129/131 but not located; asked in Slack. It may contain UI or workflow constraints.
-- **Kitchen timing targets.** The brief says the Product Vision report contains interaction-time acceptance criteria; they were not available here, so no latency target is claimed.
-- **Whether an in-restaurant server is acceptable** (cost, hardware, setup) for offline kitchen dispatch.
+- **Whether the stack meets the kitchen timing targets.** US-001 sets 3 seconds to the correct station and under 45 seconds for four items. Nothing has been measured yet, so this ADR claims neither; a spike is recommended (see Evidence).
+- **Whether an in-restaurant server is acceptable** (cost, hardware, setup) for offline kitchen dispatch (H6b).
 - **Hosting.** Deferred (see Consequences).
 
 ## Options considered
@@ -103,12 +112,15 @@ Delaying the decision is **not** recommended: every other Sprint 1 ticket is blo
 | H3 RTL | Pass (React frontend) | Pass | Pass (React frontend) |
 | H4 no install | Pass (PWA) | Pass | Pass |
 | H5 live kitchen | Pass (native WebSocket) | Pass (gateways) | Pass (needs Channels) |
-| H6 bounded offline | Pass **with the limitation below** | Same | Same |
+| H6a offline order capture (first slice) | Pass (PWA outbox + idempotency key) | Pass | Pass |
+| H6b full CF-10 offline (kitchen dispatch, printing, cash) | **Deferred — not met** by the cloud-only design | **Deferred — not met** | **Deferred — not met** |
 | H7 Python later | Pass | Pass (separate service) | Pass |
 | H8 zero cost | Pass | Pass | Pass |
 | H9 reproducible | Pass | Pass | Pass |
 
 **Offline limitation (applies to every option).** A browser PWA can keep working without internet: it can show the cached menu and queue new orders in local storage (IndexedDB) for later sync. It **cannot deliver orders to a kitchen screen while the cloud backend is unreachable**, because the two devices only talk through the server. Kitchen dispatch during an outage needs a local server on the restaurant network, or another local channel such as a directly attached printer. That is a separate decision (see Revisit triggers). For Sprint 1, offline means **order capture with a queued, retried, de-duplicated submission**; offline kitchen dispatch is out of scope.
+
+**H6b is a known gap, not a pass.** Product Vision CF-10 requires offline kitchen dispatch, printing and cash payment. No option meets this with a cloud-only deployment. Approving this ADR means accepting the stack **for the first slice (H6a)**, with H6b explicitly deferred to a future ADR on an in-restaurant server and sync model. That deferral needs the team's explicit acceptance (see Human approval). It must not be read as the requirement being satisfied, and the product must not claim CF-10 offline support until that ADR is implemented.
 
 ### Weighted scores
 
@@ -249,14 +261,15 @@ A single repository is proposed: four people, one product, and atomic PRs across
   - PostgreSQL row-level security is deferred (see Revisit triggers).
 - **Authentication and roles** are not part of Sprint 1. They need their own ADR before any real restaurant uses the system.
 - **Money:** `NUMERIC` columns with an explicit currency code; no floats. Exchange-rate storage and rounding rules for LBP are open questions for a later ticket.
-- **Offline:** Sprint 1 supports queued order capture only. Card payments are never queued offline. Offline kitchen dispatch is not provided (see the limitation above), and the product must not claim it.
+- **Offline:** Sprint 1 supports queued order capture only (H6a). Card payments are never queued offline. Offline kitchen dispatch, printing and cash (CF-10, H6b) are not provided (see the limitation above), and the product must not claim them.
+- **Product boundaries (Section 12.7):** the architecture adds no automatic repricing, employee ranking or unconsented guest profiling. Consequential actions stay behind human approval.
 - **Lock-in:** all components are open source and self-hostable. No vendor service is used.
 - **Rollback:** before Sprint 1 code exists, switching to Option C costs only this ADR. After SCRUM-127/128/130 merge, switching would mean rewriting the backend and migrations. The frontend and database design would carry over.
 
 ## Consequences
 
 - SCRUM-127 scaffolds `frontend/` and `backend/` with the versions above, plus formatting/lint commands (to be named in SCRUM-127, e.g. ruff for Python and ESLint/Prettier for TypeScript). AGENTS.md must then be amended with the real test commands.
-- SCRUM-128 uses SQLAlchemy models and Alembic migrations against PostgreSQL, with `restaurant_id` on restaurant-owned tables and a field for an order idempotency key.
+- SCRUM-128 uses SQLAlchemy models and Alembic migrations against PostgreSQL, with `restaurant_id` on restaurant-owned tables and a field for an order idempotency key. US-001/US-019 (station routing, unavailable items blocked, modifier/allergen display) inform field choices. Full allergen modelling is not added to Sprint 1 scope by this ADR.
 - SCRUM-129 stores the contract as OpenAPI in `docs/api/`. **Open question for Ahmad:** contract-first (hand-written YAML that the backend must match, checked in CI) or code-first (generated from FastAPI and committed). Contract-first fits SCRUM-129's "stored in the repository in an agreed format".
 - **Deployment and hosting are deferred** to a later ADR. Sprint 1 targets local Docker Compose and GitHub Actions CI only, consistent with zero paid services.
 
@@ -266,14 +279,14 @@ A single repository is proposed: four people, one product, and atomic PRs across
 |---|---|---|
 | Team skills unknown; recommendation could flip to C | Slower delivery | Slack poll answers → update this ADR before approval |
 | Stakeholder prototype not located | UI/flow mismatch | Team to share location |
-| Theana's GitHub invitation pending; she owns SCRUM-127/130 | Blocks SCRUM-128/130/132 | Theana to accept; team to rebalance if needed |
-| Offline kitchen dispatch impossible without a local server | Overclaiming the product | Separate ADR on an in-restaurant server |
+| SCRUM-127 skeleton (PR #3) still a draft as of 2026-10-18; Theana's GitHub access was resolved on 2026-10-17 | Blocks SCRUM-128/130/132 | Theana to finish PR #3 after this ADR is approved |
+| CF-10 offline kitchen dispatch, printing and cash (H6b) not met by the cloud-only design | Overclaiming the product; hidden local-server/deployment dependency | Team explicitly accepts the deferral; separate ADR on an in-restaurant server |
 | Forgotten `restaurant_id` filter leaks data | Privacy | Query helper, review checklist; RLS later |
 | TypeScript 7 / lint incompatibility | Broken tooling | Pin TS 6.0.3 |
 | Pre-1.0 FastAPI version numbers | Upgrade churn | Pin exact versions; Dependabot later |
 | Contract-first vs code-first not decided | Contract drift | Ahmad (SCRUM-129) |
 | LBP rounding and exchange-rate rules | Money errors | Later ticket |
-| Kitchen latency targets unknown | Unverified performance claims | Extract from the Product Vision report |
+| US-001 targets (3 s to station; 4 items in under 45 s) not yet measured | Unverified performance claims | WebSocket spike in SCRUM-127/130; measure in SCRUM-132 |
 | Sprint ends 2026-10-18; ADR approval is on the critical path | Sprint slip | Fast review requested |
 
 ## Evidence and experiments
@@ -283,11 +296,24 @@ A single repository is proposed: four people, one product, and atomic PRs across
 - GitHub Actions free quota: GitHub Docs, "GitHub Actions billing", read 2026-10-16.
 - Docker Desktop licence: docs.docker.com/subscription/desktop-license, read 2026-10-16.
 - Local tooling observed on the decision owner's machine: Python 3.11.9, Docker 28.4.0; Node.js and psql not installed.
-- **Not done:** no prototype spike, no performance benchmark and no measured comparison between options. Feature claims rely on each project's documented capabilities. A small spike (one WebSocket kitchen update end to end) is recommended in SCRUM-127/130 to confirm H5.
+- **Not done:** no prototype spike, no performance benchmark and no measured comparison between options. Feature claims rely on each project's documented capabilities. A small spike (one WebSocket kitchen update end to end) is recommended in SCRUM-127/130 to confirm H5 and to time it against the US-001 target of 3 seconds to the correct station.
 
 ## Human approval
 
-Not yet approved. To be recorded here: approver names, date and a link to the PR discussion. Do not mark Accepted on an AI recommendation alone.
+**Not yet accepted.** Do not mark Accepted on an AI recommendation alone.
+
+Recorded so far (all on commit `3c65b97`, before this revision):
+
+| Who | Decision | Date | Link |
+|---|---|---|---|
+| Theana Mansour | Approves Option A (PR comment) | 2026-10-16 | [comment](https://github.com/Ahmad860187/FYP---AI-Restaurant-Management-System/pull/2#issuecomment-6224947166) |
+| Sleiman Koumaira | Approves Option A (GitHub approval) | 2026-10-17 | [review](https://github.com/Ahmad860187/FYP---AI-Restaurant-Management-System/pull/2#pullrequestreview-5559191681) |
+| Ahmad Karnib | AI-assisted review: Option A coherent; asked for the H6 correction made in this revision. Human decision not yet recorded | 2026-10-17 | [review](https://github.com/Ahmad860187/FYP---AI-Restaurant-Management-System/pull/2#pullrequestreview-5559194834) |
+
+Still needed before Accepted:
+1. Ahmad's own decision on Option A.
+2. Explicit team acceptance of the **H6b deferral**: the stack is approved for the first slice, and CF-10 offline kitchen dispatch, printing and cash move to a future ADR.
+3. A human approval of the latest commit under the `Protect main` rules. New commits dismiss earlier approvals.
 
 ## Revisit triggers
 
@@ -296,5 +322,5 @@ Not yet approved. To be recorded here: approver names, date and a link to the PR
 - A pilot restaurant needs kitchen dispatch during internet outages → ADR for an in-restaurant server and sync model.
 - More than one backend process is needed → choose a broadcast mechanism (PostgreSQL LISTEN/NOTIFY vs Redis).
 - typescript-eslint supports TypeScript 7 → upgrade.
-- Measured kitchen latency misses the Product Vision targets → revisit the real-time design.
+- Measured kitchen latency misses the US-001 targets (3 s to station; four items in under 45 s) → revisit the real-time design.
 - Hosting is needed for a demo or pilot → hosting ADR (cost, region, data protection).
