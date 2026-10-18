@@ -1,0 +1,86 @@
+"""Kitchen station view (US-019) and its real-time notification events."""
+
+from datetime import datetime
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, Field, TypeAdapter
+
+from app.schemas.common import RequestModel
+from app.schemas.orders import LineStatus, OrderChannel
+
+
+class Station(BaseModel):
+    id: UUID
+    name: str
+
+
+class TicketLine(BaseModel):
+    order_line_id: UUID
+    name: str
+    quantity: int
+    notes: str | None = None
+    allergens: list[str] = Field(default_factory=list)
+    status: LineStatus
+
+
+class KitchenTicket(BaseModel):
+    """The lines of one order that are routed to one station."""
+
+    order_id: UUID
+    display_number: str
+    channel: OrderChannel
+    table_label: str | None = None
+    placed_at: datetime
+    lines: list[TicketLine]
+
+
+class StationQueue(BaseModel):
+    """Authoritative snapshot of a station's open tickets, oldest first.
+
+    Kitchen screens reload this after (re)connecting, so a missed event never loses an order.
+    """
+
+    station_id: UUID
+    generated_at: datetime
+    tickets: list[KitchenTicket]
+
+
+class LineStatusUpdate(RequestModel):
+    """One-touch advance. Allowed: queued->preparing, preparing->ready, ready->served."""
+
+    status: Literal[LineStatus.PREPARING, LineStatus.READY, LineStatus.SERVED]
+
+
+class LineStatusChange(BaseModel):
+    order_line_id: UUID
+    status: LineStatus
+    updated_at: datetime
+
+
+class TicketCreatedEvent(BaseModel):
+    type: Literal["ticket.created"]
+    event_id: UUID
+    occurred_at: datetime
+    restaurant_id: UUID
+    station_id: UUID
+    ticket: KitchenTicket
+
+
+class LineStatusChangedEvent(BaseModel):
+    type: Literal["order_line.status_changed"]
+    event_id: UUID
+    occurred_at: datetime
+    restaurant_id: UUID
+    station_id: UUID
+    order_id: UUID
+    order_line_id: UUID
+    status: LineStatus
+
+
+KitchenEvent = Annotated[TicketCreatedEvent | LineStatusChangedEvent, Field(discriminator="type")]
+"""Messages pushed on the station WebSocket. Notifications only; REST stays the source of truth."""
+
+kitchen_event_adapter: TypeAdapter[TicketCreatedEvent | LineStatusChangedEvent] = TypeAdapter(
+    KitchenEvent
+)
