@@ -6,7 +6,7 @@ A research-led final-year project exploring a cloud-based restaurant management 
 
 This branch contains the first application foundation aligned with
 [ADR-0001](docs/architecture/ADR-0001-application-stack.md):
-a React/TypeScript PWA starter and a FastAPI service with a health endpoint. The
+a React/TypeScript menu and draft-order preview and a FastAPI service with a health endpoint. The
 ordering database, menu/order API, authentication, hosting and runtime AI
 features are not yet implemented. ADR-0001 is present on `main` but remains
 Proposed; it must be accepted before this foundation can merge.
@@ -31,6 +31,8 @@ The team's [AI-assisted sprint planning protocol](docs/collaboration/SPRINT_PLAN
 The first Jira foundation tasks (SCRUM-126 to SCRUM-132) cover architecture selection and a vertical slice: menu retrieval, order creation, storage, a basic frontend and a reproducible integration demonstration. Each task retains its existing Jira assignee. A Jira item being present does not imply an approved technology or a completed implementation.
 
 ## Run the application foundation
+
+The original frontend design for SCRUM-131 is available as an interactive sample-data preview. See the [design, screenshots and review limitations](docs/design/SCRUM-131/README.md). Start the frontend below and open `/#/menu`, `/#/orders/new` or `/#/kitchen`. No live order is submitted by this draft.
 
 ### Option 1: Docker Compose
 
