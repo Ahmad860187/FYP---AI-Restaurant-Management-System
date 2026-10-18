@@ -1,0 +1,84 @@
+"""Shared fixtures for tests that need a real PostgreSQL database.
+
+Set TEST_DATABASE_URL to a database whose name ends in ``_test``; these tests
+drop and recreate the whole schema. Without it they are skipped locally and
+fail in CI (where ``CI`` is set), so a missing database is never a silent pass.
+"""
+
+import os
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from alembic.config import Config
+from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.engine import make_url
+
+from alembic import command
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+
+
+def _test_database_url() -> str:
+    url = os.getenv("TEST_DATABASE_URL", "").strip()
+    if not url:
+        message = "TEST_DATABASE_URL is not set; see README 'Database' section."
+        if os.getenv("CI"):
+            pytest.fail(message)
+        pytest.skip(message)
+    database = make_url(url).database or ""
+    if not database.endswith("_test"):
+        pytest.fail(f"Refusing to reset '{database}': test database names must end in _test.")
+    return url
+
+
+def _ensure_database_exists(url: str) -> None:
+    parsed = make_url(url)
+    admin = create_engine(parsed.set(database="postgres"), isolation_level="AUTOCOMMIT")
+    try:
+        with admin.connect() as connection:
+            exists = connection.scalar(
+                text("SELECT 1 FROM pg_database WHERE datname = :name"),
+                {"name": parsed.database},
+            )
+            if not exists:
+                connection.execute(text(f'CREATE DATABASE "{parsed.database}"'))
+    finally:
+        admin.dispose()
+
+
+def alembic_config(url: str) -> Config:
+    config = Config(str(BACKEND_DIR / "alembic.ini"))
+    config.set_main_option("script_location", str(BACKEND_DIR / "alembic"))
+    config.attributes["database_url"] = url
+    config.attributes["configure_logger"] = False
+    return config
+
+
+@pytest.fixture(scope="session")
+def database_url() -> str:
+    url = _test_database_url()
+    _ensure_database_exists(url)
+    return url
+
+
+@pytest.fixture(scope="session")
+def migrated_engine(database_url: str) -> Iterator[Engine]:
+    """Engine on a schema built from an empty database by the migrations."""
+
+    config = alembic_config(database_url)
+    command.downgrade(config, "base")
+    command.upgrade(config, "head")
+    engine = create_engine(database_url)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def connection(migrated_engine: Engine) -> Iterator:
+    """Connection inside a transaction that is rolled back after each test."""
+
+    with migrated_engine.connect() as connection:
+        transaction = connection.begin()
+        yield connection
+        transaction.rollback()

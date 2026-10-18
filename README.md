@@ -6,10 +6,10 @@ A research-led final-year project exploring a cloud-based restaurant management 
 
 This branch contains the first application foundation aligned with
 [ADR-0001](docs/architecture/ADR-0001-application-stack.md):
-a React/TypeScript menu and draft-order preview and a FastAPI service with a health endpoint. The
-ordering database, menu/order API, authentication, hosting and runtime AI
-features are not yet implemented. ADR-0001 is present on `main` but remains
-Proposed; it must be accepted before this foundation can merge.
+a React/TypeScript menu and draft-order preview, a FastAPI service with a health endpoint, and
+the core ordering database schema with migrations and synthetic seed data
+([schema notes](docs/architecture/ordering-schema.md)). The menu/order API, authentication,
+hosting and runtime AI features are not yet implemented.
 
 - **Product direction:** [Working project brief](docs/PROJECT_BRIEF.md), derived from the September 2026 Product Vision and Market Analysis.
 - **Work tracking:** [Jira SCRUM project](https://fyp-ai-restaurant-manager.atlassian.net/jira/software/projects/SCRUM/boards/1), with existing backlog and four current workflow statuses.
@@ -69,16 +69,55 @@ npm ci
 npm run dev
 ```
 
-## Verify changes
+## Database
 
-Backend:
+PostgreSQL 18 runs in Docker Compose; the schema is created by Alembic migrations in
+`backend/alembic/versions`, never by hand. All seed data is synthetic.
+
+With Docker only (from the repository root):
+
+```bash
+docker compose up -d db
+docker compose run --rm backend alembic upgrade head
+docker compose run --rm backend python -m scripts.seed
+docker compose up backend
+```
+
+With a local Python environment (`backend/.venv` as above) and the database from `docker compose up -d db`:
 
 ```bash
 cd backend
+# PowerShell: $env:DATABASE_URL = "postgresql+psycopg://restaurant_app:local_dev_only@127.0.0.1:5432/restaurant_dev"
+export DATABASE_URL=postgresql+psycopg://restaurant_app:local_dev_only@127.0.0.1:5432/restaurant_dev
+alembic upgrade head          # create or update the schema
+python -m scripts.seed        # load the demo restaurant; safe to run repeatedly
+alembic downgrade base        # drop the schema again, if you need a clean start
+```
+
+Use `127.0.0.1` rather than `localhost`: on some Windows machines `localhost` tries IPv6 first
+and stalls before connecting. The password is a local-development placeholder; override it in
+`.env` if you like and never reuse it anywhere real.
+
+To change the schema, edit `backend/app/models.py`, run
+`alembic revision --autogenerate -m "short description"`, review the generated file by hand and
+commit both. `tests/test_schema.py` fails if the models and migrations drift apart.
+
+## Verify changes
+
+Backend (the schema tests need PostgreSQL; they are **skipped** without `TEST_DATABASE_URL`
+locally and fail in CI, which provides its own PostgreSQL service):
+
+```bash
+cd backend
+# PowerShell: $env:TEST_DATABASE_URL = "postgresql+psycopg://restaurant_app:local_dev_only@127.0.0.1:5432/restaurant_test"
+export TEST_DATABASE_URL=postgresql+psycopg://restaurant_app:local_dev_only@127.0.0.1:5432/restaurant_test
 python -m ruff format --check .
 python -m ruff check .
 python -m pytest
 ```
+
+The tests create `restaurant_test` if needed and drop/recreate its schema; they refuse any
+database whose name does not end in `_test`.
 
 Frontend:
 
