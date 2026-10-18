@@ -59,7 +59,7 @@ class ReviewGateTests(unittest.TestCase):
         with patch.dict(gate.os.environ, {"AI_REVIEW_MODEL": "chosen-model"}, clear=True):
             self.assertEqual(gate.model_name(), "chosen-model")
 
-    def test_sensitive_pr_passes_check_without_ai_review_or_auto_merge(self):
+    def test_sensitive_pr_always_receives_ai_review(self):
         sha = "a" * 40
         pr = {"state": "open", "draft": False, "base": {"ref": "main"},
               "head": {"sha": sha, "repo": {"full_name": "owner/repo"}},
@@ -73,8 +73,9 @@ class ReviewGateTests(unittest.TestCase):
             with patch.dict(gate.os.environ, env, clear=True), \
                     patch.object(gate, "github", side_effect=[pr, files]), \
                     patch.object(gate, "ask_model") as model:
-                self.assertEqual(gate.main(), 0)
-            model.assert_not_called()
+                model.return_value = {"verdict": "uncertain", "findings": [{"severity": "high", "path": "AGENTS.md", "evidence": "needs context"}]}
+                self.assertEqual(gate.main(), 1)
+            model.assert_called_once()
             self.assertEqual(out.read_text(encoding="utf-8"), "eligible=false\n")
 
 
