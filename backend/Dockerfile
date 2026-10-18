@@ -7,6 +7,9 @@ WORKDIR /app
 
 COPY pyproject.toml ./
 COPY app ./app
+COPY alembic.ini ./
+COPY alembic ./alembic
+COPY scripts ./scripts
 RUN python -m pip install --no-cache-dir .
 
 EXPOSE 8000

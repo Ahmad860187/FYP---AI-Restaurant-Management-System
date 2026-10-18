@@ -95,6 +95,8 @@ Application foundation checks are:
     npm test
     npm run build
 
+Backend schema tests need PostgreSQL via `TEST_DATABASE_URL` (see README "Database"); without it they are skipped locally, so report skipped tests as not run.
+
 These commands verify the proposed SCRUM-127 foundation. They do not make ADR-0001 accepted or prove the restaurant workflow is implemented.
 
 No paid cloud services, production deploys, external messages, Jira scope changes, or secret-bearing operations without separate authorization. The narrowly scoped routine status transitions above are pre-authorized only after this policy is approved. Use least privilege, synthetic data and development fixtures. Security/privacy decisions must be documented and reviewed.
