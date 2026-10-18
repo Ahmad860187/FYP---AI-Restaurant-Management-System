@@ -58,7 +58,7 @@ Team: Ahmad (GitHub Ahmad860187, Claude/ChatGPT), Sidra (sidrasmadi, Claude), Sl
 - One task owner and one active writer per branch. Always identify the Jira key and acceptance criteria before implementing.
 - Work on a focused branch based on current main, such as feature/SCRUM-129-api-contract. Never push to main or modify another person's branch.
 - PRs target main, contain the Jira key and canonical issue URL, explain change/tests/risks, and link an ADR when making an architectural decision.
-- Another human teammate reviews the latest PR revision. Agents may analyze code and suggest comments, but never approve as a human, merge on their own, mark Jira Done, or claim manual acceptance.
+- One independent automated AI review gate evaluates each ready PR against the latest commit and available evidence. A passing AI gate plus required CI/checks authorizes the trusted automation to merge without a per-PR human approval. An agent must not impersonate a human GitHub review. Human acceptance of Jira Done and consequential product or deployment decisions remain separate.
 - Record reusable findings in the PR, Jira issue, ADR or docs; private AI chat histories are not a shared source of truth.
 - Protect working trees and uncommitted files. Do not reset, force-push, delete work or rewrite unrelated files without explicit authorization.
 
@@ -72,7 +72,7 @@ Once this policy is merged, the **assigned task owner's** authorized Claude/Chat
 
 Before each transition, re-read the live Jira issue and verify its key, assignee, current status, evidence and allowed workflow transition. Use the Jira transition API rather than pretending a GitHub notification changed Jira. Log what changed and why. If the assigned owner, evidence, permissions, reviewer or transition is unclear, **do not change the issue: ask the owner**.
 
-**Human authority remains mandatory** for moving issues to or out of **Done**, accepting task outcomes, changing Jira scope, priority, estimate, assignee or sprint, re-opening completed work, approving architectural/product decisions, PR approval/merge and production deployment. A passing check or merged PR never automatically means Done. Do not bulk-change historical statuses or perform status updates on other owners' tasks.
+**Human authority remains mandatory** for moving issues to or out of **Done**, accepting task outcomes, changing Jira scope, priority, estimate, assignee or sprint, re-opening completed work, approving architectural/product decisions and production deployment. Routine PR review and merge are delegated to the trusted automated gate once configured and passing. A passing check or merged PR never automatically means Done. Do not bulk-change historical statuses or perform status updates on other owners' tasks.
 
 **These are permissions for an assistant invoked by a teammate, not a background agent or automatic GitHub/Jira/Slack automation.** A draft PR is normally still In Progress; do not transition it to In Review merely because it exists. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -104,9 +104,9 @@ No paid cloud services, production deploys, external messages, Jira scope change
 1. State the Jira key, goal, constraints, dependencies and unresolved assumptions.
 2. If the approach is uncertain, deliver research/ADR first, with an explicit approval checkpoint.
 3. Implement on an isolated branch, run checks and open a focused PR.
-4. Reviewer (human and optionally their own AI assistant) leaves actionable findings on the PR.
-5. Author and their assistant address findings and repeat checks.
-6. Independent human approves. Merge only via the agreed protected-branch process.
+4. An independent AI review gate inspects the latest PR diff and emits a pass/fail decision with actionable findings. CI is checked separately.
+5. Author and their assistant address findings and repeat checks after each push.
+6. The trusted workflow merges automatically only after a passing AI review and all protected-branch checks. Do not represent this as a human approval.
 7. Human confirms Jira acceptance criteria and moves the issue to Done. Merged code alone is not business/product acceptance; an authorized assistant may make only the earlier routine transitions.
 
 ## AI-assisted planning for future sprints
