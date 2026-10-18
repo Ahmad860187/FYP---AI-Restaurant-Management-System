@@ -31,6 +31,8 @@ The first Jira foundation tasks (SCRUM-126 to SCRUM-132) cover architecture sele
 
 ## Run the application foundation
 
+The original frontend design for SCRUM-131 is available as an interactive sample-data preview. See the [design, screenshots and review limitations](docs/design/SCRUM-131/README.md). Start the frontend below and open `/#/menu`, `/#/orders/new` or `/#/kitchen`. No live order is submitted by this draft.
+
 ### Option 1: Docker Compose
 
 Install Docker with Compose, then run from the repository root:
