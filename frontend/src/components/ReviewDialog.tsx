@@ -6,7 +6,6 @@ export function ReviewDialog({
   lines,
   service,
   table,
-  note,
   currency,
   submitting,
   errors,
@@ -16,7 +15,6 @@ export function ReviewDialog({
   lines: CartLine[]
   service: string
   table: string
-  note: string
   currency: string
   submitting: boolean
   errors: string[]
@@ -66,10 +64,13 @@ export function ReviewDialog({
         {service === 'Dine in' ? ' · Table ' + table : ''}
       </p>
       <ul className="review-lines">
-        {lines.map(({ item, quantity }) => (
-          <li key={item.id}>
+        {lines.map(({ key, item, quantity, notes }) => (
+          <li key={key}>
             <span>
               <b>{quantity} ×</b> {item.name}
+              {notes.trim() && (
+                <small className="line-note">{notes.trim()}</small>
+              )}
             </span>
             <strong>
               {formatCents(
@@ -80,12 +81,6 @@ export function ReviewDialog({
           </li>
         ))}
       </ul>
-      {note && (
-        <div className="review-note">
-          <span className="eyebrow">ORDER NOTE</span>
-          <p>{note}</p>
-        </div>
-      )}
       <div className="total-row">
         <span>Estimated subtotal</span>
         <strong>{formatCents(subtotalCents(lines), currency)}</strong>

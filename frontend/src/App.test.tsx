@@ -237,6 +237,93 @@ describe('menu and order workspace', () => {
     expect(screen.getByText('Takeaway order')).toBeInTheDocument()
   })
 
+  it('sends separate lines when the same dish has its own kitchen note', async () => {
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Hummus & warm pita' })
+    const order = within(
+      screen.getByRole('complementary', { name: /current order/i }),
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add Hummus & warm pita' }),
+    )
+    fireEvent.change(
+      order.getByLabelText('Kitchen note for Hummus & warm pita'),
+      { target: { value: 'no garlic' } },
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add Hummus & warm pita' }),
+    )
+    expect(order.getAllByRole('listitem')).toHaveLength(2)
+    expect(
+      order.getByLabelText('Hummus & warm pita (no garlic) quantity'),
+    ).toHaveTextContent('1')
+
+    fireEvent.click(order.getByRole('button', { name: /review order/i }))
+    expect(
+      within(screen.getByRole('dialog')).getByText('no garlic'),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Place order' }))
+    expect(await screen.findByText(/Order #1 saved/)).toBeInTheDocument()
+    const [, request] = fetchMock.mock.calls.find(
+      ([, init]) => init?.method === 'POST',
+    )!
+    expect(JSON.parse(request.body).lines).toEqual([
+      { menu_item_id: hummusId, quantity: 1, notes: 'no garlic' },
+      { menu_item_id: hummusId, quantity: 1 },
+    ])
+  })
+
+  it('names a dish the server reports unavailable and refreshes the menu', async () => {
+    let menuCalls = 0
+    fetchMock.mockImplementation(
+      async (_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method === 'POST') {
+          return new Response(
+            JSON.stringify({
+              code: 'menu_item_unavailable',
+              message: 'One or more menu items are unavailable.',
+              details: [
+                {
+                  location: ['body', 'lines', 0, 'menu_item_id'],
+                  code: 'menu_item_unavailable',
+                  message: 'Unavailable',
+                },
+              ],
+            }),
+            { status: 422 },
+          )
+        }
+        menuCalls++
+        const items = menu.items.map((item) =>
+          menuCalls > 1 && item.id === hummusId
+            ? { ...item, available: false }
+            : item,
+        )
+        return new Response(JSON.stringify({ ...menu, items }), {
+          status: 200,
+        })
+      },
+    )
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Hummus & warm pita' })
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add Hummus & warm pita' }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: /review order/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Place order' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Hummus & warm pita is no longer available.',
+    )
+    await vi.waitFor(() => expect(menuCalls).toBe(2))
+    const order = within(
+      screen.getByRole('complementary', { name: /current order/i }),
+    )
+    await vi.waitFor(() =>
+      expect(order.getByText('A good meal starts here.')).toBeInTheDocument(),
+    )
+  })
+
   it('renders the kitchen placeholder and recovers from unknown routes', () => {
     window.location.hash = '/kitchen'
     const { unmount } = render(<App />)

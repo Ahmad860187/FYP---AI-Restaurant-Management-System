@@ -76,8 +76,9 @@ README. Record observed commands and results in the SCRUM-132 PR.
   status transitions, but this frontend does not display them. Live updates,
   measured station timing targets and the 45-second order-entry target have
   not been validated by this walkthrough.
-- One kitchen note entered in this UI is applied to every line in that order.
-  The backend supports line-specific notes; per-line editing is future UI work.
+- Kitchen notes are per line (SCRUM-131 follow-up, PR #16). Adding a dish
+  increments its line without a note; once a line has a note, adding the same
+  dish starts a separate line, as the contract allows.
 - The server is authoritative for prices and the final total. Taxes, service
   charges, payment and refunds are outside this slice.
 

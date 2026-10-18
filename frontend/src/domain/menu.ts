@@ -13,12 +13,24 @@ export interface MenuItem {
   art?: ArtKind
   accent: string
 }
+/**
+ * One order line. Lines stay separate as sent (SCRUM-129 contract): the same dish
+ * can appear twice, e.g. once plain and once with its own kitchen note.
+ */
 export interface CartLine {
+  key: string
   item: MenuItem
   quantity: number
+  notes: string
 }
 export const MAX_QUANTITY = 99
 export const MAX_ORDER_LINES = 50
+export const MAX_NOTES_LENGTH = 140
+
+let lineCounter = 0
+const newLineKey = () => 'line-' + ++lineCounter
+const plainLine = (lines: CartLine[], itemId: string) =>
+  lines.find((line) => line.item.id === itemId && !line.notes.trim())
 
 export function menuItems(menu: ApiMenu): MenuItem[] {
   const categoryNames = new Map(menu.categories.map((c) => [c.id, c.name]))
@@ -28,38 +40,62 @@ export function menuItems(menu: ApiMenu): MenuItem[] {
     description: item.description || '',
     category: categoryNames.get(item.category_id) || 'Other',
     price: item.price,
-    allergens: item.allergens,
+    allergens: item.allergens ?? [],
     available: item.available,
     art: menuArt[item.name]?.art,
     accent: menuArt[item.name]?.accent || 'sage',
   }))
 }
 
+/** Whether `addItem` would change the order (available and under the limits). */
+export function canAdd(lines: CartLine[], item: MenuItem): boolean {
+  if (!item.available) return false
+  const plain = plainLine(lines, item.id)
+  return plain ? plain.quantity < MAX_QUANTITY : lines.length < MAX_ORDER_LINES
+}
+
+/** Adds one to the dish's line without a note, or starts a new line. */
 export function addItem(lines: CartLine[], item: MenuItem): CartLine[] {
-  if (!item.available) return lines
-  if (!lines.some((line) => line.item.id === item.id)) {
-    return lines.length < MAX_ORDER_LINES
-      ? [...lines, { item, quantity: 1 }]
-      : lines
+  if (!canAdd(lines, item)) return lines
+  const plain = plainLine(lines, item.id)
+  if (!plain) {
+    return [...lines, { key: newLineKey(), item, quantity: 1, notes: '' }]
   }
   return lines.map((line) =>
-    line.item.id === item.id
-      ? { ...line, quantity: Math.min(MAX_QUANTITY, line.quantity + 1) }
-      : line,
+    line === plain ? { ...line, quantity: line.quantity + 1 } : line,
   )
 }
 export function changeQuantity(
   lines: CartLine[],
-  id: string,
+  key: string,
   delta: number,
 ): CartLine[] {
   return lines
     .map((line) =>
-      line.item.id === id
+      line.key === key
         ? { ...line, quantity: Math.min(MAX_QUANTITY, line.quantity + delta) }
         : line,
     )
     .filter((line) => line.quantity > 0)
+}
+export function setLineNotes(
+  lines: CartLine[],
+  key: string,
+  notes: string,
+): CartLine[] {
+  return lines.map((line) =>
+    line.key === key
+      ? { ...line, notes: notes.slice(0, MAX_NOTES_LENGTH) }
+      : line,
+  )
+}
+export function removeLine(lines: CartLine[], key: string): CartLine[] {
+  return lines.filter((line) => line.key !== key)
+}
+export function quantityOf(lines: CartLine[], itemId: string): number {
+  return lines
+    .filter((line) => line.item.id === itemId)
+    .reduce((total, line) => total + line.quantity, 0)
 }
 export function cents(amount: string): bigint {
   if (!/^(0|[1-9]\d*)\.\d{2}$/.test(amount)) {
@@ -91,13 +127,12 @@ export function orderBody(
   lines: CartLine[],
   service: 'Dine in' | 'Takeaway',
   table: string,
-  note: string,
 ): OrderBody {
   const shared = {
-    lines: lines.map(({ item, quantity }) => ({
+    lines: lines.map(({ item, quantity, notes }) => ({
       menu_item_id: item.id,
       quantity,
-      ...(note.trim() ? { notes: note.trim() } : {}),
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
     })),
   }
   return service === 'Dine in'

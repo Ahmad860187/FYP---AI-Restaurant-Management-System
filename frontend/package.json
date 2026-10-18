@@ -12,7 +12,9 @@
     "lint": "eslint . --max-warnings=0",
     "format": "prettier --check .",
     "format:write": "prettier --write .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "api:types": "npx --yes openapi-typescript@7.13.0 ../docs/api/openapi.json --output src/api/schema.d.ts",
+    "api:check": "npx --yes openapi-typescript@7.13.0 ../docs/api/openapi.json --output src/api/schema.d.ts --check"
   },
   "dependencies": {
     "react": "19.3.1",

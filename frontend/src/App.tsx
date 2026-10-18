@@ -6,13 +6,19 @@ import { Icon } from './components/Icon'
 import { ReviewDialog } from './components/ReviewDialog'
 import {
   addItem,
+  canAdd,
   cents,
   changeQuantity,
   formatCents,
+  MAX_NOTES_LENGTH,
+  MAX_ORDER_LINES,
   MAX_QUANTITY,
   menuItems,
   money,
   orderBody,
+  quantityOf,
+  removeLine,
+  setLineNotes,
   subtotalCents,
 } from './domain/menu'
 import type { CartLine, MenuItem } from './domain/menu'
@@ -22,6 +28,12 @@ const subscribeRoute = (callback: () => void) => {
   return () => window.removeEventListener('hashchange', callback)
 }
 const getRoute = () => window.location.hash.slice(1) || '/menu'
+const UNAVAILABLE_CODES = ['menu_item_unavailable', 'menu_item_not_found']
+
+function lineLabel(line: CartLine): string {
+  const notes = line.notes.trim()
+  return line.item.name + (notes ? ' (' + notes + ')' : '')
+}
 
 function App() {
   const route = useSyncExternalStore(subscribeRoute, getRoute)
@@ -34,7 +46,6 @@ function App() {
   const [lines, setLines] = useState<CartLine[]>([])
   const [service, setService] = useState<'Dine in' | 'Takeaway'>('Dine in')
   const [table, setTable] = useState('T12')
-  const [note, setNote] = useState('')
   const [reviewing, setReviewing] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string[]>([])
@@ -87,16 +98,19 @@ function App() {
   )
 
   function add(item: MenuItem) {
-    if (!item.available) return
+    if (!canAdd(lines, item)) {
+      setAnnouncement(
+        !item.available
+          ? item.name + ' is not available right now.'
+          : lines.length >= MAX_ORDER_LINES
+            ? 'An order can have at most ' + MAX_ORDER_LINES + ' lines.'
+            : 'Maximum quantity per line is ' + MAX_QUANTITY + '.',
+      )
+      return
+    }
     setConfirmed(null)
-    const current =
-      lines.find((line) => line.item.id === item.id)?.quantity ?? 0
     setLines((previous) => addItem(previous, item))
-    setAnnouncement(
-      current >= MAX_QUANTITY
-        ? 'Maximum quantity is ' + MAX_QUANTITY + '.'
-        : item.name + ' added to your order.',
-    )
+    setAnnouncement(item.name + ' added to your order.')
   }
 
   async function submitOrder() {
@@ -105,7 +119,7 @@ function App() {
       setSubmitError(['Enter a table label before placing this dine-in order.'])
       return
     }
-    const body = orderBody(lines, service, table, note)
+    const body = orderBody(lines, service, table)
     const serialized = JSON.stringify(body)
     const key =
       attempt.current?.body === serialized
@@ -119,11 +133,26 @@ function App() {
       setConfirmed(saved)
       setReviewing(false)
       setLines([])
-      setNote('')
       attempt.current = null
       setAnnouncement(`Order ${saved.display_number} saved successfully.`)
     } catch (error) {
-      if (error instanceof ApiFailure) {
+      if (
+        error instanceof ApiFailure &&
+        UNAVAILABLE_CODES.includes(error.code)
+      ) {
+        // Name each dish the server refused, then refresh the menu; the reload
+        // drops dishes that are no longer available from this draft.
+        setSubmitError([
+          'Part of this order can’t be made right now.',
+          ...error.details.map(
+            (detail) =>
+              (lines[Number(detail.location[2])]?.item.name ?? 'An item') +
+              ' is no longer available.',
+          ),
+          'It has been removed from your order. Review the order and place it again.',
+        ])
+        setReloadToken((value) => value + 1)
+      } else if (error instanceof ApiFailure) {
         setSubmitError([
           error.message,
           ...error.details.map((detail) => detail.message),
@@ -364,9 +393,7 @@ function App() {
                 )}
                 <div className="menu-grid">
                   {filtered.map((item) => {
-                    const inCart =
-                      lines.find((line) => line.item.id === item.id)
-                        ?.quantity ?? 0
+                    const inCart = quantityOf(lines, item.id)
                     return (
                       <article
                         key={item.id}
@@ -400,9 +427,7 @@ function App() {
                                 'add-button' + (inCart ? ' has-items' : '')
                               }
                               aria-label={'Add ' + item.name}
-                              disabled={
-                                !item.available || inCart >= MAX_QUANTITY
-                              }
+                              disabled={!canAdd(lines, item)}
                               onClick={() => add(item)}
                             >
                               {inCart > 0 && <span>{inCart}</span>}
@@ -502,84 +527,90 @@ function App() {
                   </div>
                 ) : (
                   <ul className="cart-lines">
-                    {lines.map(({ item, quantity: count }) => (
-                      <li key={item.id}>
-                        <div className={'cart-art ' + item.accent}>
-                          {item.art ? (
-                            <FoodArt kind={item.art} />
-                          ) : (
-                            <Icon name="menu" size={24} />
-                          )}
-                        </div>
-                        <div className="cart-item-details">
-                          <h3>{item.name}</h3>
-                          <span className="small muted">
-                            {money(item.price)} each
-                          </span>
-                          <div className="quantity-control">
-                            <button
-                              aria-label={'Decrease ' + item.name}
-                              onClick={() =>
-                                setLines((previous) =>
-                                  changeQuantity(previous, item.id, -1),
-                                )
-                              }
-                            >
-                              <Icon name="minus" size={14} />
-                            </button>
-                            <span aria-label={item.name + ' quantity'}>
-                              {count}
+                    {lines.map((line) => {
+                      const { item, quantity: count } = line
+                      const label = lineLabel(line)
+                      return (
+                        <li key={line.key}>
+                          <div className={'cart-art ' + item.accent}>
+                            {item.art ? (
+                              <FoodArt kind={item.art} />
+                            ) : (
+                              <Icon name="menu" size={24} />
+                            )}
+                          </div>
+                          <div className="cart-item-details">
+                            <h3>{item.name}</h3>
+                            <span className="small muted">
+                              {money(item.price)} each
                             </span>
+                            <div className="quantity-control">
+                              <button
+                                aria-label={'Decrease ' + label}
+                                onClick={() =>
+                                  setLines((previous) =>
+                                    changeQuantity(previous, line.key, -1),
+                                  )
+                                }
+                              >
+                                <Icon name="minus" size={14} />
+                              </button>
+                              <span aria-label={label + ' quantity'}>
+                                {count}
+                              </span>
+                              <button
+                                aria-label={'Increase ' + label}
+                                disabled={count >= MAX_QUANTITY}
+                                onClick={() =>
+                                  setLines((previous) =>
+                                    changeQuantity(previous, line.key, 1),
+                                  )
+                                }
+                              >
+                                <Icon name="plus" size={14} />
+                              </button>
+                            </div>
+                            <input
+                              className="line-note-input"
+                              aria-label={'Kitchen note for ' + item.name}
+                              placeholder="Kitchen note for this line (optional)"
+                              maxLength={MAX_NOTES_LENGTH}
+                              value={line.notes}
+                              onChange={(event) =>
+                                setLines((previous) =>
+                                  setLineNotes(
+                                    previous,
+                                    line.key,
+                                    event.target.value,
+                                  ),
+                                )
+                              }
+                            />
+                          </div>
+                          <div className="cart-item-end">
+                            <strong>
+                              {formatCents(
+                                cents(item.price.amount) * BigInt(count),
+                                currency,
+                              )}
+                            </strong>
                             <button
-                              aria-label={'Increase ' + item.name}
-                              disabled={count >= MAX_QUANTITY}
+                              className="remove-button"
+                              aria-label={'Remove ' + label}
                               onClick={() =>
                                 setLines((previous) =>
-                                  changeQuantity(previous, item.id, 1),
+                                  removeLine(previous, line.key),
                                 )
                               }
                             >
-                              <Icon name="plus" size={14} />
+                              <Icon name="close" size={15} />
                             </button>
                           </div>
-                        </div>
-                        <div className="cart-item-end">
-                          <strong>
-                            {formatCents(
-                              cents(item.price.amount) * BigInt(count),
-                              currency,
-                            )}
-                          </strong>
-                          <button
-                            className="remove-button"
-                            aria-label={'Remove ' + item.name}
-                            onClick={() =>
-                              setLines((previous) =>
-                                previous.filter(
-                                  (line) => line.item.id !== item.id,
-                                ),
-                              )
-                            }
-                          >
-                            <Icon name="close" size={15} />
-                          </button>
-                        </div>
-                      </li>
-                    ))}
+                        </li>
+                      )
+                    })}
                   </ul>
                 )}
-                <label className="order-note">
-                  <span>
-                    Kitchen note <small>Applied to each line · optional</small>
-                  </span>
-                  <textarea
-                    value={note}
-                    onChange={(event) => setNote(event.target.value)}
-                    maxLength={140}
-                    placeholder="Kitchen instruction for each item"
-                    rows={2}
-                  />
-                </label>
                 <div className="order-summary">
                   <div>
                     <span>
@@ -645,7 +676,6 @@ function App() {
           lines={lines}
           service={service}
           table={table}
-          note={note}
           currency={currency}
           submitting={submitting}
           errors={submitError}

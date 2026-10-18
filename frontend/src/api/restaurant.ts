@@ -1,3 +1,5 @@
+import type { components } from './schema'
+
 // The Vite development server proxies /api to the backend in local and Compose runs.
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(
   /\/$/,
@@ -8,62 +10,22 @@ const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(
 export const restaurantId =
   import.meta.env.VITE_RESTAURANT_ID || 'c8fc168c-b516-5055-8a32-7ab06d0332f6'
 
-export interface ApiMoney {
-  amount: string
-  currency: 'USD' | 'LBP'
-}
-
-export interface ApiMenu {
-  restaurant_id: string
-  currency: 'USD' | 'LBP'
-  categories: { id: string; name: string; sort_order: number }[]
-  items: {
-    id: string
-    category_id: string
-    sort_order: number
-    name: string
-    description: string | null
-    price: ApiMoney
-    available: boolean
-    allergens: string[]
-  }[]
-}
-
-export interface ApiOrder {
-  id: string
-  restaurant_id: string
-  display_number: string
-  channel: 'dine_in' | 'takeaway'
-  table_label: string | null
-  lines: {
-    id: string
-    menu_item_id: string
-    name: string
-    quantity: number
-    notes: string | null
-    unit_price: ApiMoney
-    line_total: ApiMoney
-    status: 'queued' | 'preparing' | 'ready' | 'served'
-  }[]
-  total: ApiMoney
-  created_at: string
-}
-
-export interface OrderBody {
-  channel: 'dine_in' | 'takeaway'
-  table_label?: string
-  lines: { menu_item_id: string; quantity: number; notes?: string }[]
-}
+// Contract types are generated from docs/api/openapi.json into ./schema.d.ts
+// (npm run api:types); CI fails if they drift (npm run api:check).
+type Schemas = components['schemas']
+export type ApiMoney = Schemas['Money']
+export type ApiMenu = Schemas['Menu']
+export type ApiOrder = Schemas['Order']
+export type OrderBody =
+  Schemas['DineInOrderCreate'] | Schemas['TakeawayOrderCreate']
+export type ApiErrorDetail = Schemas['ErrorDetail']
 
 export class ApiFailure extends Error {
   constructor(
     public readonly status: number,
     public readonly code: string,
     message: string,
-    public readonly details: {
-      location: (string | number)[]
-      message: string
-    }[] = [],
+    public readonly details: ApiErrorDetail[] = [],
   ) {
     super(message)
   }
@@ -72,11 +34,7 @@ export class ApiFailure extends Error {
 async function readResponse<T>(response: Response): Promise<T> {
   const body: unknown = await response.json().catch(() => null)
   if (!response.ok) {
-    const error = body as {
-      code?: string
-      message?: string
-      details?: { location: (string | number)[]; message: string }[]
-    } | null
+    const error = body as Partial<Schemas['ErrorResponse']> | null
     throw new ApiFailure(
       response.status,
       error?.code || 'request_failed',
