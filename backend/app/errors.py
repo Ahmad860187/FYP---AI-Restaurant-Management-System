@@ -1,6 +1,6 @@
 """One error envelope for every non-2xx response in the public API contract."""
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from http import HTTPStatus
 from typing import Any
 
@@ -74,20 +74,14 @@ async def _api_error(_: Request, exc: Exception) -> JSONResponse:
     )
 
 
-async def _validation_error(_: Request, exc: Exception) -> JSONResponse:
-    assert isinstance(exc, RequestValidationError)
-    details = [
-        ErrorDetail(location=list(error["loc"]), code=error["type"], message=error["msg"])
-        for error in exc.errors()
-    ]
-    return _envelope(
-        HTTPStatus.UNPROCESSABLE_ENTITY,
-        ErrorResponse(
-            code="validation_error",
-            message="The request does not match the API contract.",
-            details=details,
-        ),
-    )
+def _public_location(
+    location: Sequence[str | int], variant_tags: frozenset[str]
+) -> list[str | int]:
+    """Drop the request-variant tag Pydantic inserts, e.g. body/dine_in/lines -> body/lines."""
+
+    if len(location) > 1 and location[0] == "body" and location[1] in variant_tags:
+        return ["body", *location[2:]]
+    return list(location)
 
 
 async def _http_error(_: Request, exc: Exception) -> JSONResponse:
@@ -97,9 +91,34 @@ async def _http_error(_: Request, exc: Exception) -> JSONResponse:
     return _envelope(exc.status_code, ErrorResponse(code=code, message=str(exc.detail)))
 
 
-def install_error_handlers(app: FastAPI) -> None:
-    """Route framework and domain errors through the single ErrorResponse envelope."""
+def install_error_handlers(app: FastAPI, body_variant_tags: Collection[str] = ()) -> None:
+    """Route framework and domain errors through the single ErrorResponse envelope.
+
+    `body_variant_tags` are discriminator values of union request bodies (e.g. order
+    channels); they are removed from error locations so clients see stable field paths.
+    """
+
+    tags = frozenset(body_variant_tags)
+
+    async def validation_error(_: Request, exc: Exception) -> JSONResponse:
+        assert isinstance(exc, RequestValidationError)
+        details = [
+            ErrorDetail(
+                location=_public_location(error["loc"], tags),
+                code=error["type"],
+                message=error["msg"],
+            )
+            for error in exc.errors()
+        ]
+        return _envelope(
+            HTTPStatus.UNPROCESSABLE_ENTITY,
+            ErrorResponse(
+                code="validation_error",
+                message="The request does not match the API contract.",
+                details=details,
+            ),
+        )
 
     app.add_exception_handler(ApiError, _api_error)
-    app.add_exception_handler(RequestValidationError, _validation_error)
+    app.add_exception_handler(RequestValidationError, validation_error)
     app.add_exception_handler(StarletteHTTPException, _http_error)

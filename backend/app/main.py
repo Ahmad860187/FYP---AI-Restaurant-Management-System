@@ -8,6 +8,7 @@ from pydantic import BaseModel
 
 from app.errors import install_error_handlers
 from app.routers import kitchen, menu, orders
+from app.schemas.orders import OrderChannel
 
 API_PREFIX = "/api/v1"
 
@@ -25,7 +26,7 @@ app = FastAPI(
     summary="Foundation API for the restaurant management system",
     version="0.1.0",
 )
-install_error_handlers(app)
+install_error_handlers(app, body_variant_tags=[channel.value for channel in OrderChannel])
 for module in (menu, orders, kitchen):
     app.include_router(module.router, prefix=API_PREFIX)
 

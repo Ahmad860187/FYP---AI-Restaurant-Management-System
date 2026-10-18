@@ -1,13 +1,12 @@
 """Kitchen station view (US-019) and its real-time notification events."""
 
-from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, TypeAdapter
 
-from app.schemas.common import RequestModel
-from app.schemas.orders import LineStatus, OrderChannel
+from app.schemas.common import RequestModel, UtcDatetime
+from app.schemas.orders import DISPLAY_NUMBER_DESCRIPTION, LineStatus, OrderChannel
 
 
 class Station(BaseModel):
@@ -20,7 +19,10 @@ class TicketLine(BaseModel):
     name: str
     quantity: int
     notes: str | None = None
-    allergens: list[str] = Field(default_factory=list)
+    allergens: list[str] = Field(
+        default_factory=list,
+        description="Allergen labels captured when the order was placed, not live menu labels.",
+    )
     status: LineStatus
 
 
@@ -28,10 +30,10 @@ class KitchenTicket(BaseModel):
     """The lines of one order that are routed to one station."""
 
     order_id: UUID
-    display_number: str
+    display_number: str = Field(description=DISPLAY_NUMBER_DESCRIPTION)
     channel: OrderChannel
     table_label: str | None = None
-    placed_at: datetime
+    placed_at: UtcDatetime
     lines: list[TicketLine]
 
 
@@ -42,7 +44,7 @@ class StationQueue(BaseModel):
     """
 
     station_id: UUID
-    generated_at: datetime
+    generated_at: UtcDatetime
     tickets: list[KitchenTicket]
 
 
@@ -55,13 +57,13 @@ class LineStatusUpdate(RequestModel):
 class LineStatusChange(BaseModel):
     order_line_id: UUID
     status: LineStatus
-    updated_at: datetime
+    updated_at: UtcDatetime
 
 
 class TicketCreatedEvent(BaseModel):
     type: Literal["ticket.created"]
     event_id: UUID
-    occurred_at: datetime
+    occurred_at: UtcDatetime
     restaurant_id: UUID
     station_id: UUID
     ticket: KitchenTicket
@@ -70,7 +72,7 @@ class TicketCreatedEvent(BaseModel):
 class LineStatusChangedEvent(BaseModel):
     type: Literal["order_line.status_changed"]
     event_id: UUID
-    occurred_at: datetime
+    occurred_at: UtcDatetime
     restaurant_id: UUID
     station_id: UUID
     order_id: UUID

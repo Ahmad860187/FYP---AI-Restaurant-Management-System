@@ -10,10 +10,11 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from app.main import app
 from app.schemas.common import Currency, Money
-from app.schemas.kitchen import kitchen_event_adapter
+from app.schemas.kitchen import LineStatusChange, kitchen_event_adapter
 
 client = TestClient(app)
 
@@ -25,8 +26,12 @@ def line(quantity: Any = 1, **extra: Any) -> dict[str, Any]:
     return {"menu_item_id": str(uuid4()), "quantity": quantity, **extra}
 
 
-def order(**overrides: Any) -> dict[str, Any]:
+def dine_in(**overrides: Any) -> dict[str, Any]:
     return {"channel": "dine_in", "table_label": "T12", "lines": [line()], **overrides}
+
+
+def takeaway(**overrides: Any) -> dict[str, Any]:
+    return {"channel": "takeaway", "lines": [line()], **overrides}
 
 
 def post_order(body: dict[str, Any], key: str | None = None) -> Any:
@@ -34,15 +39,20 @@ def post_order(body: dict[str, Any], key: str | None = None) -> Any:
     return client.post(ORDERS, json=body, headers=headers)
 
 
-def assert_validation_error(response: Any, location: list[Any]) -> None:
+def new_key() -> str:
+    return str(uuid4())
+
+
+def locations(response: Any) -> list[list[Any]]:
     assert response.status_code == 422
     body = response.json()
     assert body["code"] == "validation_error"
-    assert location in [detail["location"] for detail in body["details"]]
+    return [detail["location"] for detail in body["details"]]
 
 
-def test_valid_order_passes_the_contract() -> None:
-    response = post_order(order(), key=str(uuid4()))
+@pytest.mark.parametrize("body", [dine_in(), takeaway()])
+def test_valid_orders_pass_the_contract(body: dict[str, Any]) -> None:
+    response = post_order(body, key=new_key())
 
     assert response.status_code == 501
     assert response.json()["code"] == "not_implemented"
@@ -52,70 +62,95 @@ def test_same_menu_item_may_appear_on_separate_lines() -> None:
     item = str(uuid4())
     lines = [{"menu_item_id": item, "quantity": 1}, {"menu_item_id": item, "quantity": 2}]
 
-    assert post_order(order(lines=lines), key=str(uuid4())).status_code == 501
-
-
-def test_takeaway_needs_no_table() -> None:
-    body = order(channel="takeaway")
-    del body["table_label"]
-
-    assert post_order(body, key=str(uuid4())).status_code == 501
+    assert post_order(dine_in(lines=lines), key=new_key()).status_code == 501
 
 
 def test_idempotency_key_is_required_and_must_be_a_uuid() -> None:
-    assert_validation_error(post_order(order()), ["header", "Idempotency-Key"])
-    assert_validation_error(post_order(order(), key="retry-1"), ["header", "Idempotency-Key"])
+    assert ["header", "Idempotency-Key"] in locations(post_order(dine_in()))
+    assert ["header", "Idempotency-Key"] in locations(post_order(dine_in(), key="retry-1"))
 
 
 @pytest.mark.parametrize("quantity", [0, -1, 100, 2.5, "2", True, None])
 def test_quantity_must_be_an_integer_from_1_to_99(quantity: Any) -> None:
-    response = post_order(order(lines=[line(quantity)]), key=str(uuid4()))
+    response = post_order(dine_in(lines=[line(quantity)]), key=new_key())
 
-    assert_validation_error(response, ["body", "lines", 0, "quantity"])
+    assert ["body", "lines", 0, "quantity"] in locations(response)
 
 
 @pytest.mark.parametrize("quantity", [1, 99])
 def test_quantity_bounds_are_inclusive(quantity: int) -> None:
-    assert post_order(order(lines=[line(quantity)]), key=str(uuid4())).status_code == 501
+    assert post_order(dine_in(lines=[line(quantity)]), key=new_key()).status_code == 501
 
 
 def test_order_needs_between_1_and_50_lines() -> None:
-    assert_validation_error(post_order(order(lines=[]), key=str(uuid4())), ["body", "lines"])
+    assert ["body", "lines"] in locations(post_order(dine_in(lines=[]), key=new_key()))
     too_many = [line() for _ in range(51)]
-    assert_validation_error(post_order(order(lines=too_many), key=str(uuid4())), ["body", "lines"])
-    assert post_order(order(lines=[line() for _ in range(50)]), key=str(uuid4())).status_code == 501
+    assert ["body", "lines"] in locations(post_order(dine_in(lines=too_many), key=new_key()))
+    assert post_order(dine_in(lines=[line() for _ in range(50)]), key=new_key()).status_code == 501
 
 
 def test_client_cannot_send_prices() -> None:
-    priced = order(lines=[line(unit_price={"amount": "0.01", "currency": "USD"})])
+    priced = dine_in(lines=[line(unit_price={"amount": "0.01", "currency": "USD"})])
 
-    assert_validation_error(
-        post_order(priced, key=str(uuid4())), ["body", "lines", 0, "unit_price"]
-    )
+    assert ["body", "lines", 0, "unit_price"] in locations(post_order(priced, key=new_key()))
 
 
 def test_dine_in_requires_a_table_label() -> None:
-    body = order()
+    body = dine_in()
     del body["table_label"]
 
-    assert_validation_error(post_order(body, key=str(uuid4())), ["body"])
+    assert ["body", "table_label"] in locations(post_order(body, key=new_key()))
+
+
+def test_takeaway_rejects_a_table_label() -> None:
+    response = post_order(takeaway(table_label="T12"), key=new_key())
+
+    assert ["body", "table_label"] in locations(response)
+
+
+@pytest.mark.parametrize("channel", [None, "delivery"])
+def test_channel_must_be_dine_in_or_takeaway(channel: str | None) -> None:
+    body = dine_in(channel=channel)
+    if channel is None:
+        del body["channel"]
+
+    assert ["body"] in locations(post_order(body, key=new_key()))
 
 
 def test_notes_are_limited_to_140_characters() -> None:
-    response = post_order(order(lines=[line(notes="x" * 141)]), key=str(uuid4()))
+    response = post_order(dine_in(lines=[line(notes="x" * 141)]), key=new_key())
 
-    assert_validation_error(response, ["body", "lines", 0, "notes"])
+    assert ["body", "lines", 0, "notes"] in locations(response)
 
 
 def test_every_schema_problem_is_reported_together() -> None:
-    body = order(lines=[line(0), line(100)])
+    body = dine_in(lines=[line(0), line(100)])
+    del body["table_label"]
 
-    details = post_order(body).json()["details"]
+    found = locations(post_order(body))
 
-    locations = [detail["location"] for detail in details]
-    assert ["body", "lines", 0, "quantity"] in locations
-    assert ["body", "lines", 1, "quantity"] in locations
-    assert ["header", "Idempotency-Key"] in locations
+    for expected in (
+        ["body", "table_label"],
+        ["body", "lines", 0, "quantity"],
+        ["body", "lines", 1, "quantity"],
+        ["header", "Idempotency-Key"],
+    ):
+        assert expected in found
+
+
+def test_openapi_encodes_the_channel_variants() -> None:
+    document = app.openapi()
+    body = document["paths"]["/api/v1/restaurants/{restaurant_id}/orders"]["post"]["requestBody"]
+    schema = body["content"]["application/json"]["schema"]
+    schemas = document["components"]["schemas"]
+
+    assert schema["discriminator"]["propertyName"] == "channel"
+    assert {variant["$ref"].rsplit("/", 1)[1] for variant in schema["oneOf"]} == {
+        "DineInOrderCreate",
+        "TakeawayOrderCreate",
+    }
+    assert "table_label" in schemas["DineInOrderCreate"]["required"]
+    assert "table_label" not in schemas["TakeawayOrderCreate"]["properties"]
 
 
 @pytest.mark.parametrize("status", ["queued", "cancelled", "READY"])
@@ -124,7 +159,7 @@ def test_kitchen_can_only_advance_to_preparing_ready_or_served(status: str) -> N
         f"/api/v1/restaurants/{RESTAURANT}/order-lines/{uuid4()}", json={"status": status}
     )
 
-    assert_validation_error(response, ["body", "status"])
+    assert ["body", "status"] in locations(response)
 
 
 @pytest.mark.parametrize(
@@ -146,7 +181,7 @@ def test_read_routes_exist_but_are_not_implemented_yet(path: str) -> None:
 def test_malformed_restaurant_id_is_a_validation_error() -> None:
     response = client.get("/api/v1/restaurants/not-a-uuid/menu")
 
-    assert_validation_error(response, ["path", "restaurant_id"])
+    assert ["path", "restaurant_id"] in locations(response)
 
 
 def test_unknown_route_uses_the_error_envelope() -> None:
@@ -156,15 +191,33 @@ def test_unknown_route_uses_the_error_envelope() -> None:
     assert response.json()["code"] == "not_found"
 
 
-def test_money_serializes_as_exact_decimal_string() -> None:
-    assert Money(amount=Decimal("12.50"), currency=Currency.USD).model_dump(mode="json") == {
-        "amount": "12.50",
-        "currency": "USD",
-    }
-    assert Money(amount=Decimal("1E+5"), currency=Currency.LBP).model_dump(mode="json") == {
-        "amount": "100000",
-        "currency": "LBP",
-    }
+@pytest.mark.parametrize(
+    ("amount", "serialized"),
+    [("12.5", "12.50"), ("13", "13.00"), ("1E+5", "100000.00"), ("0", "0.00")],
+)
+def test_money_serializes_with_exactly_two_decimals(amount: str, serialized: str) -> None:
+    money = Money(amount=Decimal(amount), currency=Currency.USD)
+
+    assert money.model_dump(mode="json") == {"amount": serialized, "currency": "USD"}
+
+
+@pytest.mark.parametrize("amount", ["-0.01", "NaN", "Infinity", "-Infinity", "1.005", "1E+12"])
+def test_money_rejects_negative_non_finite_and_out_of_scale_amounts(amount: str) -> None:
+    with pytest.raises(ValidationError):
+        Money(amount=Decimal(amount), currency=Currency.LBP)
+
+
+def test_timestamps_are_normalized_to_utc() -> None:
+    change = LineStatusChange(
+        order_line_id=uuid4(), status="ready", updated_at="2026-10-18T15:00:00+03:00"
+    )
+
+    assert change.model_dump(mode="json")["updated_at"] == "2026-10-18T12:00:00Z"
+
+
+def test_naive_timestamps_are_rejected() -> None:
+    with pytest.raises(ValidationError):
+        LineStatusChange(order_line_id=uuid4(), status="ready", updated_at="2026-10-18T12:00:00")
 
 
 def test_kitchen_events_are_discriminated_by_type() -> None:

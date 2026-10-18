@@ -18,6 +18,14 @@ Status: **proposed in the SCRUM-129 PR**; binding only after independent human r
 |---|---|---|
 | Contract approach (open question in ADR-0001) | **Code-first with a committed snapshot.** Pydantic schemas and route signatures are the contract; `docs/api/*.json` is generated from them and committed; `backend/tests/test_contract_snapshot.py` fails CI when they drift. Chosen over hand-written YAML because FastAPI never reproduces hand-written YAML exactly, so conformance would need extra tooling and two copies kept in sync. | Ahmad, 2026-10-18 |
 | Repeated items and quantities (open between PR #9 and PR #10) | **Lines stay separate as sent**; the same menu item may appear on several lines (e.g. different notes). Quantity is an integer **1–99** per line (typo guard); **1–50 lines** per order. The UI may group identical lines for display only. | Ahmad, 2026-10-18 |
+| Menu currency (Sidra, PR #12 review) | **One menu currency per restaurant** (USD in Sprint 1), stored on the restaurant. All menu prices and order totals use it; showing a second currency is a later, explicit feature. | Ahmad, 2026-10-18 |
+| Idempotency details (Sidra) | Compare the **validated, normalized** request, not raw bytes. A rejected (422) request does **not** consume its key. Concurrent identical retries all get the one created order. A replay returns the order's **current** state. Stored as `idempotency_key` + `request_hash` columns on `orders`. | Ahmad, 2026-10-18 |
+| `display_number` scope (Sidra) | **Per restaurant per business day**, starting at 1, sent as a string. The business day rolls over at **04:00** in the restaurant's timezone (default `Asia/Beirut`) so late services do not restart mid-shift. | Ahmad, 2026-10-18 |
+| Allergens on kitchen tickets (Sidra) | **Snapshot** the labels on each order line when the order is placed; the kitchen sees what the guest ordered against. | Ahmad, 2026-10-18 |
+| `cancelled` line status (Sidra) | **Not in the contract.** The database drops it too; it returns with a reviewed void/cancel flow (US-071). | Ahmad, 2026-10-18 |
+| Money precision (Sidra) | Every amount is exactly **2 decimal places** (matches `NUMERIC(14,2)`), at most 12 whole digits. | Ahmad, 2026-10-18 |
+| Item order (Sidra) | `MenuItem.sort_order` orders items within a category. | Ahmad, 2026-10-18 |
+| Dine-in vs takeaway body (Theana, PR #12 review) | `POST /orders` takes two body variants discriminated by `channel`: `dine_in` (requires `table_label`) and `takeaway` (rejects it), so generated clients know the rule. | Ahmad, 2026-10-18 |
 
 Everything else below is a proposal within ADR-0001 for reviewers to challenge.
 
@@ -32,15 +40,16 @@ Everything else below is a proposal within ADR-0001 for reviewers to challenge.
 
 - **Base path** `/api/v1`. Health stays at `/health`.
 - **Tenancy:** every resource lives under `/restaurants/{restaurant_id}` (ADR-0001: every restaurant-owned row carries `restaurant_id`, every query filters by it). Authentication and roles are out of scope until their own ADR; then the server must check the caller may access that restaurant.
-- **Identifiers** are UUID strings. **Timestamps** are RFC 3339 with timezone (UTC).
-- **Money** is `{"amount": "12.50", "currency": "USD"}`: an exact decimal **string** plus an ISO 4217 code (`USD` or `LBP`). The server computes all prices and totals with `Decimal`; requests never contain prices (request bodies reject unknown fields).
-- **Errors** always use one envelope: `{"code": "...", "message": "...", "details": [{"location": [...], "code": "...", "message": "..."}]}`. Clients branch on `code`, never on `message`.
+- **Identifiers** are UUID strings.
+- **Timestamps** are timezone-aware RFC 3339 instants, always serialized in **UTC with a `Z` suffix** (e.g. `2026-10-18T12:00:00Z`). Naive datetimes are rejected by the models, so no timestamp can leave the server without a timezone. Business-day logic (e.g. `display_number`) uses the restaurant's timezone.
+- **Money** is `{"amount": "12.50", "currency": "USD"}`: an exact decimal **string** with exactly 2 decimals plus an ISO 4217 code (`USD` or `LBP`). The models themselves reject negative, `NaN`, infinite and over-precise amounts. The server computes all prices and totals with `Decimal`; requests never contain prices (request bodies reject unknown fields).
+- **Errors** always use one envelope: `{"code": "...", "message": "...", "details": [{"location": [...], "code": "...", "message": "..."}]}`. Clients branch on `code`, never on `message`. Locations are field paths such as `["body", "lines", 0, "quantity"]`; the body-variant tag (`dine_in`/`takeaway`) is not part of them.
 
 ### Error codes
 
 | HTTP | `code` | When |
 |---|---|---|
-| 422 | `validation_error` | Request breaks the schema. **All** schema problems are listed together; `details[].code` is the Pydantic error type (e.g. `greater_than_equal`, `missing`, `extra_forbidden`). |
+| 422 | `validation_error` | Request breaks the schema. **All** schema problems are listed together (e.g. a missing dine-in `table_label`, bad line quantities and a missing `Idempotency-Key` in one response); `details[].code` is the Pydantic error type (e.g. `greater_than_equal`, `missing`, `extra_forbidden`). Only a missing or unknown `channel` stops body checks early, because the variant cannot be chosen. |
 | 422 | `menu_item_not_found` | A line references no item of this restaurant. One detail per failing line at `["body", "lines", i, "menu_item_id"]`. |
 | 422 | `menu_item_unavailable` | A line references an unavailable item (US-001). Same location rule. |
 | 404 | `restaurant_not_found`, `order_not_found`, `station_not_found`, `order_line_not_found`, `not_found` | Resource or route does not exist. |
@@ -72,16 +81,21 @@ Idempotency-Key: 6f1c2a3e-8a4b-4c1d-9e2f-0a1b2c3d4e5f
            {"menu_item_id": "…", "quantity": 1}]}
 ```
 
-- `channel` is `dine_in` (requires `table_label`, 1–20 chars) or `takeaway`. Pickup and delivery come later (OP-02).
+- `channel` selects the body variant: `dine_in` requires `table_label` (1–20 chars); `takeaway` must not send one. Pickup and delivery come later (OP-02).
 - `notes` is optional, 1–140 characters.
-- **201** returns the created `Order` with server prices (`unit_price`, `line_total`, `total`), each line's `status` (`queued`) and a short `display_number` for staff screens. `total` is the sum of line totals; tax and service charges are not modelled yet.
-- **Idempotency** (ADR-0001 H6a): the client creates one UUID per order attempt and reuses it for every retry, including retries from an offline outbox. Same key and same body → **200** with the original order, never a duplicate. Same key, different body → **409** `idempotency_key_reused`. The server stores the key with a hash of the body, scoped to the restaurant.
+- **201** returns the created `Order` with server prices (`unit_price`, `line_total`, `total`, all in the restaurant's menu currency), each line's `status` (`queued`) and its `display_number`. `total` is the sum of line totals; tax and service charges are not modelled yet.
+- **Idempotency** (ADR-0001 H6a): the client creates one UUID per order attempt and reuses it for every retry, including retries from an offline outbox.
+  - Same key and same body → **200** with the order's **current** state (line statuses may have moved on), never a duplicate.
+  - Same key, different body → **409** `idempotency_key_reused`.
+  - "Same body" means the canonical JSON of the **validated** request (`channel`, `table_label`, `lines` with sorted keys), so whitespace and key order never cause a false 409.
+  - A request rejected with 422 does **not** consume the key; the client can fix it and retry with the same key.
+  - Concurrent retries with one key all receive the single created order (the unique `(restaurant_id, idempotency_key)` makes the second insert fail and the server re-reads).
 
 ## Kitchen
 
 **Line status:** `queued → preparing → ready → served`. `PATCH` sends the target status (`preparing`, `ready` or `served`). Repeating the current status returns 200 unchanged, so double taps are safe; any other jump is **409** `invalid_status_transition`. Cancelling and voiding lines are out of scope (they need manager approval and loss tracking, US-071).
 
-**Routing:** each order line goes to the station of its menu item. The queue shows only lines for that station that are not yet `served`.
+**Routing:** each order line goes to the station of its menu item. The queue shows only lines for that station that are not yet `served`. Ticket lines carry the allergen labels **captured when the order was placed**, so a menu edit during service never changes what the kitchen sees for an existing order.
 
 ### Real-time channel
 
@@ -94,9 +108,9 @@ Events are **notifications only**. REST and the database are the source of truth
 
 ## Impact on other tickets
 
-- **SCRUM-128 (database):** UUID primary keys; `restaurant_id` on every restaurant-owned table; `NUMERIC` prices with currency; a station per menu item; order lines keep a name and unit-price snapshot; a per-restaurant `display_number`; an idempotency table storing (restaurant, key, body hash, order).
+- **SCRUM-128 (database, PR #13):** UUID primary keys; `restaurant_id` on every restaurant-owned table; `NUMERIC(14,2)` prices; one menu currency on `restaurants`; `menu_categories` and item `sort_order`; a station per menu item; order lines snapshot name, unit price and allergen labels; `display_number` unique per restaurant per business day; `idempotency_key NOT NULL` + `request_hash` on `orders` with a unique `(restaurant_id, idempotency_key)`; line status CHECK without `cancelled`.
 - **SCRUM-130 (backend):** implement the routes. Map `app.order_validation` results to the codes above. Note that the contract reports every failing line, while the draft validator stops at the first one.
-- **SCRUM-131 / PR #9 (frontend):** raise the per-line cap from 20 to 99; keep lines separate in what is sent; treat money as strings; send an `Idempotency-Key`. Generate TypeScript types from `openapi.json` with openapi-typescript (ADR-0001) in a frontend PR.
+- **SCRUM-131 (frontend, merged in PR #9):** raise the per-line cap from 20 to 99; keep lines separate in what is sent; send `channel` with `table_label` only for dine-in; treat money as strings; send an `Idempotency-Key`. Generate TypeScript types from `openapi.json` with openapi-typescript (ADR-0001) in a frontend PR.
 - **SCRUM-132 (end-to-end):** exercise menu → order → station queue → status changes through these routes.
 
 ## Not covered yet

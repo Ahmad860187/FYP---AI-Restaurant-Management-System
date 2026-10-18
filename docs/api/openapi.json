@@ -76,7 +76,7 @@
           "orders"
         ],
         "summary": "Place an order",
-        "description": "The server prices every line from its own menu and routes lines to stations.\n\n- 201: created. 200: idempotent replay of the same key and body.\n- 409 `idempotency_key_reused`: same key, different body.\n- 422 `validation_error`: the body breaks the schema (all problems listed together).\n- 422 `menu_item_not_found` / `menu_item_unavailable`: one detail per failing line,\n  located at `[\"body\", \"lines\", <index>, \"menu_item_id\"]`.\n- 404 `restaurant_not_found`.",
+        "description": "The server prices every line from its own menu and routes lines to stations.\n\n- 201: created. 200: replay of the same key and body, returning the order's current state.\n- 409 `idempotency_key_reused`: same key, different body.\n- 422 `validation_error`: the body breaks the schema (all problems listed together).\n  A rejected request does not consume its Idempotency-Key.\n- 422 `menu_item_not_found` / `menu_item_unavailable`: one detail per failing line,\n  located at `[\"body\", \"lines\", <index>, \"menu_item_id\"]`.\n- 404 `restaurant_not_found`.\n\nBodies are compared after validation (canonical JSON of the validated request), so\nwhitespace and key order never cause a false 409. Concurrent retries with one key\nall receive the single order that was created.",
         "operationId": "create_order_api_v1_restaurants__restaurant_id__orders_post",
         "parameters": [
           {
@@ -96,10 +96,10 @@
             "schema": {
               "type": "string",
               "format": "uuid",
-              "description": "Client-generated UUID, one per order attempt. Retrying with the same key and body returns the original order instead of creating a duplicate.",
+              "description": "Client-generated UUID, one per order attempt, reused for every retry. Same key and same validated body returns the original order instead of creating a duplicate.",
               "title": "Idempotency-Key"
             },
-            "description": "Client-generated UUID, one per order attempt. Retrying with the same key and body returns the original order instead of creating a duplicate."
+            "description": "Client-generated UUID, one per order attempt, reused for every retry. Same key and same validated body returns the original order instead of creating a duplicate."
           }
         ],
         "requestBody": {
@@ -107,7 +107,22 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/OrderCreate"
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/DineInOrderCreate"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TakeawayOrderCreate"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "channel",
+                  "mapping": {
+                    "dine_in": "#/components/schemas/DineInOrderCreate",
+                    "takeaway": "#/components/schemas/TakeawayOrderCreate"
+                  }
+                },
+                "title": "Order"
               }
             }
           }
@@ -536,6 +551,42 @@
         "title": "Currency",
         "description": "ISO 4217 codes supported by the first slice (ADR-0001 H1)."
       },
+      "DineInOrderCreate": {
+        "properties": {
+          "channel": {
+            "type": "string",
+            "const": "dine_in",
+            "title": "Channel"
+          },
+          "table_label": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 1,
+            "title": "Table Label",
+            "examples": [
+              "T12"
+            ]
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/OrderLineCreate"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "channel",
+          "table_label",
+          "lines"
+        ],
+        "title": "DineInOrderCreate",
+        "description": "Order served at a table; `table_label` is required."
+      },
       "ErrorDetail": {
         "properties": {
           "location": {
@@ -633,7 +684,8 @@
           },
           "display_number": {
             "type": "string",
-            "title": "Display Number"
+            "title": "Display Number",
+            "description": "Staff-facing order number, sent as a string. Restarts at 1 each business day per restaurant; the business day rolls over at 04:00 in the restaurant's timezone (Asia/Beirut by default). Unique per restaurant and business day."
           },
           "channel": {
             "$ref": "#/components/schemas/OrderChannel"
@@ -652,7 +704,11 @@
           "placed_at": {
             "type": "string",
             "format": "date-time",
-            "title": "Placed At"
+            "title": "Placed At",
+            "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
           },
           "lines": {
             "items": {
@@ -697,7 +753,11 @@
           "updated_at": {
             "type": "string",
             "format": "date-time",
-            "title": "Updated At"
+            "title": "Updated At",
+            "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
           }
         },
         "type": "object",
@@ -736,7 +796,8 @@
             "title": "Restaurant Id"
           },
           "currency": {
-            "$ref": "#/components/schemas/Currency"
+            "$ref": "#/components/schemas/Currency",
+            "description": "The restaurant's single menu currency (USD in Sprint 1). Every price on the menu and every order total is in this currency; showing a second currency is a later feature."
           },
           "categories": {
             "items": {
@@ -761,7 +822,7 @@
           "items"
         ],
         "title": "Menu",
-        "description": "Current menu snapshot for one restaurant; all prices share `currency`."
+        "description": "Current menu snapshot for one restaurant."
       },
       "MenuCategory": {
         "properties": {
@@ -800,6 +861,11 @@
             "format": "uuid",
             "title": "Category Id"
           },
+          "sort_order": {
+            "type": "integer",
+            "title": "Sort Order",
+            "description": "Ascending display order within its category."
+          },
           "name": {
             "type": "string",
             "title": "Name"
@@ -836,6 +902,7 @@
         "required": [
           "id",
           "category_id",
+          "sort_order",
           "name",
           "price",
           "available"
@@ -846,9 +913,9 @@
         "properties": {
           "amount": {
             "type": "string",
-            "pattern": "^\\d+(\\.\\d+)?$",
+            "pattern": "^\\d{1,12}\\.\\d{2}$",
             "title": "Amount",
-            "description": "Exact non-negative decimal as a string, never a JSON number.",
+            "description": "Exact non-negative amount with exactly 2 decimals, as a string.",
             "examples": [
               "12.50"
             ]
@@ -880,7 +947,10 @@
           "display_number": {
             "type": "string",
             "title": "Display Number",
-            "description": "Short server-assigned reference for staff screens; format not guaranteed."
+            "description": "Staff-facing order number, sent as a string. Restarts at 1 each business day per restaurant; the business day rolls over at 04:00 in the restaurant's timezone (Asia/Beirut by default). Unique per restaurant and business day.",
+            "examples": [
+              "42"
+            ]
           },
           "channel": {
             "$ref": "#/components/schemas/OrderChannel"
@@ -905,12 +975,16 @@
           },
           "total": {
             "$ref": "#/components/schemas/Money",
-            "description": "Sum of line totals. Tax and service charges are not modelled yet."
+            "description": "Sum of line totals, in the restaurant's menu currency. Tax and service charges are not modelled yet."
           },
           "created_at": {
             "type": "string",
             "format": "date-time",
-            "title": "Created At"
+            "title": "Created At",
+            "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
           }
         },
         "type": "object",
@@ -933,44 +1007,6 @@
         ],
         "title": "OrderChannel",
         "description": "Sprint 1 channels; pickup and delivery (OP-02) are later additions."
-      },
-      "OrderCreate": {
-        "properties": {
-          "channel": {
-            "$ref": "#/components/schemas/OrderChannel"
-          },
-          "table_label": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 20,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Table Label",
-            "description": "Required for dine_in, e.g. 'T12' or 'Terrace 3'."
-          },
-          "lines": {
-            "items": {
-              "$ref": "#/components/schemas/OrderLineCreate"
-            },
-            "type": "array",
-            "maxItems": 50,
-            "minItems": 1,
-            "title": "Lines"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "channel",
-          "lines"
-        ],
-        "title": "OrderCreate",
-        "description": "New order. Prices are never accepted from the client; the server computes them."
       },
       "OrderLine": {
         "properties": {
@@ -1092,7 +1128,11 @@
           "generated_at": {
             "type": "string",
             "format": "date-time",
-            "title": "Generated At"
+            "title": "Generated At",
+            "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
           },
           "tickets": {
             "items": {
@@ -1110,6 +1150,32 @@
         ],
         "title": "StationQueue",
         "description": "Authoritative snapshot of a station's open tickets, oldest first.\n\nKitchen screens reload this after (re)connecting, so a missed event never loses an order."
+      },
+      "TakeawayOrderCreate": {
+        "properties": {
+          "channel": {
+            "type": "string",
+            "const": "takeaway",
+            "title": "Channel"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/OrderLineCreate"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Lines"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "channel",
+          "lines"
+        ],
+        "title": "TakeawayOrderCreate",
+        "description": "Order collected at the counter; sending `table_label` is rejected."
       },
       "TicketLine": {
         "properties": {
@@ -1142,7 +1208,8 @@
               "type": "string"
             },
             "type": "array",
-            "title": "Allergens"
+            "title": "Allergens",
+            "description": "Allergen labels captured when the order was placed, not live menu labels."
           },
           "status": {
             "$ref": "#/components/schemas/LineStatus"

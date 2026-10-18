@@ -1,10 +1,22 @@
 """Types shared by every resource in the public API contract."""
 
+from datetime import UTC, datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, PlainSerializer, WithJsonSchema
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    PlainSerializer,
+    WithJsonSchema,
+)
+
+MONEY_DECIMAL_PLACES = 2
+MONEY_MAX_DIGITS = 14  # matches the NUMERIC(14,2) columns in SCRUM-128
 
 
 class RequestModel(BaseModel):
@@ -20,18 +32,24 @@ class Currency(StrEnum):
     LBP = "LBP"
 
 
-def _decimal_to_string(value: Decimal) -> str:
-    return format(value, "f")
+def _money_to_string(value: Decimal) -> str:
+    return format(value.quantize(Decimal(1).scaleb(-MONEY_DECIMAL_PLACES)), "f")
 
 
-DecimalString = Annotated[
+MoneyAmount = Annotated[
     Decimal,
-    PlainSerializer(_decimal_to_string, return_type=str),
+    Field(
+        ge=0,
+        allow_inf_nan=False,
+        max_digits=MONEY_MAX_DIGITS,
+        decimal_places=MONEY_DECIMAL_PLACES,
+    ),
+    PlainSerializer(_money_to_string, return_type=str),
     WithJsonSchema(
         {
             "type": "string",
-            "pattern": r"^\d+(\.\d+)?$",
-            "description": "Exact non-negative decimal as a string, never a JSON number.",
+            "pattern": r"^\d{1,12}\.\d{2}$",
+            "description": "Exact non-negative amount with exactly 2 decimals, as a string.",
             "examples": ["12.50"],
         }
     ),
@@ -43,5 +61,29 @@ class Money(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    amount: DecimalString
+    amount: MoneyAmount
     currency: Currency
+
+
+def _to_utc(value: datetime) -> datetime:
+    return value.astimezone(UTC)
+
+
+def _utc_to_string(value: datetime) -> str:
+    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
+UtcDatetime = Annotated[
+    AwareDatetime,
+    AfterValidator(_to_utc),
+    PlainSerializer(_utc_to_string, return_type=str),
+    WithJsonSchema(
+        {
+            "type": "string",
+            "format": "date-time",
+            "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+            "examples": ["2026-10-18T12:00:00Z"],
+        }
+    ),
+]
+"""Timezone-aware instant, normalized to UTC. Naive datetimes are rejected."""

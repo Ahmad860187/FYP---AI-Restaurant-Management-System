@@ -4,7 +4,7 @@ from http import HTTPStatus
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Header
+from fastapi import APIRouter, Body, Header
 
 from app.errors import error_responses, not_implemented
 from app.schemas.orders import Order, OrderCreate
@@ -16,11 +16,13 @@ IdempotencyKey = Annotated[
     Header(
         alias="Idempotency-Key",
         description=(
-            "Client-generated UUID, one per order attempt. Retrying with the same key and "
-            "body returns the original order instead of creating a duplicate."
+            "Client-generated UUID, one per order attempt, reused for every retry. "
+            "Same key and same validated body returns the original order instead of "
+            "creating a duplicate."
         ),
     ),
 ]
+OrderBody = Annotated[OrderCreate, Body(discriminator="channel")]
 
 
 @router.post(
@@ -41,15 +43,20 @@ IdempotencyKey = Annotated[
     },
     summary="Place an order",
 )
-def create_order(restaurant_id: UUID, order: OrderCreate, idempotency_key: IdempotencyKey) -> Order:
+def create_order(restaurant_id: UUID, order: OrderBody, idempotency_key: IdempotencyKey) -> Order:
     """The server prices every line from its own menu and routes lines to stations.
 
-    - 201: created. 200: idempotent replay of the same key and body.
+    - 201: created. 200: replay of the same key and body, returning the order's current state.
     - 409 `idempotency_key_reused`: same key, different body.
     - 422 `validation_error`: the body breaks the schema (all problems listed together).
+      A rejected request does not consume its Idempotency-Key.
     - 422 `menu_item_not_found` / `menu_item_unavailable`: one detail per failing line,
       located at `["body", "lines", <index>, "menu_item_id"]`.
     - 404 `restaurant_not_found`.
+
+    Bodies are compared after validation (canonical JSON of the validated request), so
+    whitespace and key order never cause a false 409. Concurrent retries with one key
+    all receive the single order that was created.
     """
     raise not_implemented("POST order")
 

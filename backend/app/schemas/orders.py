@@ -1,18 +1,23 @@
 """Order placement and retrieval (US-001)."""
 
-from datetime import datetime
 from enum import StrEnum
-from typing import Annotated, Self
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, StrictInt, model_validator
+from pydantic import BaseModel, Field, StrictInt
 
-from app.schemas.common import Money, RequestModel
+from app.schemas.common import Money, RequestModel, UtcDatetime
 
 MAX_LINE_QUANTITY = 99
 MAX_ORDER_LINES = 50
 MAX_NOTES_LENGTH = 140
 MAX_TABLE_LABEL_LENGTH = 20
+
+DISPLAY_NUMBER_DESCRIPTION = (
+    "Staff-facing order number, sent as a string. Restarts at 1 each business day per "
+    "restaurant; the business day rolls over at 04:00 in the restaurant's timezone "
+    "(Asia/Beirut by default). Unique per restaurant and business day."
+)
 
 
 class OrderChannel(StrEnum):
@@ -41,20 +46,28 @@ class OrderLineCreate(RequestModel):
     )
 
 
-class OrderCreate(RequestModel):
-    """New order. Prices are never accepted from the client; the server computes them."""
+OrderLines = Annotated[list[OrderLineCreate], Field(min_length=1, max_length=MAX_ORDER_LINES)]
 
-    channel: OrderChannel
-    table_label: Annotated[str | None, Field(min_length=1, max_length=MAX_TABLE_LABEL_LENGTH)] = (
-        Field(default=None, description="Required for dine_in, e.g. 'T12' or 'Terrace 3'.")
-    )
-    lines: Annotated[list[OrderLineCreate], Field(min_length=1, max_length=MAX_ORDER_LINES)]
 
-    @model_validator(mode="after")
-    def dine_in_needs_table(self) -> Self:
-        if self.channel is OrderChannel.DINE_IN and self.table_label is None:
-            raise ValueError("table_label is required for dine_in orders")
-        return self
+class DineInOrderCreate(RequestModel):
+    """Order served at a table; `table_label` is required."""
+
+    channel: Literal[OrderChannel.DINE_IN]
+    table_label: Annotated[
+        str, Field(min_length=1, max_length=MAX_TABLE_LABEL_LENGTH, examples=["T12"])
+    ]
+    lines: OrderLines
+
+
+class TakeawayOrderCreate(RequestModel):
+    """Order collected at the counter; sending `table_label` is rejected."""
+
+    channel: Literal[OrderChannel.TAKEAWAY]
+    lines: OrderLines
+
+
+OrderCreate = DineInOrderCreate | TakeawayOrderCreate
+"""Body of POST /orders, discriminated by `channel`. Prices are never accepted from clients."""
 
 
 class OrderLine(BaseModel):
@@ -71,13 +84,14 @@ class OrderLine(BaseModel):
 class Order(BaseModel):
     id: UUID
     restaurant_id: UUID
-    display_number: str = Field(
-        description="Short server-assigned reference for staff screens; format not guaranteed."
-    )
+    display_number: str = Field(description=DISPLAY_NUMBER_DESCRIPTION, examples=["42"])
     channel: OrderChannel
     table_label: str | None = None
     lines: list[OrderLine]
     total: Money = Field(
-        description="Sum of line totals. Tax and service charges are not modelled yet."
+        description=(
+            "Sum of line totals, in the restaurant's menu currency. "
+            "Tax and service charges are not modelled yet."
+        )
     )
-    created_at: datetime
+    created_at: UtcDatetime

@@ -11,6 +11,7 @@
           "type": "string"
         },
         "display_number": {
+          "description": "Staff-facing order number, sent as a string. Restarts at 1 each business day per restaurant; the business day rolls over at 04:00 in the restaurant's timezone (Asia/Beirut by default). Unique per restaurant and business day.",
           "title": "Display Number",
           "type": "string"
         },
@@ -30,6 +31,10 @@
           "title": "Table Label"
         },
         "placed_at": {
+          "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+          "examples": [
+            "2026-10-18T12:00:00Z"
+          ],
           "format": "date-time",
           "title": "Placed At",
           "type": "string"
@@ -76,6 +81,10 @@
           "type": "string"
         },
         "occurred_at": {
+          "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+          "examples": [
+            "2026-10-18T12:00:00Z"
+          ],
           "format": "date-time",
           "title": "Occurred At",
           "type": "string"
@@ -139,6 +148,10 @@
           "type": "string"
         },
         "occurred_at": {
+          "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+          "examples": [
+            "2026-10-18T12:00:00Z"
+          ],
           "format": "date-time",
           "title": "Occurred At",
           "type": "string"
@@ -196,6 +209,7 @@
           "title": "Notes"
         },
         "allergens": {
+          "description": "Allergen labels captured when the order was placed, not live menu labels.",
           "items": {
             "type": "string"
           },
