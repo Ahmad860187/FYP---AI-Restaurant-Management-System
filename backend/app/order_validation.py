@@ -1,4 +1,4 @@
-"""Temporary internal validation boundary for SCRUM-130's stacked draft.
+"""Temporary internal validation boundary for SCRUM-130.
 
 These values are neither ORM models nor public request/response schemas. The
 SCRUM-128/129 adapters must replace/map them once the shared schema and contract
@@ -23,6 +23,7 @@ class ValidationReason(Enum):
 
     EMPTY_ORDER = "empty_order"
     INVALID_QUANTITY = "invalid_quantity"
+    INVALID_ITEM_REFERENCE = "invalid_item_reference"
     UNKNOWN_ITEM = "unknown_item"
     UNAVAILABLE_ITEM = "unavailable_item"
 
@@ -41,10 +42,12 @@ def validate_order(
 ) -> tuple[OrderLine, ...]:
     """Validate a nonempty candidate against a caller-owned menu snapshot.
 
-    The temporary map contains item references and explicit availability flags.
+    The temporary map contains string references and explicit availability flags.
     A future adapter must supply authoritative, restaurant-scoped data; a client
     must never supply this map. Only positive integers are accepted as quantities
-    (bool is deliberately excluded). No arbitrary quantity cap is imposed.
+    (bool is deliberately excluded). No arbitrary quantity cap is imposed. Item
+    references are checked only for string type, without parsing or coercion.
+    Availability must be exactly True; malformed flags fail closed.
 
     Returns immutable lines only after every line passes. Repeated references
     remain separate, with input order preserved; aggregation is left to the
@@ -58,9 +61,11 @@ def validate_order(
     for index, line in enumerate(candidate):
         if type(line.quantity) is not int or line.quantity <= 0:
             raise OrderValidationError(ValidationReason.INVALID_QUANTITY, index)
+        if not isinstance(line.menu_ref, str):
+            raise OrderValidationError(ValidationReason.INVALID_ITEM_REFERENCE, index)
         if line.menu_ref not in available_menu:
             raise OrderValidationError(ValidationReason.UNKNOWN_ITEM, index)
-        if not available_menu[line.menu_ref]:
+        if available_menu[line.menu_ref] is not True:
             raise OrderValidationError(ValidationReason.UNAVAILABLE_ITEM, index)
 
     return candidate
