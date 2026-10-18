@@ -1,0 +1,248 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "KitchenEvent",
+  "$defs": {
+    "KitchenTicket": {
+      "description": "The lines of one order that are routed to one station.",
+      "properties": {
+        "order_id": {
+          "format": "uuid",
+          "title": "Order Id",
+          "type": "string"
+        },
+        "display_number": {
+          "description": "Staff-facing order number, sent as a string. Restarts at 1 each business day per restaurant; the business day rolls over at 04:00 in the restaurant's timezone (Asia/Beirut by default). Unique per restaurant and business day.",
+          "title": "Display Number",
+          "type": "string"
+        },
+        "channel": {
+          "$ref": "#/$defs/OrderChannel"
+        },
+        "table_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Table Label"
+        },
+        "placed_at": {
+          "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+          "examples": [
+            "2026-10-18T12:00:00Z"
+          ],
+          "format": "date-time",
+          "title": "Placed At",
+          "type": "string"
+        },
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/TicketLine"
+          },
+          "title": "Lines",
+          "type": "array"
+        }
+      },
+      "required": [
+        "order_id",
+        "display_number",
+        "channel",
+        "placed_at",
+        "lines"
+      ],
+      "title": "KitchenTicket",
+      "type": "object"
+    },
+    "LineStatus": {
+      "description": "Kitchen lifecycle of one order line: queued -> preparing -> ready -> served.",
+      "enum": [
+        "queued",
+        "preparing",
+        "ready",
+        "served"
+      ],
+      "title": "LineStatus",
+      "type": "string"
+    },
+    "LineStatusChangedEvent": {
+      "properties": {
+        "type": {
+          "const": "order_line.status_changed",
+          "title": "Type",
+          "type": "string"
+        },
+        "event_id": {
+          "format": "uuid",
+          "title": "Event Id",
+          "type": "string"
+        },
+        "occurred_at": {
+          "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+          "examples": [
+            "2026-10-18T12:00:00Z"
+          ],
+          "format": "date-time",
+          "title": "Occurred At",
+          "type": "string"
+        },
+        "restaurant_id": {
+          "format": "uuid",
+          "title": "Restaurant Id",
+          "type": "string"
+        },
+        "station_id": {
+          "format": "uuid",
+          "title": "Station Id",
+          "type": "string"
+        },
+        "order_id": {
+          "format": "uuid",
+          "title": "Order Id",
+          "type": "string"
+        },
+        "order_line_id": {
+          "format": "uuid",
+          "title": "Order Line Id",
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/LineStatus"
+        }
+      },
+      "required": [
+        "type",
+        "event_id",
+        "occurred_at",
+        "restaurant_id",
+        "station_id",
+        "order_id",
+        "order_line_id",
+        "status"
+      ],
+      "title": "LineStatusChangedEvent",
+      "type": "object"
+    },
+    "OrderChannel": {
+      "description": "Sprint 1 channels; pickup and delivery (OP-02) are later additions.",
+      "enum": [
+        "dine_in",
+        "takeaway"
+      ],
+      "title": "OrderChannel",
+      "type": "string"
+    },
+    "TicketCreatedEvent": {
+      "properties": {
+        "type": {
+          "const": "ticket.created",
+          "title": "Type",
+          "type": "string"
+        },
+        "event_id": {
+          "format": "uuid",
+          "title": "Event Id",
+          "type": "string"
+        },
+        "occurred_at": {
+          "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+          "examples": [
+            "2026-10-18T12:00:00Z"
+          ],
+          "format": "date-time",
+          "title": "Occurred At",
+          "type": "string"
+        },
+        "restaurant_id": {
+          "format": "uuid",
+          "title": "Restaurant Id",
+          "type": "string"
+        },
+        "station_id": {
+          "format": "uuid",
+          "title": "Station Id",
+          "type": "string"
+        },
+        "ticket": {
+          "$ref": "#/$defs/KitchenTicket"
+        }
+      },
+      "required": [
+        "type",
+        "event_id",
+        "occurred_at",
+        "restaurant_id",
+        "station_id",
+        "ticket"
+      ],
+      "title": "TicketCreatedEvent",
+      "type": "object"
+    },
+    "TicketLine": {
+      "properties": {
+        "order_line_id": {
+          "format": "uuid",
+          "title": "Order Line Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "quantity": {
+          "title": "Quantity",
+          "type": "integer"
+        },
+        "notes": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Notes"
+        },
+        "allergens": {
+          "description": "Allergen labels captured when the order was placed, not live menu labels.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Allergens",
+          "type": "array"
+        },
+        "status": {
+          "$ref": "#/$defs/LineStatus"
+        }
+      },
+      "required": [
+        "order_line_id",
+        "name",
+        "quantity",
+        "status"
+      ],
+      "title": "TicketLine",
+      "type": "object"
+    }
+  },
+  "discriminator": {
+    "mapping": {
+      "order_line.status_changed": "#/$defs/LineStatusChangedEvent",
+      "ticket.created": "#/$defs/TicketCreatedEvent"
+    },
+    "propertyName": "type"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/TicketCreatedEvent"
+    },
+    {
+      "$ref": "#/$defs/LineStatusChangedEvent"
+    }
+  ]
+}

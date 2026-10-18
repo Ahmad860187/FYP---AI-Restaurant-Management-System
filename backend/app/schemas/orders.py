@@ -1,0 +1,97 @@
+"""Order placement and retrieval (US-001)."""
+
+from enum import StrEnum
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, Field, StrictInt
+
+from app.schemas.common import Money, RequestModel, UtcDatetime
+
+MAX_LINE_QUANTITY = 99
+MAX_ORDER_LINES = 50
+MAX_NOTES_LENGTH = 140
+MAX_TABLE_LABEL_LENGTH = 20
+
+DISPLAY_NUMBER_DESCRIPTION = (
+    "Staff-facing order number, sent as a string. Restarts at 1 each business day per "
+    "restaurant; the business day rolls over at 04:00 in the restaurant's timezone "
+    "(Asia/Beirut by default). Unique per restaurant and business day."
+)
+
+
+class OrderChannel(StrEnum):
+    """Sprint 1 channels; pickup and delivery (OP-02) are later additions."""
+
+    DINE_IN = "dine_in"
+    TAKEAWAY = "takeaway"
+
+
+class LineStatus(StrEnum):
+    """Kitchen lifecycle of one order line: queued -> preparing -> ready -> served."""
+
+    QUEUED = "queued"
+    PREPARING = "preparing"
+    READY = "ready"
+    SERVED = "served"
+
+
+class OrderLineCreate(RequestModel):
+    """One line as sent by the client. The same menu item may appear on several lines."""
+
+    menu_item_id: UUID
+    quantity: Annotated[StrictInt, Field(ge=1, le=MAX_LINE_QUANTITY)]
+    notes: Annotated[str | None, Field(min_length=1, max_length=MAX_NOTES_LENGTH)] = Field(
+        default=None, description="Free-text kitchen note, e.g. 'no onions'."
+    )
+
+
+OrderLines = Annotated[list[OrderLineCreate], Field(min_length=1, max_length=MAX_ORDER_LINES)]
+
+
+class DineInOrderCreate(RequestModel):
+    """Order served at a table; `table_label` is required."""
+
+    channel: Literal[OrderChannel.DINE_IN]
+    table_label: Annotated[
+        str, Field(min_length=1, max_length=MAX_TABLE_LABEL_LENGTH, examples=["T12"])
+    ]
+    lines: OrderLines
+
+
+class TakeawayOrderCreate(RequestModel):
+    """Order collected at the counter; sending `table_label` is rejected."""
+
+    channel: Literal[OrderChannel.TAKEAWAY]
+    lines: OrderLines
+
+
+OrderCreate = DineInOrderCreate | TakeawayOrderCreate
+"""Body of POST /orders, discriminated by `channel`. Prices are never accepted from clients."""
+
+
+class OrderLine(BaseModel):
+    id: UUID
+    menu_item_id: UUID
+    name: str = Field(description="Menu item name captured when the order was placed.")
+    quantity: int
+    notes: str | None = None
+    unit_price: Money
+    line_total: Money
+    status: LineStatus
+
+
+class Order(BaseModel):
+    id: UUID
+    restaurant_id: UUID
+    display_number: str = Field(description=DISPLAY_NUMBER_DESCRIPTION, examples=["42"])
+    channel: OrderChannel
+    table_label: str | None = None
+    lines: list[OrderLine]
+    total: Money = Field(
+        description=(
+            "Sum of line totals, in the restaurant's menu currency. "
+            "Tax and service charges are not modelled yet."
+        )
+    )
+    created_at: UtcDatetime
