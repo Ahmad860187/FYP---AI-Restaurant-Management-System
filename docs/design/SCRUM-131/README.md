@@ -28,9 +28,9 @@ Backend prices, availability, order validation and money totals must be authorit
 
 ## Dependencies and decisions
 
-This branch includes the reviewed PR #3 scaffold at `cc7fae294acb98ad1338b3d512b9c8865e2eac8a` and merges main at `c0090f4`, preserving both the rollout-policy link and startup instructions from their README conflict. Theana's branch was not edited. This draft must be reconciled after PR #3 lands, especially if it is squash-merged.
+This branch includes the reviewed PR #3 scaffold, synchronized through `3c4a0ad6a8db25da4f81ba5b8214c51283872d2d`, and main at `ca539a2972d376bc462441c43e93567d7ee4e43f`. Its README retains the current rollout-policy link, startup instructions and frontend preview notes. Theana's branch was not edited. This draft must be reconciled after PR #3 lands, especially if it is squash-merged.
 
-Ahmad explicitly delegated the Option A selection to his assistant; the selection and H6b deferral are [recorded on PR #2](https://github.com/Ahmad860187/FYP---AI-Restaurant-Management-System/pull/2#issuecomment-6249857464). Final team acceptance and the ADR's Accepted/main state remain pending. Keep this PR draft until the architecture and scaffold dependencies are resolved. Theana and Sidra are proposed independent reviewers.
+Ahmad explicitly delegated the Option A selection to his assistant; the selection and H6b deferral are [recorded on PR #2](https://github.com/Ahmad860187/FYP---AI-Restaurant-Management-System/pull/2#issuecomment-6249857464). PR #2 has merged, but ADR-0001 on main still says Proposed / Not yet accepted. The decision owner must reconcile the acceptance record, including explicit team acceptance of H6b. Keep this PR draft until the architecture and scaffold dependencies are resolved. Theana and Sidra are proposed independent reviewers.
 
 SCRUM-129's prototype-alignment criterion needs reconciliation against this newly proposed frontend flow during contract review. No API contract or backend behavior is established by the sample fixture types.
 

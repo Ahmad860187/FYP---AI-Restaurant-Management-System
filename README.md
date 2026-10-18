@@ -4,12 +4,12 @@ A research-led final-year project exploring a cloud-based restaurant management 
 
 ## State of implementation
 
-This branch contains the first application foundation proposed in
-[ADR-0001](https://github.com/Ahmad860187/FYP---AI-Restaurant-Management-System/pull/2):
-a React/TypeScript PWA starter and a FastAPI service with a health endpoint. The
+This branch contains the first application foundation aligned with
+[ADR-0001](docs/architecture/ADR-0001-application-stack.md):
+a React/TypeScript menu and draft-order preview and a FastAPI service with a health endpoint. The
 ordering database, menu/order API, authentication, hosting and runtime AI
-features are not yet implemented. ADR-0001 must be accepted before this
-foundation can merge.
+features are not yet implemented. ADR-0001 is present on `main` but remains
+Proposed; it must be accepted before this foundation can merge.
 
 - **Product direction:** [Working project brief](docs/PROJECT_BRIEF.md), derived from the September 2026 Product Vision and Market Analysis.
 - **Work tracking:** [Jira SCRUM project](https://fyp-ai-restaurant-manager.atlassian.net/jira/software/projects/SCRUM/boards/1), with existing backlog and four current workflow statuses.
@@ -20,6 +20,7 @@ foundation can merge.
 - **Startup discovery:** [product validation process](docs/product/DISCOVERY_LOOP.md).
 - **Known identifier discrepancies:** [traceability notes](docs/TRACEABILITY.md).
 - **Review notifications and teammate fix requests:** [GitHub review → Slack handoff protocol](docs/collaboration/REVIEW_HANDOFF.md).
+- **AI review / auto-merge candidate (disabled):** [controlled rollout and activation checklist](docs/collaboration/AI_REVIEW_ROLLOUT.md). This is not active until human-reviewed and explicitly enabled; current human branch approval remains enforced.
 
 ## Sprint planning and routine Jira progress
 
@@ -94,8 +95,6 @@ The existing governance tests remain available from the repository root:
 ```bash
 python -m unittest discover -s tests -v
 ```
-
-- **AI review / auto-merge candidate (disabled):** [controlled rollout and activation checklist](docs/collaboration/AI_REVIEW_ROLLOUT.md). This is not active until human-reviewed and explicitly enabled; current human branch approval remains enforced.
 
 ## Contribution
 
