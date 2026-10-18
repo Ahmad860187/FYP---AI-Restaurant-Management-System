@@ -1,24 +1,29 @@
-"""Core ordering schema (SCRUM-128).
+"""Core ordering schema (SCRUM-128), aligned with the merged API contract (docs/api/README.md).
 
 Tenant rule (ADR-0001): every restaurant-owned row carries ``restaurant_id`` and
 child rows reference parents through composite ``(restaurant_id, id)`` foreign
 keys, so the database itself rejects a reference into another restaurant.
 
-Money is ``NUMERIC(14, 2)`` plus an ISO 4217 code; never a float. LBP rounding
-and exchange rates are deliberately not modelled yet.
+Money is ``NUMERIC(14, 2)`` plus an ISO 4217 code; never a float. Each restaurant
+has one menu currency and its orders must use it. LBP rounding and exchange rates
+are deliberately not modelled yet.
+
+Orders are financial records: deleting an order, order item or status event is
+blocked (``ON DELETE RESTRICT``) until a reviewed void/cancel flow exists (US-071).
 
 The Alembic migration in ``alembic/versions`` is the source of truth for the
 database; ``tests/test_schema.py`` fails if these models drift from it.
 """
 
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKeyConstraint,
     Identity,
@@ -32,16 +37,31 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 SUPPORTED_CURRENCIES = ("USD", "LBP")
-ORDER_ITEM_STATUSES = ("queued", "preparing", "ready", "served", "cancelled")
+ORDER_CHANNELS = ("dine_in", "takeaway")
+# Contract LineStatus. `cancelled` returns only with a reviewed void/cancel flow (US-071).
+ORDER_ITEM_STATUSES = ("queued", "preparing", "ready", "served")
 
-_CURRENCY_CHECK = "currency IN ('USD', 'LBP')"
-_STATUS_VALUES = ", ".join(f"'{status}'" for status in ORDER_ITEM_STATUSES)
+# Contract limits (backend/app/schemas/orders.py).
+MAX_LINE_QUANTITY = 99
+MAX_NOTES_LENGTH = 140
+MAX_TABLE_LABEL_LENGTH = 20
+MAX_ALLERGEN_LABEL_LENGTH = 50
+
+DEFAULT_TIMEZONE = "Asia/Beirut"
+# The business day for display numbers rolls over at 04:00 restaurant-local time.
+BUSINESS_DAY_ROLLOVER_HOURS = 4
+
+
+def _in(column: str, values: tuple[str, ...]) -> str:
+    return f"{column} IN ({', '.join(repr(value) for value in values)})"
+
 
 MONEY = Numeric(14, 2, asdecimal=True)
+ALLERGENS = ARRAY(String(MAX_ALLERGEN_LABEL_LENGTH))
 
 
 class Base(DeclarativeBase):
@@ -71,14 +91,32 @@ def _restaurant_id() -> Mapped[uuid.UUID]:
     return mapped_column(UUID(as_uuid=True))
 
 
+def _sort_order() -> Mapped[int]:
+    return mapped_column(Integer, server_default=text("0"))
+
+
+def _allergens() -> Mapped[list[str]]:
+    return mapped_column(ALLERGENS, server_default=text("'{}'"))
+
+
 class Restaurant(Base):
     __tablename__ = "restaurants"
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     name: Mapped[str] = mapped_column(String(200))
+    # One menu currency per restaurant (contract decision); orders must use it.
+    menu_currency: Mapped[str] = mapped_column(String(3), server_default=text("'USD'"))
+    # IANA name; defines the business day for display numbers (see app/order_numbers.py).
+    timezone: Mapped[str] = mapped_column(String(64), server_default=text(f"'{DEFAULT_TIMEZONE}'"))
     created_at: Mapped[datetime] = _created_at()
 
-    __table_args__ = (CheckConstraint("btrim(name) <> ''", name="name_not_blank"),)
+    __table_args__ = (
+        # Target of orders' (restaurant_id, currency) FK.
+        UniqueConstraint("id", "menu_currency"),
+        CheckConstraint("btrim(name) <> ''", name="name_not_blank"),
+        CheckConstraint(_in("menu_currency", SUPPORTED_CURRENCIES), name="menu_currency_supported"),
+        CheckConstraint("btrim(timezone) <> ''", name="timezone_not_blank"),
+    )
 
 
 class KitchenStation(Base):
@@ -97,15 +135,36 @@ class KitchenStation(Base):
     )
 
 
+class MenuCategory(Base):
+    __tablename__ = "menu_categories"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    name: Mapped[str] = mapped_column(String(100))
+    sort_order: Mapped[int] = _sort_order()
+    created_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (
+        ForeignKeyConstraint(["restaurant_id"], ["restaurants.id"], ondelete="RESTRICT"),
+        UniqueConstraint("restaurant_id", "id"),
+        UniqueConstraint("restaurant_id", "name"),
+        CheckConstraint("btrim(name) <> ''", name="name_not_blank"),
+        CheckConstraint("sort_order >= 0", name="sort_order_not_negative"),
+    )
+
+
 class MenuItem(Base):
     __tablename__ = "menu_items"
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    category_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     station_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     name: Mapped[str] = mapped_column(String(200))
     description: Mapped[str | None] = mapped_column(Text)
-    category: Mapped[str] = mapped_column(String(100))
+    sort_order: Mapped[int] = _sort_order()
+    # Restaurant-entered labels (US-019), not verified dietary claims.
+    allergens: Mapped[list[str]] = _allergens()
     is_available: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
     created_at: Mapped[datetime] = _created_at()
     updated_at: Mapped[datetime] = mapped_column(
@@ -113,7 +172,11 @@ class MenuItem(Base):
     )
 
     __table_args__ = (
-        ForeignKeyConstraint(["restaurant_id"], ["restaurants.id"], ondelete="RESTRICT"),
+        ForeignKeyConstraint(
+            ["restaurant_id", "category_id"],
+            ["menu_categories.restaurant_id", "menu_categories.id"],
+            ondelete="RESTRICT",
+        ),
         ForeignKeyConstraint(
             ["restaurant_id", "station_id"],
             ["kitchen_stations.restaurant_id", "kitchen_stations.id"],
@@ -121,7 +184,8 @@ class MenuItem(Base):
         ),
         UniqueConstraint("restaurant_id", "id"),
         CheckConstraint("btrim(name) <> ''", name="name_not_blank"),
-        CheckConstraint("btrim(category) <> ''", name="category_not_blank"),
+        CheckConstraint("sort_order >= 0", name="sort_order_not_negative"),
+        CheckConstraint("array_position(allergens, NULL) IS NULL", name="allergens_no_nulls"),
     )
 
 
@@ -145,7 +209,7 @@ class MenuItemPrice(Base):
             ["menu_items.restaurant_id", "menu_items.id"],
             ondelete="RESTRICT",
         ),
-        CheckConstraint(_CURRENCY_CHECK, name="currency_supported"),
+        CheckConstraint(_in("currency", SUPPORTED_CURRENCIES), name="currency_supported"),
         CheckConstraint("amount >= 0", name="amount_not_negative"),
         CheckConstraint("valid_to IS NULL OR valid_to > valid_from", name="valid_range"),
         # At most one open (current) price per item and currency.
@@ -159,32 +223,68 @@ class MenuItemPrice(Base):
     )
 
 
+class OrderNumberCounter(Base):
+    """Last ``display_number`` handed out per restaurant and business day."""
+
+    __tablename__ = "order_number_counters"
+
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    business_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    last_number: Mapped[int] = mapped_column(Integer)
+
+    __table_args__ = (
+        ForeignKeyConstraint(["restaurant_id"], ["restaurants.id"], ondelete="RESTRICT"),
+        CheckConstraint("last_number > 0", name="last_number_positive"),
+    )
+
+
 class Order(Base):
     __tablename__ = "orders"
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
-    # Client-generated key so a retried (e.g. offline-queued) submission cannot
-    # create a duplicate order. Nullable until SCRUM-129 decides if it is required.
-    idempotency_key: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    # Client-generated per order attempt; a retry with the same key must not duplicate.
+    idempotency_key: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    # SHA-256 (hex) of the validated, normalized request, so "same key, different body"
+    # can be told apart from a retry (409 idempotency_key_reused).
+    request_hash: Mapped[str] = mapped_column(String(64))
+    channel: Mapped[str] = mapped_column(String(20))
+    table_label: Mapped[str | None] = mapped_column(String(MAX_TABLE_LABEL_LENGTH))
+    business_date: Mapped[date] = mapped_column(Date)
+    display_number: Mapped[int] = mapped_column(Integer)
     currency: Mapped[str] = mapped_column(String(3))
     created_at: Mapped[datetime] = _created_at()
 
     __table_args__ = (
-        ForeignKeyConstraint(["restaurant_id"], ["restaurants.id"], ondelete="RESTRICT"),
+        # Also enforces that the order uses its restaurant's menu currency.
+        ForeignKeyConstraint(
+            ["restaurant_id", "currency"],
+            ["restaurants.id", "restaurants.menu_currency"],
+            ondelete="RESTRICT",
+        ),
         UniqueConstraint("restaurant_id", "id"),
         # Lets order_items pin their currency to the order's currency.
         UniqueConstraint("restaurant_id", "id", "currency"),
         UniqueConstraint("restaurant_id", "idempotency_key"),
-        CheckConstraint(_CURRENCY_CHECK, name="currency_supported"),
+        UniqueConstraint("restaurant_id", "business_date", "display_number"),
+        CheckConstraint(_in("currency", SUPPORTED_CURRENCIES), name="currency_supported"),
+        CheckConstraint(_in("channel", ORDER_CHANNELS), name="channel_known"),
+        # Contract: dine_in requires a table label; takeaway must not carry one.
+        CheckConstraint(
+            "(channel = 'dine_in' AND table_label IS NOT NULL AND btrim(table_label) <> '')"
+            " OR (channel = 'takeaway' AND table_label IS NULL)",
+            name="table_label_matches_channel",
+        ),
+        CheckConstraint("request_hash ~ '^[0-9a-f]{64}$'", name="request_hash_sha256_hex"),
+        CheckConstraint("display_number > 0", name="display_number_positive"),
     )
 
 
 class OrderItem(Base):
     """One ordered line, routed to a station.
 
-    Name, price and station are snapshots taken when the order is placed, so
-    later menu edits do not rewrite past orders or kitchen tickets.
+    Name, price, station and allergen labels are snapshots taken when the order is
+    placed, so later menu edits do not rewrite past orders or kitchen tickets.
     """
 
     __tablename__ = "order_items"
@@ -196,6 +296,8 @@ class OrderItem(Base):
     station_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
     item_name: Mapped[str] = mapped_column(String(200))
     quantity: Mapped[int] = mapped_column(Integer)
+    notes: Mapped[str | None] = mapped_column(String(MAX_NOTES_LENGTH))
+    allergens: Mapped[list[str]] = _allergens()
     unit_price: Mapped[Decimal] = mapped_column(MONEY)
     currency: Mapped[str] = mapped_column(String(3))
     status: Mapped[str] = mapped_column(String(20), server_default=text("'queued'"))
@@ -208,7 +310,7 @@ class OrderItem(Base):
         ForeignKeyConstraint(
             ["restaurant_id", "order_id", "currency"],
             ["orders.restaurant_id", "orders.id", "orders.currency"],
-            ondelete="CASCADE",
+            ondelete="RESTRICT",
         ),
         ForeignKeyConstraint(
             ["restaurant_id", "menu_item_id"],
@@ -221,10 +323,15 @@ class OrderItem(Base):
             ondelete="RESTRICT",
         ),
         UniqueConstraint("restaurant_id", "id"),
-        CheckConstraint("quantity > 0", name="quantity_positive"),
+        CheckConstraint(f"quantity BETWEEN 1 AND {MAX_LINE_QUANTITY}", name="quantity_range"),
+        CheckConstraint(
+            f"notes IS NULL OR char_length(notes) BETWEEN 1 AND {MAX_NOTES_LENGTH}",
+            name="notes_length",
+        ),
+        CheckConstraint("array_position(allergens, NULL) IS NULL", name="allergens_no_nulls"),
         CheckConstraint("unit_price >= 0", name="unit_price_not_negative"),
-        CheckConstraint(_CURRENCY_CHECK, name="currency_supported"),
-        CheckConstraint(f"status IN ({_STATUS_VALUES})", name="status_known"),
+        CheckConstraint(_in("currency", SUPPORTED_CURRENCIES), name="currency_supported"),
+        CheckConstraint(_in("status", ORDER_ITEM_STATUSES), name="status_known"),
         # Kitchen screen query: open items for one station.
         Index("ix_order_items_station_queue", "restaurant_id", "station_id", "status"),
         Index("ix_order_items_order_id", "order_id"),
@@ -247,13 +354,13 @@ class OrderItemStatusEvent(Base):
         ForeignKeyConstraint(
             ["restaurant_id", "order_item_id"],
             ["order_items.restaurant_id", "order_items.id"],
-            ondelete="CASCADE",
+            ondelete="RESTRICT",
         ),
         CheckConstraint(
-            f"from_status IS NULL OR from_status IN ({_STATUS_VALUES})",
+            f"from_status IS NULL OR {_in('from_status', ORDER_ITEM_STATUSES)}",
             name="from_status_known",
         ),
-        CheckConstraint(f"to_status IN ({_STATUS_VALUES})", name="to_status_known"),
+        CheckConstraint(_in("to_status", ORDER_ITEM_STATUSES), name="to_status_known"),
         CheckConstraint("from_status IS NULL OR from_status <> to_status", name="status_changes"),
         Index("ix_order_item_status_events_item_time", "order_item_id", "changed_at"),
     )

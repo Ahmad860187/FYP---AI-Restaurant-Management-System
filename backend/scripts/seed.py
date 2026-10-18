@@ -3,19 +3,24 @@
 Idempotent: every row has a fixed UUID derived from a readable key and is
 inserted with ON CONFLICT DO NOTHING, so running it again changes nothing.
 All data is invented; there are no real restaurants, guests or employees.
-Menu names and USD prices mirror frontend/src/data/sampleMenu.ts.
+Menu names, USD prices and allergen labels mirror frontend/src/data/sampleMenu.ts;
+the labels are illustrative, not verified dietary claims.
 """
 
+import hashlib
+import json
 import uuid
+from dataclasses import dataclass
 from decimal import Decimal
 
-from sqlalchemy import Engine, func, select
+from sqlalchemy import Engine, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.db import get_engine
 from app.models import (
     KitchenStation,
+    MenuCategory,
     MenuItem,
     MenuItemPrice,
     Order,
@@ -23,6 +28,7 @@ from app.models import (
     OrderItemStatusEvent,
     Restaurant,
 )
+from app.order_numbers import allocate_display_number
 
 _NAMESPACE = uuid.UUID("5c0d7d2e-6f1b-4a43-9a51-128000000000")
 
@@ -32,6 +38,7 @@ def seed_id(key: str) -> uuid.UUID:
 
 
 RESTAURANT_ID = seed_id("restaurant:demo")
+CURRENCY = "USD"
 
 STATIONS = {
     "cold": "Cold mezze",
@@ -41,59 +48,78 @@ STATIONS = {
     "pastry": "Pastry",
 }
 
-# key: (name, description, category, station, USD price, available)
+# Display order follows the list order.
+CATEGORIES = ["Mezze", "Mains", "Sides", "Drinks", "Dessert"]
+
+
+@dataclass(frozen=True)
+class SeedItem:
+    name: str
+    description: str
+    category: str
+    station: str
+    price: str
+    allergens: tuple[str, ...] = ()
+    available: bool = True
+
+
+# Items keep their list order within a category (sort_order).
 MENU = {
-    "hummus": (
+    "hummus": SeedItem(
         "Hummus & warm pita",
         "Silky chickpeas, tahini, olive oil",
         "Mezze",
         "cold",
         "6.50",
-        True,
+        ("Sesame", "Wheat"),
     ),
-    "fattoush": (
-        "Garden fattoush",
-        "Crisp greens, sumac, toasted pita",
-        "Mezze",
-        "cold",
-        "8.00",
-        True,
+    "fattoush": SeedItem(
+        "Garden fattoush", "Crisp greens, sumac, toasted pita", "Mezze", "cold", "8.00", ("Wheat",)
     ),
-    "halloumi": ("Grilled halloumi", "Golden cheese, herbs, lemon", "Mezze", "grill", "9.50", True),
-    "chicken": (
-        "Lemon herb chicken",
-        "Chargrilled chicken, seasonal greens",
-        "Mains",
-        "grill",
-        "16.50",
-        True,
+    "halloumi": SeedItem(
+        "Grilled halloumi", "Golden cheese, herbs, lemon", "Mezze", "grill", "9.50", ("Milk",)
     ),
-    "fries": (
-        "Za’atar fries",
-        "Crispy potatoes, za’atar, sea salt",
-        "Sides",
-        "fryer",
-        "5.00",
-        True,
+    "chicken": SeedItem(
+        "Lemon herb chicken", "Chargrilled chicken, seasonal greens", "Mains", "grill", "16.50"
     ),
-    "lemonade": ("Mint lemonade", "Fresh lemon, garden mint, ice", "Drinks", "bar", "4.50", True),
-    "coffee": ("Iced oat latte", "Double espresso, oat milk, ice", "Drinks", "bar", "5.50", True),
-    "cake": (
+    "fries": SeedItem(
+        "Za’atar fries", "Crispy potatoes, za’atar, sea salt", "Sides", "fryer", "5.00", ("Sesame",)
+    ),
+    "lemonade": SeedItem("Mint lemonade", "Fresh lemon, garden mint, ice", "Drinks", "bar", "4.50"),
+    "coffee": SeedItem(
+        "Iced oat latte", "Double espresso, oat milk, ice", "Drinks", "bar", "5.50", ("Oats",)
+    ),
+    "cake": SeedItem(
         "Pistachio cloud",
         "Soft sponge, cream, pistachio",
         "Dessert",
         "pastry",
         "7.50",
-        False,
+        ("Pistachio", "Milk", "Egg", "Wheat"),
+        available=False,
     ),
 }
 
-# One sample order so kitchen screens have something to show: (menu key, quantity, statuses).
-SAMPLE_ORDER = [
-    ("hummus", 2, ["queued", "preparing"]),
-    ("chicken", 1, ["queued"]),
-    ("lemonade", 2, ["queued", "preparing", "ready"]),
+# One dine-in sample order so kitchen screens have something to show.
+SAMPLE_ORDER_ID = seed_id("order:sample-1")
+SAMPLE_TABLE = "T12"
+# (menu key, quantity, note, statuses so far)
+SAMPLE_LINES = [
+    ("hummus", 2, None, ["queued", "preparing"]),
+    ("chicken", 1, "No onions", ["queued"]),
+    ("lemonade", 2, None, ["queued", "preparing", "ready"]),
 ]
+
+
+def request_hash(body: dict) -> str:
+    """SHA-256 of canonical JSON (sorted keys, no spaces).
+
+    Illustrative for the seed only: SCRUM-130 owns the exact normalization of the
+    validated request, per docs/api/README.md.
+    """
+
+    canonical = json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def _insert_ignore(session: Session, model: type, rows: list[dict]) -> None:
@@ -101,9 +127,11 @@ def _insert_ignore(session: Session, model: type, rows: list[dict]) -> None:
         session.execute(insert(model).values(rows).on_conflict_do_nothing())
 
 
-def seed(session: Session) -> None:
+def _seed_menu(session: Session) -> None:
     _insert_ignore(
-        session, Restaurant, [{"id": RESTAURANT_ID, "name": "Demo Restaurant (synthetic)"}]
+        session,
+        Restaurant,
+        [{"id": RESTAURANT_ID, "name": "Demo Restaurant (synthetic)", "menu_currency": CURRENCY}],
     )
     _insert_ignore(
         session,
@@ -115,68 +143,99 @@ def seed(session: Session) -> None:
     )
     _insert_ignore(
         session,
-        MenuItem,
+        MenuCategory,
         [
+            {
+                "id": seed_id(f"category:{name}"),
+                "restaurant_id": RESTAURANT_ID,
+                "name": name,
+                "sort_order": position,
+            }
+            for position, name in enumerate(CATEGORIES)
+        ],
+    )
+    items = []
+    for key, item in MENU.items():
+        same_category = [k for k, other in MENU.items() if other.category == item.category]
+        items.append(
             {
                 "id": seed_id(f"menu:{key}"),
                 "restaurant_id": RESTAURANT_ID,
-                "station_id": seed_id(f"station:{station}"),
-                "name": name,
-                "description": description,
-                "category": category,
-                "is_available": available,
+                "category_id": seed_id(f"category:{item.category}"),
+                "station_id": seed_id(f"station:{item.station}"),
+                "name": item.name,
+                "description": item.description,
+                "sort_order": same_category.index(key),
+                "allergens": list(item.allergens),
+                "is_available": item.available,
             }
-            for key, (name, description, category, station, _, available) in MENU.items()
-        ],
-    )
+        )
+    _insert_ignore(session, MenuItem, items)
     _insert_ignore(
         session,
         MenuItemPrice,
         [
             {
-                "id": seed_id(f"price:{key}:USD"),
+                "id": seed_id(f"price:{key}:{CURRENCY}"),
                 "restaurant_id": RESTAURANT_ID,
                 "menu_item_id": seed_id(f"menu:{key}"),
-                "currency": "USD",
-                "amount": Decimal(price),
+                "currency": CURRENCY,
+                "amount": Decimal(item.price),
             }
-            for key, (_, _, _, _, price, _) in MENU.items()
+            for key, item in MENU.items()
         ],
     )
 
-    order_id = seed_id("order:sample-1")
-    _insert_ignore(
-        session,
-        Order,
-        [
-            {
-                "id": order_id,
-                "restaurant_id": RESTAURANT_ID,
-                "idempotency_key": seed_id("order:sample-1:idempotency"),
-                "currency": "USD",
-            }
+
+def _seed_sample_order(session: Session) -> None:
+    exists = session.scalar(select(Order.id).where(Order.id == SAMPLE_ORDER_ID))
+    if exists:
+        # Re-running must not consume another display number or duplicate history.
+        return
+
+    body = {
+        "channel": "dine_in",
+        "table_label": SAMPLE_TABLE,
+        "lines": [
+            {"menu_item_id": str(seed_id(f"menu:{key}")), "quantity": quantity, "notes": note}
+            for key, quantity, note, _ in SAMPLE_LINES
         ],
+    }
+    business_date, display_number = allocate_display_number(session, RESTAURANT_ID)
+    session.execute(
+        insert(Order).values(
+            id=SAMPLE_ORDER_ID,
+            restaurant_id=RESTAURANT_ID,
+            idempotency_key=seed_id("order:sample-1:idempotency"),
+            request_hash=request_hash(body),
+            channel="dine_in",
+            table_label=SAMPLE_TABLE,
+            business_date=business_date,
+            display_number=display_number,
+            currency=CURRENCY,
+        )
     )
+
     items, events = [], []
-    for key, quantity, statuses in SAMPLE_ORDER:
-        name, _, _, station, price, _ = MENU[key]
+    for key, quantity, note, statuses in SAMPLE_LINES:
+        item = MENU[key]
         item_id = seed_id(f"order:sample-1:item:{key}")
         items.append(
             {
                 "id": item_id,
                 "restaurant_id": RESTAURANT_ID,
-                "order_id": order_id,
+                "order_id": SAMPLE_ORDER_ID,
                 "menu_item_id": seed_id(f"menu:{key}"),
-                "station_id": seed_id(f"station:{station}"),
-                "item_name": name,
+                "station_id": seed_id(f"station:{item.station}"),
+                "item_name": item.name,
                 "quantity": quantity,
-                "unit_price": Decimal(price),
-                "currency": "USD",
+                "notes": note,
+                "allergens": list(item.allergens),
+                "unit_price": Decimal(item.price),
+                "currency": CURRENCY,
                 "status": statuses[-1],
             }
         )
-        # Status events have identity keys, so idempotency comes from inserting
-        # them only together with their (newly created) order item below.
         events.extend(
             {
                 "restaurant_id": RESTAURANT_ID,
@@ -186,13 +245,13 @@ def seed(session: Session) -> None:
             }
             for previous, status in zip([None, *statuses], statuses, strict=False)
         )
+    session.execute(insert(OrderItem).values(items))
+    session.execute(insert(OrderItemStatusEvent).values(events))
 
-    existing = session.scalar(
-        select(func.count()).select_from(OrderItem).where(OrderItem.order_id == order_id)
-    )
-    if not existing:
-        _insert_ignore(session, OrderItem, items)
-        _insert_ignore(session, OrderItemStatusEvent, events)
+
+def seed(session: Session) -> None:
+    _seed_menu(session)
+    _seed_sample_order(session)
 
 
 def run(engine: Engine | None = None) -> None:

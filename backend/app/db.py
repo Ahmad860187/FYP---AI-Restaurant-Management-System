@@ -17,7 +17,7 @@ def get_database_url() -> str:
     if not url:
         raise DatabaseNotConfiguredError(
             "DATABASE_URL is not set. Copy .env.example to .env or export it, e.g. "
-            "postgresql+psycopg://restaurant_app:CHANGE_ME@localhost:5432/restaurant_dev"
+            "postgresql+psycopg://restaurant_app:CHANGE_ME@127.0.0.1:5432/restaurant_dev"
         )
     return url
 
