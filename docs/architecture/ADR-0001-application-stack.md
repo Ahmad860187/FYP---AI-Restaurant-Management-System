@@ -1,12 +1,12 @@
 # ADR-0001: Application architecture and technology stack
 
-Status: Proposed
-Date: 2026-10-16 (revised 2026-10-18 after PR #2 review)
+Status: Accepted
+Date: 2026-10-16 (accepted 2026-10-18 after team review)
 Decision owner: Sidra Smadi
 Jira: SCRUM-126 (https://fyp-ai-restaurant-manager.atlassian.net/browse/SCRUM-126)
 Reviewers: Ahmad Karnib, Sleiman Koumaira, Theana Mansour (all have GitHub write access as of 2026-10-17)
 
-> This ADR is a recommendation, not an approved decision. It becomes Accepted only after team review and an explicit human decision recorded under "Human approval".
+> Accepted for the initial implementation: Option A (React/TypeScript PWA, FastAPI, SQLAlchemy/Alembic and PostgreSQL). H6b remains a known unmet requirement and is explicitly deferred to a future ADR on an in-restaurant server and synchronization model.
 
 ## Context and user need
 
@@ -15,8 +15,8 @@ Sprint 1 (goal: "Establish a runnable, testable foundation for the real system a
 SCRUM-126 acceptance criteria:
 - The chosen technologies and versions are documented. → [Proposed versions](#proposed-versions)
 - A simple component/data-flow diagram is available. → [Component and data flow](#component-and-data-flow)
-- The repository structure and local environments are agreed. → [Repository structure](#repository-structure) and [Local environment strategy](#local-environment-strategy) (agreement pending review)
-- The team has reviewed the decisions and unresolved risks are listed. → [Risks and unresolved questions](#risks-and-unresolved-questions) (review pending)
+- The repository structure and local environments are agreed. → [Repository structure](#repository-structure), [Local environment strategy](#local-environment-strategy) and [Human approval](#human-approval)
+- The team has reviewed the decisions and unresolved risks are listed. → [Risks and unresolved questions](#risks-and-unresolved-questions) and [Human approval](#human-approval)
 
 Sources: Jira SCRUM-126 to SCRUM-132 (read 2026-10-16; no comments on any of them), [AGENTS.md](../../AGENTS.md), [PROJECT_BRIEF.md](../PROJECT_BRIEF.md) and the decision owner's stated project requirements.
 
@@ -120,7 +120,7 @@ Delaying the decision is **not** recommended: every other Sprint 1 ticket is blo
 
 **Offline limitation (applies to every option).** A browser PWA can keep working without internet: it can show the cached menu and queue new orders in local storage (IndexedDB) for later sync. It **cannot deliver orders to a kitchen screen while the cloud backend is unreachable**, because the two devices only talk through the server. Kitchen dispatch during an outage needs a local server on the restaurant network, or another local channel such as a directly attached printer. That is a separate decision (see Revisit triggers). For Sprint 1, offline means **order capture with a queued, retried, de-duplicated submission**; offline kitchen dispatch is out of scope.
 
-**H6b is a known gap, not a pass.** Product Vision CF-10 requires offline kitchen dispatch, printing and cash payment. No option meets this with a cloud-only deployment. Approving this ADR means accepting the stack **for the first slice (H6a)**, with H6b explicitly deferred to a future ADR on an in-restaurant server and sync model. That deferral needs the team's explicit acceptance (see Human approval). It must not be read as the requirement being satisfied, and the product must not claim CF-10 offline support until that ADR is implemented.
+**H6b is a known gap, not a pass.** Product Vision CF-10 requires offline kitchen dispatch, printing and cash payment. No option meets this with a cloud-only deployment. The team accepted the stack **for the first slice (H6a)** and explicitly deferred H6b to a future ADR on an in-restaurant server and sync model (see Human approval). The deferral must not be read as the requirement being satisfied, and the product must not claim CF-10 offline support until that ADR is implemented.
 
 ### Weighted scores
 
@@ -156,7 +156,7 @@ Why A over C despite the tie:
 
 What we give up: Django's free admin screens and built-in authentication. Menu management and login become our own work in later sprints.
 
-**This recommendation should be revisited before approval if the team-skills poll shows strong Django experience and little FastAPI/SQLAlchemy experience.** In that case C is a sound choice.
+If later team-skills evidence shows strong Django experience and little FastAPI/SQLAlchemy experience, use the revisit process below rather than silently changing this accepted decision. Option C remains a sound alternative if the decision is formally reopened.
 
 ### Proposed versions
 
@@ -300,20 +300,18 @@ A single repository is proposed: four people, one product, and atomic PRs across
 
 ## Human approval
 
-**Not yet accepted.** Do not mark Accepted on an AI recommendation alone.
+**Accepted on 2026-10-18.** The team selected Option A for the initial implementation and explicitly accepted that H6b is deferred, not satisfied. Sprint 1 covers H6a queued offline order capture only; full offline kitchen dispatch, printing and cash handling require a later ADR.
 
-Recorded so far (all on commit `3c65b97`, before this revision):
+Recorded evidence:
 
 | Who | Decision | Date | Link |
 |---|---|---|---|
 | Theana Mansour | Approves Option A (PR comment) | 2026-10-16 | [comment](https://github.com/Ahmad860187/FYP---AI-Restaurant-Management-System/pull/2#issuecomment-6224947166) |
 | Sleiman Koumaira | Approves Option A (GitHub approval) | 2026-10-17 | [review](https://github.com/Ahmad860187/FYP---AI-Restaurant-Management-System/pull/2#pullrequestreview-5559191681) |
-| Ahmad Karnib | AI-assisted review: Option A coherent; asked for the H6 correction made in this revision. Human decision not yet recorded | 2026-10-17 | [review](https://github.com/Ahmad860187/FYP---AI-Restaurant-Management-System/pull/2#pullrequestreview-5559194834) |
+| Ahmad Karnib | Explicitly delegated the selection in his active project session; Option A and the H6b deferral were selected under that authorization | 2026-10-18 | [decision record](https://github.com/Ahmad860187/FYP---AI-Restaurant-Management-System/pull/2#issuecomment-6249857464) |
+| Ahmad Karnib, Sidra Smadi, Sleiman Koumaira and Theana Mansour | Accepted Option A and the H6b deferral in the private project group chat; reported by Theana when requesting this follow-up PR. The private conversation is not committed to the public repository. | 2026-10-18 | Decision-owner confirmation is required through approval or an explicit comment on the follow-up PR |
 
-Still needed before Accepted:
-1. Ahmad's own decision on Option A.
-2. Explicit team acceptance of the **H6b deferral**: the stack is approved for the first slice, and CF-10 offline kitchen dispatch, printing and cash move to a future ADR.
-3. A human approval of the latest commit under the `Protect main` rules. New commits dismiss earlier approvals.
+Sidra Smadi remains the decision owner. Her approval or explicit confirming comment on the follow-up PR is the repository-visible confirmation of the private group-chat decision. The normal protected-branch approval and latest-commit rules still apply; merging the earlier proposal alone did not constitute this acceptance record.
 
 ## Revisit triggers
 
