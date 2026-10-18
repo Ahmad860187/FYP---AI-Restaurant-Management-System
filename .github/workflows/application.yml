@@ -51,6 +51,55 @@ jobs:
       - name: Test backend
         run: python -m pytest
 
+  compose-smoke:
+    name: compose-smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate and build the backend Compose service
+        run: |
+          docker compose config --quiet
+          docker compose build backend
+      - name: Migrate, seed twice, and start the backend
+        run: |
+          docker compose up -d --wait db
+          docker compose run --rm backend alembic upgrade head
+          docker compose run --rm backend python -m scripts.seed
+          docker compose run --rm backend python -m scripts.seed
+          docker compose up -d backend
+      - name: Verify container health and persistent seeded menu
+        run: |
+          docker compose exec -T backend python - <<'PY'
+          import json
+          import time
+          from urllib.request import urlopen
+          from scripts.seed import RESTAURANT_ID
+
+          for attempt in range(30):
+              try:
+                  with urlopen('http://127.0.0.1:8000/health', timeout=2) as response:
+                      assert json.load(response)['status'] == 'ok'
+                  break
+              except OSError:
+                  if attempt == 29:
+                      raise
+                  time.sleep(1)
+          with urlopen(f'http://127.0.0.1:8000/api/v1/restaurants/{RESTAURANT_ID}/menu') as response:
+              menu = json.load(response)
+          assert len(menu['items']) == 8
+          assert menu['currency'] == 'USD'
+          print('Compose backend health and seeded menu passed')
+          PY
+      - name: Container logs on failure
+        if: failure()
+        run: docker compose logs --no-color backend db
+      - name: Remove disposable CI containers and volumes
+        if: always()
+        run: docker compose down --volumes
+
   frontend:
     name: frontend-checks
     runs-on: ubuntu-latest

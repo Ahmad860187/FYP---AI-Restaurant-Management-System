@@ -1,122 +1,201 @@
-"""Synthetic, dependency-independent tests; not API or database acceptance tests."""
+"""Pure menu checks and a test-only HTTP harness; no fake production persistence."""
 
-from dataclasses import FrozenInstanceError
-from decimal import Decimal
+from uuid import UUID
 
 import pytest
+from fastapi import FastAPI, Response
+from fastapi.testclient import TestClient
 
-from app.order_validation import (
-    OrderLine,
-    OrderValidationError,
-    ValidationReason,
-    validate_order,
-)
+from app.errors import ApiError, install_error_handlers
+from app.order_validation import validate_order
+from app.routers.orders import IdempotencyKey, OrderBody
+from app.schemas.orders import DineInOrderCreate, OrderLineCreate, TakeawayOrderCreate
 
-
-def test_accepts_available_items_and_preserves_line_order() -> None:
-    lines = [OrderLine("demo-b", 2), OrderLine("demo-a", 1)]
-
-    result = validate_order(lines, {"demo-a": True, "demo-b": True})
-
-    assert result == tuple(lines)
-    lines.clear()
-    assert result == (OrderLine("demo-b", 2), OrderLine("demo-a", 1))
-    with pytest.raises(FrozenInstanceError):
-        result[0].quantity = 3
+AVAILABLE = UUID("00000000-0000-0000-0000-000000000001")
+UNAVAILABLE = UUID("00000000-0000-0000-0000-000000000002")
+UNKNOWN = UUID("00000000-0000-0000-0000-000000000003")
+KEY = "00000000-0000-0000-0000-000000000004"
 
 
-def test_rejects_empty_order() -> None:
-    with pytest.raises(OrderValidationError) as error:
-        validate_order([], {"demo-a": True})
+def order_for(*references: UUID) -> TakeawayOrderCreate:
+    return TakeawayOrderCreate(
+        channel="takeaway",
+        lines=[OrderLineCreate(menu_item_id=reference, quantity=1) for reference in references],
+    )
 
-    assert error.value.reason is ValidationReason.EMPTY_ORDER
-    assert error.value.line_index is None
+
+@pytest.mark.parametrize("channel", ["dine_in", "takeaway"])
+def test_valid_order_preserves_separate_lines_notes_and_inputs(channel: str) -> None:
+    lines = [
+        OrderLineCreate(menu_item_id=AVAILABLE, quantity=99, notes="no onions"),
+        OrderLineCreate(menu_item_id=AVAILABLE, quantity=1, notes="extra onions"),
+    ]
+    order = (
+        DineInOrderCreate(channel="dine_in", table_label="T12", lines=lines)
+        if channel == "dine_in"
+        else TakeawayOrderCreate(channel="takeaway", lines=lines)
+    )
+    before = order.model_dump(mode="json")
+    menu = {AVAILABLE: True, UNAVAILABLE: False}
+
+    assert validate_order(order, menu) is None
+
+    assert order.model_dump(mode="json") == before
+    assert menu == {AVAILABLE: True, UNAVAILABLE: False}
 
 
 @pytest.mark.parametrize(
-    "quantity",
-    [0, -1, True, False, 1.0, 1.5, "2", None, Decimal("1"), float("nan"), float("inf")],
+    ("references", "codes"),
+    [
+        ((UNKNOWN, UNKNOWN), ["menu_item_not_found"] * 2),
+        ((UNAVAILABLE, UNAVAILABLE), ["menu_item_unavailable"] * 2),
+        (
+            (AVAILABLE, UNKNOWN, UNAVAILABLE, UNKNOWN),
+            ["menu_item_not_found", "menu_item_unavailable", "menu_item_not_found"],
+        ),
+        ((UNAVAILABLE, UNKNOWN), ["menu_item_unavailable", "menu_item_not_found"]),
+    ],
 )
-def test_rejects_nonpositive_or_noninteger_quantity(quantity: object) -> None:
-    with pytest.raises(OrderValidationError) as error:
-        validate_order([OrderLine("demo-a", quantity)], {"demo-a": True})
+def test_reports_every_failing_line_in_request_order(references: tuple, codes: list[str]) -> None:
+    order = order_for(*references)
+    before = order.model_dump()
+    menu = {AVAILABLE: True, UNAVAILABLE: False}
 
-    assert error.value.reason is ValidationReason.INVALID_QUANTITY
-    assert error.value.line_index == 0
+    with pytest.raises(ApiError) as error:
+        validate_order(order, menu)
 
-
-@pytest.mark.parametrize("reference", [None, True, 1, 1.0, [], {}])
-def test_rejects_malformed_internal_reference_without_lookup_errors(reference: object) -> None:
-    with pytest.raises(OrderValidationError) as error:
-        validate_order([OrderLine(reference, 1)], {"demo-a": True})
-
-    assert error.value.reason is ValidationReason.INVALID_ITEM_REFERENCE
-    assert error.value.line_index == 0
-
-
-@pytest.mark.parametrize("flag", [None, "true", "false", 1, 0, [], {}])
-def test_requires_explicit_true_availability_without_truthiness_coercion(flag: object) -> None:
-    with pytest.raises(OrderValidationError) as error:
-        validate_order([OrderLine("demo-a", 1)], {"demo-a": flag})
-
-    assert error.value.reason is ValidationReason.UNAVAILABLE_ITEM
-    assert error.value.line_index == 0
+    assert error.value.status_code == 422
+    assert error.value.code == codes[0]
+    assert [detail.code for detail in error.value.details] == codes
+    assert [detail.location for detail in error.value.details] == [
+        ["body", "lines", i, "menu_item_id"]
+        for i, reference in enumerate(references)
+        if reference != AVAILABLE
+    ]
+    assert order.model_dump() == before
+    assert menu == {AVAILABLE: True, UNAVAILABLE: False}
 
 
-def test_does_not_coerce_or_normalize_opaque_string_references() -> None:
-    menu = {"01": True, " demo-a ": True}
-    lines = [OrderLine("01", 1), OrderLine(" demo-a ", 1)]
+def test_item_absent_from_scoped_snapshot_is_not_found() -> None:
+    with pytest.raises(ApiError) as error:
+        validate_order(order_for(AVAILABLE), {})
 
-    assert validate_order(lines, menu) == tuple(lines)
-    with pytest.raises(OrderValidationError) as error:
-        validate_order([OrderLine("1", 1)], menu)
-
-    assert error.value.reason is ValidationReason.UNKNOWN_ITEM
+    assert error.value.code == "menu_item_not_found"
 
 
-@pytest.mark.parametrize("menu", [{}, {"another-item": True}])
-def test_rejects_unknown_item_even_when_menu_is_empty(menu: dict[str, bool]) -> None:
-    with pytest.raises(OrderValidationError) as error:
-        validate_order([OrderLine("missing", 1)], menu)
+@pytest.mark.parametrize("flag", [False, None, "true", "false", 1, 0])
+def test_only_explicit_true_availability_is_accepted(flag: object) -> None:
+    with pytest.raises(ApiError) as error:
+        validate_order(order_for(AVAILABLE), {AVAILABLE: flag})
 
-    assert error.value.reason is ValidationReason.UNKNOWN_ITEM
-    assert error.value.line_index == 0
-
-
-def test_rejects_unavailable_item() -> None:
-    with pytest.raises(OrderValidationError) as error:
-        validate_order([OrderLine("demo-a", 1)], {"demo-a": False})
-
-    assert error.value.reason is ValidationReason.UNAVAILABLE_ITEM
-    assert error.value.line_index == 0
+    assert error.value.code == "menu_item_unavailable"
 
 
-def test_late_invalid_line_rejects_whole_candidate_without_mutating_inputs() -> None:
-    lines = [OrderLine("demo-a", 2), OrderLine("demo-b", 1)]
-    menu = {"demo-a": True, "demo-b": False}
+def test_changed_snapshot_is_rechecked_on_each_call() -> None:
+    order = order_for(AVAILABLE)
+    menu = {AVAILABLE: True}
+    validate_order(order, menu)
+    menu[AVAILABLE] = False
 
-    with pytest.raises(OrderValidationError) as error:
-        validate_order(lines, menu)
+    with pytest.raises(ApiError) as error:
+        validate_order(order, menu)
 
-    assert error.value.line_index == 1
-    assert error.value.reason is ValidationReason.UNAVAILABLE_ITEM
-    assert lines == [OrderLine("demo-a", 2), OrderLine("demo-b", 1)]
-    assert menu == {"demo-a": True, "demo-b": False}
-
-
-def test_revalidating_after_availability_changes_rejects_candidate() -> None:
-    lines = [OrderLine("demo-a", 1)]
-    menu = {"demo-a": True}
-    assert validate_order(lines, menu) == tuple(lines)
-
-    menu["demo-a"] = False
-    with pytest.raises(OrderValidationError) as error:
-        validate_order(lines, menu)
-
-    assert error.value.reason is ValidationReason.UNAVAILABLE_ITEM
+    assert error.value.code == "menu_item_unavailable"
 
 
-def test_does_not_invent_duplicate_line_aggregation_or_quantity_caps() -> None:
-    lines = [OrderLine("demo-a", 1), OrderLine("demo-a", 10_000)]
+def test_accepts_fifty_separate_lines_without_aggregation() -> None:
+    order = order_for(*([AVAILABLE] * 50))
 
-    assert validate_order(lines, {"demo-a": True}) == tuple(lines)
+    validate_order(order, {AVAILABLE: True})
+
+    assert len(order.lines) == 50
+
+
+@pytest.fixture
+def validation_client():
+    """Exercise the existing handlers/signature without wiring a production route."""
+    app = FastAPI()
+    install_error_handlers(app, body_variant_tags=("dine_in", "takeaway"))
+    calls = []
+
+    @app.post("/validate", status_code=204)
+    def check(order: OrderBody, idempotency_key: IdempotencyKey) -> Response:
+        calls.append(idempotency_key)
+        validate_order(order, {AVAILABLE: True, UNAVAILABLE: False})
+        return Response(status_code=204)
+
+    with TestClient(app) as client:
+        yield client, calls
+
+
+def test_http_envelope_includes_all_mixed_domain_failures(validation_client: tuple) -> None:
+    client, calls = validation_client
+    response = client.post(
+        "/validate",
+        headers={"Idempotency-Key": KEY},
+        json=order_for(UNAVAILABLE, AVAILABLE, UNKNOWN, UNAVAILABLE).model_dump(mode="json"),
+    )
+
+    assert response.status_code == 422
+    assert response.json() == {
+        "code": "menu_item_unavailable",
+        "message": "One or more menu items cannot be ordered.",
+        "details": [
+            {
+                "location": ["body", "lines", index, "menu_item_id"],
+                "code": code,
+                "message": message,
+            }
+            for index, code, message in [
+                (0, "menu_item_unavailable", "Menu item is unavailable."),
+                (2, "menu_item_not_found", "Menu item was not found in this restaurant."),
+                (3, "menu_item_unavailable", "Menu item is unavailable."),
+            ]
+        ],
+    }
+    assert calls == [UUID(KEY)]
+
+
+def test_schema_errors_are_reported_together_before_menu_checks(validation_client: tuple) -> None:
+    client, calls = validation_client
+    response = client.post(
+        "/validate",
+        json={
+            "channel": "dine_in",
+            "lines": [
+                {"menu_item_id": str(UNKNOWN), "quantity": 0},
+                {"menu_item_id": str(UNAVAILABLE), "quantity": 100},
+            ],
+            "price": "0.01",
+        },
+    )
+
+    assert response.status_code == 422
+    body = response.json()
+    assert body["code"] == "validation_error"
+    assert {tuple(detail["location"]) for detail in body["details"]} == {
+        ("header", "Idempotency-Key"),
+        ("body", "table_label"),
+        ("body", "lines", 0, "quantity"),
+        ("body", "lines", 1, "quantity"),
+        ("body", "price"),
+    }
+    assert calls == []
+
+
+def test_same_key_after_validation_failure_can_reach_validation_again(
+    validation_client: tuple,
+) -> None:
+    """No key consumption in validation; this does not test persisted idempotency."""
+    client, calls = validation_client
+    headers = {"Idempotency-Key": KEY}
+    failed = client.post(
+        "/validate", headers=headers, json=order_for(UNKNOWN).model_dump(mode="json")
+    )
+    corrected = client.post(
+        "/validate", headers=headers, json=order_for(AVAILABLE).model_dump(mode="json")
+    )
+
+    assert failed.status_code == 422
+    assert corrected.status_code == 204
+    assert calls == [UUID(KEY), UUID(KEY)]

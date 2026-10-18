@@ -1,71 +1,65 @@
-"""Temporary internal validation boundary for SCRUM-130.
+"""SCRUM-130 menu checks after the SCRUM-129 request schema has passed.
 
-These values are neither ORM models nor public request/response schemas. The
-SCRUM-128/129 adapters must replace/map them once the shared schema and contract
-land. This module performs no IO, pricing, persistence or HTTP error mapping.
+This pure helper receives an availability projection built by app.ordering from
+locked, restaurant-scoped menu/price rows in the create transaction. It is never
+populated from client availability claims. Storage and pricing stay in that service.
 """
 
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
-from enum import Enum
+from collections.abc import Mapping
+from http import HTTPStatus
+from uuid import UUID
+
+from app.errors import ApiError, ErrorDetail
+from app.schemas.orders import OrderCreate
 
 
-@dataclass(frozen=True)
-class OrderLine:
-    """Internal candidate line; menu_ref is opaque to this validator."""
+def validate_order(order: OrderCreate, available_menu: Mapping[UUID, bool]) -> None:
+    """Report every unknown or unavailable line in the agreed error envelope.
 
-    menu_ref: str
-    quantity: int
+    Pass a schema-validated order: the shared models enforce UUIDs, channel/table
+    rules, quantities 1-99, 1-50 lines, notes, and rejection of client prices.
+    Repeated menu references stay separate, including their notes and locations.
 
-
-class ValidationReason(Enum):
-    """Internal outcomes only; names are not agreed API error codes."""
-
-    EMPTY_ORDER = "empty_order"
-    INVALID_QUANTITY = "invalid_quantity"
-    INVALID_ITEM_REFERENCE = "invalid_item_reference"
-    UNKNOWN_ITEM = "unknown_item"
-    UNAVAILABLE_ITEM = "unavailable_item"
-
-
-class OrderValidationError(ValueError):
-    """Local failure with a zero-based line index, or None for an empty order."""
-
-    def __init__(self, reason: ValidationReason, line_index: int | None = None) -> None:
-        self.reason = reason
-        self.line_index = line_index
-        super().__init__(reason.value)
-
-
-def validate_order(
-    lines: Sequence[OrderLine], available_menu: Mapping[str, bool]
-) -> tuple[OrderLine, ...]:
-    """Validate a nonempty candidate against a caller-owned menu snapshot.
-
-    The temporary map contains string references and explicit availability flags.
-    A future adapter must supply authoritative, restaurant-scoped data; a client
-    must never supply this map. Only positive integers are accepted as quantities
-    (bool is deliberately excluded). No arbitrary quantity cap is imposed. Item
-    references are checked only for string type, without parsing or coercion.
-    Availability must be exactly True; malformed flags fail closed.
-
-    Returns immutable lines only after every line passes. Repeated references
-    remain separate, with input order preserved; aggregation is left to the
-    agreed contract. This snapshot check cannot reserve inventory or guarantee
-    that an item remains available at commit time.
+    Details are ordered by request line. If failure kinds are mixed, the envelope
+    code is the first failing line's code; each detail keeps its specific code.
+    No order, menu entry or idempotency key is mutated/consumed by this check.
+    A successful snapshot check neither locks inventory nor guarantees later
+    availability; revalidation and transaction handling belong to integration.
     """
-    candidate = tuple(lines)
-    if not candidate:
-        raise OrderValidationError(ValidationReason.EMPTY_ORDER)
+    details: list[ErrorDetail] = []
+    # The merged storage constraint requires a non-blank dine-in table label.
+    # Return the existing validation envelope rather than leaking a DB CHECK error.
+    blank_table = hasattr(order, "table_label") and not order.table_label.strip()
+    if blank_table:
+        details.append(
+            ErrorDetail(
+                location=["body", "table_label"],
+                code="value_error",
+                message="Table label must not be blank.",
+            )
+        )
+    for index, line in enumerate(order.lines):
+        if line.menu_item_id not in available_menu:
+            code = "menu_item_not_found"
+            message = "Menu item was not found in this restaurant."
+        elif available_menu[line.menu_item_id] is not True:
+            code = "menu_item_unavailable"
+            message = "Menu item is unavailable."
+        else:
+            continue
 
-    for index, line in enumerate(candidate):
-        if type(line.quantity) is not int or line.quantity <= 0:
-            raise OrderValidationError(ValidationReason.INVALID_QUANTITY, index)
-        if not isinstance(line.menu_ref, str):
-            raise OrderValidationError(ValidationReason.INVALID_ITEM_REFERENCE, index)
-        if line.menu_ref not in available_menu:
-            raise OrderValidationError(ValidationReason.UNKNOWN_ITEM, index)
-        if available_menu[line.menu_ref] is not True:
-            raise OrderValidationError(ValidationReason.UNAVAILABLE_ITEM, index)
+        details.append(
+            ErrorDetail(
+                location=["body", "lines", index, "menu_item_id"],
+                code=code,
+                message=message,
+            )
+        )
 
-    return candidate
+    if details:
+        raise ApiError(
+            HTTPStatus.UNPROCESSABLE_ENTITY,
+            "validation_error" if blank_table else details[0].code,
+            "One or more menu items cannot be ordered.",
+            details,
+        )
