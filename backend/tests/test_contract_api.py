@@ -1,8 +1,4 @@
-"""Contract-boundary tests: what the API accepts and rejects before any behaviour exists.
-
-Valid requests currently reach the 501 placeholder, which proves the schema accepted them.
-Synthetic identifiers only.
-"""
+"""Schema/error-contract tests. Production behavior is tested against PostgreSQL separately."""
 
 from decimal import Decimal
 from typing import Any
@@ -10,13 +6,31 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
+from sqlalchemy.orm import Session
 
+from app.db import get_session
 from app.main import app
+from app.routers.orders import OrderBody
 from app.schemas.common import Currency, Money
 from app.schemas.kitchen import LineStatusChange, kitchen_event_adapter
 
 client = TestClient(app)
+order_adapter = TypeAdapter(OrderBody)
+
+
+@pytest.fixture(autouse=True)
+def schema_only_session():
+    # Malformed HTTP requests never execute a route body; don't require DB config
+    # just to exercise schema errors. Valid production requests use test_ordering_api.
+    def unbound():
+        with Session() as session:
+            yield session
+
+    app.dependency_overrides[get_session] = unbound
+    yield
+    app.dependency_overrides.pop(get_session, None)
+
 
 RESTAURANT = "00000000-0000-4000-8000-000000000001"
 ORDERS = f"/api/v1/restaurants/{RESTAURANT}/orders"
@@ -52,17 +66,14 @@ def locations(response: Any) -> list[list[Any]]:
 
 @pytest.mark.parametrize("body", [dine_in(), takeaway()])
 def test_valid_orders_pass_the_contract(body: dict[str, Any]) -> None:
-    response = post_order(body, key=new_key())
-
-    assert response.status_code == 501
-    assert response.json()["code"] == "not_implemented"
+    assert order_adapter.validate_python(body).channel == body["channel"]
 
 
 def test_same_menu_item_may_appear_on_separate_lines() -> None:
     item = str(uuid4())
     lines = [{"menu_item_id": item, "quantity": 1}, {"menu_item_id": item, "quantity": 2}]
 
-    assert post_order(dine_in(lines=lines), key=new_key()).status_code == 501
+    assert len(order_adapter.validate_python(dine_in(lines=lines)).lines) == 2
 
 
 def test_idempotency_key_is_required_and_must_be_a_uuid() -> None:
@@ -79,14 +90,18 @@ def test_quantity_must_be_an_integer_from_1_to_99(quantity: Any) -> None:
 
 @pytest.mark.parametrize("quantity", [1, 99])
 def test_quantity_bounds_are_inclusive(quantity: int) -> None:
-    assert post_order(dine_in(lines=[line(quantity)]), key=new_key()).status_code == 501
+    assert (
+        order_adapter.validate_python(dine_in(lines=[line(quantity)])).lines[0].quantity == quantity
+    )
 
 
 def test_order_needs_between_1_and_50_lines() -> None:
     assert ["body", "lines"] in locations(post_order(dine_in(lines=[]), key=new_key()))
     too_many = [line() for _ in range(51)]
     assert ["body", "lines"] in locations(post_order(dine_in(lines=too_many), key=new_key()))
-    assert post_order(dine_in(lines=[line() for _ in range(50)]), key=new_key()).status_code == 501
+    assert (
+        len(order_adapter.validate_python(dine_in(lines=[line() for _ in range(50)])).lines) == 50
+    )
 
 
 def test_client_cannot_send_prices() -> None:
@@ -171,11 +186,14 @@ def test_kitchen_can_only_advance_to_preparing_ready_or_served(status: str) -> N
         f"/api/v1/restaurants/{RESTAURANT}/stations/{uuid4()}/queue",
     ],
 )
-def test_read_routes_exist_but_are_not_implemented_yet(path: str) -> None:
-    response = client.get(path)
-
-    assert response.status_code == 501
-    assert response.json()["code"] == "not_implemented"
+def test_read_routes_are_in_the_contract(path: str) -> None:
+    normalized = path.replace(RESTAURANT, "{restaurant_id}")
+    # Generated concrete UUID suffixes stand for the route's path parameters.
+    if "/orders/" in normalized:
+        normalized = normalized.rsplit("/", 1)[0] + "/{order_id}"
+    elif normalized.endswith("/queue"):
+        normalized = normalized.rsplit("/", 2)[0] + "/{station_id}/queue"
+    assert "get" in app.openapi()["paths"][normalized]
 
 
 def test_malformed_restaurant_id_is_a_validation_error() -> None:

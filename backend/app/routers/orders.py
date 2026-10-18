@@ -4,9 +4,11 @@ from http import HTTPStatus
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Header
+from fastapi import APIRouter, Body, Header, Response
 
-from app.errors import error_responses, not_implemented
+from app import ordering
+from app.dependencies import DatabaseSession
+from app.errors import error_responses
 from app.schemas.orders import Order, OrderCreate
 
 router = APIRouter(prefix="/restaurants/{restaurant_id}/orders", tags=["orders"])
@@ -38,12 +40,17 @@ OrderBody = Annotated[OrderCreate, Body(discriminator="channel")]
             HTTPStatus.NOT_FOUND,
             HTTPStatus.CONFLICT,
             HTTPStatus.UNPROCESSABLE_ENTITY,
-            HTTPStatus.NOT_IMPLEMENTED,
         ),
     },
     summary="Place an order",
 )
-def create_order(restaurant_id: UUID, order: OrderBody, idempotency_key: IdempotencyKey) -> Order:
+def create_order(
+    restaurant_id: UUID,
+    order: OrderBody,
+    idempotency_key: IdempotencyKey,
+    session: DatabaseSession,
+    response: Response,
+) -> Order:
     """The server prices every line from its own menu and routes lines to stations.
 
     - 201: created. 200: replay of the same key and body, returning the order's current state.
@@ -58,17 +65,17 @@ def create_order(restaurant_id: UUID, order: OrderBody, idempotency_key: Idempot
     whitespace and key order never cause a false 409. Concurrent retries with one key
     all receive the single order that was created.
     """
-    raise not_implemented("POST order")
+    result, created = ordering.create_order(session, restaurant_id, order, idempotency_key)
+    response.status_code = HTTPStatus.CREATED if created else HTTPStatus.OK
+    return result
 
 
 @router.get(
     "/{order_id}",
     response_model=Order,
-    responses=error_responses(
-        HTTPStatus.NOT_FOUND, HTTPStatus.UNPROCESSABLE_ENTITY, HTTPStatus.NOT_IMPLEMENTED
-    ),
+    responses=error_responses(HTTPStatus.NOT_FOUND, HTTPStatus.UNPROCESSABLE_ENTITY),
     summary="Get an order",
 )
-def get_order(restaurant_id: UUID, order_id: UUID) -> Order:
+def get_order(restaurant_id: UUID, order_id: UUID, session: DatabaseSession) -> Order:
     """404 `restaurant_not_found` or `order_not_found`."""
-    raise not_implemented("GET order")
+    return ordering.get_order(session, restaurant_id, order_id)

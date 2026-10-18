@@ -5,7 +5,9 @@ from uuid import UUID
 
 from fastapi import APIRouter
 
-from app.errors import error_responses, not_implemented
+from app import ordering
+from app.dependencies import DatabaseSession
+from app.errors import error_responses
 from app.schemas.menu import Menu
 
 router = APIRouter(prefix="/restaurants/{restaurant_id}", tags=["menu"])
@@ -14,14 +16,12 @@ router = APIRouter(prefix="/restaurants/{restaurant_id}", tags=["menu"])
 @router.get(
     "/menu",
     response_model=Menu,
-    responses=error_responses(
-        HTTPStatus.NOT_FOUND, HTTPStatus.UNPROCESSABLE_ENTITY, HTTPStatus.NOT_IMPLEMENTED
-    ),
+    responses=error_responses(HTTPStatus.NOT_FOUND, HTTPStatus.UNPROCESSABLE_ENTITY),
     summary="Get the current menu",
 )
-def get_menu(restaurant_id: UUID) -> Menu:
+def get_menu(restaurant_id: UUID, session: DatabaseSession) -> Menu:
     """Guests and staff read the menu without an account (CF-08).
 
     404 `restaurant_not_found` when the restaurant does not exist.
     """
-    raise not_implemented("GET menu")
+    return ordering.get_menu(session, restaurant_id)

@@ -2,7 +2,7 @@
 
 Jira: [SCRUM-129](https://fyp-ai-restaurant-manager.atlassian.net/browse/SCRUM-129) · Owner: Ahmad Karnib · Architecture: [ADR-0001](../architecture/ADR-0001-application-stack.md) (Accepted)
 
-Status: **proposed in the SCRUM-129 PR**; binding only after independent human review and merge. Routes exist and validate requests, but every route returns `501 not_implemented` until SCRUM-130 implements its behaviour.
+Status: **merged in PR #12**. SCRUM-130 implements the six HTTP routes against the merged SCRUM-128 PostgreSQL schema; implementation and verification notes are in [backend/SCRUM-130-DRAFT.md](../../backend/SCRUM-130-DRAFT.md). The WebSocket transport remains outside that implementation.
 
 ## Files
 
@@ -27,7 +27,7 @@ Status: **proposed in the SCRUM-129 PR**; binding only after independent human r
 | Item order (Sidra) | `MenuItem.sort_order` orders items within a category. | Ahmad, 2026-10-18 |
 | Dine-in vs takeaway body (Theana, PR #12 review) | `POST /orders` takes two body variants discriminated by `channel`: `dine_in` (requires `table_label`) and `takeaway` (rejects it), so generated clients know the rule. | Ahmad, 2026-10-18 |
 
-Everything else below is a proposal within ADR-0001 for reviewers to challenge.
+The conventions below are the merged interface. Changes follow the review process below.
 
 ## Changing the contract
 
@@ -55,9 +55,8 @@ Everything else below is a proposal within ADR-0001 for reviewers to challenge.
 | 404 | `restaurant_not_found`, `order_not_found`, `station_not_found`, `order_line_not_found`, `not_found` | Resource or route does not exist. |
 | 409 | `idempotency_key_reused` | Same `Idempotency-Key` sent with a different body. |
 | 409 | `invalid_status_transition` | Kitchen tried to skip or reverse a status. |
-| 501 | `not_implemented` | Contract route not built yet. |
 
-Domain checks (`menu_item_*`) run only after the schema passes, and report **every** failing line so a waiter can fix the whole order at once (US-001: four items in under 45 s).
+Domain checks (`menu_item_*`) run only after the schema passes, and report **every** failing line so a waiter can fix the whole order at once (US-001: four items in under 45 s). The SCRUM-130 adapter retains request order in details, including repeated items. For mixed failures it uses the first failing line's top-level code; inspect each detail for the full set of reasons. A known item without an open price in the restaurant's menu currency is unavailable for ordering and omitted from the priced menu. The existing database's non-blank dine-in table-label constraint is reported through `validation_error` before writing.
 
 ## Endpoints
 
@@ -109,7 +108,7 @@ Events are **notifications only**. REST and the database are the source of truth
 ## Impact on other tickets
 
 - **SCRUM-128 (database, PR #13):** UUID primary keys; `restaurant_id` on every restaurant-owned table; `NUMERIC(14,2)` prices; one menu currency on `restaurants`; `menu_categories` and item `sort_order`; a station per menu item; order lines snapshot name, unit price and allergen labels; `display_number` unique per restaurant per business day; `idempotency_key NOT NULL` + `request_hash` on `orders` with a unique `(restaurant_id, idempotency_key)`; line status CHECK without `cancelled`.
-- **SCRUM-130 (backend):** implement the routes. Map `app.order_validation` results to the codes above. Note that the contract reports every failing line, while the draft validator stops at the first one.
+- **SCRUM-130 (backend):** the HTTP implementation reports every failing line and uses the shared models/error envelope, PostgreSQL transactions, authoritative prices and persisted idempotency. See the linked implementation notes for verification and limits.
 - **SCRUM-131 (frontend, merged in PR #9):** raise the per-line cap from 20 to 99; keep lines separate in what is sent; send `channel` with `table_label` only for dine-in; treat money as strings; send an `Idempotency-Key`. Generate TypeScript types from `openapi.json` with openapi-typescript (ADR-0001) in a frontend PR.
 - **SCRUM-132 (end-to-end):** exercise menu → order → station queue → status changes through these routes.
 

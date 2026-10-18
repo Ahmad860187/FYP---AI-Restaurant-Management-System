@@ -1,90 +1,106 @@
-# SCRUM-130: partial contract-aligned validation
+# SCRUM-130: PostgreSQL backend implementation
 
 Jira: https://fyp-ai-restaurant-manager.atlassian.net/browse/SCRUM-130
 
-This branch starts from main `bc8bbfb`, including merged PR #12 (SCRUM-129).
-ADR-0001 is Accepted, with full offline kitchen dispatch/printing/cash (H6b)
-deferred and unmet. PR #13 (SCRUM-128) is still unmerged at the dependency
-inspection, head `4944c8c`, with changes requested for contract alignment.
-This is a partial draft, not completion of the menu-to-order backend flow.
+PR: https://github.com/Ahmad860187/FYP---AI-Restaurant-Management-System/pull/14
 
-## Implemented boundary
+The filename is retained for existing links; this is no longer a validation-only
+draft. PR #12's contract and PR #13's reviewed schema are merged. PR #14 includes
+main `5f866ab` through a history-preserving merge. No schema, migration, seed,
+frontend or teammate-branch changes are part of SCRUM-130.
 
-`app.order_validation.validate_order` now accepts the agreed `OrderCreate`
-request models. The merged schemas enforce the dine-in/takeaway variants, UUID
-identifiers, quantity 1-99, 1-50 lines, notes, and rejection of client prices.
-The old temporary string-reference/quantity types have been removed.
+## Implemented behavior
 
-Menu checks run after schema validation. Every unknown or unavailable line
-produces an `ErrorDetail` at `["body", "lines", i, "menu_item_id"]`, preserving
-duplicate occurrences and request order. The existing `ApiError` handler renders
-HTTP 422 with the agreed `{code, message, details}` envelope. Mixed failures use
-the first failing line's code for the envelope and the specific reason on every
-detail. This is a deterministic adapter choice within the agreed codes, documented
-for review; clients should inspect all details for a mixed order.
+All six contracted HTTP routes are implemented:
 
-The UUID-to-boolean menu snapshot remains a **temporary internal seam**. It must
-come from authoritative, restaurant-scoped data when integration is possible.
-Only boolean True means available; no client-supplied flags, prices, global
-lookup, database models or in-memory order store have been introduced.
-The validator reads inputs without modifying the request or snapshot.
+- Menu: restaurant-scoped categories and item ordering, current open prices in
+  the restaurant's currency, availability and allergen labels. Items without a
+  current price in that currency are omitted rather than given invented prices;
+  ordering such a known item returns `menu_item_unavailable`.
+- Create/get order: shared request models and aggregate validation errors; separate
+  repeated lines; authoritative server Decimal prices/totals and persistent name,
+  price, station, allergen and note snapshots.
+- Stations and station queue: scoped station lookup, oldest-first tickets, only
+  that station's lines, excluding served lines. Ticket labels come from snapshots.
+- Status updates: row-locked queued -> preparing -> ready -> served transitions,
+  repeated current status as a no-op with unchanged timestamp/history, skips and
+  reversals rejected with 409, one event for each real transition.
 
-Tests exercise the existing handler and route parameter types through an isolated
-test-only `/validate` harness. That route is not registered in the production app.
-Its 204 response means validation passed, not that an order was created.
-Reusing a key in the harness after a rejected candidate proves no side effect in
-validation; it does not establish persisted retry/idempotency behavior.
+`app.ordering` owns SQL and transaction boundaries; `app.order_validation` only
+formats all domain failures from a projection of the locked scoped rows. Requests
+never supply availability or prices. Mixed line failures retain the first failing
+line's top-level code and specific codes/locations in every detail, as documented
+in the earlier slice. The merged database's non-blank dine-in label constraint
+is checked before writing, returning the existing 422 validation envelope instead
+of a database CHECK exception, with any failing menu lines also included.
 
-## Acceptance criteria and remaining blockers
+Creation locks the restaurant, requested items and open prices with FOR SHARE,
+then calls Sidra's `allocate_display_number()` in the same transaction as the
+order, lines and initial queued history. Numbers use the allocator's 04:00
+restaurant-local business date. Line order is recovered from the initial status
+event identity, preserving repeated lines without introducing a schema column.
 
-| SCRUM-130 criterion | Current evidence / work remaining |
-| --- | --- |
-| Health confirms the service runs | Existing root/health tests pass; no replacement endpoint added. |
-| Retrieve seeded menu through the API | Blocked by PR #13: integrate persistent categories, prices, availability, sort order and allergen data after its reviewed schema lands. Production GET menu remains the agreed 501 stub. |
-| Valid order and items stored and verifiable | Blocked by PR #13: implement one transaction for restaurant-scoped lookup, server Decimal prices/totals, numbering, order/items, initial station and allergen snapshots, and initial status events. No persistence implemented in this slice. |
-| Invalid/unavailable items produce defined validation responses | Shared schema validation plus aggregate domain failures tested with the agreed envelope. Production order route is not wired to the validator yet; it still returns 501 after schema validation. |
-| Automated success/validation tests | Pure validation, mixed/repeated failures, input preservation, schema-first error aggregation and existing health/contract tests run. PostgreSQL persistence, rollback, scoped-query and duplicate-retry tests remain blocked. |
-
-PR #13 needs the contract-alignment revisions already requested on GitHub:
-restaurant menu currency/timezone; categories and sort order; channel/table label;
-required idempotency key/request hash; business-day numbering; notes/allergen
-snapshots and the agreed statuses. Those models/migrations/seed changes belong
-to Sidra. This branch does not edit or copy her unmerged work.
-
-After PR #13 is reviewed and merged:
-1. Refresh main and inspect the actual models, migrations and seed interfaces.
-2. Replace the temporary menu snapshot with restaurant-scoped persistent queries.
-   Recheck availability within the agreed transaction/concurrency strategy.
-3. Use server Decimal prices and restaurant menu currency; snapshot names, prices,
-   allergens and station assignment. Keep repeated lines separate.
-4. Implement idempotency using the validated canonical request and schema's unique
-   restaurant/key constraint: 201 create, 200 identical replay with current order
-   state, 409 different body, and no consumed key after 422. Handle concurrent retries.
-5. Add menu/order behavior to the existing agreed routes, not new public shapes.
-   Implement no frontend integration or full kitchen workflow in SCRUM-130.
-6. Run migrations and real PostgreSQL persistence, restaurant-isolation,
-   invalid/unavailable-item, rollback and duplicate/concurrent-retry tests before
-   claiming those criteria are met.
+The SHA-256 request hash is computed from the validated model's JSON values with
+sorted keys, compact separators and explicit defaults (e.g. absent notes becomes
+null). UUID spelling and JSON key order/whitespace do not change the fingerprint.
+For a restaurant/key pair: 201 creates, 200 replays the current saved order, 409
+rejects another body. A 422 writes nothing. Only the named unique idempotency
+constraint triggers retry recovery: roll back the entire losing transaction
+(including its number), then read the winning order and compare its hash.
+Unrelated integrity/storage failures are not disguised as retries.
 
 ## Verification
 
-From `backend/` with the existing development environment:
+Local Windows / Python 3.14.4, pinned backend dependencies, isolated PostgreSQL
+18.6 on loopback port 55432 and database `scrum130_api_test` (synthetic data only):
 
-```text
-python -m ruff format --check .
-python -m ruff check .
-python -m pytest
-python -m pip check
+```powershell
+# From backend/
+$env:TEST_DATABASE_URL='postgresql+psycopg://scrum130@127.0.0.1:55432/scrum130_api_test'
+.venv/Scripts/python.exe -m ruff format --check .
+.venv/Scripts/python.exe -m ruff check .
+.venv/Scripts/python.exe -m pip check
+.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider
+.venv/Scripts/python.exe -m pytest tests/test_contract_snapshot.py -q -p no:cacheprovider
 ```
 
-From the root:
+The full run passed **131 tests, none skipped**. Formatting/lint and dependency
+checks passed. Tests exercise production routes through TestClient and independent
+PostgreSQL sessions, not the test-only /validate harness as evidence of creation.
+They cover migrations/schema/seed, menu, snapshots and Decimal arithmetic, all
+invalid lines, tenant isolation, normalized retries, forced same-key races with
+identical/different bodies, transaction rollback, local-day numbering, shared
+menu/price locks, station routing/order, status history and concurrent double taps.
+An earlier full run passed 127 with a local pytest cache-directory warning; the
+final run disables only pytest's cache plugin and has no warning or skipped tests.
 
-```text
-python -B -m unittest discover -s tests -v
-git diff --check
-```
+From root: `python -B -m unittest discover -s tests -v` and `git diff --check`.
+Exact final governance and CI outcomes are recorded on PR #14.
 
-The contract snapshots must remain unchanged. No PostgreSQL tests exist on this
-branch yet; database/persistence/Compose checks are not run and must not be
-reported as passed. Keep the PR draft and SCRUM-130 In Progress while blocked.
-Independent human review is required; do not approve, merge or move Jira to Done.
+The OpenAPI export was regenerated: only the six obsolete 501 responses disappear;
+request/response models and contract decisions are unchanged. Kitchen WebSocket
+event schemas are unchanged.
+
+Local `docker compose config --quiet` cannot run because Docker is not installed.
+The `compose-smoke` GitHub Actions job performs config validation, backend image
+build, PostgreSQL startup, migrations, seed twice, backend startup, and real
+container health/menu requests, then removes its disposable CI containers/volume.
+Its observed result is recorded in the PR; do not infer success merely from this
+job's presence.
+
+## Limits and human handoff
+
+No browser/frontend integration or SCRUM-132 test ownership is taken over.
+No WebSocket transport, auth/roles, payments, cancellations, price publishing,
+or full offline kitchen support is introduced. H6b remains deferred under Accepted
+ADR-0001. Restaurant scoping is not user authentication; do not pilot with real
+restaurant data before the separately required auth/security decisions.
+
+The schema still does not validate timezone names; invalid configured IANA zones
+fail numbering rather than guessing. A future menu must also respect the
+contract's bounded Money range for totals. No claim is made that passing these
+checks establishes production readiness or measured kitchen latency.
+
+Sidra independently reviews the latest revision. Human approval and required
+checks remain necessary before anyone merges. No agent approves/merges or marks
+Jira Done.

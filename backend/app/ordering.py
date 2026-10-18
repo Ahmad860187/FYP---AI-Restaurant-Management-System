@@ -1,0 +1,374 @@
+"""Restaurant-scoped PostgreSQL menu, order and HTTP kitchen operations (SCRUM-130)."""
+
+import hashlib
+import json
+from datetime import UTC, datetime
+from decimal import Decimal
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app import models as db
+from app import order_numbers
+from app.errors import ApiError
+from app.order_validation import validate_order
+from app.schemas import kitchen, menu, orders
+from app.schemas.common import Money
+
+
+def _restaurant(session: Session, restaurant_id: UUID, *, lock: bool = False) -> db.Restaurant:
+    query = select(db.Restaurant).where(db.Restaurant.id == restaurant_id)
+    if lock:
+        query = query.with_for_update(read=True)
+    restaurant = session.scalar(query)
+    if restaurant is None:
+        raise ApiError(404, "restaurant_not_found", "Restaurant was not found.")
+    return restaurant
+
+
+def _prices(session: Session, restaurant: db.Restaurant, *, lock: bool = False) -> dict:
+    query = (
+        select(db.MenuItemPrice)
+        .where(
+            db.MenuItemPrice.restaurant_id == restaurant.id,
+            db.MenuItemPrice.currency == restaurant.menu_currency,
+            db.MenuItemPrice.valid_to.is_(None),
+        )
+        .order_by(db.MenuItemPrice.id)
+    )
+    if lock:
+        query = query.with_for_update(read=True)
+    return {price.menu_item_id: price.amount for price in session.scalars(query)}
+
+
+def get_menu(session: Session, restaurant_id: UUID) -> menu.Menu:
+    restaurant = _restaurant(session, restaurant_id)
+    categories = session.scalars(
+        select(db.MenuCategory)
+        .where(db.MenuCategory.restaurant_id == restaurant_id)
+        .order_by(db.MenuCategory.sort_order, db.MenuCategory.id)
+    ).all()
+    prices = _prices(session, restaurant)
+    items = session.scalars(
+        select(db.MenuItem)
+        .join(
+            db.MenuCategory,
+            (db.MenuCategory.id == db.MenuItem.category_id)
+            & (db.MenuCategory.restaurant_id == db.MenuItem.restaurant_id),
+        )
+        .where(db.MenuItem.restaurant_id == restaurant_id)
+        .order_by(
+            db.MenuCategory.sort_order, db.MenuCategory.id, db.MenuItem.sort_order, db.MenuItem.id
+        )
+    )
+    return menu.Menu(
+        restaurant_id=restaurant_id,
+        currency=restaurant.menu_currency,
+        categories=[
+            menu.MenuCategory(id=c.id, name=c.name, sort_order=c.sort_order) for c in categories
+        ],
+        # No invented zero/stale/other-currency price: unpriced items aren't offered.
+        items=[
+            menu.MenuItem(
+                id=item.id,
+                category_id=item.category_id,
+                sort_order=item.sort_order,
+                name=item.name,
+                description=item.description,
+                price=Money(amount=prices[item.id], currency=restaurant.menu_currency),
+                available=item.is_available,
+                allergens=item.allergens,
+            )
+            for item in items
+            if item.id in prices
+        ],
+    )
+
+
+def _lines(session: Session, restaurant_id: UUID, order_id: UUID) -> list[db.OrderItem]:
+    # The initial event identity supplies durable insertion order without changing
+    # Sidra's schema. Repeated menu references remain distinct lines on retrieval.
+    return list(
+        session.scalars(
+            select(db.OrderItem)
+            .join(
+                db.OrderItemStatusEvent,
+                (db.OrderItemStatusEvent.order_item_id == db.OrderItem.id)
+                & (db.OrderItemStatusEvent.restaurant_id == db.OrderItem.restaurant_id),
+            )
+            .where(
+                db.OrderItem.restaurant_id == restaurant_id,
+                db.OrderItem.order_id == order_id,
+                db.OrderItemStatusEvent.from_status.is_(None),
+            )
+            .order_by(db.OrderItemStatusEvent.id)
+        )
+    )
+
+
+def _order_view(session: Session, order: db.Order) -> orders.Order:
+    lines = [
+        orders.OrderLine(
+            id=line.id,
+            menu_item_id=line.menu_item_id,
+            name=line.item_name,
+            quantity=line.quantity,
+            notes=line.notes,
+            unit_price=Money(amount=line.unit_price, currency=line.currency),
+            line_total=Money(amount=line.unit_price * line.quantity, currency=line.currency),
+            status=line.status,
+        )
+        for line in _lines(session, order.restaurant_id, order.id)
+    ]
+    return orders.Order(
+        id=order.id,
+        restaurant_id=order.restaurant_id,
+        display_number=str(order.display_number),
+        channel=order.channel,
+        table_label=order.table_label,
+        lines=lines,
+        total=Money(
+            amount=sum((line.line_total.amount for line in lines), Decimal("0")),
+            currency=order.currency,
+        ),
+        created_at=order.created_at,
+    )
+
+
+def get_order(session: Session, restaurant_id: UUID, order_id: UUID) -> orders.Order:
+    _restaurant(session, restaurant_id)
+    order = session.scalar(
+        select(db.Order).where(
+            db.Order.restaurant_id == restaurant_id,
+            db.Order.id == order_id,
+        )
+    )
+    if order is None:
+        raise ApiError(404, "order_not_found", "Order was not found.")
+    return _order_view(session, order)
+
+
+def request_hash(order: orders.OrderCreate) -> str:
+    """Hash normalized schema values, including explicit defaults (e.g. notes=None)."""
+    canonical = json.dumps(
+        order.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), ensure_ascii=False
+    )
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _existing(session: Session, restaurant_id: UUID, key: UUID) -> db.Order | None:
+    return session.scalar(
+        select(db.Order).where(
+            db.Order.restaurant_id == restaurant_id,
+            db.Order.idempotency_key == key,
+        )
+    )
+
+
+def _replay(session: Session, order: db.Order, fingerprint: str) -> orders.Order:
+    if order.request_hash != fingerprint:
+        raise ApiError(409, "idempotency_key_reused", "This key was used for a different order.")
+    return _order_view(session, order)
+
+
+def create_order(
+    session: Session,
+    restaurant_id: UUID,
+    body: orders.OrderCreate,
+    key: UUID,
+) -> tuple[orders.Order, bool]:
+    fingerprint = request_hash(body)
+    try:
+        with session.begin():
+            restaurant = _restaurant(session, restaurant_id, lock=True)
+            previous = _existing(session, restaurant_id, key)
+            if previous is not None:
+                return _replay(session, previous, fingerprint), False
+            requested_ids = {line.menu_item_id for line in body.lines}
+            items = {
+                item.id: item
+                for item in session.scalars(
+                    select(db.MenuItem)
+                    .where(
+                        db.MenuItem.restaurant_id == restaurant_id,
+                        db.MenuItem.id.in_(requested_ids),
+                    )
+                    .order_by(db.MenuItem.id)
+                    .with_for_update(read=True)
+                )
+            }
+            prices = _prices(session, restaurant, lock=True)
+            validate_order(
+                body, {item.id: item.is_available and item.id in prices for item in items.values()}
+            )
+            business_date, number = order_numbers.allocate_display_number(session, restaurant_id)
+            order = db.Order(
+                restaurant_id=restaurant_id,
+                idempotency_key=key,
+                request_hash=fingerprint,
+                channel=body.channel,
+                table_label=getattr(body, "table_label", None),
+                business_date=business_date,
+                display_number=number,
+                currency=restaurant.menu_currency,
+            )
+            session.add(order)
+            session.flush()
+            for line in body.lines:
+                item = items[line.menu_item_id]
+                saved = db.OrderItem(
+                    restaurant_id=restaurant_id,
+                    order_id=order.id,
+                    menu_item_id=item.id,
+                    station_id=item.station_id,
+                    item_name=item.name,
+                    quantity=line.quantity,
+                    notes=line.notes,
+                    allergens=list(item.allergens),
+                    unit_price=prices[item.id],
+                    currency=restaurant.menu_currency,
+                    status="queued",
+                )
+                session.add(saved)
+                session.flush()
+                session.add(
+                    db.OrderItemStatusEvent(
+                        restaurant_id=restaurant_id,
+                        order_item_id=saved.id,
+                        from_status=None,
+                        to_status="queued",
+                    )
+                )
+                session.flush()
+            result = _order_view(session, order)
+        return result, True
+    except IntegrityError as exc:
+        # session.begin rolls back *everything*, including the display counter.
+        # Only this known unique conflict is a retry. Other failures stay failures.
+        if getattr(getattr(exc.orig, "diag", None), "constraint_name", None) != (
+            "uq_orders_restaurant_id_idempotency_key"
+        ):
+            raise
+        with session.begin():
+            previous = _existing(session, restaurant_id, key)
+            if previous is None:
+                raise
+            return _replay(session, previous, fingerprint), False
+
+
+def list_stations(session: Session, restaurant_id: UUID) -> list[kitchen.Station]:
+    _restaurant(session, restaurant_id)
+    return [
+        kitchen.Station(id=s.id, name=s.name)
+        for s in session.scalars(
+            select(db.KitchenStation)
+            .where(db.KitchenStation.restaurant_id == restaurant_id)
+            .order_by(db.KitchenStation.name, db.KitchenStation.id)
+        )
+    ]
+
+
+def get_station_queue(
+    session: Session, restaurant_id: UUID, station_id: UUID
+) -> kitchen.StationQueue:
+    _restaurant(session, restaurant_id)
+    station = session.scalar(
+        select(db.KitchenStation.id).where(
+            db.KitchenStation.restaurant_id == restaurant_id,
+            db.KitchenStation.id == station_id,
+        )
+    )
+    if station is None:
+        raise ApiError(404, "station_not_found", "Station was not found.")
+    rows = session.execute(
+        select(db.Order, db.OrderItem)
+        .join(
+            db.OrderItem,
+            (db.OrderItem.order_id == db.Order.id)
+            & (db.OrderItem.restaurant_id == db.Order.restaurant_id),
+        )
+        .join(
+            db.OrderItemStatusEvent,
+            (db.OrderItemStatusEvent.order_item_id == db.OrderItem.id)
+            & (db.OrderItemStatusEvent.restaurant_id == db.OrderItem.restaurant_id),
+        )
+        .where(
+            db.Order.restaurant_id == restaurant_id,
+            db.OrderItem.restaurant_id == restaurant_id,
+            db.OrderItem.station_id == station_id,
+            db.OrderItem.status != "served",
+            db.OrderItemStatusEvent.from_status.is_(None),
+        )
+        .order_by(db.Order.created_at, db.Order.id, db.OrderItemStatusEvent.id)
+    )
+    tickets: dict[UUID, kitchen.KitchenTicket] = {}
+    for order, line in rows:
+        if order.id not in tickets:
+            tickets[order.id] = kitchen.KitchenTicket(
+                order_id=order.id,
+                display_number=str(order.display_number),
+                channel=order.channel,
+                table_label=order.table_label,
+                placed_at=order.created_at,
+                lines=[],
+            )
+        tickets[order.id].lines.append(
+            kitchen.TicketLine(
+                order_line_id=line.id,
+                name=line.item_name,
+                quantity=line.quantity,
+                notes=line.notes,
+                allergens=line.allergens,
+                status=line.status,
+            )
+        )
+    return kitchen.StationQueue(
+        station_id=station_id, generated_at=datetime.now(UTC), tickets=list(tickets.values())
+    )
+
+
+def update_line_status(
+    session: Session,
+    restaurant_id: UUID,
+    line_id: UUID,
+    update: kitchen.LineStatusUpdate,
+) -> kitchen.LineStatusChange:
+    with session.begin():
+        _restaurant(session, restaurant_id)
+        line = session.scalar(
+            select(db.OrderItem)
+            .where(
+                db.OrderItem.restaurant_id == restaurant_id,
+                db.OrderItem.id == line_id,
+            )
+            .with_for_update()
+        )
+        if line is None:
+            raise ApiError(404, "order_line_not_found", "Order line was not found.")
+        target = update.status.value
+        if target != line.status:
+            if {"queued": "preparing", "preparing": "ready", "ready": "served"}.get(
+                line.status
+            ) != target:
+                raise ApiError(
+                    409, "invalid_status_transition", "Cannot skip or reverse line status."
+                )
+            changed_at = datetime.now(UTC)
+            session.add(
+                db.OrderItemStatusEvent(
+                    restaurant_id=restaurant_id,
+                    order_item_id=line.id,
+                    from_status=line.status,
+                    to_status=target,
+                    changed_at=changed_at,
+                )
+            )
+            line.status = target
+            line.status_changed_at = changed_at
+            session.flush()
+        result = kitchen.LineStatusChange(
+            order_line_id=line.id, status=line.status, updated_at=line.status_changed_at
+        )
+    return result
