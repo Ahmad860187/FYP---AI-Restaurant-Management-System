@@ -4,12 +4,11 @@ A research-led final-year project exploring a cloud-based restaurant management 
 
 ## State of implementation
 
-This branch contains the first application foundation aligned with
-[ADR-0001](docs/architecture/ADR-0001-application-stack.md):
-a React/TypeScript menu and draft-order preview, a FastAPI service with a health endpoint, and
-the core ordering database schema with migrations and synthetic seed data
-([schema notes](docs/architecture/ordering-schema.md)). The menu/order API, authentication,
-hosting and runtime AI features are not yet implemented.
+The application follows [ADR-0001](docs/architecture/ADR-0001-application-stack.md):
+React/TypeScript, FastAPI and PostgreSQL. The frontend reads the seeded menu from the
+API and submits dine-in or takeaway orders to the database. The core schema, migrations
+and synthetic seed data are described in the [schema notes](docs/architecture/ordering-schema.md).
+Authentication, production hosting and runtime AI features are not implemented.
 
 - **Product direction:** [Working project brief](docs/PROJECT_BRIEF.md), derived from the September 2026 Product Vision and Market Analysis.
 - **Work tracking:** [Jira SCRUM project](https://fyp-ai-restaurant-manager.atlassian.net/jira/software/projects/SCRUM/boards/1), with existing backlog and four current workflow statuses.
@@ -32,23 +31,34 @@ The first Jira foundation tasks (SCRUM-126 to SCRUM-132) cover architecture sele
 
 ## Run the application foundation
 
-The original frontend design for SCRUM-131 is available as an interactive sample-data preview. See the [design, screenshots and review limitations](docs/design/SCRUM-131/README.md). Start the frontend below and open `/#/menu`, `/#/orders/new` or `/#/kitchen`. No live order is submitted by this draft.
+The frontend loads the synthetic restaurant menu from FastAPI. At `/#/menu` or
+`/#/orders/new`, add items, review the order and place it; the receipt is returned by
+the backend. `/#/kitchen` remains a placeholder, not a live kitchen screen. See the
+[Sprint 1 demo and verification guide](docs/collaboration/SPRINT1_DEMO.md) and the
+[original SCRUM-131 design record](docs/design/SCRUM-131/README.md).
 
 ### Option 1: Docker Compose
 
-Install Docker with Compose, then run from the repository root:
+Install Docker with Compose, then run from the repository root. Migrate and seed
+before opening the frontend; `up` alone does not initialize the database:
 
 ```bash
-docker compose up --build
+docker compose up -d db
+docker compose run --rm backend alembic upgrade head
+docker compose run --rm backend python -m scripts.seed
+docker compose up --build -d backend frontend
 ```
 
 Open the frontend at http://localhost:5173 and the backend health response at
-http://localhost:8000/health. Copy `.env.example` to `.env` only if you need to
-override the development defaults. Never put real credentials in either file.
+http://localhost:8000/health. The frontend's `/api` requests are proxied to
+FastAPI. Copy `.env.example` to `.env` only if you need to override the
+development defaults. Never put real credentials in either file.
 
 ### Option 2: Run with local tools
 
-Requirements: Node.js 24 LTS and Python 3.11–3.14.
+Requirements: Node.js 24 LTS, Python 3.11–3.14 and a migrated/seeded PostgreSQL
+database (see the Docker commands above). Set `DATABASE_URL` for the local backend
+to point to that database.
 
 In one terminal:
 
@@ -69,6 +79,10 @@ npm ci
 npm run dev
 ```
 
+For local development, the Vite server proxies `/api` to `http://127.0.0.1:8000`;
+set `API_PROXY_TARGET` if your backend runs elsewhere. Keep
+`VITE_API_BASE_URL=/api/v1` unless you intentionally configure another API path.
+
 ## Database
 
 PostgreSQL 18 runs in Docker Compose; the schema is created by Alembic migrations in
@@ -80,7 +94,7 @@ With Docker only (from the repository root):
 docker compose up -d db
 docker compose run --rm backend alembic upgrade head
 docker compose run --rm backend python -m scripts.seed
-docker compose up backend
+docker compose up --build -d backend frontend
 ```
 
 With a local Python environment (`backend/.venv` as above) and the database from `docker compose up -d db`:
@@ -91,8 +105,17 @@ cd backend
 export DATABASE_URL=postgresql+psycopg://restaurant_app:local_dev_only@127.0.0.1:5432/restaurant_dev
 alembic upgrade head          # create or update the schema
 python -m scripts.seed        # load the demo restaurant; safe to run repeatedly
-alembic downgrade base        # drop the schema again, if you need a clean start
 ```
+
+After the stack is running, verify the menu, one new order, its retry safety and
+the persisted order items:
+
+```bash
+docker compose exec -T backend python -m scripts.smoke_sprint1
+```
+
+This creates one synthetic order each run in your local development database.
+For the UI walkthrough and limitations, use the [Sprint 1 demo guide](docs/collaboration/SPRINT1_DEMO.md).
 
 Use `127.0.0.1` rather than `localhost`: on some Windows machines `localhost` tries IPv6 first
 and stalls before connecting. The password is a local-development placeholder; override it in
@@ -137,4 +160,4 @@ python -m unittest discover -s tests -v
 
 ## Contribution
 
-Start from a specific Jira task, follow the common agent instructions, develop on a focused branch, submit a Jira-linked PR, and obtain an independent human review. Do not merge this governance foundation until the team agrees on it.
+Start from a specific Jira task, follow the common agent instructions, develop on a focused branch, submit a Jira-linked PR, and obtain an independent human review.

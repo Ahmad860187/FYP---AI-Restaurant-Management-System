@@ -1,5 +1,8 @@
 # SCRUM-131: original frontend design
 
+> Historical design record for the original preview. The live API integration and
+> repeatable Sprint 1 demo now live in [SPRINT1_DEMO.md](../../collaboration/SPRINT1_DEMO.md).
+
 Status: **draft for team review**, 2026-10-18. [Jira SCRUM-131](https://fyp-ai-restaurant-manager.atlassian.net/browse/SCRUM-131).
 
 Ahmad explicitly replaced the missing stakeholder-prototype dependency with a request to design the frontend from scratch. This is the resulting interactive implementation proposal. “Mise” and “Maison & Olive” are provisional design names, not approved product branding or a real restaurant connection.

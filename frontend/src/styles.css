@@ -704,7 +704,7 @@ p {
   gap: 6px;
   color: #6f7f5d;
 }
-.table-row select {
+.table-row input {
   border: 0;
   background: #f4f5ed;
   border-radius: 4px;
@@ -712,6 +712,41 @@ p {
   color: #526448;
   font-size: 10px;
   max-width: 100px;
+}
+.menu-error,
+.submit-error {
+  border: 1px solid #d7a9a0;
+  background: #fff5f1;
+  color: #754032;
+  border-radius: 8px;
+  padding: 12px;
+  margin: 14px 0;
+  font-size: 11px;
+}
+.menu-error button,
+.order-confirmation button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.submit-error ul {
+  margin: 7px 0 0;
+  padding-left: 18px;
+}
+.order-confirmation {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  background: #eaf3e8;
+  color: #315642;
+  border: 1px solid #c5dfc9;
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 16px;
+  font-size: 11px;
 }
 .small {
   font-size: 9px;

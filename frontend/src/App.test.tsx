@@ -5,20 +5,128 @@ import {
   screen,
   within,
 } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 
+const restaurantId = 'c8fc168c-b516-5055-8a32-7ab06d0332f6'
+const hummusId = '2f12f8e7-2abf-5d2e-94e3-0acc4706e513'
+const mezzeId = '962ccc88-39cb-52ff-957f-983fefa5fc35'
+const drinksId = 'd5839fbc-c8e6-5f6c-bf01-91a386302149'
+const dessertId = '83f6adf4-a554-58dd-a627-18642b6459f0'
+const menu = {
+  restaurant_id: restaurantId,
+  currency: 'USD',
+  categories: [
+    { id: mezzeId, name: 'Mezze', sort_order: 1 },
+    { id: drinksId, name: 'Drinks', sort_order: 2 },
+    { id: dessertId, name: 'Dessert', sort_order: 3 },
+  ],
+  items: [
+    {
+      id: hummusId,
+      category_id: mezzeId,
+      sort_order: 1,
+      name: 'Hummus & warm pita',
+      description: 'Chickpeas',
+      price: { amount: '6.50', currency: 'USD' },
+      available: true,
+      allergens: ['Sesame'],
+    },
+    {
+      id: 'da68c33b-b435-5b0b-a393-dc8886450da6',
+      category_id: mezzeId,
+      sort_order: 2,
+      name: 'Grilled halloumi',
+      description: 'Cheese',
+      price: { amount: '9.50', currency: 'USD' },
+      available: true,
+      allergens: ['Milk'],
+    },
+    {
+      id: '34066293-2d49-5d84-b120-e82d856fe41c',
+      category_id: drinksId,
+      sort_order: 1,
+      name: 'Mint lemonade',
+      description: 'Fresh mint',
+      price: { amount: '4.50', currency: 'USD' },
+      available: true,
+      allergens: [],
+    },
+    {
+      id: '2a153128-935a-5dea-aba1-8f86bd20107e',
+      category_id: dessertId,
+      sort_order: 3,
+      name: 'Pistachio cloud',
+      description: null,
+      price: { amount: '7.50', currency: 'USD' },
+      available: false,
+      allergens: ['Tree nuts'],
+    },
+  ],
+}
+const savedOrder = {
+  id: 'order-1',
+  restaurant_id: restaurantId,
+  display_number: '1',
+  channel: 'dine_in',
+  table_label: 'T12',
+  lines: [
+    {
+      id: 'line-1',
+      menu_item_id: hummusId,
+      name: 'Hummus & warm pita',
+      quantity: 2,
+      notes: null,
+      unit_price: { amount: '6.50', currency: 'USD' },
+      line_total: { amount: '13.00', currency: 'USD' },
+      status: 'queued',
+    },
+  ],
+  total: { amount: '13.00', currency: 'USD' },
+  created_at: '2026-10-19T12:00:00Z',
+}
+
+let fetchMock: ReturnType<typeof vi.fn>
 beforeEach(() => {
   window.location.hash = '/menu'
+  fetchMock = vi.fn(
+    async (_input: RequestInfo | URL, init?: RequestInit) =>
+      new Response(
+        JSON.stringify(init?.method === 'POST' ? savedOrder : menu),
+        {
+          status: init?.method === 'POST' ? 201 : 200,
+          headers: { 'Content-Type': 'application/json' },
+        },
+      ),
+  )
+  vi.stubGlobal('fetch', fetchMock)
+  vi.stubGlobal('crypto', {
+    randomUUID: () => '0f1e2d3c-4b5a-4978-8123-123456789abc',
+  })
+  HTMLDialogElement.prototype.showModal = vi.fn(function (
+    this: HTMLDialogElement,
+  ) {
+    this.setAttribute('open', '')
+  })
+  HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) {
+    this.removeAttribute('open')
+  })
 })
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
 describe('menu and order workspace', () => {
-  it('filters by category and search and recovers from an empty result', () => {
+  it('loads the API menu, filters by category and search, and recovers from no results', async () => {
     render(<App />)
-    fireEvent.click(screen.getByRole('button', { name: 'Drinks' }))
     expect(
-      screen.getByRole('heading', { name: 'Mint lemonade' }),
+      await screen.findByRole('heading', { name: 'Mint lemonade' }),
     ).toBeInTheDocument()
+    expect(fetchMock.mock.calls[0][0]).toContain(
+      `/restaurants/${restaurantId}/menu`,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Drinks' }))
     expect(
       screen.queryByRole('heading', { name: 'Grilled halloumi' }),
     ).not.toBeInTheDocument()
@@ -31,8 +139,31 @@ describe('menu and order workspace', () => {
       screen.getByRole('heading', { name: 'Grilled halloumi' }),
     ).toBeInTheDocument()
   })
-  it('combines additions, calculates subtotal and removes the final quantity', () => {
+
+  it('shows a failed menu request and reloads it on retry', async () => {
+    let calls = 0
+    fetchMock.mockImplementation(async () => {
+      calls++
+      return new Response(
+        JSON.stringify(
+          calls === 1 ? { code: 'unavailable', message: 'Menu offline' } : menu,
+        ),
+        { status: calls === 1 ? 503 : 200 },
+      )
+    })
     render(<App />)
+    expect(await screen.findByText('Menu offline')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /review order/i })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry menu' }))
+    expect(
+      await screen.findByRole('heading', { name: 'Hummus & warm pita' }),
+    ).toBeInTheDocument()
+    expect(calls).toBe(2)
+  })
+
+  it('places a dine-in order using the real API contract and shows its receipt', async () => {
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Hummus & warm pita' })
     const order = within(
       screen.getByRole('complementary', { name: /current order/i }),
     )
@@ -46,39 +177,73 @@ describe('menu and order workspace', () => {
     expect(
       order.getByLabelText('Hummus & warm pita quantity'),
     ).toHaveTextContent('2')
-    expect(order.getAllByText('$13.00').length).toBeGreaterThan(0)
-    expect(order.getByRole('button', { name: /review order/i })).toBeEnabled()
-    fireEvent.click(
-      order.getByRole('button', { name: 'Decrease Hummus & warm pita' }),
+    expect(order.getAllByText('USD 13.00').length).toBeGreaterThan(0)
+    fireEvent.click(order.getByRole('button', { name: /review order/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Place order' }))
+    expect(await screen.findByText(/Order #1 saved/)).toBeInTheDocument()
+    const [, request] = fetchMock.mock.calls.find(
+      ([, init]) => init?.method === 'POST',
+    )!
+    expect(request.headers['Idempotency-Key']).toBe(
+      '0f1e2d3c-4b5a-4978-8123-123456789abc',
     )
-    fireEvent.click(
-      order.getByRole('button', { name: 'Decrease Hummus & warm pita' }),
-    )
+    expect(JSON.parse(request.body)).toEqual({
+      channel: 'dine_in',
+      table_label: 'T12',
+      lines: [{ menu_item_id: hummusId, quantity: 2 }],
+    })
     expect(order.getByText('A good meal starts here.')).toBeInTheDocument()
-    expect(order.getByRole('button', { name: /review order/i })).toBeDisabled()
   })
-  it('prevents unavailable items and supports takeaway without a table', () => {
+
+  it('reuses the idempotency key after an uncertain failed request', async () => {
+    let posts = 0
+    fetchMock.mockImplementation(
+      async (_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method !== 'POST')
+          return new Response(JSON.stringify(menu), { status: 200 })
+        posts++
+        if (posts === 1) throw new Error('Connection lost')
+        return new Response(JSON.stringify(savedOrder), { status: 201 })
+      },
+    )
     render(<App />)
+    await screen.findByRole('heading', { name: 'Hummus & warm pita' })
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add Hummus & warm pita' }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: /review order/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Place order' }))
+    expect(await screen.findByText('Order not confirmed')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Place order' }))
+    expect(await screen.findByText(/Order #1 saved/)).toBeInTheDocument()
+    const requests = fetchMock.mock.calls.filter(
+      ([, init]) => init?.method === 'POST',
+    )
+    expect(requests[0][1].headers['Idempotency-Key']).toBe(
+      requests[1][1].headers['Idempotency-Key'],
+    )
+  })
+
+  it('blocks sold-out dishes and supports takeaway without a table', async () => {
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Pistachio cloud' })
     expect(
       screen.getByRole('button', { name: 'Add Pistachio cloud' }),
     ).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Takeaway' }))
     expect(
-      screen.queryByRole('combobox', { name: 'Table' }),
+      screen.queryByRole('textbox', { name: 'Table' }),
     ).not.toBeInTheDocument()
     expect(screen.getByText('Takeaway order')).toBeInTheDocument()
   })
-  it('renders the kitchen placeholder on a direct route', () => {
+
+  it('renders the kitchen placeholder and recovers from unknown routes', () => {
     window.location.hash = '/kitchen'
-    render(<App />)
+    const { unmount } = render(<App />)
     expect(
       screen.getByRole('heading', { name: 'Your kitchen, in sync.' }),
     ).toBeInTheDocument()
-    expect(
-      screen.queryByRole('button', { name: /review order/i }),
-    ).not.toBeInTheDocument()
-  })
-  it('recovers from an unknown route instead of showing fake page content', () => {
+    unmount()
     window.location.hash = '/missing'
     render(<App />)
     expect(

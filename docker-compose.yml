@@ -35,7 +35,8 @@ services:
     depends_on:
       - backend
     environment:
-      VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+      VITE_API_BASE_URL: /api/v1
+      API_PROXY_TARGET: http://backend:8000
     ports:
       - "5173:5173"
 

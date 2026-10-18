@@ -1,25 +1,22 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { ApiFailure, getMenu, postOrder } from './api/restaurant'
+import type { ApiMenu, ApiOrder } from './api/restaurant'
 import { FoodArt } from './components/FoodArt'
 import { Icon } from './components/Icon'
 import { ReviewDialog } from './components/ReviewDialog'
-import { sampleMenu } from './data/sampleMenu'
 import {
   addItem,
+  cents,
   changeQuantity,
+  formatCents,
   MAX_QUANTITY,
+  menuItems,
   money,
+  orderBody,
   subtotalCents,
 } from './domain/menu'
-import type { CartLine, Category, MenuItem } from './domain/menu'
+import type { CartLine, MenuItem } from './domain/menu'
 
-const categories: ('All dishes' | Category)[] = [
-  'All dishes',
-  'Mezze',
-  'Mains',
-  'Sides',
-  'Drinks',
-  'Dessert',
-]
 const subscribeRoute = (callback: () => void) => {
   window.addEventListener('hashchange', callback)
   return () => window.removeEventListener('hashchange', callback)
@@ -28,19 +25,60 @@ const getRoute = () => window.location.hash.slice(1) || '/menu'
 
 function App() {
   const route = useSyncExternalStore(subscribeRoute, getRoute)
-  const [category, setCategory] =
-    useState<(typeof categories)[number]>('All dishes')
+  const [menu, setMenu] = useState<ApiMenu | null>(null)
+  const [menuError, setMenuError] = useState('')
+  const [menuLoading, setMenuLoading] = useState(true)
+  const [reloadToken, setReloadToken] = useState(0)
+  const [category, setCategory] = useState('All dishes')
   const [query, setQuery] = useState('')
   const [lines, setLines] = useState<CartLine[]>([])
-  const [service, setService] = useState('Dine in')
-  const [table, setTable] = useState('04')
+  const [service, setService] = useState<'Dine in' | 'Takeaway'>('Dine in')
+  const [table, setTable] = useState('T12')
   const [note, setNote] = useState('')
   const [reviewing, setReviewing] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string[]>([])
+  const [confirmed, setConfirmed] = useState<ApiOrder | null>(null)
+  const attempt = useRef<{ body: string; key: string } | null>(null)
   const [announcement, setAnnouncement] = useState('')
+  useEffect(() => {
+    const controller = new AbortController()
+    getMenu(controller.signal)
+      .then((next) => {
+        if (controller.signal.aborted) return
+        setMenu(next)
+        const fresh = new Map(menuItems(next).map((item) => [item.id, item]))
+        setLines((previous) =>
+          previous.flatMap((line) => {
+            const item = fresh.get(line.item.id)
+            return item?.available ? [{ ...line, item }] : []
+          }),
+        )
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setMenu(null)
+          setMenuError(
+            error instanceof Error ? error.message : 'Could not load the menu.',
+          )
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setMenuLoading(false)
+      })
+    return () => controller.abort()
+  }, [reloadToken])
   const kitchen = route === '/kitchen'
   const knownRoute = ['/menu', '/orders/new', '/kitchen'].includes(route)
   const quantity = lines.reduce((total, line) => total + line.quantity, 0)
-  const filtered = sampleMenu.filter(
+  const items = menu ? menuItems(menu) : []
+  const categories = [
+    'All dishes',
+    ...(menu?.categories.map((c) => c.name) || []),
+  ]
+  const currency = menu?.currency || 'USD'
+  const draftTotal = formatCents(subtotalCents(lines), currency)
+  const filtered = items.filter(
     (item) =>
       (category === 'All dishes' || item.category === category) &&
       (item.name + ' ' + item.description)
@@ -50,6 +88,7 @@ function App() {
 
   function add(item: MenuItem) {
     if (!item.available) return
+    setConfirmed(null)
     const current =
       lines.find((line) => line.item.id === item.id)?.quantity ?? 0
     setLines((previous) => addItem(previous, item))
@@ -58,6 +97,45 @@ function App() {
         ? 'Maximum quantity is ' + MAX_QUANTITY + '.'
         : item.name + ' added to your order.',
     )
+  }
+
+  async function submitOrder() {
+    if (!menu || submitting || lines.length === 0) return
+    if (service === 'Dine in' && !table.trim()) {
+      setSubmitError(['Enter a table label before placing this dine-in order.'])
+      return
+    }
+    const body = orderBody(lines, service, table, note)
+    const serialized = JSON.stringify(body)
+    const key =
+      attempt.current?.body === serialized
+        ? attempt.current.key
+        : crypto.randomUUID()
+    attempt.current = { body: serialized, key }
+    setSubmitting(true)
+    setSubmitError([])
+    try {
+      const saved = await postOrder(body, key)
+      setConfirmed(saved)
+      setReviewing(false)
+      setLines([])
+      setNote('')
+      attempt.current = null
+      setAnnouncement(`Order ${saved.display_number} saved successfully.`)
+    } catch (error) {
+      if (error instanceof ApiFailure) {
+        setSubmitError([
+          error.message,
+          ...error.details.map((detail) => detail.message),
+        ])
+      } else {
+        setSubmitError([
+          'Could not confirm the order. Check your connection and retry without changing it.',
+        ])
+      }
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -86,8 +164,8 @@ function App() {
         <div className="workspace-selector">
           <span className="restaurant-avatar">M</span>
           <div>
-            <strong>Maison & Olive</strong>
-            <small>Sample restaurant</small>
+            <strong>Demo Restaurant</strong>
+            <small>Synthetic development data</small>
           </div>
           <Icon name="chevron" size={15} />
         </div>
@@ -131,10 +209,10 @@ function App() {
             <span>Thoughtfully made for your team.</span>
           </div>
           <div className="profile">
-            <span className="profile-avatar">AK</span>
+            <span className="profile-avatar">DS</span>
             <div>
-              <strong>Ahmad</strong>
-              <small>Design workspace</small>
+              <strong>Demo staff</strong>
+              <small>Development workspace</small>
             </div>
             <span className="profile-status" />
           </div>
@@ -153,8 +231,13 @@ function App() {
             </strong>
           </div>
           <div className="preview-pill">
-            <span /> Design preview{' '}
-            <span className="preview-pill-detail">· Sample data</span>
+            <span />{' '}
+            {menuError
+              ? 'Menu unavailable'
+              : menuLoading
+                ? 'Connecting…'
+                : 'Connected demo'}{' '}
+            <span className="preview-pill-detail">· Synthetic data</span>
           </div>
         </header>
         <main id="workspace" tabIndex={-1} className="workspace">
@@ -173,7 +256,7 @@ function App() {
               <p>
                 {kitchen
                   ? 'A dedicated space for every station. Coming next.'
-                  : 'A thoughtful menu, a smooth order, a little more time for your guests.'}
+                  : 'Choose from the seeded menu and place an order in the development database.'}
               </p>
             </div>
             <div className="heading-stamp">
@@ -223,12 +306,22 @@ function App() {
           ) : (
             <div className="service-layout">
               <section className="menu-section" aria-labelledby="menu-heading">
+                {confirmed && (
+                  <div className="order-confirmation" role="status">
+                    <strong>Order #{confirmed.display_number} saved</strong>
+                    <span>
+                      {confirmed.lines.length} line(s) ·{' '}
+                      {money(confirmed.total)} · stored in the demo database
+                    </span>
+                    <button onClick={() => setConfirmed(null)}>Dismiss</button>
+                  </div>
+                )}
                 <div className="section-heading">
                   <div>
                     <h2 id="menu-heading">
-                      The menu <span>{sampleMenu.length}</span>
+                      The menu <span>{items.length}</span>
                     </h2>
-                    <p>Fresh picks. Familiar favorites.</p>
+                    <p>Fresh picks from the seeded restaurant.</p>
                   </div>
                   <label className="search-field">
                     <Icon name="search" size={18} />
@@ -254,6 +347,21 @@ function App() {
                     </button>
                   ))}
                 </div>
+                {menuLoading && <p role="status">Loading the seeded menu…</p>}
+                {menuError && (
+                  <div className="menu-error" role="alert">
+                    <p>{menuError}</p>
+                    <button
+                      onClick={() => {
+                        setMenuLoading(true)
+                        setMenuError('')
+                        setReloadToken((value) => value + 1)
+                      }}
+                    >
+                      Retry menu
+                    </button>
+                  </div>
+                )}
                 <div className="menu-grid">
                   {filtered.map((item) => {
                     const inCart =
@@ -267,9 +375,10 @@ function App() {
                         }
                       >
                         <div className={'dish-art ' + item.accent}>
-                          <FoodArt kind={item.art} />
-                          {item.badge && (
-                            <span className="dish-badge">{item.badge}</span>
+                          {item.art ? (
+                            <FoodArt kind={item.art} />
+                          ) : (
+                            <Icon name="menu" size={38} />
                           )}
                           {!item.available && (
                             <span className="sold-out">Sold out</span>
@@ -282,10 +391,10 @@ function App() {
                           <span className="allergen-line">
                             {item.allergens.length
                               ? 'Contains: ' + item.allergens.join(', ')
-                              : 'No allergens listed in sample'}
+                              : 'No allergens listed in demo'}
                           </span>
                           <div className="dish-footer">
-                            <strong>{money(item.priceCents)}</strong>
+                            <strong>{money(item.price)}</strong>
                             <button
                               className={
                                 'add-button' + (inCart ? ' has-items' : '')
@@ -305,7 +414,7 @@ function App() {
                     )
                   })}
                 </div>
-                {filtered.length === 0 && (
+                {!menuLoading && !menuError && filtered.length === 0 && (
                   <div className="no-results">
                     <Icon name="search" size={30} />
                     <h3>No dishes found</h3>
@@ -324,8 +433,8 @@ function App() {
                 <div className="menu-footnote">
                   <Icon name="leaf" size={16} />
                   <span>
-                    Illustrative menu and allergen labels. Confirm ingredients
-                    with the restaurant.
+                    Synthetic menu and illustrative allergen labels. Confirm
+                    ingredients with the restaurant before serving.
                   </span>
                 </div>
               </section>
@@ -348,7 +457,7 @@ function App() {
                     <button
                       key={name}
                       aria-pressed={service === name}
-                      onClick={() => setService(name)}
+                      onClick={() => setService(name as 'Dine in' | 'Takeaway')}
                     >
                       {name === 'Dine in' ? (
                         <Icon name="menu" size={16} />
@@ -363,26 +472,19 @@ function App() {
                   {service === 'Dine in' ? (
                     <label>
                       Table{' '}
-                      <select
+                      <input
                         aria-label="Table"
                         value={table}
+                        maxLength={20}
                         onChange={(event) => setTable(event.target.value)}
-                      >
-                        {['01', '02', '03', '04', '05', '06', '07', '08'].map(
-                          (number) => (
-                            <option key={number} value={number}>
-                              Table {number}
-                            </option>
-                          ),
-                        )}
-                      </select>
+                      />
                     </label>
                   ) : (
                     <span>
                       <Icon name="bag" size={16} /> Takeaway order
                     </span>
                   )}
-                  <span className="small muted">Sample service</span>
+                  <span className="small muted">Demo service</span>
                 </div>
                 {lines.length === 0 ? (
                   <div className="empty-order">
@@ -403,12 +505,16 @@ function App() {
                     {lines.map(({ item, quantity: count }) => (
                       <li key={item.id}>
                         <div className={'cart-art ' + item.accent}>
-                          <FoodArt kind={item.art} />
+                          {item.art ? (
+                            <FoodArt kind={item.art} />
+                          ) : (
+                            <Icon name="menu" size={24} />
+                          )}
                         </div>
                         <div className="cart-item-details">
                           <h3>{item.name}</h3>
                           <span className="small muted">
-                            {money(item.priceCents)} each
+                            {money(item.price)} each
                           </span>
                           <div className="quantity-control">
                             <button
@@ -438,7 +544,12 @@ function App() {
                           </div>
                         </div>
                         <div className="cart-item-end">
-                          <strong>{money(item.priceCents * count)}</strong>
+                          <strong>
+                            {formatCents(
+                              cents(item.price.amount) * BigInt(count),
+                              currency,
+                            )}
+                          </strong>
                           <button
                             className="remove-button"
                             aria-label={'Remove ' + item.name}
@@ -459,13 +570,13 @@ function App() {
                 )}
                 <label className="order-note">
                   <span>
-                    Order note <small>Optional</small>
+                    Kitchen note <small>Applied to each line · optional</small>
                   </span>
                   <textarea
                     value={note}
                     onChange={(event) => setNote(event.target.value)}
-                    maxLength={300}
-                    placeholder="Anything the team should know?"
+                    maxLength={140}
+                    placeholder="Kitchen instruction for each item"
                     rows={2}
                   />
                 </label>
@@ -474,25 +585,25 @@ function App() {
                     <span>
                       Items <small>({quantity})</small>
                     </span>
-                    <span>{money(subtotalCents(lines))}</span>
+                    <span>{draftTotal}</span>
                   </div>
                   <div className="total-row">
                     <strong>Subtotal</strong>
-                    <strong>
-                      {money(subtotalCents(lines))} <small>USD</small>
-                    </strong>
+                    <strong>{draftTotal}</strong>
                   </div>
-                  <p>Sample prices · Taxes and charges not configured</p>
+                  <p>
+                    Estimated from current menu · Server confirms final total
+                  </p>
                   <button
                     className="primary-button"
-                    disabled={lines.length === 0}
+                    disabled={lines.length === 0 || !menu || !!menuError}
                     onClick={() => setReviewing(true)}
                   >
                     Review order <Icon name="arrow" size={18} />
                   </button>
                   <span className="order-disclaimer">
-                    <Icon name="clock" size={13} /> Draft stays in this tab
-                    until refresh.
+                    <Icon name="clock" size={13} /> Orders are saved only when
+                    you confirm in the next step.
                   </span>
                 </div>
               </aside>
@@ -522,7 +633,7 @@ function App() {
         >
           <Icon name="order" size={18} />
           <span>View order · {quantity} items</span>
-          <strong>{money(subtotalCents(lines))}</strong>
+          <strong>{draftTotal}</strong>
           <Icon name="arrow" size={18} />
         </button>
       )}
@@ -535,6 +646,10 @@ function App() {
           service={service}
           table={table}
           note={note}
+          currency={currency}
+          submitting={submitting}
+          errors={submitError}
+          onSubmit={submitOrder}
           onClose={() => setReviewing(false)}
         />
       )}

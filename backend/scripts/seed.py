@@ -3,8 +3,8 @@
 Idempotent: every row has a fixed UUID derived from a readable key and is
 inserted with ON CONFLICT DO NOTHING, so running it again changes nothing.
 All data is invented; there are no real restaurants, guests or employees.
-Menu names, USD prices and allergen labels mirror frontend/src/data/sampleMenu.ts;
-the labels are illustrative, not verified dietary claims.
+The frontend reads these menu rows through the API. Allergen labels are
+illustrative, not verified dietary claims.
 """
 
 import hashlib

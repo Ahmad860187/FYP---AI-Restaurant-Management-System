@@ -1,18 +1,26 @@
 import { useEffect, useRef } from 'react'
 import type { CartLine } from '../domain/menu'
-import { money, subtotalCents } from '../domain/menu'
+import { cents, formatCents, subtotalCents } from '../domain/menu'
 import { Icon } from './Icon'
 export function ReviewDialog({
   lines,
   service,
   table,
   note,
+  currency,
+  submitting,
+  errors,
+  onSubmit,
   onClose,
 }: {
   lines: CartLine[]
   service: string
   table: string
   note: string
+  currency: string
+  submitting: boolean
+  errors: string[]
+  onSubmit: () => Promise<void>
   onClose: () => void
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null)
@@ -33,16 +41,20 @@ export function ReviewDialog({
       ref={dialogRef}
       className="review-dialog"
       aria-labelledby="review-title"
-      onCancel={onClose}
+      onCancel={(event) => {
+        if (submitting) event.preventDefault()
+        else onClose()
+      }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose()
+        if (!submitting && event.target === event.currentTarget) onClose()
       }}
     >
       <div className="dialog-heading">
-        <span className="eyebrow">ORDER PREVIEW</span>
+        <span className="eyebrow">REVIEW YOUR ORDER</span>
         <button
           className="icon-button"
-          aria-label="Close order preview"
+          aria-label="Close order review"
+          disabled={submitting}
           onClick={onClose}
         >
           <Icon name="close" />
@@ -59,7 +71,12 @@ export function ReviewDialog({
             <span>
               <b>{quantity} ×</b> {item.name}
             </span>
-            <strong>{money(item.priceCents * quantity)}</strong>
+            <strong>
+              {formatCents(
+                cents(item.price.amount) * BigInt(quantity),
+                currency,
+              )}
+            </strong>
           </li>
         ))}
       </ul>
@@ -70,15 +87,32 @@ export function ReviewDialog({
         </div>
       )}
       <div className="total-row">
-        <span>Sample subtotal</span>
-        <strong>{money(subtotalCents(lines))}</strong>
+        <span>Estimated subtotal</span>
+        <strong>{formatCents(subtotalCents(lines), currency)}</strong>
       </div>
       <p className="preview-notice">
-        <Icon name="leaf" /> This is a design preview. No order has been sent or
-        charged.
+        <Icon name="leaf" /> Confirming saves a real order in the synthetic
+        development database. No payment is taken.
       </p>
-      <button className="primary-button" onClick={onClose}>
-        Continue editing <Icon name="arrow" />
+      {errors.length > 0 && (
+        <div className="submit-error" role="alert">
+          <strong>Order not confirmed</strong>
+          <ul>
+            {errors.map((message, index) => (
+              <li key={`${index}-${message}`}>{message}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <button
+        className="primary-button"
+        onClick={() => void onSubmit()}
+        disabled={submitting}
+      >
+        {submitting ? 'Saving order…' : 'Place order'} <Icon name="arrow" />
+      </button>
+      <button className="text-link" onClick={onClose} disabled={submitting}>
+        Continue editing
       </button>
     </dialog>
   )
