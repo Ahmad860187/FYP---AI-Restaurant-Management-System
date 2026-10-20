@@ -100,6 +100,54 @@ jobs:
         if: always()
         run: docker compose down --volumes
 
+  browser-e2e:
+    name: browser-e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Start the migrated and seeded backend
+        run: |
+          docker compose up -d --wait db
+          docker compose run --rm backend alembic upgrade head
+          docker compose run --rm backend python -m scripts.seed
+          docker compose up -d backend
+          for attempt in $(seq 30); do
+            curl -fsS http://127.0.0.1:8000/health && exit 0
+            sleep 1
+          done
+          exit 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.22.0"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies and Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Run the browser test twice (re-runs need no clean-up)
+        working-directory: frontend
+        run: npm run e2e -- --repeat-each=2
+      - name: Upload Playwright report, screenshots and traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report
+            frontend/test-results
+          retention-days: 7
+      - name: Container logs on failure
+        if: failure()
+        run: docker compose logs --no-color backend db
+      - name: Remove disposable CI containers and volumes
+        if: always()
+        run: docker compose down --volumes
+
   frontend:
     name: frontend-checks
     runs-on: ubuntu-latest
