@@ -1,7 +1,10 @@
 @AGENTS.md
 
-# Claude Code local guidance
+# Claude Code notes
 
-Load the shared AGENTS.md policy before planning or editing. Read docs/collaboration/PROJECT_CONTEXT.md at the start of each session, then review CONTRIBUTING.md, the live Jira SCRUM task and any approved ADRs. Refresh the implementation state from main; do not select technologies silently.
+AGENTS.md above is the team rulebook; follow it in every session. For the human
+explanation and examples read docs/collaboration/WORKFLOW.md.
 
-If this Claude surface does not support this import, read AGENTS.md explicitly and tell the user that automatic loading was not confirmed. Never claim knowledge of Jira, external files, branch status, test results or deployed services without checking access.
+If this Claude surface does not load the import, read AGENTS.md yourself and tell your
+human that automatic loading was not confirmed. Never claim knowledge of Jira, Slack,
+branch status or test results without checking them live.

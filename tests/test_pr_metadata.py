@@ -1,11 +1,18 @@
 """Offline tests for the minimal Jira-linked PR metadata check."""
 import unittest
 
-from scripts.pr_metadata import validate
+from scripts.pr_metadata import short_summary, validate
 
 
 BODY = """Jira: SCRUM-126
 Jira URL: https://fyp-ai-restaurant-manager.atlassian.net/browse/SCRUM-126
+
+## Short summary
+**What:** Collaboration foundation for the team
+**Why:** SCRUM-126 needs a shared way of working
+**Test:** governance unit tests pass
+**Risk:** branch rules need manual activation
+**Next:** @Sidra please review
 
 ## What and why
 Create a reviewed developer collaboration foundation; this only supports SCRUM-126.
@@ -55,6 +62,28 @@ class PullRequestMetadataTests(unittest.TestCase):
     def test_comment_only_section_is_not_valid(self):
         bad = BODY.replace("Create a reviewed developer collaboration foundation; this only supports SCRUM-126.", "<!-- Instructions: explain what changed. -->")
         self.assertTrue(any("Fill section" in e for e in validate("[SCRUM-126] Setup", bad, "main")))
+
+    def test_short_summary_is_parsed_with_or_without_bold(self):
+        plain = BODY.replace("**What:**", "What:").replace("**Next:**", "- Next:")
+        for body in (BODY, plain):
+            summary = short_summary(body)
+            self.assertEqual(list(summary), ["What", "Why", "Test", "Risk", "Next"])
+            self.assertEqual(summary["Next"], "@Sidra please review")
+
+    def test_missing_short_summary_section(self):
+        start = BODY.index("## Short summary")
+        bad = BODY[:start] + BODY[BODY.index("## What and why"):]
+        self.assertTrue(any("Missing required section: Short summary" in e for e in validate("[SCRUM-126] Setup", bad, "main")))
+
+    def test_short_summary_line_without_value(self):
+        bad = BODY.replace("**Risk:** branch rules need manual activation", "**Risk:**")
+        errors = validate("[SCRUM-126] Setup", bad, "main")
+        self.assertIn("Short summary needs a value for: Risk.", errors)
+
+    def test_research_section_is_optional(self):
+        start = BODY.index("## Research and decision evidence")
+        lighter = BODY[:start] + BODY[BODY.index("## How tested"):]
+        self.assertEqual(validate("[SCRUM-126] Setup", lighter, "main"), [])
 
     def test_unfilled_actual_pr_template_is_invalid(self):
         from pathlib import Path
