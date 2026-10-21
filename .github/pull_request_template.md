@@ -1,21 +1,28 @@
 Jira: SCRUM-<number>
 Jira URL: https://fyp-ai-restaurant-manager.atlassian.net/browse/SCRUM-<number>
 
+## Short summary
+<!-- Five lines. This exact text is posted to Slack and to the Jira ticket. -->
+**What:**
+**Why:**
+**Test:**
+**Risk:**
+**Next:**
+
 ## What and why
-<!-- Describe the specific work, acceptance criteria and partial/full scope. Replace this guidance with your own evidence. -->
+<!-- Detailed: what changed by area (frontend / backend / database / docs) and why. Say if the PR only covers part of the ticket. -->
 
 ## Research and decision evidence
-<!-- Link an ADR for major decisions, summarize evidence/experiments or explain why this PR does not need an ADR. -->
+<!-- Decisions made, options considered, sources or ADR link. "No new decision" is fine for small changes. -->
 
 ## How tested
-<!-- List exact test commands and observed results or state unambiguously what was not run. -->
+<!-- Exact commands and results. Say clearly what was not run. -->
 
 ## Risks and limitations
-<!-- Describe specific risks, assumptions, limitations and follow-up work. -->
+<!-- Known risks, limits and follow-up work. -->
 
-## Review handoff
-- [ ] Jira issue/acceptance criteria reviewed
-- [ ] Independent human reviewer identified
-- [ ] Appropriate tests and documentation updated
-- [ ] No secrets or real private restaurant data committed
-- [ ] Human approval obtained for major architectural decisions, when applicable
+## Reviewer focus
+<!-- Where the reviewer should look first. -->
+
+## What I learned
+<!-- Two or three lines so every teammate can explain this change. -->

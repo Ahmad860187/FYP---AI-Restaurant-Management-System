@@ -1,4 +1,4 @@
-"""Dependency-free policy check for pull request metadata (advisory until enabled as a required check)."""
+"""Dependency-free policy check for pull request metadata (the `jira-pr-policy` CI check)."""
 import json
 import os
 import re
@@ -7,7 +7,36 @@ from pathlib import Path
 
 JIRA_BASE = "https://fyp-ai-restaurant-manager.atlassian.net/browse/"
 JIRA_KEY = re.compile(r"\bSCRUM-[1-9][0-9]*\b")
-REQUIRED_HEADINGS = ("What and why", "Research and decision evidence", "How tested", "Risks and limitations")
+REQUIRED_HEADINGS = ("Short summary", "What and why", "How tested", "Risks and limitations")
+# The five-line short summary posted to Slack and Jira (docs/collaboration/WORKFLOW.md).
+SUMMARY_FIELDS = ("What", "Why", "Test", "Risk", "Next")
+SUMMARY_LINE = re.compile(
+    r"^[ \t]*(?:[-*][ \t]+)?(?:\*\*)?(What|Why|Test|Risk|Next):(?:\*\*)?[ \t]*(.*?)[ \t]*$",
+    re.M,
+)
+
+
+def without_comments(text: str) -> str:
+    # Guidance in the PR template is HTML-commented, not evidence of completed fields.
+    return re.sub(r"<!--[\s\S]*?-->", "", text or "")
+
+
+def section(body: str, heading: str) -> str | None:
+    """Text under `## heading` up to the next `##` heading, or None if the heading is missing."""
+    body = without_comments(body)
+    m = re.search(r"(?m)^## " + re.escape(heading) + r"\s*$", body)
+    if not m:
+        return None
+    return re.split(r"(?m)^##\s+", body[m.end():], maxsplit=1)[0].strip()
+
+
+def short_summary(body: str) -> dict[str, str]:
+    """The filled-in What/Why/Test/Risk/Next lines of the Short summary section."""
+    found = {}
+    for field, value in SUMMARY_LINE.findall(section(body, "Short summary") or ""):
+        if value and field not in found:
+            found[field] = value
+    return found
 
 
 def validate(title: str, body: str, base: str) -> list[str]:
@@ -28,17 +57,16 @@ def validate(title: str, body: str, base: str) -> list[str]:
         errors.append("PR needs exactly one Jira URL: line with the canonical issue link.")
     elif len(declarations) == 1 and urls[0] != JIRA_BASE + declarations[0]:
         errors.append("PR must link the exact canonical Jira issue URL matching the Jira key.")
-    # Guidance in the PR template is HTML-commented, not evidence of completed fields.
-    body = re.sub(r"<!--[\s\S]*?-->", "", body)
     for heading in REQUIRED_HEADINGS:
-        m = re.search(r"(?m)^## " + re.escape(heading) + r"\s*$", body)
-        if not m:
+        content = section(body, heading)
+        if content is None:
             errors.append(f"Missing required section: {heading}.")
-            continue
-        following = body[m.end():]
-        content = re.split(r"(?m)^##\s+", following, maxsplit=1)[0].strip()
-        if not content or content.lower() in {"tbd", "todo", "n/a", "..."}:
+        elif not content or content.lower() in {"tbd", "todo", "n/a", "..."}:
             errors.append(f"Fill section: {heading}.")
+    if section(body, "Short summary"):
+        missing = [field for field in SUMMARY_FIELDS if field not in short_summary(body)]
+        if missing:
+            errors.append("Short summary needs a value for: " + ", ".join(missing) + ".")
     return errors
 
 
