@@ -102,8 +102,8 @@ its human asks **and** all of these are true:
 
 GitHub enforces 1–3 through the "Protect main" ruleset, so nobody can push straight to `main`
 or merge an unreviewed PR — not even by accident. The approval is posted from the reviewer's
-account and labelled AI-assisted: the reviewer is still responsible, so read at least the
-short summary before saying "merge".
+account, so the reviewer is still responsible: read at least the short summary before saying
+"merge".
 
 ## 6. Choosing what to build and who starts
 

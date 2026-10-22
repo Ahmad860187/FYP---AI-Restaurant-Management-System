@@ -69,7 +69,7 @@ Backend database tests need PostgreSQL via `TEST_DATABASE_URL`; when skipped, re
 
 - The Slack bot (`.github/workflows/slack.yml`) owns PR threads: opened (short summary + reviewer), checks failed (@author), review result, merged.
 - Agents reply **only inside the PR's thread**. Top-level posts only for status or sprint summaries your human asked for, decisions, or a blocker that needs the whole team.
-- @mention only the person who must act. Do not repeat what the bot already posted. Mark agent posts `(AI-assisted)`.
+- @mention only the person who must act. Do not repeat what the bot already posted.
 - Never say a message was sent unless you saw it posted.
 
 ## Merge rules
@@ -81,7 +81,7 @@ The author's agent never approves or merges its own PR. The reviewer's agent may
 3. No unresolved review threads, not a draft, no conflicts with `main`.
 4. The change matches the Jira ticket's acceptance criteria (or the PR says clearly which part it covers).
 
-Then: merge with a merge commit, delete the branch, move Jira to Done, reply ✅ in the thread. If any rule fails, do not merge — reply in the thread with the reason and @mention the author. The approval comes from the reviewer's GitHub account and is marked AI-assisted; the reviewer is accountable and should read at least the short summary first.
+Then: merge with a merge commit, delete the branch, move Jira to Done, reply ✅ in the thread. If any rule fails, do not merge — reply in the thread with the reason and @mention the author. The approval comes from the reviewer's GitHub account; the reviewer is accountable and should read at least the short summary first.
 
 ## Jira
 
