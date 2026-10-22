@@ -45,7 +45,14 @@ A reviewable proposal (Jira/linked doc or PR) must contain:
 
 ## During the sprint
 
-Assistants invoked for their owners' tasks may use the [routine status transition policy](../../AGENTS.md#routine-jira-status-updates-after-team-approval): To Do → In Progress, In Progress → In Review, and In Review → In Progress only with live Jira evidence and permitted access. A draft PR does not qualify as ready for review. The team alone approves Done, mergers and changes in sprint commitment/scope. Surface new risks early; propose a replan and request approval rather than reshuffling Jira.
+Agents follow the [Jira rules in AGENTS.md](../../AGENTS.md#jira): `start`, `open the PR`, fixing and — after a merge their human asked for — Done. Only humans change sprint commitment, scope, priority or estimates. A draft PR is not ready for review. Surface new risks early; propose a replan and request approval rather than reshuffling Jira.
+
+## Sprint summary (end of sprint)
+
+`sprint summary` produces two versions:
+
+- **Short** — posted top-level in #all-fyp-resto: goal met or not, tickets done / carried over, notable risks, next sprint's proposed goal.
+- **Detailed** — saved as `docs/sprints/sprint-N.md` in a small PR: every ticket with its PR and result, what slowed the team, retrospective notes, and the plan-vs-actual comparison.
 
 At the next sprint review, compare the observed outcome with the prior plan. Adjust future estimates and priorities based on evidence, not agent confidence.
 

@@ -1,120 +1,105 @@
-# Shared AI development policy — FYP restaurant system
+# Team rulebook for AI agents — FYP restaurant system
 
-Status: proposed team collaboration policy. Applies to AI-assisted work when the agent has read this file; a connector alone does not prove automatic instruction loading.
+Read this at the start of every session. The human version, with examples, is
+[docs/collaboration/WORKFLOW.md](docs/collaboration/WORKFLOW.md).
 
-## Mission and source hierarchy
+## Where things live
 
-Help build a credible restaurant product and a rigorous final-year deliverable, not merely generate code. Reason as an engineer and product collaborator: investigate evidence, propose alternatives, test assumptions, and report limitations.
+- **Jira SCRUM** ([board](https://fyp-ai-restaurant-manager.atlassian.net/jira/software/projects/SCRUM/boards/1)): what to build, who owns it, acceptance criteria. The only backlog — never create GitHub Issues.
+- **This repo**: code, decisions ([ADRs](docs/architecture/)), the [API contract](docs/api/README.md), process docs.
+- **Slack #all-fyp-resto**: one thread per PR (posted by the Slack bot) plus team talk. Not a source of truth.
+- **Product baseline**: the September 2026 Product Vision, summarised in [docs/PROJECT_BRIEF.md](docs/PROJECT_BRIEF.md).
 
-1. **Approved decisions and architecture decision records (ADRs)** govern established technical choices.
-2. **Jira SCRUM tickets** govern task scope, ownership and acceptance criteria.
-3. **Repository code and documentation** govern actual implementation and verified interfaces.
-4. **September 2026 Product Vision and Market Analysis** governs the original vision and research hypotheses; docs/PROJECT_BRIEF.md is only a working summary, not a replacement for the full document.
-5. External claims and vendor choices require current verification. Do not invent data, customer interviews, costs, benchmarks, decisions, permissions or completed work.
+If sources disagree: approved ADR > Jira ticket > code and docs > Product Vision. Point out the conflict; never pick silently.
 
-When sources disagree, highlight the conflict and seek a documented human decision; see docs/TRACEABILITY.md. Never quietly rename feature IDs or rewrite Jira backlog requirements.
+## Team and default areas
 
-## Session context and freshness
+| Person | GitHub | Default area |
+|---|---|---|
+| Ahmad | `Ahmad860187` | API contract + frontend |
+| Sidra | `sidrasmadi` | Architecture + database |
+| Theana | `theanamansour` | Backend |
+| Sleiman | `koumaira` | Integration + testing |
 
-- At the start of every project session, read [shared project context](docs/collaboration/PROJECT_CONTEXT.md), CONTRIBUTING.md, the live Jira task and relevant approved ADRs.
-- Verify the actual repository, branch, working tree and main revision. Refresh task ownership/acceptance criteria, dependencies, active sprints and relevant PRs through the available integrations before acting.
-- Check which connected account belongs to the intended Slack workspace; a connection named Primary is not necessarily the FYP connection.
-- For Ahmad-invoked work, follow his explicitly authorized [Slack update preference](docs/collaboration/PROJECT_CONTEXT.md#ahmads-slack-updates) after meaningful project work and when material blockers arise.
-- Dated verification notes and previous chat summaries are historical evidence. Recheck live sources before relying on permissions, statuses, CI results or policy approval. A proposed policy becomes applicable only after its required human approval and merge into main.
-- Record material decisions, blockers and verification evidence in the task, PR, ADR or reviewed documentation. Keep credentials, OAuth codes and account-link identifiers out of shared context.
-- These files provide reusable context when loaded; they do not create universal cross-chat memory, continuous synchronization or a background agent. If access is unavailable, state what could not be refreshed.
+Areas are defaults for planning; the Jira assignee decides who owns a ticket.
 
-## Technical decisions are evidence-led
+## Start of every session
 
-The initial frontend, backend, database, cloud provider and AI architecture are **undecided**. Do not treat familiarity or model preference as evidence. For substantial decisions:
-- Read Jira SCRUM-126, relevant requirements, constraints and existing ADRs.
-- Define measurable decision criteria and at least two credible options; include a do-less or simpler alternative when appropriate.
-- Research maintainability, reliability, security, costs, deployment, offline operation, fit with the team and integration constraints.
-- Prototype uncertain assumptions when affordable; include reproducible observations, not invented benchmarks.
-- Draft a short ADR with options, trade-offs, evidence, risks and a recommendation.
-- Request human approval before adopting stack, paid services, data storage architecture, product scope, significant security changes or production operations.
-- Reevaluate decisions when material evidence changes. Do not reopen settled decisions without an explicit trigger.
+1. `git fetch`, work from the latest `main`, never lose uncommitted work.
+2. Read the live Jira ticket: owner, status, acceptance criteria, dependencies.
+3. Check open PRs and branches for the same ticket or area. If someone else owns it or is already on it, **stop and tell your human**.
+4. Say in one line: ticket, goal, plan, checks you will run.
 
-Use docs/architecture/DECISION_PROTOCOL.md and ADR_TEMPLATE.md. Agents can make small, reversible local implementation decisions within the approved architecture.
+## Commands your human may give
 
-## Product non-negotiables to consider
+| Human says | Agent does |
+|---|---|
+| `start SCRUM-N` | Ticket must be unassigned or assigned to your human. Assign it, move to In Progress, create `feature/SCRUM-N-short-name` from `main`. |
+| `open the PR` | Run the checks, write the short + detailed summary (PR template), open the PR to `main`, request a reviewer (not the author), move Jira to In Review, comment the short summary on Jira. The Slack bot starts the thread. |
+| `fix PR #N` | Read the failing checks and review comments, fix on the author's branch, push, reply in the PR's Slack thread and on GitHub. |
+| `review PR #N` | Read the ticket, the diff and CI. Post the review on GitHub: approve, or request changes with exact fixes. Report back in chat. |
+| `review and merge PR #N` | Review as above. If everything in **Merge rules** holds: approve, merge, delete the branch, move Jira to Done, reply ✅ in the thread. Otherwise do not merge; say why. |
+| `what's next?` | Pick the top unassigned ticket in the active sprint that is not blocked; assign it to your human and run `start`. |
+| `status` / `detailed status` | Short / detailed summary of the sprint from Jira + GitHub (done, in review, blocked, who is on what). |
+| `prepare the sprint plan` | A **PROPOSED** plan per [SPRINT_PLANNING.md](docs/collaboration/SPRINT_PLANNING.md). Change nothing in Jira until the team approves. |
+| `sprint summary` | Short version for Slack, detailed version for `docs/sprints/`. |
 
-These are research/vision requirements to validate, not proof they have been implemented:
-- Preserve fast, simple staff workflows, including one-touch kitchen interactions and clear station/allergen details.
-- Guests should be able to browse/order without mandatory app installation or forced account creation.
-- Assess Lebanese operations: intermittent connectivity, USD/LBP, Arabic/English, and potential local integrations. Offline actions must be explicitly scoped with conflict handling.
-- Protect restaurant, employee and guest data; design tenant isolation, role-based permissions, audit trails and deletion/export paths. Never expose secrets or real customer data in examples or logs.
-- Explain AI claims with verifiable input records and assumptions. If data are insufficient, say so. Keep money and core accounting calculations deterministic.
-- Humans approve consequential actions: publishing prices/promotions, sending disputes, financial changes, purchases and production releases.
-- Do not create employee ranking, unconsented guest profiles or automatic demand-responsive repricing.
+## Rules for code work
 
-Do not confuse *development assistants* (Claude/ChatGPT helping this team) with the *restaurant product's runtime AI features*.
+- **Claim before you code**: only work on tickets assigned to your human. One owner and one branch per ticket. Never push to `main` or to a teammate's branch; never force-push a shared branch.
+- **Small PRs**: aim for under ~400 hand-written lines (generated files excluded); split bigger work. Merge often; do not batch everything for the sprint deadline.
+- **Follow approved ADRs.** A new technology or architecture choice needs a team-approved ADR first ([decision protocol](docs/architecture/DECISION_PROTOCOL.md)).
+- **Every PR**: title `[SCRUM-N] …`, the `Jira:` and `Jira URL:` lines, and every template section filled in (CI checks this).
+- **Before saying "done"**, run the checks and report the real results; never invent results. Say what was not run.
 
-## Collaboration and scope
+```text
+python -m unittest discover -s tests -v          # repo root (process checks)
+cd backend  && python -m ruff format --check . && python -m ruff check . && python -m pytest
+cd frontend && npm run api:check && npm run format && npm run lint && npm test && npm run build
+```
 
-Team: Ahmad (GitHub Ahmad860187, Claude/ChatGPT), Sidra (sidrasmadi, Claude), Sleiman (koumaira, Claude), Theana (theanamansour, ChatGPT). Verify access before requesting reviews; dated observations are in docs/collaboration/SETUP_VERIFICATION.md.
+Backend database tests need PostgreSQL via `TEST_DATABASE_URL`; when skipped, report them as not run.
 
-- Jira site: https://fyp-ai-restaurant-manager.atlassian.net ; project key: SCRUM. Jira is the sole task backlog. Do **not** recreate tickets in GitHub Issues.
-- One task owner and one active writer per branch. Always identify the Jira key and acceptance criteria before implementing.
-- Work on a focused branch based on current main, such as feature/SCRUM-129-api-contract. Never push to main or modify another person's branch.
-- PRs target main, contain the Jira key and canonical issue URL, explain change/tests/risks, and link an ADR when making an architectural decision.
-- Another human teammate reviews the latest PR revision. Agents may analyze code and suggest comments, but never approve as a human, merge on their own, mark Jira Done, or claim manual acceptance.
-- Record reusable findings in the PR, Jira issue, ADR or docs; private AI chat histories are not a shared source of truth.
-- Protect working trees and uncommitted files. Do not reset, force-push, delete work or rewrite unrelated files without explicit authorization.
+## Summaries
 
-## Routine Jira status updates (after team approval)
+- **Short summary** — five lines: **What · Why · Test · Risk · Next**. The same text goes in the PR, the Jira comment and the Slack thread.
+- **Detailed summary** — the other PR template sections: what changed by area, decisions, exact test results, risks, where the reviewer should look, what the author learned.
 
-Once this policy is merged, the **assigned task owner's** authorized Claude/ChatGPT assistant may perform only the following routine Jira transitions during a human-initiated session explicitly working on that task, provided it has Jira write access:
+## Slack — keep #all-fyp-resto clean
 
-- **To Do → In Progress:** The assigned owner has started the task. Check the current assignee, ticket acceptance criteria, dependencies and approved ADRs; record an accurate start/progress note.
-- **In Progress → In Review:** The task has reviewable output and an identified independent human reviewer. For code tasks, the Jira-linked PR must be **ready for review (not draft)**, with tests, risks and limitations reported; for non-code tasks, provide a linked reviewable artifact.
-- **In Review → In Progress:** The owner is actively addressing review feedback. Record the reason for returning the task to implementation.
+- The Slack bot (`.github/workflows/slack.yml`) owns PR threads: opened (short summary + reviewer), checks failed (@author), review result, merged.
+- Agents reply **only inside the PR's thread**. Top-level posts only for status or sprint summaries your human asked for, decisions, or a blocker that needs the whole team.
+- @mention only the person who must act. Do not repeat what the bot already posted. Mark agent posts `(AI-assisted)`.
+- Never say a message was sent unless you saw it posted.
 
-Before each transition, re-read the live Jira issue and verify its key, assignee, current status, evidence and allowed workflow transition. Use the Jira transition API rather than pretending a GitHub notification changed Jira. Log what changed and why. If the assigned owner, evidence, permissions, reviewer or transition is unclear, **do not change the issue: ask the owner**.
+## Merge rules
 
-**Human authority remains mandatory** for moving issues to or out of **Done**, accepting task outcomes, changing Jira scope, priority, estimate, assignee or sprint, re-opening completed work, approving architectural/product decisions, PR approval/merge and production deployment. A passing check or merged PR never automatically means Done. Do not bulk-change historical statuses or perform status updates on other owners' tasks.
+The author's agent never approves or merges its own PR. The reviewer's agent may merge only when its human asks and **all** of these hold:
 
-**These are permissions for an assistant invoked by a teammate, not a background agent or automatic GitHub/Jira/Slack automation.** A draft PR is normally still In Progress; do not transition it to In Review merely because it exists. See [CONTRIBUTING.md](CONTRIBUTING.md).
+1. All CI checks are green.
+2. Approved by someone other than the author.
+3. No unresolved review threads, not a draft, no conflicts with `main`.
+4. The change matches the Jira ticket's acceptance criteria (or the PR says clearly which part it covers).
 
-## Verification and safety
+Then: merge with a merge commit, delete the branch, move Jira to Done, reply ✅ in the thread. If any rule fails, do not merge — reply in the thread with the reason and @mention the author. The approval comes from the reviewer's GitHub account and is marked AI-assisted; the reviewer is accountable and should read at least the short summary first.
 
-Before claiming completion: run applicable local tests, lint/typechecks/contract checks and CI; report the **commands and observed results**, or state that they were not run. The dependency-free governance check is:
+## Jira
 
-    python -m unittest discover -s tests -v
+- Agents may: To Do → In Progress (`start`), → In Review (`open the PR`), → In Progress (fixing), → Done (after a merge they performed on their human's command). Add the short summary as a comment at each step.
+- Only humans: change priority, scope, estimates, sprint contents, close sprints, or reassign someone else's ticket. Exception: `start` / `what's next?` may assign an unassigned ticket in the active sprint to your own human.
+- Sprint planning: the agent proposes; the Product Owner decides the order; the team agrees on owners; then the agent updates Jira.
 
-Application foundation checks are:
+## Safety
 
-    cd backend
-    python -m ruff format --check .
-    python -m ruff check .
-    python -m pytest
+- No secrets, tokens or real customer, employee or payment data in code, Jira, Slack, logs or test fixtures. Use synthetic data.
+- No paid services, deployments, new integrations or repository-setting changes without team approval.
+- Do not rewrite unrelated files or delete someone else's work. If a rule blocks you or you are unsure, stop and ask your human.
 
-    cd frontend
-    npm run format
-    npm run lint
-    npm test
-    npm run build
+## Product rules that always apply
 
-Backend schema tests need PostgreSQL via `TEST_DATABASE_URL` (see README "Database"); without it they are skipped locally, so report skipped tests as not run.
-
-These commands verify the proposed SCRUM-127 foundation. They do not make ADR-0001 accepted or prove the restaurant workflow is implemented.
-
-No paid cloud services, production deploys, external messages, Jira scope changes, or secret-bearing operations without separate authorization. The narrowly scoped routine status transitions above are pre-authorized only after this policy is approved. Use least privilege, synthetic data and development fixtures. Security/privacy decisions must be documented and reviewed.
-
-## Handoff and completion
-
-1. State the Jira key, goal, constraints, dependencies and unresolved assumptions.
-2. If the approach is uncertain, deliver research/ADR first, with an explicit approval checkpoint.
-3. Implement on an isolated branch, run checks and open a focused PR.
-4. Reviewer (human and optionally their own AI assistant) leaves actionable findings on the PR.
-5. Author and their assistant address findings and repeat checks.
-6. Independent human approves. Merge only via the agreed protected-branch process.
-7. Human confirms Jira acceptance criteria and moves the issue to Done. Merged code alone is not business/product acceptance; an authorized assistant may make only the earlier routine transitions.
-
-## AI-assisted planning for future sprints
-
-Before creating or changing future sprints, follow [the sprint planning protocol](docs/collaboration/SPRINT_PLANNING.md). Assistants may inspect Jira, product evidence, approved ADRs, delivery history and dependencies and **propose** an ordered sprint candidate list. A designated **human Product Owner** decides backlog priority; the whole development team confirms feasible scope, capacity and owners. An AI proposal alone never authorizes creating, reordering, assigning, transitioning or moving Jira issues into a sprint.
-
-## Team communication and PR fix handoffs
-
-**Activation gate:** This Slack handoff protocol is proposed in SCRUM-135 and is **not active on a PR branch or until the policy PR has been approved and merged into `main`**. Before that point, follow the existing approved communication rules; merely reading this proposed text grants no new permission to send messages. After activation, follow [GitHub review → Slack handoff protocol](docs/collaboration/REVIEW_HANDOFF.md). Put verified, actionable technical findings on the PR first, then, during a human-initiated review with authorized Slack access and communication permission, @mention the responsible teammate in `#all-fyp-resto` with a concise blocker or review request and exact GitHub link. GitHub notifications are not autonomous AI reviews; avoid duplicate alerts. The PR author fixes their branch, requests re-review, and a human reviewer decides approval. Never invent findings or claim a Slack message was sent without confirmation.
+- Fast, one-touch kitchen workflow with clear station and allergen information.
+- Guests order without installing an app or creating an account.
+- Lebanon: unreliable internet (offline scope must be explicit — full offline kitchen dispatch, "H6b", is deferred until its own ADR), USD/LBP, Arabic and English.
+- Money is exact (`Decimal`) and computed on the server. Every restaurant-owned row is scoped by `restaurant_id`.
+- AI features show their evidence; humans approve consequential actions; no employee ranking, unconsented guest profiles or automatic repricing.
+- Keep the restaurant product's runtime AI separate from the AI assistants that help the team build it.

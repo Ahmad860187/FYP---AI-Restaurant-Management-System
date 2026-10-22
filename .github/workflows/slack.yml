@@ -1,0 +1,46 @@
+name: Slack PR threads
+
+# One Slack thread per PR in #all-fyp-resto (docs/collaboration/WORKFLOW.md).
+# Does nothing until the SLACK_BOT_TOKEN secret and SLACK_CHANNEL_ID variable exist.
+# pull_request_target and workflow_run run the trusted main-branch copy of the script.
+
+on:
+  pull_request_target:
+    types: [opened, reopened, ready_for_review, closed]
+  pull_request_review:
+    types: [submitted]
+  workflow_run:
+    workflows: ["Application foundation", "Governance foundation"]
+    types: [completed]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: read
+  actions: read
+
+concurrency:
+  group: slack-pr-${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || github.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  notify:
+    name: slack-notify
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Post to the PR's Slack thread
+        run: python -m scripts.slack_notify
+        env:
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          SLACK_CHANNEL_ID: ${{ vars.SLACK_CHANNEL_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
