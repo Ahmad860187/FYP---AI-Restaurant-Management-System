@@ -41,6 +41,20 @@ Exact `Decimal` arithmetic throughout. Only the reported per-unit cost is rounde
 cents; the unrounded batch cost is returned with it. A worked example with hand-checked numbers is
 at the top of `backend/tests/test_recipes.py`.
 
+## Derived allergens (SCRUM-43)
+
+A dish's allergen set is the union of its ingredients' labels, through sub-recipes, de-duplicated
+and sorted (`recipe_allergens`). Saving a component calls `sync_dish_allergens`, which writes the
+derived set into `menu_items.allergens` for every recipe-backed dish, so the guest menu, new orders
+and kitchen tickets show it. Call `sync_dish_allergens` after changing an ingredient's allergens.
+Menu items without a recipe keep their hand-entered labels; past orders keep their snapshot.
+Labels are matched exactly as entered (`Sesame` ≠ `sesame`) and never inferred by AI.
+
+**Open safety decision:** the derived set *replaces* hand-entered labels, so an incomplete recipe
+under-declares (a dish whose recipe so far lists only a sauce loses its typed `Sesame`). Options:
+replace (current, matches AC3), keep the union with hand-entered labels, or derive only once a
+recipe is marked complete. Needs a team decision before recipes are editable in the UI.
+
 ## Enforced where
 
 | Rule | Where |
@@ -57,7 +71,6 @@ at the top of `backend/tests/test_recipes.py`.
 |---|---|
 | HTTP endpoints and frontend screens for editing recipes | Follow-up; needs an API contract addition (Ahmad's area) |
 | Ingredient price history and recalculation on price change | SCRUM-42 (costs are already recomputed on read) |
-| Dish allergens derived from ingredients | SCRUM-43 |
 | Modifier effects on ingredients | SCRUM-29 |
 | Stock depletion | SCRUM-44 |
 | Mass ↔ volume conversion (density), LBP purchase costs, supplier pack sizes | Not modelled |

@@ -1,4 +1,5 @@
 """SCRUM-41: recipes of ingredients and sub-recipes, costed from their components.
+SCRUM-43: a dish's allergens are derived from its recipe.
 
 Worked example used below (USD, synthetic costs):
 
@@ -17,18 +18,20 @@ import uuid
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import Connection, delete, insert, update
+from sqlalchemy import Connection, delete, insert, select, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
-from app.models import Ingredient, Recipe, RecipeComponent, Restaurant
+from app.models import Ingredient, MenuItem, OrderItem, Recipe, RecipeComponent, Restaurant
 from app.recipes import (
     IncompatibleUnitError,
     RecipeCycleError,
     RecipeError,
     add_component,
     convert,
+    recipe_allergens,
     recipe_cost,
+    sync_dish_allergens,
 )
 from scripts import seed as seed_module
 
@@ -276,3 +279,53 @@ def test_deleting_a_dish_recipe_removes_its_components(session: Session, kitchen
         RecipeComponent.__table__.select().where(RecipeComponent.recipe_id == kitchen["plate"])
     ).all()
     assert remaining == []
+
+
+# --- derived allergens (SCRUM-43) -------------------------------------------------------
+
+
+def _menu_allergens(session: Session, item_id: uuid.UUID) -> list[str]:
+    session.expire_all()
+    return session.scalar(select(MenuItem.allergens).where(MenuItem.id == item_id))
+
+
+def test_saving_a_recipe_derives_the_dishs_allergens(session: Session, kitchen):
+    assert recipe_allergens(session, R, kitchen["plate"]) == ["gluten"]
+    # The seed typed no allergens for the chicken; the recipe now supplies them.
+    assert _menu_allergens(session, CHICKEN_ITEM) == ["gluten"]
+
+
+def test_sub_recipe_allergens_reach_every_dish_that_uses_it(session: Session, kitchen):
+    hummus_item = seed_module.seed_id("menu:hummus")
+    hummus = _recipe(session, "Hummus recipe", "1", "piece", menu_item_id=hummus_item)
+    add_component(
+        session, R, hummus, sub_recipe_id=kitchen["sauce"], quantity=Decimal(20), unit="g"
+    )
+    assert _menu_allergens(session, hummus_item) == []
+
+    yolk = _ingredient(session, "Egg yolk", "g", "0.020000", allergens=["egg", "egg"])
+    add_component(session, R, kitchen["sauce"], ingredient_id=yolk, quantity=Decimal(30), unit="g")
+
+    assert recipe_allergens(session, R, kitchen["sauce"]) == ["egg"]
+    assert _menu_allergens(session, CHICKEN_ITEM) == ["egg", "gluten"]
+    assert _menu_allergens(session, hummus_item) == ["egg"]
+
+
+def test_changed_ingredient_allergens_resync_dishes_but_not_past_orders(session: Session, kitchen):
+    session.execute(
+        update(Ingredient)
+        .where(Ingredient.id == kitchen["chicken"])
+        .values(allergens=["sulphites"])
+    )
+    sync_dish_allergens(session, R)
+
+    assert _menu_allergens(session, CHICKEN_ITEM) == ["gluten", "sulphites"]
+    snapshots = session.scalars(
+        select(OrderItem.allergens).where(OrderItem.menu_item_id == CHICKEN_ITEM)
+    ).all()
+    assert snapshots and all(labels == [] for labels in snapshots)
+
+
+def test_menu_items_without_a_recipe_keep_their_entered_labels(session: Session, kitchen):
+    hummus = seed_module.seed_id("menu:hummus")
+    assert _menu_allergens(session, hummus) == ["Sesame", "Wheat"]
