@@ -215,8 +215,16 @@ class GitHubApi:
                 "Content-Type": "application/json",
             },
         )
-        with urllib.request.urlopen(request, timeout=20) as response:
-            return json.loads(response.read() or b"null")
+        try:
+            with urllib.request.urlopen(request, timeout=20) as response:
+                return json.loads(response.read() or b"null")
+        except urllib.error.HTTPError as error:
+            # Name the call and the permissions GitHub accepts, so a 403 explains itself in the log.
+            message = error.read().decode("utf-8", "replace")[:200]
+            accepted = error.headers.get("X-Accepted-GitHub-Permissions") or "not given"
+            raise RuntimeError(
+                f"GitHub {method} {path} returned {error.code}: {message} (accepted permissions: {accepted})"
+            ) from error
 
     def get(self, path: str):
         return self._call("GET", path)

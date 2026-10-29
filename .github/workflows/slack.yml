@@ -16,7 +16,8 @@ on:
 permissions:
   contents: read
   issues: write
-  pull-requests: read
+  # The hidden thread comment sits on a PR, so writing it needs pull-requests: write.
+  pull-requests: write
   actions: read
 
 concurrency:

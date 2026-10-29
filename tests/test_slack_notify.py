@@ -1,12 +1,14 @@
 """Offline tests for the one-thread-per-PR Slack bot (no network, no tokens)."""
+import email.message
 import io
 import os
 import re
 import unittest
+import urllib.error
 from contextlib import redirect_stdout
 from unittest import mock
 
-from scripts.slack_notify import BOT_LOGIN, Notifier, escape, load_users, main, mention
+from scripts.slack_notify import BOT_LOGIN, GitHubApi, Notifier, escape, load_users, main, mention
 
 REPO = "owner/repo"
 USERS = {
@@ -205,6 +207,21 @@ class SlackNotifyTests(unittest.TestCase):
         for entry in users.values():
             self.assertTrue(entry["name"])
             self.assertTrue(entry["slack_id"] == "" or re.fullmatch(r"[UW][A-Z0-9]{6,}", entry["slack_id"]))
+
+    def test_github_refusal_names_the_call_and_accepted_permissions(self):
+        headers = email.message.Message()
+        headers["X-Accepted-GitHub-Permissions"] = "issues=write; pull_requests=write"
+        refused = urllib.error.HTTPError(
+            "https://api.github.com/x", 403, "Forbidden", headers,
+            io.BytesIO(b'{"message":"Resource not accessible by integration"}'),
+        )
+        with mock.patch("urllib.request.urlopen", side_effect=refused):
+            with self.assertRaises(RuntimeError) as caught:
+                GitHubApi("token").post(f"/repos/{REPO}/issues/20/comments", {"body": "x"})
+        message = str(caught.exception)
+        self.assertIn(f"POST /repos/{REPO}/issues/20/comments returned 403", message)
+        self.assertIn("Resource not accessible by integration", message)
+        self.assertIn("issues=write; pull_requests=write", message)
 
     def test_main_without_slack_configuration_is_a_no_op(self):
         out = io.StringIO()
