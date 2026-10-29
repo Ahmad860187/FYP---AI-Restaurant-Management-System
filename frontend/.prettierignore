@@ -1,6 +1,8 @@
 dist
 coverage
 node_modules
+playwright-report
+test-results
 package-lock.json
 # Generated from docs/api/openapi.json (npm run api:types)
 src/api/schema.d.ts

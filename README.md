@@ -152,6 +152,19 @@ npm test
 npm run build
 ```
 
+Browser end-to-end test: with the backend migrated, seeded and running on port 8000
+(either option above), from `frontend/`:
+
+```bash
+npx playwright install chromium   # once; or set E2E_BROWSER_CHANNEL=msedge to use installed Edge
+npm run e2e
+```
+
+Playwright starts the Vite dev server itself, or reuses one already on port 5173. Each run
+places one synthetic dine-in order in the development database, then checks the receipt and
+both kitchen station queues. CI runs it twice on the Compose stack (`browser-e2e`) and keeps
+the screenshots and trace as an artifact when it fails.
+
 The existing governance tests remain available from the repository root:
 
 ```bash
