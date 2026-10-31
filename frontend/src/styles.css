@@ -73,7 +73,7 @@ p {
 }
 .skip-link {
   position: fixed;
-  left: 16px;
+  inset-inline-start: 16px;
   top: -100px;
   z-index: 20;
   background: #fff;
@@ -93,7 +93,7 @@ p {
   top: 0;
   height: 100vh;
   background: #eef2e8;
-  border-right: 1px solid #dfe5d9;
+  border-inline-end: 1px solid #dfe5d9;
   padding: 34px 21px 20px;
   display: flex;
   flex-direction: column;
@@ -117,7 +117,7 @@ p {
   transform: rotate(-10deg);
   width: 28px;
   height: 28px;
-  margin-right: 2px;
+  margin-inline-end: 2px;
 }
 .brand-mark i {
   background: #507058;
@@ -166,7 +166,7 @@ p {
   margin-top: 3px;
 }
 .workspace-selector > svg {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .nav-label {
   font-size: 9px;
@@ -198,7 +198,7 @@ p {
   box-shadow: 0 4px 8px #234e3e12;
 }
 .nav-count {
-  margin-left: auto;
+  margin-inline-start: auto;
   font-size: 10px;
   background: #ffffff26;
   border-radius: 5px;
@@ -209,7 +209,7 @@ p {
   height: 5px;
   border-radius: 50%;
   background: #b3bda7;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .sidebar-bottom {
   margin-top: auto;
@@ -266,7 +266,7 @@ p {
   height: 6px;
   background: #80916e;
   border-radius: 50%;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .main-shell {
   flex: 1;
@@ -349,9 +349,9 @@ p {
   align-items: center;
   gap: 12px;
   padding: 12px 20px;
-  border-left: 1px solid #dfe5d8;
+  border-inline-start: 1px solid #dfe5d8;
   color: #849075;
-  margin-left: 18px;
+  margin-inline-start: 18px;
 }
 .heading-stamp span {
   font-family: var(--serif);
@@ -521,7 +521,7 @@ p {
 .dish-badge {
   position: absolute;
   top: 10px;
-  left: 10px;
+  inset-inline-start: 10px;
   font-size: 8px;
   background: #fffdf4db;
   border: 1px solid #ffffff85;
@@ -608,7 +608,7 @@ p {
 }
 .add-button span {
   font-size: 10px;
-  padding-left: 2px;
+  padding-inline-start: 2px;
 }
 .menu-footnote {
   font-size: 9px;
@@ -652,7 +652,7 @@ p {
   border-radius: 20px;
   padding: 3px 6px;
   vertical-align: middle;
-  margin-left: 3px;
+  margin-inline-start: 3px;
   color: #6c7d5a;
 }
 .draft-tag {
@@ -733,7 +733,7 @@ p {
 }
 .submit-error ul {
   margin: 7px 0 0;
-  padding-left: 18px;
+  padding-inline-start: 18px;
 }
 .order-confirmation {
   display: flex;
@@ -774,7 +774,7 @@ p {
 .empty-order-art > span {
   position: absolute;
   bottom: -6px;
-  right: -5px;
+  inset-inline-end: -5px;
   background: #fbfcf7;
   border: 1px solid #dce5d3;
   border-radius: 50%;
@@ -932,7 +932,7 @@ p {
 .cart-art .food-art {
   width: 65px;
   max-width: none;
-  margin-left: -10px;
+  margin-inline-start: -10px;
 }
 .cart-item-details {
   flex: 1;
@@ -1007,7 +1007,7 @@ p {
   font-size: 7px;
   letter-spacing: 1px;
   font-weight: 400;
-  margin-left: 10px;
+  margin-inline-start: 10px;
   color: #81916d;
 }
 .no-results {
@@ -1151,7 +1151,7 @@ p {
 }
 .review-lines b {
   color: #7a9265;
-  margin-right: 5px;
+  margin-inline-end: 5px;
 }
 .review-note {
   background: #f1f4e9;
@@ -1176,7 +1176,7 @@ p {
   margin-top: 20px;
 }
 .brand > .brand-dot {
-  margin-left: -9px;
+  margin-inline-start: -9px;
 }
 .mobile-order-shortcut {
   display: none;
@@ -1472,8 +1472,8 @@ p {
     gap: 10px;
     position: fixed;
     z-index: 4;
-    left: 18px;
-    right: 18px;
+    inset-inline-start: 18px;
+    inset-inline-end: 18px;
     bottom: 14px;
     padding: 15px;
     background: #244e3e;
@@ -1484,7 +1484,7 @@ p {
     font-size: 12px;
   }
   .mobile-order-shortcut strong {
-    margin-left: auto;
+    margin-inline-start: auto;
   }
   .workspace {
     padding-bottom: 90px;
@@ -1523,4 +1523,42 @@ p {
   font-size: 11px;
   color: var(--muted);
   font-style: italic;
+}
+
+/* Languages (SCRUM-116). Layout above uses logical start/end properties, so it
+   mirrors itself when <html dir="rtl"> is set for Arabic. */
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.language-picker select {
+  font: inherit;
+  font-size: 11px;
+  color: #405246;
+  background: #fff;
+  border: 1px solid #e4e9db;
+  border-radius: 20px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+[dir='rtl'] .icon-arrow,
+[dir='rtl'] .icon-chevron {
+  transform: scaleX(-1);
+}
+[dir='rtl'] .empty-order-arrow {
+  transform: scaleX(-1) rotate(-25deg);
+}
+html:lang(ar) {
+  --serif: 'Segoe UI', Tahoma, 'Noto Sans Arabic', sans-serif;
+}
+/* Letter-spacing breaks the joins between Arabic letters. */
+html:lang(ar) body * {
+  letter-spacing: normal !important;
+}
+@media (max-width: 700px) {
+  .language-picker select {
+    font-size: 10px;
+    padding: 4px 8px;
+  }
 }
