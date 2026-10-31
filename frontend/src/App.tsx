@@ -1,3 +1,4 @@
+import { StaffWorkspace } from './components/StaffWorkspace'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiFailure, getMenu, postOrder } from './api/restaurant'
@@ -88,8 +89,11 @@ function App() {
       })
     return () => controller.abort()
   }, [reloadToken])
+  const staff = route === '/staff'
   const kitchen = route === '/kitchen'
-  const knownRoute = ['/menu', '/orders/new', '/kitchen'].includes(route)
+  const knownRoute = ['/menu', '/orders/new', '/kitchen', '/staff'].includes(
+    route,
+  )
   const quantity = lines.reduce((total, line) => total + line.quantity, 0)
   const items = menu ? menuItems(menu) : []
   const categories = [null, ...(menu?.categories.map((c) => c.name) || [])]
@@ -242,6 +246,14 @@ function App() {
             <span>{t('nav.kitchen')}</span>
             <span className="soon-dot" />
           </a>
+          <a
+            aria-label={t('staff.nav')}
+            href="#/staff"
+            aria-current={staff ? 'page' : undefined}
+          >
+            <Icon name="order" />
+            <span>{t('staff.nav')}</span>
+          </a>
         </nav>
         <div className="sidebar-bottom">
           <div className="slow-note">
@@ -268,11 +280,13 @@ function App() {
           <div className="breadcrumb">
             {t('app.workspaceCrumb')} <Icon name="chevron" size={13} />
             <strong>
-              {kitchen
-                ? t('nav.kitchen')
-                : route === '/orders/new'
-                  ? t('nav.newOrder')
-                  : t('nav.menu')}
+              {staff
+                ? t('staff.nav')
+                : kitchen
+                  ? t('nav.kitchen')
+                  : route === '/orders/new'
+                    ? t('nav.newOrder')
+                    : t('nav.menu')}
             </strong>
           </div>
           <div className="topbar-actions">
@@ -309,18 +323,22 @@ function App() {
             <div>
               <p className="eyebrow">{t('app.eyebrow')}</p>
               <h1>
-                {!knownRoute
-                  ? t('heading.notFound')
-                  : kitchen
-                    ? t('heading.kitchen')
-                    : route === '/orders/new'
-                      ? t('heading.newOrder')
-                      : t('heading.menu')}
+                {staff
+                  ? t('staff.heading')
+                  : !knownRoute
+                    ? t('heading.notFound')
+                    : kitchen
+                      ? t('heading.kitchen')
+                      : route === '/orders/new'
+                        ? t('heading.newOrder')
+                        : t('heading.menu')}
               </h1>
               <p>
-                {kitchen
-                  ? t('heading.kitchenIntro')
-                  : t('heading.serviceIntro')}
+                {staff
+                  ? t('staff.intro')
+                  : kitchen
+                    ? t('heading.kitchenIntro')
+                    : t('heading.serviceIntro')}
               </p>
             </div>
             <div className="heading-stamp">
@@ -332,7 +350,9 @@ function App() {
               </span>
             </div>
           </div>
-          {!knownRoute ? (
+          {staff ? (
+            <StaffWorkspace />
+          ) : !knownRoute ? (
             <section className="empty-route">
               <h2>{t('notFound.title')}</h2>
               <a href="#/menu" className="primary-button">
@@ -399,7 +419,7 @@ function App() {
                       value={query}
                       onChange={(event) => setQuery(event.target.value)}
                     />
-                    <span className="search-hint">⌕</span>
+                    <span className="search-hint">âŒ•</span>
                   </label>
                 </div>
                 <div className="categories" aria-label={t('menu.categories')}>
@@ -562,7 +582,7 @@ function App() {
                       <br />
                       {t('order.emptyLine2')}
                     </p>
-                    <span className="empty-order-arrow">↖</span>
+                    <span className="empty-order-arrow">â†–</span>
                   </div>
                 ) : (
                   <ul className="cart-lines">
@@ -692,7 +712,7 @@ function App() {
           </footer>
         </main>
       </div>
-      {!kitchen && knownRoute && quantity > 0 && (
+      {!staff && !kitchen && knownRoute && quantity > 0 && (
         <button
           className="mobile-order-shortcut"
           onClick={() =>

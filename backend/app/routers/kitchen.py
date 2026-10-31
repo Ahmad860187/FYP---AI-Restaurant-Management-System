@@ -3,18 +3,24 @@
 from http import HTTPStatus
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 from app import ordering
 from app.dependencies import DatabaseSession
 from app.errors import error_responses
 from app.schemas.kitchen import LineStatusChange, LineStatusUpdate, Station, StationQueue
+from app.staff_auth import require
 
-router = APIRouter(prefix="/restaurants/{restaurant_id}", tags=["kitchen"])
+router = APIRouter(
+    prefix="/restaurants/{restaurant_id}",
+    tags=["kitchen"],
+    responses=error_responses(401, 403, 503),
+)
 
 
 @router.get(
     "/stations",
+    dependencies=[Depends(require("kitchen.read"))],
     response_model=list[Station],
     responses=error_responses(HTTPStatus.NOT_FOUND, HTTPStatus.UNPROCESSABLE_ENTITY),
     summary="List kitchen stations",
@@ -26,6 +32,7 @@ def list_stations(restaurant_id: UUID, session: DatabaseSession) -> list[Station
 
 @router.get(
     "/stations/{station_id}/queue",
+    dependencies=[Depends(require("kitchen.read"))],
     response_model=StationQueue,
     responses=error_responses(HTTPStatus.NOT_FOUND, HTTPStatus.UNPROCESSABLE_ENTITY),
     summary="Get a station's open tickets",
@@ -44,6 +51,7 @@ def get_station_queue(
 
 @router.patch(
     "/order-lines/{order_line_id}",
+    dependencies=[Depends(require("kitchen.update"))],
     response_model=LineStatusChange,
     responses=error_responses(
         HTTPStatus.NOT_FOUND,
@@ -63,4 +71,6 @@ def update_line_status(
     409 `invalid_status_transition` for any other jump.
     404 `restaurant_not_found` or `order_line_not_found`.
     """
-    return ordering.update_line_status(session, restaurant_id, order_line_id, update)
+    result = ordering.update_line_status(session, restaurant_id, order_line_id, update)
+    session.commit()
+    return result

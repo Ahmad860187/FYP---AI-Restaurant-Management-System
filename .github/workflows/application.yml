@@ -129,6 +129,12 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
+      - name: Bootstrap an ephemeral E2E owner
+        run: |
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "E2E_STAFF_PASSWORD=$password" >> "$GITHUB_ENV"
+          STAFF_BOOTSTRAP_PASSWORD="$password" docker compose run --rm -e STAFF_BOOTSTRAP_PASSWORD backend python -m scripts.staff --restaurant c8fc168c-b516-5055-8a32-7ab06d0332f6 --login e2e.owner
       - name: Run the browser test twice (re-runs need no clean-up)
         working-directory: frontend
         run: npm run e2e -- --repeat-each=2

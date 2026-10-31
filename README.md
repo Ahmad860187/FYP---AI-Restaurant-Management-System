@@ -8,7 +8,9 @@ The application follows [ADR-0001](docs/architecture/ADR-0001-application-stack.
 React/TypeScript, FastAPI and PostgreSQL. The frontend reads the seeded menu from the
 API and submits dine-in or takeaway orders to the database. The core schema, migrations
 and synthetic seed data are described in the [schema notes](docs/architecture/ordering-schema.md).
-Authentication, production hosting and runtime AI features are not implemented.
+Staff authentication and owner-managed permissions are implemented in SCRUM-48;
+see [setup and limits](docs/design/SCRUM-48/PLAN.md). Production hosting and runtime
+AI features are not implemented.
 
 - **Product direction:** [Working project brief](docs/PROJECT_BRIEF.md), derived from the September 2026 Product Vision and Market Analysis.
 - **Work tracking:** [Jira SCRUM project](https://fyp-ai-restaurant-manager.atlassian.net/jira/software/projects/SCRUM/boards/1), with existing backlog and four current workflow statuses.
@@ -124,6 +126,16 @@ To change the schema, edit `backend/app/models.py`, run
 `alembic revision --autogenerate -m "short description"`, review the generated file by hand and
 commit both. `tests/test_schema.py` fails if the models and migrations drift apart.
 
+## Staff permissions
+
+Open `/#/staff` for sign-in and owner-managed role permissions. Staff accounts are
+not seeded with a default password. After migrating, create the initial owner with
+`docker compose run --rm backend python -m scripts.staff --restaurant c8fc168c-b516-5055-8a32-7ab06d0332f6 --login your.owner`;
+the command prompts for a password. Existing owners are never replaced by bootstrap.
+See the [staff runbook](docs/design/SCRUM-48/PLAN.md) for password recovery, the
+sensitive-action scope, guest receipt authorization and deployment requirements.
+Set explicit STAFF_ALLOWED_ORIGINS and non-development APP_ENV when deploying.
+
 ## Verify changes
 
 Backend (the schema tests need PostgreSQL; they are **skipped** without `TEST_DATABASE_URL`
@@ -152,8 +164,17 @@ npm test
 npm run build
 ```
 
-Browser end-to-end test: with the backend migrated, seeded and running on port 8000
-(either option above), from `frontend/`:
+Browser end-to-end tests require a migrated, seeded backend on port 8000 and an
+isolated synthetic restaurant with no existing owner. From the repository root,
+bootstrap the synthetic E2E owner once (the password is entered interactively):
+
+```bash
+docker compose run --rm backend python -m scripts.staff --restaurant c8fc168c-b516-5055-8a32-7ab06d0332f6 --login e2e.owner
+```
+
+From `frontend/`, set E2E_STAFF_PASSWORD to that password in the current shell
+without committing it. PowerShell uses `$env:E2E_STAFF_PASSWORD`; bash uses
+`export E2E_STAFF_PASSWORD`. Then run:
 
 ```bash
 npx playwright install chromium   # once; or set E2E_BROWSER_CHANNEL=msedge to use installed Edge
@@ -162,7 +183,9 @@ npm run e2e
 
 Playwright starts the Vite dev server itself, or reuses one already on port 5173. Each run
 places one synthetic dine-in order in the development database, then checks the receipt and
-both kitchen station queues. CI runs it twice on the Compose stack (`browser-e2e`) and keeps
+both authenticated kitchen station queues. A second test signs in as the owner,
+changes a role permission, reloads to verify persistence and restores the original
+grant. CI generates an ephemeral password and runs both tests twice (`browser-e2e`), keeping
 the screenshots and trace as an artifact when it fails.
 
 The existing governance tests remain available from the repository root:
