@@ -1,11 +1,26 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ApiFailure } from '../api/restaurant'
 import { restoreSession, staffRequest, tenantPath } from '../api/staff'
 import type { StaffAccess } from '../api/staff'
-import { getQueue, getStations, stationSocket } from '../api/kitchen'
-import type { Station, StationQueue } from '../api/kitchen'
+import {
+  advanceLine,
+  getQueue,
+  getStations,
+  stationSocket,
+} from '../api/kitchen'
+import type { Station, StationQueue, TicketLine } from '../api/kitchen'
 import './KitchenWorkspace.css'
 
+const nextStatus = {
+  queued: 'preparing',
+  preparing: 'ready',
+  ready: 'served',
+} as const
+const actionLabel = {
+  queued: 'Start cooking',
+  preparing: 'Mark ready',
+  ready: 'Mark served',
+}
 const statusLabel = {
   queued: 'Queued',
   preparing: 'Cooking',
@@ -22,10 +37,16 @@ export function KitchenWorkspace() {
   const [initializing, setInitializing] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [actionError, setActionError] = useState('')
+  const [announcement, setAnnouncement] = useState('')
   const [fresh, setFresh] = useState(false)
   const [online, setOnline] = useState(navigator.onLine)
   const [live, setLive] = useState(false)
+  const [pending, setPending] = useState<Set<string>>(new Set())
   const [reload, setReload] = useState(0)
+  const selected = useRef(station)
+  useEffect(() => {
+    selected.current = station
+  }, [station])
 
   useEffect(() => {
     const on = () => setOnline(true),
@@ -149,6 +170,37 @@ export function KitchenWorkspace() {
     }
   }, [station, online, access, reload])
 
+  async function advance(line: TicketLine) {
+    const target = nextStatus[line.status as keyof typeof nextStatus]
+    if (!target || !fresh || !online || pending.has(line.order_line_id)) return
+    const currentStation = station
+    setPending((previous) => new Set(previous).add(line.order_line_id))
+    setActionError('')
+    try {
+      const changed = await advanceLine(line.order_line_id, target)
+      if (selected.current === currentStation) {
+        setAnnouncement(
+          `${line.name}: ${statusLabel[changed.status]}. Time recorded.`,
+        )
+        setQueue(await getQueue(currentStation))
+      }
+    } catch (e) {
+      if (selected.current === currentStation) {
+        setActionError(
+          e instanceof Error
+            ? e.message
+            : 'Action not confirmed. Refresh before trying again.',
+        )
+        setFresh(false)
+      }
+    } finally {
+      setPending((previous) => {
+        const next = new Set(previous)
+        next.delete(line.order_line_id)
+        return next
+      })
+    }
+  }
   const currentQueue =
     queue?.station_id === station &&
     access?.permissions.includes('kitchen.read')
@@ -165,7 +217,7 @@ export function KitchenWorkspace() {
     return (
       <section className="kitchen-notice">
         <h2>Staff sign in required</h2>
-        <p>Sign in to view kitchen tickets.</p>
+        <p>Sign in to view and update kitchen tickets.</p>
         <a className="primary-button" href="#/staff">
           Go to staff sign in
         </a>
@@ -186,9 +238,9 @@ export function KitchenWorkspace() {
         </label>
         <p className="kitchen-connection" role="status">
           {!online
-            ? 'Offline · Display may be stale'
+            ? 'Offline · Actions paused'
             : !synchronized
-              ? 'Not synchronized · Display may be stale'
+              ? 'Not synchronized · Actions paused'
               : live
                 ? 'Live · Up to date'
                 : 'Connected · Refreshing every second'}
@@ -218,7 +270,9 @@ export function KitchenWorkspace() {
           {actionError}
         </p>
       )}
-      <p>Station display · Status actions arrive with SCRUM-37.</p>
+      {!access?.permissions.includes('kitchen.update') && (
+        <p>View only. Your owner can grant kitchen updates.</p>
+      )}
       {!stations.length && !loadError && (
         <p>No stations have been configured.</p>
       )}
@@ -280,6 +334,23 @@ export function KitchenWorkspace() {
                         </p>
                       )}
                     </div>
+                    {line.status !== 'served' && (
+                      <button
+                        disabled={
+                          !synchronized ||
+                          !online ||
+                          !access?.permissions.includes('kitchen.update') ||
+                          pending.has(line.order_line_id)
+                        }
+                        onClick={() => {
+                          void advance(line)
+                        }}
+                      >
+                        {pending.has(line.order_line_id)
+                          ? 'Saving…'
+                          : actionLabel[line.status]}
+                      </button>
+                    )}
                   </div>
                 ))}
               </article>
@@ -287,6 +358,9 @@ export function KitchenWorkspace() {
           </div>
         </>
       )}
+      <p className="sr-only" role="status">
+        {announcement}
+      </p>
     </section>
   )
 }

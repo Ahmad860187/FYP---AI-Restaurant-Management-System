@@ -6,9 +6,10 @@ import type { components } from '../src/api/schema'
 type Menu = components['schemas']['Menu']
 type Order = components['schemas']['Order']
 
-test('a confirmed order reaches only its station within three seconds', async ({
+test('a confirmed order reaches only its station within three seconds and advances in one touch', async ({
   page,
   request,
+  context,
 }, testInfo) => {
   const password = process.env.E2E_STAFF_PASSWORD
   if (!password)
@@ -68,17 +69,47 @@ test('a confirmed order reaches only its station within three seconds', async ({
   await expect(ticket).not.toContainText('Lemon herb chicken')
   await expect(ticket).toContainText('Allergens: Sesame, Wheat')
   await expect(ticket).toContainText('Note: No garlic')
-  const primary = page.getByRole('combobox', { name: 'Station', exact: true })
+  const primary = ticket.getByRole('button', {
+    name: 'Start cooking',
+    exact: true,
+  })
   const box = await primary.boundingBox()
   expect(box!.height).toBeGreaterThanOrEqual((12 * 96) / 25.4)
   expect(box!.width).toBeGreaterThanOrEqual((12 * 96) / 25.4)
   await writeFile(
     testInfo.outputPath('dispatch.json'),
-    JSON.stringify({ dispatch_ms: latency }),
+    JSON.stringify({ dispatch_ms: latency, target_css_px: box }),
   )
-  await testInfo.attach('dispatch-timing', {
-    body: JSON.stringify({ dispatch_ms: latency }),
+  await testInfo.attach('dispatch-and-target-size', {
+    body: JSON.stringify({ dispatch_ms: latency, target_css_px: box }),
     contentType: 'application/json',
   })
   await page.screenshot({ path: testInfo.outputPath('kitchen-laptop.png') })
+  await context.setOffline(true)
+  await expect(primary).toBeDisabled()
+  await context.setOffline(false)
+  await expect(primary).toBeEnabled()
+  await primary.click()
+  await expect(
+    ticket.getByRole('button', { name: 'Mark ready', exact: true }),
+  ).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await ticket.getByRole('button', { name: 'Mark ready', exact: true }).click()
+  await expect(
+    ticket.getByRole('button', { name: 'Mark served', exact: true }),
+  ).toBeVisible()
+  await ticket.getByRole('button', { name: 'Mark served', exact: true }).click()
+  await expect(ticket).toHaveCount(0)
+  const saved = await request.get(
+    `/api/v1/restaurants/${menu.restaurant_id}/orders/${order.id}`,
+    { headers: { 'Order-Receipt-Key': key } },
+  )
+  expect(saved.ok()).toBe(true)
+  const receipt = (await saved.json()) as Order
+  expect(receipt.lines.find((l) => l.name === hummus.name)?.status).toBe(
+    'served',
+  )
+  expect(receipt.lines.find((l) => l.name === chicken.name)?.status).toBe(
+    'queued',
+  )
 })

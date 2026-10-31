@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { KitchenWorkspace } from './KitchenWorkspace'
 
@@ -75,4 +81,37 @@ test('station switching hides the previous station and retains notes and allerge
     screen.queryByRole('heading', { name: '1 × Hummus' }),
   ).not.toBeInTheDocument()
   await screen.findByRole('heading', { name: '1 × Chicken' })
+})
+test('one touch sends one next-state update and blocks duplicate taps until saved', async () => {
+  let finish: ((value: unknown) => void) | undefined
+  api.advanceLine.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+  )
+  render(<KitchenWorkspace />)
+  const start = await screen.findByRole('button', { name: 'Start cooking' })
+  fireEvent.click(start)
+  expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled()
+  expect(api.advanceLine).toHaveBeenCalledExactlyOnceWith('cold', 'preparing')
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  status = 'preparing'
+  finish?.({ status: 'preparing' })
+  await screen.findByRole('button', { name: 'Mark ready' })
+  expect(
+    screen.getByText('Hummus: Cooking. Time recorded.'),
+  ).toBeInTheDocument()
+})
+test('going offline pauses status actions', async () => {
+  render(<KitchenWorkspace />)
+  await screen.findByRole('button', { name: 'Start cooking' })
+  fireEvent(window, new Event('offline'))
+  await waitFor(() =>
+    expect(
+      screen.getByRole('button', { name: 'Start cooking' }),
+    ).toBeDisabled(),
+  )
+  expect(screen.getByText('Offline · Actions paused')).toBeVisible()
+  expect(api.advanceLine).not.toHaveBeenCalled()
 })

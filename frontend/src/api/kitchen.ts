@@ -10,6 +10,15 @@ export const getStations = () =>
   staffRequest<Station[]>(tenantPath + '/stations')
 export const getQueue = (station: string) =>
   staffRequest<StationQueue>(tenantPath + `/stations/${station}/queue`)
+export const advanceLine = (
+  line: string,
+  status: 'preparing' | 'ready' | 'served',
+) =>
+  staffRequest<S['LineStatusChange']>(
+    tenantPath + `/order-lines/${line}`,
+    'PATCH',
+    { status },
+  )
 export function stationSocket(station: string) {
   const url = new URL(
     import.meta.env.VITE_API_BASE_URL || '/api/v1',

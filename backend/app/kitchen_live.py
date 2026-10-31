@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app import models as db
 from app import ordering
-from app.schemas.kitchen import TicketCreatedEvent
+from app.schemas.kitchen import LineStatusChangedEvent, TicketCreatedEvent
 
 
 class StationHub:
@@ -67,6 +67,26 @@ def order_created(session: Session, order) -> None:
                 ticket=ticket,
             )
             hub.publish(order.restaurant_id, station, event.model_dump(mode="json"))
+    except Exception:
+        logging.getLogger(__name__).exception(
+            "Kitchen notification failed; REST reconciliation remains available"
+        )
+
+
+def line_changed(session: Session, restaurant: UUID, change) -> None:
+    try:
+        line = session.get(db.OrderItem, change.order_line_id)
+        event = LineStatusChangedEvent(
+            type="order_line.status_changed",
+            event_id=uuid4(),
+            occurred_at=change.updated_at,
+            restaurant_id=restaurant,
+            station_id=line.station_id,
+            order_id=line.order_id,
+            order_line_id=line.id,
+            status=change.status,
+        )
+        hub.publish(restaurant, line.station_id, event.model_dump(mode="json"))
     except Exception:
         logging.getLogger(__name__).exception(
             "Kitchen notification failed; REST reconciliation remains available"
