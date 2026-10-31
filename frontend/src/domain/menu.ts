@@ -117,6 +117,8 @@ export function subtotalCents(lines: CartLine[]): bigint {
  * Formats exact cents in the interface language. Intl receives a decimal string, so
  * the amount is never rounded through a float. Plain "ar" keeps Western digits, as
  * prices are usually shown in Lebanon; "ar-LB" would switch to Arabic-Indic digits.
+ * Two decimals are forced because the API sends two for every currency, while Intl
+ * would round LBP to whole pounds.
  */
 export function formatCents(
   value: bigint,
@@ -129,6 +131,8 @@ export function formatCents(
     style: 'currency',
     currency,
     currencyDisplay: 'code',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(`${whole}.${fraction}` as `${number}`)
 }
 

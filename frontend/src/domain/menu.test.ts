@@ -63,6 +63,14 @@ describe('API-backed order calculations', () => {
     expect(formatList(['Sesame', 'Wheat'], 'en')).toBe('Sesame, Wheat')
   })
 
+  it('keeps the two decimals of Lebanese pound amounts', () => {
+    // Intl's default for LBP is whole pounds, which would show 1234.50 as 1,235.
+    const price = { amount: '1234.50', currency: 'LBP' } as const
+    expect(money(price, 'en')).toBe(`LBP${NBSP}1,234.50`)
+    expect(money(price, 'ar')).toBe(`${RLM}1,234.50${NBSP}LBP`)
+    expect(money(price, 'fr')).toBe(`1${NNBSP}234,50${NBSP}LBP`)
+  })
+
   it('refuses unavailable items and caps repeated additions at the API limit', () => {
     expect(addItem([], { ...hummus, available: false })).toEqual([])
     let lines: CartLine[] = []
