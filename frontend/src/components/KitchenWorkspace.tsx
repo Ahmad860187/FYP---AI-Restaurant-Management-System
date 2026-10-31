@@ -6,6 +6,9 @@ import { getQueue, getStations, stationSocket } from '../api/kitchen'
 import type { Station, StationQueue } from '../api/kitchen'
 import './KitchenWorkspace.css'
 
+export const QUEUE_FRESHNESS_MS = 3000
+export const QUEUE_TIMEOUT_MS = 5000
+
 const statusLabel = {
   queued: 'Queued',
   preparing: 'Cooking',
@@ -83,15 +86,36 @@ export function KitchenWorkspace() {
       socket: WebSocket | null = null,
       reconnect: ReturnType<typeof setTimeout> | undefined
     let forbidden = false
+    let request: AbortController | undefined
+    let deadline: ReturnType<typeof setTimeout> | undefined
+    let freshness: ReturnType<typeof setTimeout> | undefined
     async function refresh() {
       if (fetching || !active || forbidden) return
       fetching = true
+      const controller = new AbortController()
+      request = controller
       try {
-        const next = await getQueue(station)
+        const timeout = new Promise<never>((_, reject) => {
+          deadline = setTimeout(() => {
+            reject(new Error('Tickets took too long to refresh. Retrying…'))
+            controller.abort()
+          }, QUEUE_TIMEOUT_MS)
+        })
+        // The deadline releases the refresh lock even if a transport ignores abort.
+        // A late result from that request cannot replace the reconciled queue.
+        const next = await Promise.race([
+          getQueue(station, controller.signal),
+          timeout,
+        ])
         if (active) {
           setQueue(next)
           setFresh(true)
           setLoadError('')
+          clearTimeout(freshness)
+          freshness = setTimeout(() => {
+            setFresh(false)
+            setLoadError('Tickets have not refreshed recently. Reconnecting…')
+          }, QUEUE_FRESHNESS_MS)
         }
       } catch (e) {
         if (active) {
@@ -107,6 +131,8 @@ export function KitchenWorkspace() {
           }
         }
       } finally {
+        clearTimeout(deadline)
+        request = undefined
         fetching = false
       }
     }
@@ -145,6 +171,9 @@ export function KitchenWorkspace() {
       active = false
       clearInterval(timer)
       clearTimeout(reconnect)
+      clearTimeout(deadline)
+      clearTimeout(freshness)
+      request?.abort()
       socket?.close()
     }
   }, [station, online, access, reload])

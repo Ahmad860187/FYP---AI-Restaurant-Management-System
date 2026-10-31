@@ -1,6 +1,10 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { KitchenWorkspace } from './KitchenWorkspace'
+import {
+  KitchenWorkspace,
+  QUEUE_FRESHNESS_MS,
+  QUEUE_TIMEOUT_MS,
+} from './KitchenWorkspace'
 
 const api = vi.hoisted(() => ({
   restoreSession: vi.fn(),
@@ -62,7 +66,10 @@ beforeEach(() => {
   api.getQueue.mockImplementation(async (station) => queue(station))
   api.stationSocket.mockImplementation(() => ({ close: vi.fn() }))
 })
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 test('station switching hides the previous station and retains notes and allergens', async () => {
   render(<KitchenWorkspace />)
   await screen.findByRole('heading', { name: '1 × Hummus' })
@@ -75,4 +82,50 @@ test('station switching hides the previous station and retains notes and allerge
     screen.queryByRole('heading', { name: '1 × Hummus' }),
   ).not.toBeInTheDocument()
   await screen.findByRole('heading', { name: '1 × Chicken' })
+})
+
+test('a hanging queue expires while online, times out, and recovers without accepting a late result', async () => {
+  vi.useFakeTimers()
+  let late: ((value: ReturnType<typeof queue>) => void) | undefined
+  let pendingSignal: AbortSignal | undefined
+  api.getQueue
+    .mockResolvedValueOnce(queue('cold'))
+    .mockImplementationOnce((_station, signal) => {
+      pendingSignal = signal
+      return new Promise((resolve) => {
+        late = resolve
+      })
+    })
+  render(<KitchenWorkspace />)
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0)
+  })
+  expect(screen.getByRole('heading', { name: '1 × Hummus' })).toBeVisible()
+  expect(screen.getByText('Connected · Refreshing every second')).toBeVisible()
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1000)
+  })
+  expect(api.getQueue).toHaveBeenCalledTimes(2)
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(QUEUE_FRESHNESS_MS - 1000)
+  })
+  expect(navigator.onLine).toBe(true)
+  expect(
+    screen.getByText('Not synchronized · Display may be stale'),
+  ).toBeVisible()
+  expect(pendingSignal?.aborted).toBe(false)
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(
+      QUEUE_TIMEOUT_MS - QUEUE_FRESHNESS_MS + 1000,
+    )
+  })
+  expect(pendingSignal?.aborted).toBe(true)
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1000)
+  })
+  expect(screen.getByText('Connected · Refreshing every second')).toBeVisible()
+  await act(async () => {
+    late?.({ ...queue('cold'), tickets: [] })
+  })
+  expect(screen.getByRole('heading', { name: '1 × Hummus' })).toBeVisible()
 })
