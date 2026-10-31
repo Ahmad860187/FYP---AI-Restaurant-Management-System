@@ -8,7 +8,9 @@ The application follows [ADR-0001](docs/architecture/ADR-0001-application-stack.
 React/TypeScript, FastAPI and PostgreSQL. The frontend reads the seeded menu from the
 API and submits dine-in or takeaway orders to the database. The core schema, migrations
 and synthetic seed data are described in the [schema notes](docs/architecture/ordering-schema.md).
-Authentication, production hosting and runtime AI features are not implemented.
+Staff authentication and owner-managed permissions are implemented in SCRUM-48;
+see [setup and limits](docs/design/SCRUM-48/PLAN.md). Production hosting and runtime
+AI features are not implemented.
 
 - **Product direction:** [Working project brief](docs/PROJECT_BRIEF.md), derived from the September 2026 Product Vision and Market Analysis.
 - **Work tracking:** [Jira SCRUM project](https://fyp-ai-restaurant-manager.atlassian.net/jira/software/projects/SCRUM/boards/1), with existing backlog and four current workflow statuses.

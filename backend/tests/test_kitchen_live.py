@@ -91,3 +91,59 @@ def test_live_connection_closes_after_membership_disable(staff_api):
             session.commit()
         assert ws.receive()["code"] == 1008
     assert not hub.rooms
+
+
+def test_dispatch_reads_only_the_new_order_not_the_station_backlog(staff_api, monkeypatch):
+    from app import ordering
+
+    client, _ = staff_api
+    original = ordering.get_station_queue
+    reads = []
+
+    def scoped_queue(session, restaurant, station_id, *, order_id=None):
+        result = original(session, restaurant, station_id, order_id=order_id)
+        reads.append((order_id, [ticket.order_id for ticket in result.tickets]))
+        return result
+
+    monkeypatch.setattr(ordering, "get_station_queue", scoped_queue)
+    response = client.post(
+        BASE + "/orders",
+        headers={"Idempotency-Key": str(uuid4())},
+        json={
+            "channel": "takeaway",
+            "lines": [
+                {"menu_item_id": str(seed_id("menu:hummus")), "quantity": 1},
+                {"menu_item_id": str(seed_id("menu:chicken")), "quantity": 1},
+            ],
+        },
+    )
+    assert response.status_code == 201
+    from uuid import UUID
+
+    new_id = UUID(response.json()["id"])
+    # The seed includes an existing ticket; neither station read should load it.
+    assert len(reads) == 2
+    assert all(order_id == new_id and tickets == [new_id] for order_id, tickets in reads)
+
+
+def test_notification_failure_does_not_fail_or_duplicate_a_committed_order(staff_api, monkeypatch):
+    client, _ = staff_api
+
+    def unavailable(*args):
+        raise RuntimeError("Synthetic notification failure")
+
+    monkeypatch.setattr(hub, "publish", unavailable)
+    key = str(uuid4())
+    body = {
+        "channel": "takeaway",
+        "lines": [{"menu_item_id": str(seed_id("menu:hummus")), "quantity": 1}],
+    }
+    response = client.post(BASE + "/orders", headers={"Idempotency-Key": key}, json=body)
+    assert response.status_code == 201
+    order_id = response.json()["id"]
+    assert (
+        client.get(BASE + "/orders/" + order_id, headers={"Order-Receipt-Key": key}).status_code
+        == 200
+    )
+    replay = client.post(BASE + "/orders", headers={"Idempotency-Key": key}, json=body)
+    assert replay.status_code == 200 and replay.json()["id"] == order_id

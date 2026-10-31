@@ -2,7 +2,7 @@
 
 Jira: [SCRUM-129](https://fyp-ai-restaurant-manager.atlassian.net/browse/SCRUM-129) · Owner: Ahmad Karnib · Architecture: [ADR-0001](../architecture/ADR-0001-application-stack.md) (Accepted)
 
-Status: **merged in PR #12**. SCRUM-130 implements the six HTTP routes against the merged SCRUM-128 PostgreSQL schema; implementation and verification notes are in [backend/SCRUM-130-DRAFT.md](../../backend/SCRUM-130-DRAFT.md). The WebSocket transport remains outside that implementation.
+Status: **HTTP contract merged in PR #12**. SCRUM-130 implements the original six HTTP routes; implementation notes are in [backend/SCRUM-130-DRAFT.md](../../backend/SCRUM-130-DRAFT.md). SCRUM-48 adds staff authority and SCRUM-21 implements authenticated station WebSocket dispatch.
 
 ## Files
 
@@ -26,6 +26,8 @@ Status: **merged in PR #12**. SCRUM-130 implements the six HTTP routes against t
 | Money precision (Sidra) | Every amount is exactly **2 decimal places** (matches `NUMERIC(14,2)`), at most 12 whole digits. | Ahmad, 2026-10-18 |
 | Item order (Sidra) | `MenuItem.sort_order` orders items within a category. | Ahmad, 2026-10-18 |
 | Dine-in vs takeaway body (Theana, PR #12 review) | `POST /orders` takes two body variants discriminated by `channel`: `dine_in` (requires `table_label`) and `takeaway` (rejects it), so generated clients know the rule. | Ahmad, 2026-10-18 |
+| Staff identity and permissions | PostgreSQL server-side sessions in an HttpOnly cookie; session-bound `X-CSRF-Token` plus allowed `Origin` on mutations. Grants are checked live for the restaurant. See [ADR-0002](../architecture/ADR-0002-staff-access.md). | Full team approval confirmed by Theana, 2026-10-31 |
+| Guest order receipt | Read an order using its original unpredictable `Idempotency-Key` in `Order-Receipt-Key`, or a staff session with `orders.read`. Never put receipt keys in URLs/logs. | SCRUM-48, 2026-10-31 |
 
 The conventions below are the merged interface. Changes follow the review process below.
 
@@ -39,7 +41,7 @@ The conventions below are the merged interface. Changes follow the review proces
 ## Conventions
 
 - **Base path** `/api/v1`. Health stays at `/health`.
-- **Tenancy:** every resource lives under `/restaurants/{restaurant_id}` (ADR-0001: every restaurant-owned row carries `restaurant_id`, every query filters by it). Authentication and roles are out of scope until their own ADR; then the server must check the caller may access that restaurant.
+- **Tenancy:** restaurant resources live under `/restaurants/{restaurant_id}`; session/password routes live under `/staff`. Every restaurant-owned row carries `restaurant_id`, and staff authority requires active membership and current permission grants for that restaurant (ADR-0002).
 - **Identifiers** are UUID strings.
 - **Timestamps** are timezone-aware RFC 3339 instants, always serialized in **UTC with a `Z` suffix** (e.g. `2026-10-18T12:00:00Z`). Naive datetimes are rejected by the models, so no timestamp can leave the server without a timezone. Business-day logic (e.g. `display_number`) uses the restaurant's timezone.
 - **Money** is `{"amount": "12.50", "currency": "USD"}`: an exact decimal **string** with exactly 2 decimals plus an ISO 4217 code (`USD` or `LBP`). The models themselves reject negative, `NaN`, infinite and over-precise amounts. The server computes all prices and totals with `Decimal`; requests never contain prices (request bodies reject unknown fields).
@@ -55,6 +57,13 @@ The conventions below are the merged interface. Changes follow the review proces
 | 404 | `restaurant_not_found`, `order_not_found`, `station_not_found`, `order_line_not_found`, `not_found` | Resource or route does not exist. |
 | 409 | `idempotency_key_reused` | Same `Idempotency-Key` sent with a different body. |
 | 409 | `invalid_status_transition` | Kitchen tried to skip or reverse a status. |
+| 401 | `authentication_required`, `invalid_credentials` | Missing/expired staff session or invalid login/password. Cookie-less probes return 401 without creating audit rows. |
+| 403 | `permission_denied`, `csrf_failed`, `origin_rejected` | Active staff lacks a grant, mutation CSRF token is invalid, or Origin is not explicitly allowed. |
+| 409 | `owner_protected`, `login_unavailable` | Attempt to modify a protected owner membership, or enroll an unavailable login. |
+| 409 | `stale_version` | Role permissions changed since the displayed version; reload and retry. |
+| 429 | `login_throttled` | Ten failed logins per account, or five failed current-password checks per user, in a fifteen-minute window. Login success clears the login counter; no shared host bucket is used. |
+| 503 | `audit_unavailable` | Required audit persistence failed; the action is refused. |
+| 409 | `price_missing` | No current price exists for the requested menu item. |
 
 Domain checks (`menu_item_*`) run only after the schema passes, and report **every** failing line so a waiter can fix the whole order at once (US-001: four items in under 45 s). The SCRUM-130 adapter retains request order in details, including repeated items. For mixed failures it uses the first failing line's top-level code; inspect each detail for the full set of reasons. A known item without an open price in the restaurant's menu currency is unavailable for ordering and omitted from the priced menu. The existing database's non-blank dine-in table-label constraint is reported through `validation_error` before writing.
 
@@ -64,10 +73,23 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 |---|---|---|
 | `GET /api/v1/restaurants/{restaurant_id}/menu` | Menu snapshot: categories, items, prices, availability, allergen labels. No account needed. | US-001, CF-08 |
 | `POST /api/v1/restaurants/{restaurant_id}/orders` | Place an order. Requires `Idempotency-Key`. | US-001 |
-| `GET /api/v1/restaurants/{restaurant_id}/orders/{order_id}` | Read one order. | |
-| `GET /api/v1/restaurants/{restaurant_id}/stations` | Stations a kitchen screen can choose. | US-019 |
-| `GET /api/v1/restaurants/{restaurant_id}/stations/{station_id}/queue` | Authoritative open tickets for one station, oldest first. | US-019 |
-| `PATCH /api/v1/restaurants/{restaurant_id}/order-lines/{order_line_id}` | One-touch status advance. | US-019 |
+| `GET /api/v1/restaurants/{restaurant_id}/orders/{order_id}` | Read one order: `orders.read` or matching `Order-Receipt-Key`. | |
+| `GET /api/v1/restaurants/{restaurant_id}/stations` | Stations a kitchen screen can choose; `kitchen.read`. | US-019 |
+| `GET /api/v1/restaurants/{restaurant_id}/stations/{station_id}/queue` | Authoritative open tickets for one station, oldest first; `kitchen.read`. | US-019 |
+| `PATCH /api/v1/restaurants/{restaurant_id}/order-lines/{order_line_id}` | One-touch status advance; `kitchen.update` plus CSRF/Origin. | US-019 |
+| `POST /api/v1/staff/session` | Sign in; allowed Origin required. Returns session metadata and CSRF token, sets session cookie. | US-014 |
+| `GET /api/v1/staff/session` | Restore current session and CSRF token. | US-014 |
+| `DELETE /api/v1/staff/session` | Sign out; session, CSRF and Origin required. | US-014 |
+| `PUT /api/v1/staff/password` | Change own password and revoke all sessions; current password, CSRF and Origin required. | US-014 |
+| `GET /api/v1/restaurants/{restaurant_id}/staff/access` | Current member's effective grants. | US-014 |
+| `GET /api/v1/restaurants/{restaurant_id}/staff/roles` | List roles; owner only. | US-014 |
+| `PUT /api/v1/restaurants/{restaurant_id}/staff/roles/{role_id}/permissions` | Versioned role grant replacement; owner only, CSRF/Origin. | US-014 |
+| `GET /api/v1/restaurants/{restaurant_id}/staff/memberships` | List members; owner only. | US-014 |
+| `POST /api/v1/restaurants/{restaurant_id}/staff/memberships` | Create staff account and membership; owner only, CSRF/Origin. | US-014 |
+| `PATCH /api/v1/restaurants/{restaurant_id}/staff/memberships/{membership_id}` | Change role/active status; owner only, CSRF/Origin. | US-014 |
+| `GET /api/v1/restaurants/{restaurant_id}/staff/access-events` | Owner-visible restaurant audit events; paginated with `offset`. | US-014 |
+| `PUT /api/v1/restaurants/{restaurant_id}/menu-items/{item_id}/price` | Change future price; `menu.prices.update`, CSRF/Origin. | US-014 |
+| `GET /api/v1/restaurants/{restaurant_id}/reports/order-count` | Factual order count; `reports.read`. | US-014 |
 
 ### Placing an order
 
@@ -103,7 +125,24 @@ Idempotency-Key: 6f1c2a3e-8a4b-4c1d-9e2f-0a1b2c3d4e5f
 - `ticket.created`: a new ticket (with its lines) for this station.
 - `order_line.status_changed`: one line changed status.
 
-Events are **notifications only**. REST and the database are the source of truth: after connecting or reconnecting, a screen must reload `GET …/stations/{station_id}/queue`, so a missed message never loses an order (ADR-0001 flow rules). Sprint 1 runs one backend process; multi-process broadcasting is a later decision. The WebSocket route itself is not part of this PR.
+Events are **notifications only**. REST and the database are the source of truth: after connecting or reconnecting, a screen must reload `GET …/stations/{station_id}/queue`, so a missed message never loses an order (ADR-0001 flow rules). Sprint 1 runs one backend process; multi-process broadcasting is a later decision.
+
+SCRUM-21 publishes `ticket.created` only after the order commits, never on an
+idempotent replay. Each station's notification contains only that order's lines
+for that station; publication reads only the new order rather than its entire
+station backlog. The bounded per-connection queue holds 100 notifications; an
+overflow or publication failure drops a notification, never a committed order.
+Publishing `order_line.status_changed` is the separate SCRUM-37 action slice.
+
+The same-origin connection requires the staff session cookie, an explicitly
+allowed Origin, active restaurant membership and `kitchen.read`. No receipt key
+or token is accepted in its URL. Origin, session, grants and station scope are
+checked at handshake and once per second while connected; failed rechecks close
+with policy code 1008. The one-second recheck deliberately keeps live revocation
+prompt; each screen currently incurs a session last-seen update and grant lookup
+per second. Reducing that interval requires accepting a longer revocation window.
+Production uses HTTPS/WSS and the secure session cookie. Vite proxies `/ws` during
+local development. The station display is delivered separately in SCRUM-36.
 
 ## Impact on other tickets
 
@@ -114,4 +153,4 @@ Events are **notifications only**. REST and the database are the source of truth
 
 ## Not covered yet
 
-Authentication and roles (needs an ADR) · Arabic menu content (UI translation is frontend i18n) · modifiers and modifier groups · tax, service charge, discounts · LBP rounding and exchange rates · payments · pickup and delivery · order cancellation and voids · offline kitchen dispatch (H6b, deferred) · pagination and rate limits.
+Arabic menu content (UI translation is frontend i18n) · modifiers and modifier groups · tax, service charge, discounts · LBP rounding and exchange rates · payments · pickup and delivery · order cancellation and voids · offline kitchen dispatch (H6b, deferred) · general business-endpoint pagination and rate limits. Staff sessions and permissions are covered by ADR-0002; financial permission keys exist, while their business workflows remain future work.
