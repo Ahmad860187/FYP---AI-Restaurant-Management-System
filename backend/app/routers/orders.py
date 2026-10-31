@@ -1,15 +1,19 @@
 """Order routes."""
 
+import secrets
 from http import HTTPStatus
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Header, Response
+from fastapi import APIRouter, Body, Depends, Header, Request, Response
+from sqlalchemy import select
 
 from app import ordering
 from app.dependencies import DatabaseSession
 from app.errors import error_responses
+from app.models import Order as OrderRecord
 from app.schemas.orders import Order, OrderCreate
+from app.staff_auth import AuditEngine, get_identity, require
 
 router = APIRouter(prefix="/restaurants/{restaurant_id}/orders", tags=["orders"])
 
@@ -70,10 +74,35 @@ def create_order(
     return result
 
 
+def authorize_order(
+    restaurant_id: UUID,
+    order_id: UUID,
+    request: Request,
+    session: DatabaseSession,
+    engine: AuditEngine,
+    receipt_key: Annotated[UUID | None, Header(alias="Order-Receipt-Key")] = None,
+) -> None:
+    """The secret creation key grants access to this receipt only; never put it in URLs."""
+    order = session.scalar(
+        select(OrderRecord).where(
+            OrderRecord.restaurant_id == restaurant_id, OrderRecord.id == order_id
+        )
+    )
+    if (
+        order
+        and receipt_key
+        and secrets.compare_digest(str(order.idempotency_key), str(receipt_key))
+    ):
+        return
+    identity = get_identity(request, session, engine)
+    require("orders.read")(restaurant_id, request, session, engine, identity)
+
+
 @router.get(
     "/{order_id}",
+    dependencies=[Depends(authorize_order)],
     response_model=Order,
-    responses=error_responses(HTTPStatus.NOT_FOUND, HTTPStatus.UNPROCESSABLE_ENTITY),
+    responses=error_responses(401, 403, 503, HTTPStatus.NOT_FOUND, HTTPStatus.UNPROCESSABLE_ENTITY),
     summary="Get an order",
 )
 def get_order(restaurant_id: UUID, order_id: UUID, session: DatabaseSession) -> Order:

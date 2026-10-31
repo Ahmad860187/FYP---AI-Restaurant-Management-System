@@ -26,6 +26,7 @@ def request(url: str, payload: dict | None = None, key: str | None = None) -> di
     headers = {"Content-Type": "application/json"}
     if key:
         headers["Idempotency-Key"] = key
+        headers["Order-Receipt-Key"] = key
     with urllib.request.urlopen(
         urllib.request.Request(url, data=body, headers=headers), timeout=10
     ) as response:
@@ -63,7 +64,7 @@ def main() -> None:
     key = str(uuid4())
     created = request(f"{restaurant}/orders", payload, key)
     replay = request(f"{restaurant}/orders", payload, key)
-    fetched = request(f"{restaurant}/orders/{created['id']}")
+    fetched = request(f"{restaurant}/orders/{created['id']}", key=key)
     assert replay["id"] == fetched["id"] == created["id"]
     assert created["display_number"] and len(created["lines"]) == 2
     assert created["total"] == {"amount": "23.00", "currency": "USD"}

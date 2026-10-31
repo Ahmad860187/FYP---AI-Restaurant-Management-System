@@ -335,7 +335,7 @@ def update_line_status(
     line_id: UUID,
     update: kitchen.LineStatusUpdate,
 ) -> kitchen.LineStatusChange:
-    with session.begin():
+    with session.begin_nested() if session.in_transaction() else session.begin():
         _restaurant(session, restaurant_id)
         line = session.scalar(
             select(db.OrderItem)
