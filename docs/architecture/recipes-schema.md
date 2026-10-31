@@ -14,6 +14,10 @@ erDiagram
     recipes ||--o{ recipe_components : "made of"
     ingredients ||--o{ recipe_components : "used as"
     recipes ||--o{ recipe_components : "used as sub-recipe"
+    menu_items ||--o{ modifiers : offers
+    modifiers ||--o{ modifier_effects : "changes recipe by"
+    ingredients ||--o{ modifier_effects : "adds or removes"
+    recipes ||--o{ modifier_effects : "adds or removes sub-recipe"
 ```
 
 ## Model
@@ -58,6 +62,30 @@ recipe after changing an ingredient's allergens. Menu items without a recipe kee
 hand-entered labels; past orders keep their snapshot. Labels are matched exactly as entered
 (`Sesame` ≠ `sesame`) and never inferred by AI.
 
+## Modifiers (SCRUM-29, migration `0005`)
+
+A **modifier** belongs to one dish (`modifiers.menu_item_id`), e.g. "No bread" or "Extra
+halloumi". What it does is recorded as **effects** (`modifier_effects`), never as a label:
+
+| Effect | Meaning |
+|---|---|
+| `add` | An ingredient or sub-recipe put on the dish, with `quantity` + `unit` **per dish** |
+| `remove` | One of the dish recipe's **own** components taken off whole (no quantity) |
+
+A replacement ("halloumi instead of bread") is a `remove` plus an `add`. `modifier_impact`
+(`app/modifiers.py`) computes, from the current recipe and ingredient costs:
+
+- **Cost delta per dish** = added costs − removed component costs / the dish recipe's yield,
+  rounded half up to cents (negative when cheaper).
+- **Allergens added / removed**, following the SCRUM-43 rule: when the dish recipe and all its
+  sub-recipes are complete, the set is re-derived without the removed components and with the
+  added ones; otherwise the typed labels are the baseline and a modifier can only **add**. An
+  allergen stays when another component still brings it (removing a sauce keeps Sesame if tahini
+  is also on the plate).
+
+Choosing modifiers on an order line, modifier prices and showing their allergens to the guest and
+kitchen are follow-ups (they change the API contract).
+
 ## Enforced where
 
 | Rule | Where |
@@ -68,6 +96,8 @@ hand-entered labels; past orders keep their snapshot. Labels are matched exactly
 | A used ingredient or sub-recipe cannot be deleted; deleting a recipe removes its components | `RESTRICT` / `CASCADE` FKs (database) |
 | Component unit matches the ingredient's or sub-recipe's dimension (no g ↔ ml) | `add_component` (service) |
 | No sub-recipe cycles (A → B → A) | `add_component`, and costing raises `RecipeCycleError` if one exists anyway |
+| Modifier effects: tenant FKs, known action and unit, quantity only on `add`, one ingredient or sub-recipe | FKs and CHECK constraints (database) |
+| A removal names a component of the dish's own recipe; an addition has the right unit and never contains the dish | `add_modifier_effect` (service) |
 | Derived allergens replace typed ones only for complete recipes, and only for affected dishes | `sync_dish_allergens` (service) |
 
 ## Not in this change
@@ -76,7 +106,7 @@ hand-entered labels; past orders keep their snapshot. Labels are matched exactly
 |---|---|
 | HTTP endpoints and frontend screens for editing recipes | Follow-up; needs an API contract addition (Ahmad's area) |
 | Ingredient price history and recalculation on price change | SCRUM-42 (costs are already recomputed on read) |
-| Modifier effects on ingredients | SCRUM-29 |
+| Modifiers on order lines, modifier prices, guest and kitchen display | Follow-up; needs an API contract addition |
 | Stock depletion | SCRUM-44 |
 | Mass ↔ volume conversion (density), LBP purchase costs, supplier pack sizes | Not modelled |
 | Concurrent edits creating a cycle | Cycle check runs per request without locking; costing still detects and reports a cycle |

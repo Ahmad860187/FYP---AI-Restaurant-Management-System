@@ -109,7 +109,7 @@ class _Costing:
         if recipe_id not in self._batch_costs:
             total = Decimal(0)
             for component in self.components.get(recipe_id, []):
-                total += self._component_cost(component, (*path, recipe_id))
+                total += self.component_cost(component, (*path, recipe_id))
             self._batch_costs[recipe_id] = total
         return self._batch_costs[recipe_id]
 
@@ -130,7 +130,7 @@ class _Costing:
         recipe = self.recipes[recipe_id]
         return self.batch_cost(recipe_id, path) / recipe.yield_quantity
 
-    def _component_cost(self, component: RecipeComponent, path: tuple[uuid.UUID, ...]) -> Decimal:
+    def component_cost(self, component: RecipeComponent, path: tuple[uuid.UUID, ...]) -> Decimal:
         if component.ingredient_id is not None:
             ingredient = self.ingredients[component.ingredient_id]
             amount = convert(component.quantity, component.unit, ingredient.base_unit)
