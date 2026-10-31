@@ -19,5 +19,13 @@ measurement and two-metre readability still need the intended kitchen display.
 Browser checks measure dispatch under three seconds locally and station isolation.
 No scheduled course deadlines, offline dispatch or staff-to-station assignments.
 
-The former combined PR #24 is preserved until replacement PRs are published.
+English, Arabic and French labels and chosen-language ticket times follow the
+interface language introduced on main by #28. The regression covers Arabic RTL
+and French labels and both timestamp formatting calls.
+
+One-second reconciliation is retained deliberately: the optional 15–30 second
+live polling suggestion would normally expire the three-second REST freshness
+window. A live socket alone is not proof that queue state is current.
+
+The former combined PR #24 is superseded by #25, #26 and #27.
 Review this task against feature/SCRUM-21-station-dispatch; all PRs target main.

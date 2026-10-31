@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import i18n from '../i18n'
 import {
   KitchenWorkspace,
   QUEUE_FRESHNESS_MS,
@@ -66,9 +67,11 @@ beforeEach(() => {
   api.getQueue.mockImplementation(async (station) => queue(station))
   api.stationSocket.mockImplementation(() => ({ close: vi.fn() }))
 })
-afterEach(() => {
+afterEach(async () => {
   cleanup()
   vi.useRealTimers()
+  vi.restoreAllMocks()
+  await i18n.changeLanguage('en')
 })
 test('station switching hides the previous station and retains notes and allergens', async () => {
   render(<KitchenWorkspace />)
@@ -128,4 +131,26 @@ test('a hanging queue expires while online, times out, and recovers without acce
     late?.({ ...queue('cold'), tickets: [] })
   })
   expect(screen.getByRole('heading', { name: '1 × Hummus' })).toBeVisible()
+})
+
+test('kitchen labels and ticket times follow the selected Arabic or French interface', async () => {
+  const formatTime = vi.spyOn(Date.prototype, 'toLocaleTimeString')
+  await i18n.changeLanguage('ar')
+  render(<KitchenWorkspace />)
+  await screen.findByRole('heading', { name: '1 × Hummus' })
+  expect(screen.getByLabelText('المحطة')).toBeVisible()
+  expect(screen.getByText('مسببات الحساسية: Sesame')).toBeVisible()
+  expect(document.documentElement.dir).toBe('rtl')
+  expect(formatTime).toHaveBeenCalledWith('ar')
+  expect(formatTime).toHaveBeenCalledWith('ar', {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+  await act(async () => {
+    await i18n.changeLanguage('fr')
+  })
+  expect(await screen.findByLabelText('Poste')).toBeVisible()
+  expect(screen.getByText('Allergènes : Sesame')).toBeVisible()
+  expect(document.documentElement.dir).toBe('ltr')
+  expect(formatTime).toHaveBeenCalledWith('fr')
 })

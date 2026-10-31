@@ -7,6 +7,7 @@ import {
 } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import i18next from './i18n'
 
 const restaurantId = 'c8fc168c-b516-5055-8a32-7ab06d0332f6'
 const hummusId = '2f12f8e7-2abf-5d2e-94e3-0acc4706e513'
@@ -112,9 +113,11 @@ beforeEach(() => {
     this.removeAttribute('open')
   })
 })
-afterEach(() => {
+afterEach(async () => {
   cleanup()
   vi.unstubAllGlobals()
+  window.localStorage.clear()
+  await i18next.changeLanguage('en')
 })
 
 describe('menu and order workspace', () => {
@@ -322,6 +325,35 @@ describe('menu and order workspace', () => {
     await vi.waitFor(() =>
       expect(order.getByText('A good meal starts here.')).toBeInTheDocument(),
     )
+  })
+
+  it('switches to Arabic right to left and to French, keeping dish names and exact prices', async () => {
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Hummus & warm pita' })
+    const language = screen.getByRole('combobox', { name: 'Language' })
+
+    fireEvent.change(language, { target: { value: 'ar' } })
+    expect(
+      await screen.findByRole('heading', { name: 'طعام طيب. خدمة رائعة.' }),
+    ).toBeInTheDocument()
+    expect(document.documentElement).toHaveAttribute('dir', 'rtl')
+    // Dish names have no translation yet, so the original text is shown (US-049 AC2).
+    const hummus = screen.getByRole('button', {
+      name: 'أضف Hummus & warm pita',
+    })
+    fireEvent.click(hummus)
+    expect(
+      screen.getAllByText(`${String.fromCharCode(0x200f)}6.50 USD`).length,
+    ).toBeGreaterThan(0)
+    expect(screen.getByRole('button', { name: 'مراجعة الطلب' })).toBeEnabled()
+
+    fireEvent.change(language, { target: { value: 'fr' } })
+    expect(
+      await screen.findByRole('button', { name: 'Ajouter Hummus & warm pita' }),
+    ).toBeInTheDocument()
+    expect(document.documentElement).toHaveAttribute('dir', 'ltr')
+    expect(screen.getAllByText('6,50 USD').length).toBeGreaterThan(0)
+    expect(screen.getByText('Contient : Sesame')).toBeInTheDocument()
   })
 
   it('renders the kitchen workspace and recovers from unknown routes', () => {
