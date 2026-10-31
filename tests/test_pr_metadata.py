@@ -29,6 +29,22 @@ Branch rules require manual owner activation.
 
 
 class PullRequestMetadataTests(unittest.TestCase):
+    def test_browser_crlf_metadata_matches_lf_and_preserves_summary(self):
+        browser_body = BODY.replace("\n", "\r\n")
+        self.assertEqual(validate("[SCRUM-126] Setup", browser_body, "main"), [])
+        self.assertEqual(short_summary(browser_body), short_summary(BODY))
+
+    def test_crlf_does_not_relax_jira_or_required_summary_checks(self):
+        for bad in (
+            BODY.replace("/browse/SCRUM-126", "/browse/SCRUM-1260"),
+            BODY.replace("**Risk:** branch rules need manual activation", "**Risk:**"),
+            BODY + "\nJira URL: https://fyp-ai-restaurant-manager.atlassian.net/browse/SCRUM-126\n",
+        ):
+            with self.subTest(body=bad):
+                expected = validate("[SCRUM-126] Setup", bad, "main")
+                self.assertTrue(expected)
+                self.assertEqual(validate("[SCRUM-126] Setup", bad.replace("\n", "\r\n"), "main"), expected)
+
     def test_valid_foundation_pr(self):
         self.assertEqual(validate("[SCRUM-126] Prepare collaboration policy", BODY, "main"), [])
 

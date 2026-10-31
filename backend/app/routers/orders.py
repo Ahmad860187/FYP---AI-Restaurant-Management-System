@@ -8,7 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, Body, Depends, Header, Request, Response
 from sqlalchemy import select
 
-from app import ordering
+from app import kitchen_live, ordering
 from app.dependencies import DatabaseSession
 from app.errors import error_responses
 from app.models import Order as OrderRecord
@@ -70,6 +70,8 @@ def create_order(
     all receive the single order that was created.
     """
     result, created = ordering.create_order(session, restaurant_id, order, idempotency_key)
+    if created:
+        kitchen_live.order_created(session, result)
     response.status_code = HTTPStatus.CREATED if created else HTTPStatus.OK
     return result
 

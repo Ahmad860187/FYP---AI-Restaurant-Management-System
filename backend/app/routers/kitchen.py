@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 
-from app import ordering
+from app import kitchen_live, ordering
 from app.dependencies import DatabaseSession
 from app.errors import error_responses
 from app.schemas.kitchen import LineStatusChange, LineStatusUpdate, Station, StationQueue
@@ -73,4 +73,5 @@ def update_line_status(
     """
     result = ordering.update_line_status(session, restaurant_id, order_line_id, update)
     session.commit()
+    kitchen_live.line_changed(session, restaurant_id, result)
     return result

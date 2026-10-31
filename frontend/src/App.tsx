@@ -1,3 +1,4 @@
+import { KitchenWorkspace } from './components/KitchenWorkspace'
 import { StaffWorkspace } from './components/StaffWorkspace'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -345,7 +346,7 @@ function App() {
                 {staff
                   ? t('staff.intro')
                   : kitchen
-                    ? t('heading.kitchenIntro')
+                    ? t('kitchenDisplay.intro')
                     : t('heading.serviceIntro')}
               </p>
             </div>
@@ -368,30 +369,7 @@ function App() {
               </a>
             </section>
           ) : kitchen ? (
-            <section className="kitchen-placeholder">
-              <div className="kitchen-icon">
-                <Icon name="kitchen" size={52} />
-              </div>
-              <p className="eyebrow">{t('kitchen.eyebrow')}</p>
-              <h2>{t('kitchen.title')}</h2>
-              <p>
-                {t('kitchen.line1')}
-                <br />
-                {t('kitchen.line2')}
-              </p>
-              <div
-                className="station-preview"
-                aria-label={t('kitchen.plannedStations')}
-              >
-                <span>{t('kitchen.cold')}</span>
-                <span>{t('kitchen.hot')}</span>
-                <span>{t('kitchen.bar')}</span>
-              </div>
-              <p className="small muted">{t('kitchen.notConnected')}</p>
-              <a href="#/menu" className="text-link">
-                {t('kitchen.explore')} <Icon name="arrow" size={17} />
-              </a>
-            </section>
+            <KitchenWorkspace />
           ) : (
             <div className="service-layout">
               <section className="menu-section" aria-labelledby="menu-heading">
