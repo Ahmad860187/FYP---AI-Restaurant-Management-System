@@ -11,7 +11,12 @@ are deliberately not modelled yet.
 Orders are financial records: deleting an order, order item or status event is
 blocked (``ON DELETE RESTRICT``) until a reviewed void/cancel flow exists (US-071).
 
-The Alembic migration in ``alembic/versions`` is the source of truth for the
+Recipes (SCRUM-41): ingredients carry a cost per base unit and allergen labels;
+a recipe lists ingredient or sub-recipe components, each with a quantity, a unit
+and a yield. Costs are computed on read by ``app.recipes`` (never stored), so a
+sub-recipe's cost flows into every dish that uses it.
+
+The Alembic migrations in ``alembic/versions`` are the source of truth for the
 database; ``tests/test_schema.py`` fails if these models drift from it.
 """
 
@@ -51,6 +56,11 @@ MAX_NOTES_LENGTH = 140
 MAX_TABLE_LABEL_LENGTH = 20
 MAX_ALLERGEN_LABEL_LENGTH = 50
 
+# Recipe units (SCRUM-41). Ingredients are costed per base unit; conversions stay
+# within one dimension (app/recipes.py). There is no density, so g and ml never mix.
+BASE_UNITS = ("g", "ml", "piece")
+RECIPE_UNITS = ("g", "kg", "ml", "l", "piece")
+
 DEFAULT_TIMEZONE = "Asia/Beirut"
 # The business day for display numbers rolls over at 04:00 restaurant-local time.
 BUSINESS_DAY_ROLLOVER_HOURS = 4
@@ -61,6 +71,9 @@ def _in(column: str, values: tuple[str, ...]) -> str:
 
 
 MONEY = Numeric(14, 2, asdecimal=True)
+# Cost of one gram or millilitre is often below a cent, so unit costs keep 6 decimals.
+UNIT_COST = Numeric(14, 6, asdecimal=True)
+RECIPE_QUANTITY = Numeric(12, 3, asdecimal=True)
 ALLERGENS = ARRAY(String(MAX_ALLERGEN_LABEL_LENGTH))
 
 
@@ -363,4 +376,137 @@ class OrderItemStatusEvent(Base):
         CheckConstraint(_in("to_status", ORDER_ITEM_STATUSES), name="to_status_known"),
         CheckConstraint("from_status IS NULL OR from_status <> to_status", name="status_changes"),
         Index("ix_order_item_status_events_item_time", "order_item_id", "changed_at"),
+    )
+
+
+class Ingredient(Base):
+    """Something the kitchen buys, costed per ``base_unit`` in the restaurant's menu currency."""
+
+    __tablename__ = "ingredients"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    name: Mapped[str] = mapped_column(String(200))
+    base_unit: Mapped[str] = mapped_column(String(10))
+    unit_cost: Mapped[Decimal] = mapped_column(UNIT_COST)
+    currency: Mapped[str] = mapped_column(String(3))
+    # Restaurant-entered labels; dish allergens are derived from these (SCRUM-43).
+    allergens: Mapped[list[str]] = _allergens()
+    created_at: Mapped[datetime] = _created_at()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    __table_args__ = (
+        # Costs use the restaurant's menu currency, so dish cost and price are comparable.
+        ForeignKeyConstraint(
+            ["restaurant_id", "currency"],
+            ["restaurants.id", "restaurants.menu_currency"],
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("restaurant_id", "id"),
+        UniqueConstraint("restaurant_id", "name"),
+        CheckConstraint("btrim(name) <> ''", name="name_not_blank"),
+        CheckConstraint(_in("base_unit", BASE_UNITS), name="base_unit_known"),
+        CheckConstraint("unit_cost >= 0", name="unit_cost_not_negative"),
+        CheckConstraint(_in("currency", SUPPORTED_CURRENCIES), name="currency_supported"),
+        CheckConstraint("array_position(allergens, NULL) IS NULL", name="allergens_no_nulls"),
+    )
+
+
+class Recipe(Base):
+    """A dish recipe (``menu_item_id`` set) or a sub-recipe such as a sauce.
+
+    ``yield_quantity`` / ``yield_unit`` is what one batch makes, e.g. 1 piece (a
+    portion) or 1000 g of sauce; cost per unit of yield is batch cost / yield.
+    """
+
+    __tablename__ = "recipes"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    menu_item_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    name: Mapped[str] = mapped_column(String(200))
+    yield_quantity: Mapped[Decimal] = mapped_column(RECIPE_QUANTITY)
+    yield_unit: Mapped[str] = mapped_column(String(10))
+    created_at: Mapped[datetime] = _created_at()
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    __table_args__ = (
+        # Sub-recipes have no menu item, so the composite key below does not check the
+        # restaurant for them; this direct key does.
+        ForeignKeyConstraint(["restaurant_id"], ["restaurants.id"], ondelete="RESTRICT"),
+        ForeignKeyConstraint(
+            ["restaurant_id", "menu_item_id"],
+            ["menu_items.restaurant_id", "menu_items.id"],
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("restaurant_id", "id"),
+        UniqueConstraint("restaurant_id", "name"),
+        # A menu item has at most one recipe (NULLs, i.e. sub-recipes, are not compared).
+        UniqueConstraint("restaurant_id", "menu_item_id"),
+        CheckConstraint("btrim(name) <> ''", name="name_not_blank"),
+        CheckConstraint("yield_quantity > 0", name="yield_quantity_positive"),
+        CheckConstraint(_in("yield_unit", RECIPE_UNITS), name="yield_unit_known"),
+    )
+
+
+class RecipeComponent(Base):
+    """One line of a recipe: an ingredient or a sub-recipe, never both.
+
+    ``quantity`` is the usable amount the recipe needs. ``yield_percent`` is the
+    usable share of what is bought (e.g. 85 for onions after peeling), so the
+    costed amount is ``quantity / (yield_percent / 100)``. Unit compatibility and
+    sub-recipe cycles are checked by ``app.recipes``, not the database.
+    """
+
+    __tablename__ = "recipe_components"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    recipe_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    ingredient_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    sub_recipe_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    quantity: Mapped[Decimal] = mapped_column(RECIPE_QUANTITY)
+    unit: Mapped[str] = mapped_column(String(10))
+    yield_percent: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2, asdecimal=True), server_default=text("100")
+    )
+    sort_order: Mapped[int] = _sort_order()
+    created_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (
+        # Components belong to their recipe and are removed with it.
+        ForeignKeyConstraint(
+            ["restaurant_id", "recipe_id"],
+            ["recipes.restaurant_id", "recipes.id"],
+            ondelete="CASCADE",
+            # Two FKs point at recipes; the default convention would name both the same.
+            name="fk_recipe_components_recipe_id_recipes",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "ingredient_id"],
+            ["ingredients.restaurant_id", "ingredients.id"],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "sub_recipe_id"],
+            ["recipes.restaurant_id", "recipes.id"],
+            ondelete="RESTRICT",
+            name="fk_recipe_components_sub_recipe_id_recipes",
+        ),
+        UniqueConstraint("restaurant_id", "id"),
+        UniqueConstraint("recipe_id", "ingredient_id"),
+        UniqueConstraint("recipe_id", "sub_recipe_id"),
+        CheckConstraint(
+            "num_nonnulls(ingredient_id, sub_recipe_id) = 1", name="one_component_kind"
+        ),
+        CheckConstraint("sub_recipe_id IS NULL OR sub_recipe_id <> recipe_id", name="not_self"),
+        CheckConstraint("quantity > 0", name="quantity_positive"),
+        CheckConstraint(_in("unit", RECIPE_UNITS), name="unit_known"),
+        CheckConstraint("yield_percent > 0 AND yield_percent <= 100", name="yield_percent_range"),
+        CheckConstraint("sort_order >= 0", name="sort_order_not_negative"),
+        Index("ix_recipe_components_sub_recipe_id", "sub_recipe_id"),
     )
