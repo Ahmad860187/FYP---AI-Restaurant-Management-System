@@ -1,0 +1,88 @@
+.staff-workspace {
+  display: grid;
+  gap: 24px;
+}
+.staff-card {
+  background: var(--surface, #fffefa);
+  border: 1px solid #dce2d2;
+  border-radius: 16px;
+  padding: 24px;
+}
+.staff-card h2 {
+  margin-top: 0;
+}
+.staff-card form {
+  display: grid;
+  gap: 14px;
+  max-width: 680px;
+}
+.staff-card label {
+  display: grid;
+  gap: 7px;
+}
+.staff-card input:not([type='checkbox']),
+.staff-card select {
+  padding: 12px;
+  border: 1px solid #cbd4c4;
+  border-radius: 7px;
+  background: #fff;
+  font: inherit;
+  min-width: 0;
+}
+.staff-card button,
+.staff-toolbar button {
+  cursor: pointer;
+  padding: 10px 16px;
+  border-radius: 7px;
+  border: 1px solid #b8c5b1;
+  font: inherit;
+}
+.staff-card button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+.staff-card .staff-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 10px 0;
+}
+.staff-role-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 20px;
+}
+.staff-role-grid fieldset {
+  border: 1px solid #dce2d2;
+  border-radius: 9px;
+  padding: 18px;
+}
+.staff-role-grid legend {
+  font-weight: 700;
+}
+.staff-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.staff-card .staff-member {
+  padding: 16px 0;
+  border-bottom: 1px solid #dce2d2;
+}
+.staff-table-scroll {
+  overflow-x: auto;
+}
+.staff-card table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+}
+.staff-card th,
+.staff-card td {
+  padding: 12px;
+  border-bottom: 1px solid #dce2d2;
+}
+.staff-workspace [role='alert'] {
+  color: #9a3027;
+}

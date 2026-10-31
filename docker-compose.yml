@@ -25,6 +25,7 @@ services:
         condition: service_healthy
     environment:
       APP_ENV: ${APP_ENV:-development}
+      STAFF_ALLOWED_ORIGINS: ${STAFF_ALLOWED_ORIGINS:-}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-restaurant_app}:${POSTGRES_PASSWORD:-local_dev_only}@db:5432/${POSTGRES_DB:-restaurant_dev}
     ports:
       - "8000:8000"

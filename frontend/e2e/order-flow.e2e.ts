@@ -103,6 +103,17 @@ test('a dine-in order placed from the menu reaches the kitchen stations', async 
   })
 
   await test.step('each line is queued at its kitchen station', async () => {
+    const password = process.env.E2E_STAFF_PASSWORD
+    if (!password)
+      throw new Error('Set E2E_STAFF_PASSWORD after bootstrapping e2e.owner.')
+    const signedIn = await request.post('/api/v1/staff/session', {
+      headers: {
+        Origin: new URL(process.env.E2E_BASE_URL || 'http://127.0.0.1:5173')
+          .origin,
+      },
+      data: { login: 'e2e.owner', password },
+    })
+    expect(signedIn.ok()).toBe(true)
     const restaurant = `/api/v1/restaurants/${order.restaurant_id}`
     const stations = await getJson<Station[]>(request, `${restaurant}/stations`)
     const routed: {

@@ -5,7 +5,7 @@ original menu text. Written to match app/models.py; tests/test_schema.py checks
 they stay equal.
 
 Revision ID: 0004
-Revises: 0003
+Revises: 0048_merge_recipes
 Create Date: 2026-10-31 15:00:00
 """
 
@@ -16,7 +16,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0004"
-down_revision: str | None = "0003"
+down_revision: str | None = "0048_merge_recipes"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
