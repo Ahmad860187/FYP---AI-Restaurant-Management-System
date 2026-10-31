@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useEffect, useState } from 'react'
 import { getMenu, ApiFailure } from '../api/restaurant'
 import {
@@ -27,19 +28,34 @@ const permissions = [
   'kitchen.read',
   'kitchen.update',
 ]
-const labels: Record<string, string> = {
-  'discounts.apply': 'Apply discounts',
-  'orders.void': 'Void orders',
-  'payments.refund': 'Refund payments',
-  'menu.prices.update': 'Change menu prices',
-  'reports.read': 'View reports',
-  'orders.read': 'Read staff orders',
-  'orders.create': 'Create staff orders',
-  'kitchen.read': 'View kitchen tickets',
-  'kitchen.update': 'Advance kitchen tickets',
-}
-
 export function StaffWorkspace() {
+  const { t, i18n } = useTranslation()
+  const roleLabel = (name: string) => {
+    switch (name) {
+      case 'Manager':
+        return t('staff.Manager')
+      case 'Waiter':
+        return t('staff.Waiter')
+      case 'Cashier':
+        return t('staff.Cashier')
+      case 'Kitchen':
+        return t('staff.Kitchen')
+      default:
+        return name
+    }
+  }
+  const labels: Record<string, string> = {
+    'discounts.apply': t('staff.discounts'),
+    'orders.void': t('staff.void'),
+    'payments.refund': t('staff.refund'),
+    'menu.prices.update': t('staff.prices'),
+    'reports.read': t('staff.reports'),
+    'orders.read': t('staff.readOrders'),
+    'orders.create': t('staff.createOrders'),
+    'kitchen.read': t('staff.readKitchen'),
+    'kitchen.update': t('staff.updateKitchen'),
+  }
+
   const [session, setSession] = useState<StaffSession | null>(null)
   const [access, setAccess] = useState<StaffAccess | null>(null)
   const [roles, setRoles] = useState<StaffRole[]>([])
@@ -94,7 +110,7 @@ export function StaffWorkspace() {
       await operation()
       setMessage(success)
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not save. Try again.')
+      setError(e instanceof Error ? e.message : t('staff.saveError'))
       if (e instanceof ApiFailure && e.status === 401) {
         setSession(null)
         setAccess(null)
@@ -106,8 +122,8 @@ export function StaffWorkspace() {
   if (!session)
     return (
       <section className="staff-card">
-        <h2>Staff sign in</h2>
-        <p>Use the account provided by your restaurant owner.</p>
+        <h2>{t('staff.signInHeading')}</h2>
+        <p>{t('staff.signInIntro')}</p>
         <form
           onSubmit={(e) => {
             e.preventDefault()
@@ -121,11 +137,11 @@ export function StaffWorkspace() {
                 ),
               )
               form.reset()
-            }, 'Signed in.')
+            }, t('staff.signedIn'))
           }}
         >
           <label>
-            Login
+            {t('staff.login')}
             <input
               name="login"
               autoComplete="username"
@@ -134,7 +150,7 @@ export function StaffWorkspace() {
             />
           </label>
           <label>
-            Password
+            {t('staff.password')}
             <input
               name="password"
               type="password"
@@ -144,7 +160,7 @@ export function StaffWorkspace() {
             />
           </label>
           <button className="primary-button" disabled={busy}>
-            Sign in
+            {t('staff.signIn')}
           </button>
         </form>
         {error && <p role="alert">{error}</p>}
@@ -156,8 +172,8 @@ export function StaffWorkspace() {
     <div className="staff-workspace" aria-busy={busy}>
       <div className="staff-toolbar">
         <p>
-          Signed in as <strong>{session.login}</strong>
-          {access?.owner ? ' · Owner' : ''}
+          {t('staff.signedInAs')} <strong>{session.login}</strong>
+          {access?.owner ? ' · ' + t('staff.owner') : ''}
         </p>
         <button
           disabled={busy}
@@ -169,36 +185,32 @@ export function StaffWorkspace() {
               setRoles([])
               setMembers([])
               setEvents([])
-            }, 'Signed out.')
+            }, t('staff.signedOut'))
           }
         >
-          Sign out
+          {t('staff.signOut')}
         </button>
       </div>
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
       <section className="staff-card">
-        <h2>Your access</h2>
+        <h2>{t('staff.access')}</h2>
         <p>
           {access?.permissions.map((p) => labels[p] || p).join(' · ') ||
-            'No permissions granted for this restaurant.'}
+            t('staff.noGrants')}
         </p>
         <button
           disabled={busy}
-          onClick={() => void act(() => load(session), 'Access refreshed.')}
+          onClick={() => void act(() => load(session), t('staff.refreshed'))}
         >
-          Refresh access
+          {t('staff.refresh')}
         </button>
       </section>
       {access?.owner && (
         <>
           <section className="staff-card">
-            <h2>Role permissions</h2>
-            <p>
-              Changes apply immediately to every staff member in the role.
-              Financial actions become available when their workflows are
-              introduced.
-            </p>
+            <h2>{t('staff.rolePermissions')}</h2>
+            <p>{t('staff.roleIntro')}</p>
             <div className="staff-role-grid">
               {roles.map((role) => (
                 <form
@@ -216,11 +228,11 @@ export function StaffWorkspace() {
                         },
                       )
                       await load(session)
-                    }, 'Permissions saved.')
+                    }, t('staff.permissionsSaved'))
                   }}
                 >
                   <fieldset disabled={busy}>
-                    <legend>{role.name}</legend>
+                    <legend>{roleLabel(role.name)}</legend>
                     {permissions.map((p) => (
                       <label className="staff-checkbox" key={p}>
                         <input
@@ -234,7 +246,7 @@ export function StaffWorkspace() {
                       </label>
                     ))}
                     <button className="primary-button">
-                      Save {role.name} permissions
+                      {t('staff.saveRole', { role: roleLabel(role.name) })}
                     </button>
                   </fieldset>
                 </form>
@@ -242,7 +254,7 @@ export function StaffWorkspace() {
             </div>
           </section>
           <section className="staff-card">
-            <h2>Add staff</h2>
+            <h2>{t('staff.addStaff')}</h2>
             <form
               onSubmit={(e) => {
                 e.preventDefault()
@@ -256,11 +268,11 @@ export function StaffWorkspace() {
                   )
                   form.reset()
                   await load(session)
-                }, 'Staff account created.')
+                }, t('staff.created'))
               }}
             >
               <label>
-                Staff login
+                {t('staff.staffLogin')}
                 <input
                   name="login"
                   required
@@ -270,7 +282,7 @@ export function StaffWorkspace() {
                 />
               </label>
               <label>
-                Initial password
+                {t('staff.initialPassword')}
                 <input
                   name="password"
                   type="password"
@@ -281,22 +293,22 @@ export function StaffWorkspace() {
                 />
               </label>
               <label>
-                Role
+                {t('staff.role')}
                 <select name="role_id" required>
                   {roles.map((r) => (
                     <option key={r.id} value={r.id}>
-                      {r.name}
+                      {roleLabel(r.name)}
                     </option>
                   ))}
                 </select>
               </label>
               <button disabled={busy} className="primary-button">
-                Create staff account
+                {t('staff.create')}
               </button>
             </form>
           </section>
           <section className="staff-card">
-            <h2>Staff members</h2>
+            <h2>{t('staff.members')}</h2>
             {members.map((member) => (
               <form
                 key={member.id}
@@ -314,23 +326,23 @@ export function StaffWorkspace() {
                       },
                     )
                     await load(session)
-                  }, 'Membership saved.')
+                  }, t('staff.memberSaved'))
                 }}
               >
                 <strong>{member.login}</strong>
                 {member.owner ? (
-                  <span>Owner · Protected</span>
+                  <span>{t('staff.protected')}</span>
                 ) : (
                   <>
                     <label>
-                      Role
+                      {t('staff.role')}
                       <select
                         name="role_id"
                         defaultValue={member.role_id || ''}
                       >
                         {roles.map((r) => (
                           <option key={r.id} value={r.id}>
-                            {r.name}
+                            {roleLabel(r.name)}
                           </option>
                         ))}
                       </select>
@@ -341,33 +353,43 @@ export function StaffWorkspace() {
                         type="checkbox"
                         defaultChecked={member.active}
                       />
-                      Active
+                      {t('staff.active')}
                     </label>
-                    <button disabled={busy}>Save access</button>
+                    <button disabled={busy}>{t('staff.saveAccess')}</button>
                   </>
                 )}
               </form>
             ))}
           </section>
           <section className="staff-card">
-            <h2>Recent access events</h2>
+            <h2>{t('staff.events')}</h2>
             <div className="staff-table-scroll">
               <table>
                 <thead>
                   <tr>
-                    <th>Time</th>
-                    <th>Action</th>
-                    <th>Result</th>
-                    <th>Actor</th>
+                    <th>{t('staff.time')}</th>
+                    <th>{t('staff.action')}</th>
+                    <th>{t('staff.result')}</th>
+                    <th>{t('staff.actor')}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {events.map((event) => (
                     <tr key={event.id}>
-                      <td>{new Date(event.created_at).toLocaleString()}</td>
+                      <td>
+                        {new Date(event.created_at).toLocaleString(
+                          i18n.resolvedLanguage,
+                        )}
+                      </td>
                       <td>{event.action}</td>
-                      <td>{event.outcome}</td>
-                      <td>{event.actor_id || 'Anonymous'}</td>
+                      <td>
+                        {event.outcome === 'allowed'
+                          ? t('staff.allowed')
+                          : event.outcome === 'denied'
+                            ? t('staff.denied')
+                            : event.outcome}
+                      </td>
+                      <td>{event.actor_id || t('staff.anonymous')}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -378,8 +400,8 @@ export function StaffWorkspace() {
       )}
 
       <section className="staff-card">
-        <h2>Change your password</h2>
-        <p>Changing your password signs you out on every device.</p>
+        <h2>{t('staff.changePassword')}</h2>
+        <p>{t('staff.passwordIntro')}</p>
         <form
           onSubmit={(e) => {
             e.preventDefault()
@@ -394,11 +416,11 @@ export function StaffWorkspace() {
               form.reset()
               setSession(null)
               setAccess(null)
-            }, 'Password changed. Sign in again.')
+            }, t('staff.passwordChanged'))
           }}
         >
           <label>
-            Current password
+            {t('staff.currentPassword')}
             <input
               name="current_password"
               type="password"
@@ -408,7 +430,7 @@ export function StaffWorkspace() {
             />
           </label>
           <label>
-            New password
+            {t('staff.newPassword')}
             <input
               name="new_password"
               type="password"
@@ -419,17 +441,14 @@ export function StaffWorkspace() {
             />
           </label>
           <button className="primary-button" disabled={busy}>
-            Change password and sign out
+            {t('staff.changeAndOut')}
           </button>
         </form>
       </section>
       {access?.permissions.includes('menu.prices.update') && (
         <section className="staff-card">
-          <h2>Change a menu price</h2>
-          <p>
-            The new price applies to future orders. Existing order prices stay
-            unchanged.
-          </p>
+          <h2>{t('staff.changePrice')}</h2>
+          <p>{t('staff.priceIntro')}</p>
           <form
             onSubmit={(e) => {
               e.preventDefault()
@@ -441,11 +460,11 @@ export function StaffWorkspace() {
                   { amount: data.get('amount') },
                 )
                 await load(session)
-              }, 'Price updated.')
+              }, t('staff.priceUpdated'))
             }}
           >
             <label>
-              Dish
+              {t('staff.dish')}
               <select name="item" required>
                 {dishes.map((d) => (
                   <option key={d.id} value={d.id}>
@@ -455,7 +474,7 @@ export function StaffWorkspace() {
               </select>
             </label>
             <label>
-              New price (menu currency)
+              {t('staff.newPrice')}
               <input
                 name="amount"
                 inputMode="decimal"
@@ -465,14 +484,14 @@ export function StaffWorkspace() {
               />
             </label>
             <button className="primary-button" disabled={busy}>
-              Save price
+              {t('staff.savePrice')}
             </button>
           </form>
         </section>
       )}
       {access?.permissions.includes('reports.read') && (
         <section className="staff-card">
-          <h2>Order report</h2>
+          <h2>{t('staff.report')}</h2>
           <button
             disabled={busy}
             onClick={() =>
@@ -483,13 +502,13 @@ export function StaffWorkspace() {
                       tenantPath + '/reports/order-count',
                     ),
                   ),
-                'Report loaded.',
+                t('staff.reportLoaded'),
               )
             }
           >
-            Load order count
+            {t('staff.loadCount')}
           </button>
-          {count !== null && <p>Total orders: {count}</p>}
+          {count !== null && <p>{t('staff.total', { count })}</p>}
         </section>
       )}
     </div>

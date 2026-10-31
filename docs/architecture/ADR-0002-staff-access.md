@@ -1,6 +1,6 @@
 # ADR-0002: Staff identity, sessions and restaurant permissions
 
-Status: Accepted by Theana Mansour for implementation on the feature branch, 2026-10-31. Independent team review pending.
+Status: Accepted by the full team, as confirmed by Theana Mansour in chat on 2026-10-31. Independent implementation review remains pending.
 Decision owner: Theana Mansour
 Jira: [SCRUM-48](https://fyp-ai-restaurant-manager.atlassian.net/browse/SCRUM-48)
 Reviewers: Sidra Smadi (schema), Ahmad Karnib (contract/frontend), Sleiman Koumaira (integration)
@@ -10,8 +10,10 @@ Reviewers: Sidra Smadi (schema), Ahmad Karnib (contract/frontend), Sleiman Kouma
 Theana authorized choosing and implementing the design in chat on 2026-10-31:
 "lets make the decision me and you ... we implement it fully". This overrides
 the previous wait for a team decision for this feature branch. It does not
-represent the other reviewers' approval or authorize merging. Later team changes
-will revise this ADR and implementation.
+represent the other reviewers' approval or authorize merging. Theana subsequently
+confirmed on 2026-10-31 that the full team approved the design ("we all approved").
+This records her confirmation; individual approval times were not provided.
+Later team changes will revise this ADR and implementation.
 
 SCRUM-48 requires owner-configurable permission keys for discounts, voids,
 refunds, price changes and reports. Unauthorized attempts must be refused or
@@ -36,8 +38,16 @@ claimed.
 ## Implemented controls
 
 - Argon2id passwords through pinned argon2-cffi 25.1.0, 19 MiB memory, two passes,
-  one lane. Generic login failures and PostgreSQL atomic 15-minute login/host
-  throttles. Hashes and secrets are never returned by administration APIs.
+  one lane. Generic login failures and serialized PostgreSQL counters permit ten
+  failed login attempts per account in fifteen minutes. Success clears that
+  account's counter; successful logins never consume the failure budget.
+  There is no host/IP bucket: the same-origin proxy does not establish a trusted
+  client address. This avoids locking the whole restaurant behind one proxy.
+  A targeted account can still be refused for the bounded fifteen-minute window;
+  this is not prevention of targeted account-lockout denial of service.
+  Password changes allow five failed current-password checks per user in fifteen
+  minutes across sessions, clear on success and revoke all sessions on change.
+  Hashes and secrets are never returned by administration APIs.
 - Random 256-bit opaque session token; only SHA-256 digest stored. Login rotates
   the presented session. Twelve-hour absolute and thirty-minute idle expiry.
   Password changes/recovery revoke all sessions for the user; logout deletes the
@@ -56,12 +66,14 @@ claimed.
   sensitive grants. Owners edit permission lists using versioned updates; stale
   updates fail with 409. Mutation checks and administration serialize on the same
   restaurant row before reading grants, avoiding stale in-flight write authority.
-- Denied authorization, anonymous authentication, credential and CSRF attempts
+- Denied authorization, presented invalid/expired sessions, credential and CSRF attempts
   persist through a separate transaction after rollback. If persistence fails,
   return generic 503 and refuse. Successful grant/account/price/report operations
   record their event in the business transaction. Events contain safe action/ID
-  metadata, never passwords, tokens, request bodies or raw IPs. Host throttle keys
-  are hashed. Anonymous/foreign-tenant events are operator-visible, not exposed
+  metadata, never passwords, tokens, request bodies or raw IPs. Counter keys
+  are hashed. Cookie-less authentication probes return 401 without a database
+  audit write, so public probes do not create an audit row each time.
+  Anonymous/foreign-tenant events are operator-visible, not exposed
   to an unrelated restaurant owner.
 - Guest menu and order creation stay public and accept no sensitive financial
   authority. Reading an order requires staff orders.read or that order's original
@@ -88,10 +100,10 @@ and expired sessions currently require operator housekeeping; add retention jobs
 when deployment operations are designed. No sensitive offline actions are enabled.
 The owner UI refreshes grants manually; backend authority always uses current data.
 
-Migration 0048 follows 0001 without editing it. Recipe PRs #20/#21 were unmerged
-at implementation time. If their 0002 migration merges first, reconcile heads with
-an explicit merge migration before integrating this PR; do not rewrite an applied
-migration. Never downgrade live audit records without a retention/export decision.
+Migration 0048 follows 0001 without editing it. Recipe PRs #20/#21 are now merged.
+Migration 0048_merge_recipes joins heads 0048 and 0003, preserving both applied
+histories and giving `alembic upgrade head` a single target. Never downgrade live
+audit records without a retention/export decision.
 
 ## Evidence and review
 
@@ -102,7 +114,7 @@ Security references used in design:
 [CSRF](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html),
 [password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html).
 Passing tests do not replace independent security review. No deployment, paid
-service, repository-policy change, team approval or completed financial workflow
+service, repository-policy change or completed financial workflow
 is claimed.
 
 Revisit when adding third-party clients, offline staff actions, financial
