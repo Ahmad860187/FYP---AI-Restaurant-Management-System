@@ -1,0 +1,141 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { requestMenuEarly } from '../api/restaurant'
+import i18next from '../i18n'
+import { Root } from '../Root'
+import { tableFromRoute } from '../routing'
+
+const mezze = 'mezze-id'
+const drinks = 'drinks-id'
+const menu = {
+  restaurant_id: 'c8fc168c-b516-5055-8a32-7ab06d0332f6',
+  currency: 'USD',
+  categories: [
+    {
+      id: mezze,
+      name: 'Mezze',
+      sort_order: 0,
+      translations: { ar: { name: 'مازة' } },
+    },
+    { id: drinks, name: 'Drinks', sort_order: 1 },
+  ],
+  items: [
+    {
+      id: 'hummus-id',
+      category_id: mezze,
+      sort_order: 0,
+      name: 'Hummus & warm pita',
+      description: 'Chickpeas',
+      price: { amount: '6.50', currency: 'USD' },
+      available: true,
+      allergens: ['Sesame'],
+      translations: { ar: { name: 'حمص مع خبز دافئ', description: null } },
+    },
+    {
+      id: 'lemonade-id',
+      category_id: drinks,
+      sort_order: 0,
+      name: 'Mint lemonade',
+      description: 'Fresh mint',
+      price: { amount: '4.50', currency: 'USD' },
+      available: false,
+      allergens: [],
+    },
+  ],
+}
+
+let fetchMock: ReturnType<typeof vi.fn>
+beforeEach(() => {
+  fetchMock = vi.fn(
+    async () =>
+      new Response(JSON.stringify(menu), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+  )
+  vi.stubGlobal('fetch', fetchMock)
+})
+afterEach(async () => {
+  cleanup()
+  vi.unstubAllGlobals()
+  window.location.hash = ''
+  window.localStorage.clear()
+  await i18next.changeLanguage('en')
+})
+
+describe('guest table menu (SCRUM-54)', () => {
+  it('reads the table from a QR link and ignores every other route', () => {
+    expect(tableFromRoute('/table/T7')).toBe('T7')
+    expect(tableFromRoute('/table/Terrace%202')).toBe('Terrace 2')
+    expect(tableFromRoute('/table/%E0%A4%A')).toBe('%E0%A4%A')
+    expect(tableFromRoute('/table/' + 'x'.repeat(40))).toHaveLength(20)
+    expect(tableFromRoute('/table/')).toBe('')
+    expect(tableFromRoute('/menu')).toBeNull()
+    expect(tableFromRoute('/table/T7/extra')).toBeNull()
+  })
+
+  it('opens the menu from a table link with no sign-in, staff tools or ordering', async () => {
+    window.location.hash = '/table/T7'
+    render(<Root />)
+    expect(
+      await screen.findByRole('heading', { name: 'Hummus & warm pita' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: 'Our menu' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Table T7')).toBeInTheDocument()
+    expect(screen.getByText('USD 6.50', { exact: false })).toBeInTheDocument()
+    expect(screen.getByText('Sold out')).toBeInTheDocument()
+    // Reading only: no add buttons, no staff navigation, no sign-in form.
+    expect(screen.queryByRole('button', { name: /^Add / })).toBeNull()
+    expect(screen.queryByRole('navigation')).toBeNull()
+    expect(screen.queryByLabelText(/password/i)).toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('uses the menu request started before the first render instead of a second one', async () => {
+    window.location.hash = '/table/T7'
+    requestMenuEarly()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    render(<Root />)
+    expect(
+      await screen.findByRole('heading', { name: 'Hummus & warm pita' }),
+    ).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it("shows the phone's language where a translation exists, else the original", async () => {
+    await i18next.changeLanguage('ar')
+    window.location.hash = '/table/T7'
+    render(<Root />)
+    expect(
+      await screen.findByRole('heading', { name: 'حمص مع خبز دافئ' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'قائمتنا' })).toBeInTheDocument()
+    expect(screen.getByText('الطاولة T7')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'مازة' })).toBeInTheDocument()
+    // No translation: the original name and category stay.
+    expect(
+      screen.getByRole('heading', { name: 'Mint lemonade' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Drinks' })).toBeInTheDocument()
+  })
+
+  it('filters by category and by the original dish name', async () => {
+    window.location.hash = '/table/T7'
+    render(<Root />)
+    await screen.findByRole('heading', { name: 'Hummus & warm pita' })
+    fireEvent.click(screen.getByRole('button', { name: 'Drinks' }))
+    expect(
+      screen.queryByRole('heading', { name: 'Hummus & warm pita' }),
+    ).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'All dishes' }))
+    fireEvent.change(screen.getByRole('searchbox'), {
+      target: { value: 'hummus' },
+    })
+    expect(
+      screen.getByRole('heading', { name: 'Hummus & warm pita' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Mint lemonade' })).toBeNull()
+  })
+})

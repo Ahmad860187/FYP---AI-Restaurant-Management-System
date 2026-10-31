@@ -406,10 +406,13 @@ describe('menu and order workspace', () => {
     ).toBeGreaterThan(0)
   })
 
-  it('renders the kitchen workspace and recovers from unknown routes', () => {
+  it('renders the kitchen workspace and recovers from unknown routes', async () => {
     window.location.hash = '/kitchen'
     const { unmount } = render(<App />)
-    expect(screen.getByText('Connecting to your kitchen…')).toBeInTheDocument()
+    // The kitchen screen is loaded on first visit (SCRUM-54 keeps it out of the guest download).
+    expect(
+      await screen.findByText('Connecting to your kitchen…'),
+    ).toBeInTheDocument()
     unmount()
     window.location.hash = '/missing'
     render(<App />)

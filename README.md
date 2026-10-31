@@ -144,6 +144,14 @@ allergen snapshots stay visible. A failed refresh or offline connection pauses
 actions. The initial live broadcaster supports one backend process, per ADR-0001.
 See [kitchen acceptance and device checks](docs/collaboration/KITCHEN_WORKFLOW.md).
 
+## Guest menu from a table code
+
+A table's QR code holds the link `<site>/#/table/<label>`, for example `/#/table/T7`
+or `/#/table/Terrace%202` (labels up to 20 characters). Guests read the current menu
+with no app, account or sign-in, in the phone's language where a translation exists.
+The page downloads only the menu, never the staff, kitchen or ordering screens.
+Ordering from the phone is SCRUM-55; generating and printing the codes is not built.
+
 ## Verify changes
 
 Backend (the schema tests need PostgreSQL; they are **skipped** without `TEST_DATABASE_URL`
@@ -189,12 +197,16 @@ npx playwright install chromium   # once; or set E2E_BROWSER_CHANNEL=msedge to u
 npm run e2e
 ```
 
-Playwright starts the Vite dev server itself, or reuses one already on port 5173. Each run
+Playwright starts the Vite dev server itself, or reuses one already on port 5173, and
+builds the app for `vite preview` on port 4173. Each run
 places one synthetic dine-in order in the development database, then checks the receipt and
 both authenticated kitchen station queues. A second test signs in as the owner,
 changes a role permission, reloads to verify persistence and restores the original
 grant. CI generates an ephemeral password and runs both tests twice (`browser-e2e`), keeping
-the screenshots and trace as an artifact when it fails.
+the screenshots and trace as an artifact when it fails. The guest test opens
+`/#/table/T7` on a phone set to Arabic, with Slow 4G and a 4× slower CPU, and requires
+the first dish within three seconds on the production build. With E2E_BASE_URL set,
+it times only a build named by E2E_BUILD_URL.
 
 The existing governance tests remain available from the repository root:
 

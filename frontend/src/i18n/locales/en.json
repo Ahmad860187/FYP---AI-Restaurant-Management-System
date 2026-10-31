@@ -18,7 +18,8 @@
     "madeFor": "Made for",
     "hospitality": "hospitality.",
     "footerTagline": "SPACE TO SERVE BETTER.",
-    "footerNote": "Crafted with care. Built for your rhythm."
+    "footerNote": "Crafted with care. Built for your rhythm.",
+    "loading": "Loading…"
   },
   "nav": {
     "menu": "Menu",
@@ -249,5 +250,10 @@
     "failed": "Action not confirmed. Refresh before trying again.",
     "invalidTransition": "This item has changed. Refresh before trying again.",
     "permissionDenied": "You no longer have permission to update kitchen items."
+  },
+  "guest": {
+    "title": "Our menu",
+    "intro": "Browse today’s dishes. To order, ask your server.",
+    "table": "Table {{table}}"
   }
 }
