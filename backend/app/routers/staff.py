@@ -8,7 +8,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from app.dependencies import DatabaseSession
@@ -50,6 +50,7 @@ from app.staff_auth import (
     validate_origin,
     verify_password,
 )
+from app.staff_limits import failure_counter
 
 router = APIRouter(tags=["staff"], responses=error_responses(401, 403, 404, 409, 429, 503))
 OwnerAccess = Annotated[Access, Depends(require("staff.manage"))]
@@ -84,34 +85,15 @@ def login(
         raise
     name = body.login.strip().lower()
     now = datetime.now(UTC)
-    # PostgreSQL atomic counters survive restarts and work across worker processes.
-    for key, limit in [
-        ("login:" + name, 10),
-        ("host:" + (request.client.host if request.client else "unknown"), 60),
-    ]:
-        attempts = session.scalar(
-            text("""
-            INSERT INTO staff_login_limits (key, attempts, reset_at)
-            VALUES (:key, 1, :reset)
-            ON CONFLICT (key) DO UPDATE SET
-              attempts = CASE WHEN staff_login_limits.reset_at <= :now THEN 1
-                              ELSE staff_login_limits.attempts + 1 END,
-              reset_at = CASE WHEN staff_login_limits.reset_at <= :now THEN :reset
-                              ELSE staff_login_limits.reset_at END
-            RETURNING attempts
-        """),
-            {"key": digest(key), "now": now, "reset": now + timedelta(minutes=15)},
-        )
-        session.commit()
-        if attempts > limit:
-            audit(engine, None, None, "staff.login", "throttled")
-            raise ApiError(429, "login_throttled", "Too many sign-in attempts. Try later.")
+    counter = failure_counter(session, "login:" + name, 10)
     user = session.scalar(select(StaffUser).where(StaffUser.login == name).with_for_update())
     valid = verify_password(user.password_hash if user else DUMMY_HASH, body.password)
     if not valid or not user or not user.active:
-        session.rollback()
+        counter.attempts += 1
+        session.commit()
         audit(engine, None, None, "staff.login", "denied")
         raise ApiError(401, "invalid_credentials", "Invalid login or password.")
+    session.delete(counter)
     old = session.get(StaffSession, digest(request.cookies.get(cookie_name(), "")))
     if old:
         session.delete(old)
@@ -408,6 +390,7 @@ def change_password(
 ) -> None:
     from sqlalchemy import delete
 
+    counter = failure_counter(session, "password:" + str(identity.user.id), 5)
     user = session.scalar(
         select(StaffUser)
         .where(StaffUser.id == identity.user.id)
@@ -416,10 +399,12 @@ def change_password(
     )
     if not verify_password(user.password_hash, body.current_password):
         actor = identity.user.id
-        session.rollback()
+        counter.attempts += 1
+        session.commit()
         audit(engine, None, actor, "staff.password", "denied")
         raise ApiError(403, "invalid_credentials", "Current password is incorrect.")
     user.password_hash = HASHER.hash(body.new_password)
+    session.delete(counter)
     session.execute(delete(StaffSession).where(StaffSession.user_id == identity.user.id))
     session.add(StaffAudit(actor_id=identity.user.id, action="staff.password", outcome="allowed"))
     session.commit()

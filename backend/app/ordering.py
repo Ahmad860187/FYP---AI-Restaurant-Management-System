@@ -271,8 +271,9 @@ def list_stations(session: Session, restaurant_id: UUID) -> list[kitchen.Station
 
 
 def get_station_queue(
-    session: Session, restaurant_id: UUID, station_id: UUID
+    session: Session, restaurant_id: UUID, station_id: UUID, *, order_id: UUID | None = None
 ) -> kitchen.StationQueue:
+    """Read open tickets, optionally restricted to one order for dispatch publication."""
     _restaurant(session, restaurant_id)
     station = session.scalar(
         select(db.KitchenStation.id).where(
@@ -282,7 +283,7 @@ def get_station_queue(
     )
     if station is None:
         raise ApiError(404, "station_not_found", "Station was not found.")
-    rows = session.execute(
+    statement = (
         select(db.Order, db.OrderItem)
         .join(
             db.OrderItem,
@@ -303,6 +304,9 @@ def get_station_queue(
         )
         .order_by(db.Order.created_at, db.Order.id, db.OrderItemStatusEvent.id)
     )
+    if order_id is not None:
+        statement = statement.where(db.Order.id == order_id)
+    rows = session.execute(statement)
     tickets: dict[UUID, kitchen.KitchenTicket] = {}
     for order, line in rows:
         if order.id not in tickets:
@@ -335,7 +339,7 @@ def update_line_status(
     line_id: UUID,
     update: kitchen.LineStatusUpdate,
 ) -> kitchen.LineStatusChange:
-    with session.begin():
+    with session.begin_nested() if session.in_transaction() else session.begin():
         _restaurant(session, restaurant_id)
         line = session.scalar(
             select(db.OrderItem)

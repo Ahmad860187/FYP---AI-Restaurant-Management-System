@@ -247,9 +247,13 @@ function App() {
             <span>{t('nav.kitchen')}</span>
             <span className="soon-dot" />
           </a>
-          <a href="#/staff" aria-current={staff ? 'page' : undefined}>
+          <a
+            aria-label={t('staff.nav')}
+            href="#/staff"
+            aria-current={staff ? 'page' : undefined}
+          >
             <Icon name="order" />
-            <span>Staff access</span>
+            <span>{t('staff.nav')}</span>
           </a>
         </nav>
         <div className="sidebar-bottom">
@@ -278,7 +282,7 @@ function App() {
             {t('app.workspaceCrumb')} <Icon name="chevron" size={13} />
             <strong>
               {staff
-                ? 'Staff access'
+                ? t('staff.nav')
                 : kitchen
                   ? t('nav.kitchen')
                   : route === '/orders/new'
@@ -321,7 +325,7 @@ function App() {
               <p className="eyebrow">{t('app.eyebrow')}</p>
               <h1>
                 {staff
-                  ? 'Staff access.'
+                  ? t('staff.heading')
                   : !knownRoute
                     ? t('heading.notFound')
                     : kitchen
@@ -332,7 +336,7 @@ function App() {
               </h1>
               <p>
                 {staff
-                  ? 'Manage who can do what in your restaurant.'
+                  ? t('staff.intro')
                   : kitchen
                     ? t('kitchenDisplay.intro')
                     : t('heading.serviceIntro')}
@@ -393,7 +397,7 @@ function App() {
                       value={query}
                       onChange={(event) => setQuery(event.target.value)}
                     />
-                    <span className="search-hint">⌕</span>
+                    <span className="search-hint">âŒ•</span>
                   </label>
                 </div>
                 <div className="categories" aria-label={t('menu.categories')}>
@@ -556,7 +560,7 @@ function App() {
                       <br />
                       {t('order.emptyLine2')}
                     </p>
-                    <span className="empty-order-arrow">↖</span>
+                    <span className="empty-order-arrow">â†–</span>
                   </div>
                 ) : (
                   <ul className="cart-lines">

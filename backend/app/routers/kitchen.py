@@ -71,4 +71,6 @@ def update_line_status(
     409 `invalid_status_transition` for any other jump.
     404 `restaurant_not_found` or `order_line_not_found`.
     """
-    return ordering.update_line_status(session, restaurant_id, order_line_id, update)
+    result = ordering.update_line_status(session, restaurant_id, order_line_id, update)
+    session.commit()
+    return result
