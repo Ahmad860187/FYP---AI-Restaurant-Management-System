@@ -47,8 +47,15 @@ export function menuCategories(
   }))
 }
 
-/** Dishes in `language`; any missing translation shows the original text. */
-export function menuItems(menu: ApiMenu, language = 'en'): MenuItem[] {
+/**
+ * Dishes in `language`; any missing translation shows the original text.
+ * `otherCategory` names dishes whose category is missing, in the same language.
+ */
+export function menuItems(
+  menu: ApiMenu,
+  language = 'en',
+  otherCategory = 'Other',
+): MenuItem[] {
   const categoryNames = new Map(
     menuCategories(menu, language).map((c) => [c.id, c.name]),
   )
@@ -60,7 +67,7 @@ export function menuItems(menu: ApiMenu, language = 'en'): MenuItem[] {
       originalName: item.name,
       description: translated?.description ?? item.description ?? '',
       categoryId: item.category_id,
-      category: categoryNames.get(item.category_id) || 'Other',
+      category: categoryNames.get(item.category_id) || otherCategory,
       price: item.price,
       allergens: item.allergens ?? [],
       available: item.available,

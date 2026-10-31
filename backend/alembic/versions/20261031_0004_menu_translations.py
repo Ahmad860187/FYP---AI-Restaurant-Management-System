@@ -4,7 +4,7 @@ One row per (restaurant, dish or category, language). A missing language shows t
 original menu text. Written to match app/models.py; tests/test_schema.py checks
 they stay equal.
 
-Revision ID: 0116
+Revision ID: 0004
 Revises: 0003
 Create Date: 2026-10-31 15:00:00
 """
@@ -15,7 +15,7 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "0116"
+revision: str = "0004"
 down_revision: str | None = "0003"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None

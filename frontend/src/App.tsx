@@ -92,7 +92,7 @@ function App() {
   const kitchen = route === '/kitchen'
   const knownRoute = ['/menu', '/orders/new', '/kitchen'].includes(route)
   const quantity = lines.reduce((total, line) => total + line.quantity, 0)
-  const items = menu ? menuItems(menu, language) : []
+  const items = menu ? menuItems(menu, language, t('menu.otherCategory')) : []
   const itemsById = new Map(items.map((item) => [item.id, item]))
   // Lines keep the dish they were added with; show it in the current language.
   const shownLines = lines.map((line) => ({
