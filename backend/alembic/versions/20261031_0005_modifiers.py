@@ -6,7 +6,7 @@ the modifier's effect on cost and allergens is computed by app/modifiers.py rath
 than typed as a label. Generated from app/models.py with autogenerate and reviewed
 by hand; tests/test_schema.py checks they stay equal.
 
-Revision ID: 0004
+Revision ID: 0005
 Revises: 0048_merge_recipes
 Create Date: 2026-10-31 17:45:02.799918
 """
@@ -17,7 +17,7 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "0004"
+revision: str = "0005"
 down_revision: str | None = "0048_merge_recipes"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None

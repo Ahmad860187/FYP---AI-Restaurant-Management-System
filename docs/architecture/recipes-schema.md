@@ -62,7 +62,7 @@ recipe after changing an ingredient's allergens. Menu items without a recipe kee
 hand-entered labels; past orders keep their snapshot. Labels are matched exactly as entered
 (`Sesame` ≠ `sesame`) and never inferred by AI.
 
-## Modifiers (SCRUM-29, migration `0004`)
+## Modifiers (SCRUM-29, migration `0005`)
 
 A **modifier** belongs to one dish (`modifiers.menu_item_id`), e.g. "No bread" or "Extra
 halloumi". What it does is recorded as **effects** (`modifier_effects`), never as a label:
