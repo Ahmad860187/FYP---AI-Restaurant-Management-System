@@ -47,6 +47,9 @@ EXPECTED_TABLES = {
     "orders",
     "order_items",
     "order_item_status_events",
+    "ingredients",
+    "recipes",
+    "recipe_components",
 }
 R = seed_module.RESTAURANT_ID
 sid = seed_module.seed_id
