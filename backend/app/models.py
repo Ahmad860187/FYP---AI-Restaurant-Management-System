@@ -16,6 +16,9 @@ a recipe lists ingredient or sub-recipe components, each with a quantity, a unit
 and a yield. Costs are computed on read by ``app.recipes`` (never stored), so a
 sub-recipe's cost flows into every dish that uses it.
 
+Modifiers (SCRUM-29): a modifier on a dish records what it adds to or removes from
+the dish's recipe, so its cost and allergen effect are computed by ``app.modifiers``.
+
 The Alembic migrations in ``alembic/versions`` are the source of truth for the
 database; ``tests/test_schema.py`` fails if these models drift from it.
 """
@@ -60,6 +63,8 @@ MAX_ALLERGEN_LABEL_LENGTH = 50
 # within one dimension (app/recipes.py). There is no density, so g and ml never mix.
 BASE_UNITS = ("g", "ml", "piece")
 RECIPE_UNITS = ("g", "kg", "ml", "l", "piece")
+# Modifier effects (SCRUM-29): a modifier adds to or removes from a dish's recipe.
+MODIFIER_ACTIONS = ("add", "remove")
 
 DEFAULT_TIMEZONE = "Asia/Beirut"
 # The business day for display numbers rolls over at 04:00 restaurant-local time.
@@ -602,4 +607,89 @@ class RecipeComponent(Base):
         CheckConstraint("yield_percent > 0 AND yield_percent <= 100", name="yield_percent_range"),
         CheckConstraint("sort_order >= 0", name="sort_order_not_negative"),
         Index("ix_recipe_components_sub_recipe_id", "sub_recipe_id"),
+    )
+
+
+class Modifier(Base):
+    """A choice on one dish, such as "No tahini" or "Extra halloumi" (SCRUM-29).
+
+    What it does to the dish is recorded as ``ModifierEffect`` rows, so its effect on
+    recipe cost and allergens is computed (``app.modifiers``), not typed as a label.
+    """
+
+    __tablename__ = "modifiers"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    menu_item_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    name: Mapped[str] = mapped_column(String(100))
+    sort_order: Mapped[int] = _sort_order()
+    created_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["restaurant_id", "menu_item_id"],
+            ["menu_items.restaurant_id", "menu_items.id"],
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("restaurant_id", "id"),
+        UniqueConstraint("restaurant_id", "menu_item_id", "name"),
+        CheckConstraint("btrim(name) <> ''", name="name_not_blank"),
+        CheckConstraint("sort_order >= 0", name="sort_order_not_negative"),
+    )
+
+
+class ModifierEffect(Base):
+    """One change a modifier makes to its dish's recipe.
+
+    ``add`` puts an ingredient or sub-recipe on the dish (``quantity`` + ``unit`` per
+    dish). ``remove`` takes one of the dish recipe's own components off, whole, so it
+    has no quantity. A replacement is a ``remove`` plus an ``add``.
+    """
+
+    __tablename__ = "modifier_effects"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    modifier_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    action: Mapped[str] = mapped_column(String(10))
+    ingredient_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    sub_recipe_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    quantity: Mapped[Decimal | None] = mapped_column(RECIPE_QUANTITY)
+    unit: Mapped[str | None] = mapped_column(String(10))
+    created_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (
+        # Effects belong to their modifier and are removed with it.
+        ForeignKeyConstraint(
+            ["restaurant_id", "modifier_id"],
+            ["modifiers.restaurant_id", "modifiers.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "ingredient_id"],
+            ["ingredients.restaurant_id", "ingredients.id"],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "sub_recipe_id"],
+            ["recipes.restaurant_id", "recipes.id"],
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("restaurant_id", "id"),
+        UniqueConstraint("modifier_id", "ingredient_id"),
+        UniqueConstraint("modifier_id", "sub_recipe_id"),
+        CheckConstraint(_in("action", MODIFIER_ACTIONS), name="action_known"),
+        CheckConstraint(
+            "num_nonnulls(ingredient_id, sub_recipe_id) = 1", name="one_component_kind"
+        ),
+        CheckConstraint(
+            # IS NOT NULL is explicit: a CHECK passes when its result is NULL, so
+            # "quantity > 0" alone would accept an add with no quantity.
+            "(action = 'add' AND quantity IS NOT NULL AND quantity > 0 AND unit IS NOT NULL)"
+            " OR (action = 'remove' AND quantity IS NULL AND unit IS NULL)",
+            name="quantity_matches_action",
+        ),
+        CheckConstraint(f"unit IS NULL OR {_in('unit', RECIPE_UNITS)}", name="unit_known"),
+        Index("ix_modifier_effects_sub_recipe_id", "sub_recipe_id"),
     )
