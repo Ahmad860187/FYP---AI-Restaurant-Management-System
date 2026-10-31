@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useTranslation } from 'react-i18next'
 import { ApiFailure, getMenu, postOrder } from './api/restaurant'
 import type { ApiMenu, ApiOrder } from './api/restaurant'
 import { FoodArt } from './components/FoodArt'
@@ -10,6 +11,7 @@ import {
   cents,
   changeQuantity,
   formatCents,
+  formatList,
   MAX_NOTES_LENGTH,
   MAX_ORDER_LINES,
   MAX_QUANTITY,
@@ -22,6 +24,8 @@ import {
   subtotalCents,
 } from './domain/menu'
 import type { CartLine, MenuItem } from './domain/menu'
+import i18next, { chooseLanguage, LANGUAGES } from './i18n'
+import type { Language } from './i18n'
 
 const subscribeRoute = (callback: () => void) => {
   window.addEventListener('hashchange', callback)
@@ -36,12 +40,15 @@ function lineLabel(line: CartLine): string {
 }
 
 function App() {
+  const { t, i18n } = useTranslation()
+  const language = i18n.resolvedLanguage ?? 'en'
   const route = useSyncExternalStore(subscribeRoute, getRoute)
   const [menu, setMenu] = useState<ApiMenu | null>(null)
   const [menuError, setMenuError] = useState('')
   const [menuLoading, setMenuLoading] = useState(true)
   const [reloadToken, setReloadToken] = useState(0)
-  const [category, setCategory] = useState('All dishes')
+  // null = all dishes; otherwise a category name from the API.
+  const [category, setCategory] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [lines, setLines] = useState<CartLine[]>([])
   const [service, setService] = useState<'Dine in' | 'Takeaway'>('Dine in')
@@ -70,7 +77,9 @@ function App() {
         if (!controller.signal.aborted) {
           setMenu(null)
           setMenuError(
-            error instanceof Error ? error.message : 'Could not load the menu.',
+            error instanceof Error
+              ? error.message
+              : i18next.t('menu.loadFailed'),
           )
         }
       })
@@ -83,15 +92,14 @@ function App() {
   const knownRoute = ['/menu', '/orders/new', '/kitchen'].includes(route)
   const quantity = lines.reduce((total, line) => total + line.quantity, 0)
   const items = menu ? menuItems(menu) : []
-  const categories = [
-    'All dishes',
-    ...(menu?.categories.map((c) => c.name) || []),
-  ]
+  const categories = [null, ...(menu?.categories.map((c) => c.name) || [])]
   const currency = menu?.currency || 'USD'
-  const draftTotal = formatCents(subtotalCents(lines), currency)
+  const draftTotal = formatCents(subtotalCents(lines), currency, language)
+  const serviceLabel = (name: 'Dine in' | 'Takeaway') =>
+    name === 'Dine in' ? t('order.dineIn') : t('order.takeaway')
   const filtered = items.filter(
     (item) =>
-      (category === 'All dishes' || item.category === category) &&
+      (category === null || item.category === category) &&
       (item.name + ' ' + item.description)
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
@@ -101,22 +109,22 @@ function App() {
     if (!canAdd(lines, item)) {
       setAnnouncement(
         !item.available
-          ? item.name + ' is not available right now.'
+          ? t('order.notAvailable', { name: item.name })
           : lines.length >= MAX_ORDER_LINES
-            ? 'An order can have at most ' + MAX_ORDER_LINES + ' lines.'
-            : 'Maximum quantity per line is ' + MAX_QUANTITY + '.',
+            ? t('order.maxLines', { max: MAX_ORDER_LINES })
+            : t('order.maxQuantity', { max: MAX_QUANTITY }),
       )
       return
     }
     setConfirmed(null)
     setLines((previous) => addItem(previous, item))
-    setAnnouncement(item.name + ' added to your order.')
+    setAnnouncement(t('order.added', { name: item.name }))
   }
 
   async function submitOrder() {
     if (!menu || submitting || lines.length === 0) return
     if (service === 'Dine in' && !table.trim()) {
-      setSubmitError(['Enter a table label before placing this dine-in order.'])
+      setSubmitError([t('order.needTable')])
       return
     }
     const body = orderBody(lines, service, table)
@@ -134,7 +142,9 @@ function App() {
       setReviewing(false)
       setLines([])
       attempt.current = null
-      setAnnouncement(`Order ${saved.display_number} saved successfully.`)
+      setAnnouncement(
+        t('order.savedAnnouncement', { number: saved.display_number }),
+      )
     } catch (error) {
       if (
         error instanceof ApiFailure &&
@@ -143,13 +153,15 @@ function App() {
         // Name each dish the server refused, then refresh the menu; the reload
         // drops dishes that are no longer available from this draft.
         setSubmitError([
-          'Part of this order can’t be made right now.',
-          ...error.details.map(
-            (detail) =>
-              (lines[Number(detail.location[2])]?.item.name ?? 'An item') +
-              ' is no longer available.',
+          t('order.partlyUnavailable'),
+          ...error.details.map((detail) =>
+            t('order.noLongerAvailable', {
+              name:
+                lines[Number(detail.location[2])]?.item.name ??
+                t('order.anItem'),
+            }),
           ),
-          'It has been removed from your order. Review the order and place it again.',
+          t('order.removedRetry'),
         ])
         setReloadToken((value) => value + 1)
       } else if (error instanceof ApiFailure) {
@@ -158,9 +170,7 @@ function App() {
           ...error.details.map((detail) => detail.message),
         ])
       } else {
-        setSubmitError([
-          'Could not confirm the order. Check your connection and retry without changing it.',
-        ])
+        setSubmitError([t('order.connectionFailed')])
       }
     } finally {
       setSubmitting(false)
@@ -177,10 +187,16 @@ function App() {
           document.getElementById('workspace')?.focus()
         }}
       >
-        Skip to workspace
+        {t('app.skipToWorkspace')}
       </a>
       <aside className="sidebar">
-        <a href="#/menu" className="brand" aria-label="Mise home">
+        <a
+          href="#/menu"
+          className="brand"
+          aria-label={t('app.home')}
+          // The Latin brand keeps its order in Arabic too.
+          dir="ltr"
+        >
           <span className="brand-mark">
             <i />
             <i />
@@ -189,41 +205,41 @@ function App() {
           </span>
           mise<span className="brand-dot">.</span>
         </a>
-        <p className="sidebar-caption">A LITTLE MORE IN SYNC.</p>
+        <p className="sidebar-caption">{t('app.caption')}</p>
         <div className="workspace-selector">
           <span className="restaurant-avatar">M</span>
           <div>
-            <strong>Demo Restaurant</strong>
-            <small>Synthetic development data</small>
+            <strong>{t('app.restaurant')}</strong>
+            <small>{t('app.restaurantNote')}</small>
           </div>
           <Icon name="chevron" size={15} />
         </div>
-        <p className="nav-label">WORKSPACE</p>
-        <nav aria-label="Main navigation">
+        <p className="nav-label">{t('app.workspace')}</p>
+        <nav aria-label={t('app.mainNavigation')}>
           <a
             href="#/menu"
-            aria-label="Menu"
+            aria-label={t('nav.menu')}
             aria-current={route === '/menu' ? 'page' : undefined}
           >
             <Icon name="menu" />
-            <span>Menu</span>
+            <span>{t('nav.menu')}</span>
           </a>
           <a
             href="#/orders/new"
-            aria-label="New order"
+            aria-label={t('nav.newOrder')}
             aria-current={route === '/orders/new' ? 'page' : undefined}
           >
             <Icon name="order" />
-            <span>New order</span>
+            <span>{t('nav.newOrder')}</span>
             {quantity > 0 && <span className="nav-count">{quantity}</span>}
           </a>
           <a
             href="#/kitchen"
-            aria-label="Kitchen"
+            aria-label={t('nav.kitchen')}
             aria-current={kitchen ? 'page' : undefined}
           >
             <Icon name="kitchen" />
-            <span>Kitchen</span>
+            <span>{t('nav.kitchen')}</span>
             <span className="soon-dot" />
           </a>
         </nav>
@@ -231,17 +247,17 @@ function App() {
           <div className="slow-note">
             <Icon name="leaf" size={27} />
             <p>
-              Less friction.
+              {t('app.lessFriction')}
               <br />
-              <em>More hospitality.</em>
+              <em>{t('app.moreHospitality')}</em>
             </p>
-            <span>Thoughtfully made for your team.</span>
+            <span>{t('app.madeForTeam')}</span>
           </div>
           <div className="profile">
             <span className="profile-avatar">DS</span>
             <div>
-              <strong>Demo staff</strong>
-              <small>Development workspace</small>
+              <strong>{t('app.staffName')}</strong>
+              <small>{t('app.staffNote')}</small>
             </div>
             <span className="profile-status" />
           </div>
@@ -250,58 +266,77 @@ function App() {
       <div className="main-shell">
         <header className="topbar">
           <div className="breadcrumb">
-            Workspace <Icon name="chevron" size={13} />
+            {t('app.workspaceCrumb')} <Icon name="chevron" size={13} />
             <strong>
               {kitchen
-                ? 'Kitchen'
+                ? t('nav.kitchen')
                 : route === '/orders/new'
-                  ? 'New order'
-                  : 'Menu'}
+                  ? t('nav.newOrder')
+                  : t('nav.menu')}
             </strong>
           </div>
-          <div className="preview-pill">
-            <span />{' '}
-            {menuError
-              ? 'Menu unavailable'
-              : menuLoading
-                ? 'Connecting…'
-                : 'Connected demo'}{' '}
-            <span className="preview-pill-detail">· Synthetic data</span>
+          <div className="topbar-actions">
+            <label className="language-picker">
+              <span className="sr-only">{t('app.language')}</span>
+              <select
+                value={language}
+                onChange={(event) =>
+                  void chooseLanguage(event.target.value as Language)
+                }
+              >
+                {LANGUAGES.map(({ code, label }) => (
+                  <option key={code} value={code} lang={code}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div className="preview-pill">
+              <span />{' '}
+              {menuError
+                ? t('status.unavailable')
+                : menuLoading
+                  ? t('status.connecting')
+                  : t('status.connected')}{' '}
+              <span className="preview-pill-detail">
+                {t('status.synthetic')}
+              </span>
+            </div>
           </div>
         </header>
         <main id="workspace" tabIndex={-1} className="workspace">
           <div className="page-heading">
             <div>
-              <p className="eyebrow">THE SERVICE WORKSPACE</p>
+              <p className="eyebrow">{t('app.eyebrow')}</p>
               <h1>
                 {!knownRoute
-                  ? 'A little off the menu.'
+                  ? t('heading.notFound')
                   : kitchen
-                    ? 'A calmer kitchen.'
+                    ? t('heading.kitchen')
                     : route === '/orders/new'
-                      ? 'Something good starts here.'
-                      : 'Good food. Great service.'}
+                      ? t('heading.newOrder')
+                      : t('heading.menu')}
               </h1>
               <p>
                 {kitchen
-                  ? 'A dedicated space for every station. Coming next.'
-                  : 'Choose from the seeded menu and place an order in the development database.'}
+                  ? t('heading.kitchenIntro')
+                  : t('heading.serviceIntro')}
               </p>
             </div>
             <div className="heading-stamp">
               <Icon name="leaf" size={25} />
               <span>
-                Made for
+                {t('app.madeFor')}
                 <br />
-                <strong>hospitality.</strong>
+                <strong>{t('app.hospitality')}</strong>
               </span>
             </div>
           </div>
           {!knownRoute ? (
             <section className="empty-route">
-              <h2>We couldn’t find that page.</h2>
+              <h2>{t('notFound.title')}</h2>
               <a href="#/menu" className="primary-button">
-                Back to the menu <Icon name="arrow" />
+                {t('notFound.back')} <Icon name="arrow" />
               </a>
             </section>
           ) : kitchen ? (
@@ -309,27 +344,24 @@ function App() {
               <div className="kitchen-icon">
                 <Icon name="kitchen" size={52} />
               </div>
-              <p className="eyebrow">THE NEXT COURSE</p>
-              <h2>Your kitchen, in sync.</h2>
+              <p className="eyebrow">{t('kitchen.eyebrow')}</p>
+              <h2>{t('kitchen.title')}</h2>
               <p>
-                Clear tickets. The right station. One focused view.
+                {t('kitchen.line1')}
                 <br />
-                This space is reserved for the kitchen workflow.
+                {t('kitchen.line2')}
               </p>
               <div
                 className="station-preview"
-                aria-label="Planned kitchen stations"
+                aria-label={t('kitchen.plannedStations')}
               >
-                <span>Cold kitchen</span>
-                <span>Hot kitchen</span>
-                <span>Bar</span>
+                <span>{t('kitchen.cold')}</span>
+                <span>{t('kitchen.hot')}</span>
+                <span>{t('kitchen.bar')}</span>
               </div>
-              <p className="small muted">
-                Kitchen tickets and live dispatch are not connected in this
-                preview.
-              </p>
+              <p className="small muted">{t('kitchen.notConnected')}</p>
               <a href="#/menu" className="text-link">
-                Explore the menu <Icon name="arrow" size={17} />
+                {t('kitchen.explore')} <Icon name="arrow" size={17} />
               </a>
             </section>
           ) : (
@@ -337,46 +369,52 @@ function App() {
               <section className="menu-section" aria-labelledby="menu-heading">
                 {confirmed && (
                   <div className="order-confirmation" role="status">
-                    <strong>Order #{confirmed.display_number} saved</strong>
+                    <strong>
+                      {t('order.saved', { number: confirmed.display_number })}
+                    </strong>
                     <span>
-                      {confirmed.lines.length} line(s) ·{' '}
-                      {money(confirmed.total)} · stored in the demo database
+                      {t('order.savedLines', {
+                        count: confirmed.lines.length,
+                        total: money(confirmed.total, language),
+                      })}
                     </span>
-                    <button onClick={() => setConfirmed(null)}>Dismiss</button>
+                    <button onClick={() => setConfirmed(null)}>
+                      {t('order.dismiss')}
+                    </button>
                   </div>
                 )}
                 <div className="section-heading">
                   <div>
                     <h2 id="menu-heading">
-                      The menu <span>{items.length}</span>
+                      {t('menu.title')} <span>{items.length}</span>
                     </h2>
-                    <p>Fresh picks from the seeded restaurant.</p>
+                    <p>{t('menu.intro')}</p>
                   </div>
                   <label className="search-field">
                     <Icon name="search" size={18} />
                     <input
                       type="search"
-                      aria-label="Search menu"
-                      placeholder="Find a dish…"
+                      aria-label={t('menu.search')}
+                      placeholder={t('menu.searchPlaceholder')}
                       value={query}
                       onChange={(event) => setQuery(event.target.value)}
                     />
                     <span className="search-hint">⌕</span>
                   </label>
                 </div>
-                <div className="categories" aria-label="Menu categories">
+                <div className="categories" aria-label={t('menu.categories')}>
                   {categories.map((name) => (
                     <button
-                      key={name}
+                      key={name ?? ''}
                       aria-pressed={category === name}
                       onClick={() => setCategory(name)}
                     >
-                      {name === 'All dishes' && <Icon name="menu" size={15} />}
-                      {name}
+                      {name === null && <Icon name="menu" size={15} />}
+                      {name ?? t('menu.allDishes')}
                     </button>
                   ))}
                 </div>
-                {menuLoading && <p role="status">Loading the seeded menu…</p>}
+                {menuLoading && <p role="status">{t('menu.loading')}</p>}
                 {menuError && (
                   <div className="menu-error" role="alert">
                     <p>{menuError}</p>
@@ -387,7 +425,7 @@ function App() {
                         setReloadToken((value) => value + 1)
                       }}
                     >
-                      Retry menu
+                      {t('menu.retry')}
                     </button>
                   </div>
                 )}
@@ -408,7 +446,9 @@ function App() {
                             <Icon name="menu" size={38} />
                           )}
                           {!item.available && (
-                            <span className="sold-out">Sold out</span>
+                            <span className="sold-out">
+                              {t('menu.soldOut')}
+                            </span>
                           )}
                         </div>
                         <div className="dish-content">
@@ -417,16 +457,18 @@ function App() {
                           <p>{item.description}</p>
                           <span className="allergen-line">
                             {item.allergens.length
-                              ? 'Contains: ' + item.allergens.join(', ')
-                              : 'No allergens listed in demo'}
+                              ? t('menu.contains', {
+                                  list: formatList(item.allergens, language),
+                                })
+                              : t('menu.noAllergens')}
                           </span>
                           <div className="dish-footer">
-                            <strong>{money(item.price)}</strong>
+                            <strong>{money(item.price, language)}</strong>
                             <button
                               className={
                                 'add-button' + (inCart ? ' has-items' : '')
                               }
-                              aria-label={'Add ' + item.name}
+                              aria-label={t('menu.add', { name: item.name })}
                               disabled={!canAdd(lines, item)}
                               onClick={() => add(item)}
                             >
@@ -442,25 +484,22 @@ function App() {
                 {!menuLoading && !menuError && filtered.length === 0 && (
                   <div className="no-results">
                     <Icon name="search" size={30} />
-                    <h3>No dishes found</h3>
-                    <p>Try a different name or category.</p>
+                    <h3>{t('menu.noResults')}</h3>
+                    <p>{t('menu.noResultsHint')}</p>
                     <button
                       className="text-link"
                       onClick={() => {
                         setQuery('')
-                        setCategory('All dishes')
+                        setCategory(null)
                       }}
                     >
-                      Show all dishes <Icon name="arrow" size={16} />
+                      {t('menu.showAll')} <Icon name="arrow" size={16} />
                     </button>
                   </div>
                 )}
                 <div className="menu-footnote">
                   <Icon name="leaf" size={16} />
-                  <span>
-                    Synthetic menu and illustrative allergen labels. Confirm
-                    ingredients with the restaurant before serving.
-                  </span>
+                  <span>{t('menu.footnote')}</span>
                 </div>
               </section>
               <aside
@@ -470,35 +509,35 @@ function App() {
               >
                 <div className="order-heading">
                   <div>
-                    <p className="eyebrow">LET’S MAKE IT A GOOD ONE</p>
+                    <p className="eyebrow">{t('order.eyebrow')}</p>
                     <h2 id="order-title">
-                      Current order <span>{quantity}</span>
+                      {t('order.title')} <span>{quantity}</span>
                     </h2>
                   </div>
-                  <span className="draft-tag">Draft</span>
+                  <span className="draft-tag">{t('order.draft')}</span>
                 </div>
-                <div className="service-switch" aria-label="Order type">
-                  {['Dine in', 'Takeaway'].map((name) => (
+                <div className="service-switch" aria-label={t('order.type')}>
+                  {(['Dine in', 'Takeaway'] as const).map((name) => (
                     <button
                       key={name}
                       aria-pressed={service === name}
-                      onClick={() => setService(name as 'Dine in' | 'Takeaway')}
+                      onClick={() => setService(name)}
                     >
                       {name === 'Dine in' ? (
                         <Icon name="menu" size={16} />
                       ) : (
                         <Icon name="bag" size={16} />
                       )}
-                      {name}
+                      {serviceLabel(name)}
                     </button>
                   ))}
                 </div>
                 <div className="table-row">
                   {service === 'Dine in' ? (
                     <label>
-                      Table{' '}
+                      {t('order.table')}{' '}
                       <input
-                        aria-label="Table"
+                        aria-label={t('order.table')}
                         value={table}
                         maxLength={20}
                         onChange={(event) => setTable(event.target.value)}
@@ -506,10 +545,10 @@ function App() {
                     </label>
                   ) : (
                     <span>
-                      <Icon name="bag" size={16} /> Takeaway order
+                      <Icon name="bag" size={16} /> {t('order.takeawayOrder')}
                     </span>
                   )}
-                  <span className="small muted">Demo service</span>
+                  <span className="small muted">{t('order.demoService')}</span>
                 </div>
                 {lines.length === 0 ? (
                   <div className="empty-order">
@@ -517,11 +556,11 @@ function App() {
                       <Icon name="order" size={39} />
                       <span>+</span>
                     </div>
-                    <h3>A good meal starts here.</h3>
+                    <h3>{t('order.emptyTitle')}</h3>
                     <p>
-                      Choose something from the menu.
+                      {t('order.emptyLine1')}
                       <br />
-                      We’ll keep the details together.
+                      {t('order.emptyLine2')}
                     </p>
                     <span className="empty-order-arrow">↖</span>
                   </div>
@@ -542,11 +581,13 @@ function App() {
                           <div className="cart-item-details">
                             <h3>{item.name}</h3>
                             <span className="small muted">
-                              {money(item.price)} each
+                              {t('order.each', {
+                                price: money(item.price, language),
+                              })}
                             </span>
                             <div className="quantity-control">
                               <button
-                                aria-label={'Decrease ' + label}
+                                aria-label={t('order.decrease', { label })}
                                 onClick={() =>
                                   setLines((previous) =>
                                     changeQuantity(previous, line.key, -1),
@@ -555,11 +596,11 @@ function App() {
                               >
                                 <Icon name="minus" size={14} />
                               </button>
-                              <span aria-label={label + ' quantity'}>
+                              <span aria-label={t('order.quantity', { label })}>
                                 {count}
                               </span>
                               <button
-                                aria-label={'Increase ' + label}
+                                aria-label={t('order.increase', { label })}
                                 disabled={count >= MAX_QUANTITY}
                                 onClick={() =>
                                   setLines((previous) =>
@@ -572,8 +613,10 @@ function App() {
                             </div>
                             <input
                               className="line-note-input"
-                              aria-label={'Kitchen note for ' + item.name}
-                              placeholder="Kitchen note for this line (optional)"
+                              aria-label={t('order.noteFor', {
+                                name: item.name,
+                              })}
+                              placeholder={t('order.notePlaceholder')}
                               maxLength={MAX_NOTES_LENGTH}
                               value={line.notes}
                               onChange={(event) =>
@@ -592,11 +635,12 @@ function App() {
                               {formatCents(
                                 cents(item.price.amount) * BigInt(count),
                                 currency,
+                                language,
                               )}
                             </strong>
                             <button
                               className="remove-button"
-                              aria-label={'Remove ' + label}
+                              aria-label={t('order.remove', { label })}
                               onClick={() =>
                                 setLines((previous) =>
                                   removeLine(previous, line.key),
@@ -614,27 +658,24 @@ function App() {
                 <div className="order-summary">
                   <div>
                     <span>
-                      Items <small>({quantity})</small>
+                      {t('order.items')} <small>({quantity})</small>
                     </span>
                     <span>{draftTotal}</span>
                   </div>
                   <div className="total-row">
-                    <strong>Subtotal</strong>
+                    <strong>{t('order.subtotal')}</strong>
                     <strong>{draftTotal}</strong>
                   </div>
-                  <p>
-                    Estimated from current menu · Server confirms final total
-                  </p>
+                  <p>{t('order.estimate')}</p>
                   <button
                     className="primary-button"
                     disabled={lines.length === 0 || !menu || !!menuError}
                     onClick={() => setReviewing(true)}
                   >
-                    Review order <Icon name="arrow" size={18} />
+                    {t('order.review')} <Icon name="arrow" size={18} />
                   </button>
                   <span className="order-disclaimer">
-                    <Icon name="clock" size={13} /> Orders are saved only when
-                    you confirm in the next step.
+                    <Icon name="clock" size={13} /> {t('order.savedOnConfirm')}
                   </span>
                 </div>
               </aside>
@@ -642,10 +683,12 @@ function App() {
           )}
           <footer className="workspace-footer">
             <span>
-              mise<span className="brand-dot">.</span>{' '}
-              <span>SPACE TO SERVE BETTER.</span>
+              <bdi dir="ltr">
+                mise<span className="brand-dot">.</span>
+              </bdi>{' '}
+              <span>{t('app.footerTagline')}</span>
             </span>
-            <span>Crafted with care. Built for your rhythm.</span>
+            <span>{t('app.footerNote')}</span>
           </footer>
         </main>
       </div>
@@ -663,7 +706,7 @@ function App() {
           }
         >
           <Icon name="order" size={18} />
-          <span>View order · {quantity} items</span>
+          <span>{t('order.viewOrder', { count: quantity })}</span>
           <strong>{draftTotal}</strong>
           <Icon name="arrow" size={18} />
         </button>

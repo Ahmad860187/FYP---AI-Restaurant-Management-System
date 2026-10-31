@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
 import type { CartLine } from '../domain/menu'
 import { cents, formatCents, subtotalCents } from '../domain/menu'
 import { Icon } from './Icon'
@@ -13,7 +14,7 @@ export function ReviewDialog({
   onClose,
 }: {
   lines: CartLine[]
-  service: string
+  service: 'Dine in' | 'Takeaway'
   table: string
   currency: string
   submitting: boolean
@@ -21,6 +22,8 @@ export function ReviewDialog({
   onSubmit: () => Promise<void>
   onClose: () => void
 }) {
+  const { t, i18n } = useTranslation()
+  const language = i18n.resolvedLanguage ?? 'en'
   const dialogRef = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const dialog = dialogRef.current
@@ -48,20 +51,21 @@ export function ReviewDialog({
       }}
     >
       <div className="dialog-heading">
-        <span className="eyebrow">REVIEW YOUR ORDER</span>
+        <span className="eyebrow">{t('review.eyebrow')}</span>
         <button
           className="icon-button"
-          aria-label="Close order review"
+          aria-label={t('review.close')}
           disabled={submitting}
           onClick={onClose}
         >
           <Icon name="close" />
         </button>
       </div>
-      <h2 id="review-title">One last look.</h2>
+      <h2 id="review-title">{t('review.title')}</h2>
       <p className="muted">
-        {service}
-        {service === 'Dine in' ? ' · Table ' + table : ''}
+        {service === 'Dine in'
+          ? t('review.dineInTable', { table })
+          : t('order.takeaway')}
       </p>
       <ul className="review-lines">
         {lines.map(({ key, item, quantity, notes }) => (
@@ -76,22 +80,22 @@ export function ReviewDialog({
               {formatCents(
                 cents(item.price.amount) * BigInt(quantity),
                 currency,
+                language,
               )}
             </strong>
           </li>
         ))}
       </ul>
       <div className="total-row">
-        <span>Estimated subtotal</span>
-        <strong>{formatCents(subtotalCents(lines), currency)}</strong>
+        <span>{t('review.estimatedSubtotal')}</span>
+        <strong>{formatCents(subtotalCents(lines), currency, language)}</strong>
       </div>
       <p className="preview-notice">
-        <Icon name="leaf" /> Confirming saves a real order in the synthetic
-        development database. No payment is taken.
+        <Icon name="leaf" /> {t('review.notice')}
       </p>
       {errors.length > 0 && (
         <div className="submit-error" role="alert">
-          <strong>Order not confirmed</strong>
+          <strong>{t('review.notConfirmed')}</strong>
           <ul>
             {errors.map((message, index) => (
               <li key={`${index}-${message}`}>{message}</li>
@@ -104,10 +108,11 @@ export function ReviewDialog({
         onClick={() => void onSubmit()}
         disabled={submitting}
       >
-        {submitting ? 'Saving order…' : 'Place order'} <Icon name="arrow" />
+        {submitting ? t('review.saving') : t('review.place')}{' '}
+        <Icon name="arrow" />
       </button>
       <button className="text-link" onClick={onClose} disabled={submitting}>
-        Continue editing
+        {t('review.continue')}
       </button>
     </dialog>
   )

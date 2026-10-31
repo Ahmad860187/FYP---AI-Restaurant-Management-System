@@ -80,7 +80,7 @@ test('a dine-in order placed from the menu reaches the kitchen stations', async 
     const receipt = page
       .getByRole('status')
       .filter({ hasText: `Order #${order.display_number} saved` })
-    await expect(receipt).toContainText('2 line(s)')
+    await expect(receipt).toContainText('2 lines')
     await expect(receipt).toContainText(
       `${order.total.currency} ${order.total.amount}`,
     )

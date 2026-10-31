@@ -4,6 +4,7 @@ import {
   canAdd,
   cents,
   changeQuantity,
+  formatList,
   MAX_NOTES_LENGTH,
   MAX_ORDER_LINES,
   MAX_QUANTITY,
@@ -15,6 +16,11 @@ import {
   subtotalCents,
 } from './menu'
 import type { CartLine, MenuItem } from './menu'
+
+// Intl adds invisible spaces and a right-to-left mark; named here so expectations stay readable.
+const NBSP = String.fromCharCode(0xa0)
+const NNBSP = String.fromCharCode(0x202f)
+const RLM = String.fromCharCode(0x200f)
 
 const hummus: MenuItem = {
   id: '2f12f8e7-2abf-5d2e-94e3-0acc4706e513',
@@ -40,8 +46,21 @@ describe('API-backed order calculations', () => {
       line({ ...hummus, price: { amount: '0.20', currency: 'USD' } }, 1),
     ]
     expect(subtotalCents(lines)).toBe(50n)
-    expect(money({ amount: '0.50', currency: 'USD' })).toBe('USD 0.50')
+    expect(money({ amount: '0.50', currency: 'USD' })).toBe(`USD${NBSP}0.50`)
     expect(() => cents('0.001')).toThrow('invalid money')
+  })
+
+  it('formats exact amounts in English, Arabic and French', () => {
+    const price = { amount: '90071992547409.93', currency: 'USD' } as const
+    // Larger than a float can hold exactly: the cents must survive formatting.
+    expect(money(price, 'en')).toBe(`USD${NBSP}90,071,992,547,409.93`)
+    expect(money({ amount: '6.50', currency: 'USD' }, 'ar')).toBe(
+      `${RLM}6.50${NBSP}USD`,
+    )
+    expect(money({ amount: '1234.50', currency: 'USD' }, 'fr')).toBe(
+      `1${NNBSP}234,50${NBSP}USD`,
+    )
+    expect(formatList(['Sesame', 'Wheat'], 'en')).toBe('Sesame, Wheat')
   })
 
   it('refuses unavailable items and caps repeated additions at the API limit', () => {

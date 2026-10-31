@@ -113,14 +113,34 @@ export function subtotalCents(lines: CartLine[]): bigint {
   )
 }
 
-export function formatCents(value: bigint, currency: string): string {
+/**
+ * Formats exact cents in the interface language. Intl receives a decimal string, so
+ * the amount is never rounded through a float. Plain "ar" keeps Western digits, as
+ * prices are usually shown in Lebanon; "ar-LB" would switch to Arabic-Indic digits.
+ */
+export function formatCents(
+  value: bigint,
+  currency: string,
+  language = 'en',
+): string {
   const whole = value / 100n
   const fraction = (value % 100n).toString().padStart(2, '0')
-  return `${currency} ${whole}.${fraction}`
+  return new Intl.NumberFormat(language, {
+    style: 'currency',
+    currency,
+    currencyDisplay: 'code',
+  }).format(`${whole}.${fraction}` as `${number}`)
 }
 
-export function money(value: ApiMoney): string {
-  return formatCents(cents(value.amount), value.currency)
+export function money(value: ApiMoney, language = 'en'): string {
+  return formatCents(cents(value.amount), value.currency, language)
+}
+
+/** Joins allergen or dish names the way the language lists them ("A, B" / "A، B"). */
+export function formatList(values: string[], language = 'en'): string {
+  return new Intl.ListFormat(language, { type: 'unit', style: 'short' }).format(
+    values,
+  )
 }
 
 export function orderBody(
