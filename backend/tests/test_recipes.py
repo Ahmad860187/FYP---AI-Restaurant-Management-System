@@ -27,8 +27,10 @@ from app.recipes import (
     IncompatibleUnitError,
     RecipeCycleError,
     RecipeError,
+    RecipeNotFoundError,
     add_component,
     convert,
+    mark_recipe_complete,
     recipe_allergens,
     recipe_cost,
     sync_dish_allergens,
@@ -290,6 +292,11 @@ def test_deleting_a_dish_recipe_removes_its_components(session: Session, kitchen
 
 
 # --- derived allergens (SCRUM-43) -------------------------------------------------------
+#
+# Policy: a dish's allergens are derived only once its recipe and every sub-recipe it
+# uses are marked complete; until then the hand-entered labels stay.
+
+HUMMUS_ITEM = seed_module.seed_id("menu:hummus")  # seeded with typed labels Sesame, Wheat
 
 
 def _menu_allergens(session: Session, item_id: uuid.UUID) -> list[str]:
@@ -297,29 +304,69 @@ def _menu_allergens(session: Session, item_id: uuid.UUID) -> list[str]:
     return session.scalar(select(MenuItem.allergens).where(MenuItem.id == item_id))
 
 
-def test_saving_a_recipe_derives_the_dishs_allergens(session: Session, kitchen):
-    assert recipe_allergens(session, R, kitchen["plate"]) == ["gluten"]
-    # The seed typed no allergens for the chicken; the recipe now supplies them.
-    assert _menu_allergens(session, CHICKEN_ITEM) == ["gluten"]
+def _finish(session: Session, *recipe_ids: uuid.UUID) -> None:
+    for recipe_id in recipe_ids:
+        mark_recipe_complete(session, R, recipe_id)
 
 
-def test_sub_recipe_allergens_reach_every_dish_that_uses_it(session: Session, kitchen):
-    hummus_item = seed_module.seed_id("menu:hummus")
-    hummus = _recipe(session, "Hummus recipe", "1", "piece", menu_item_id=hummus_item)
+def test_half_entered_recipe_keeps_the_typed_labels(session: Session, kitchen):
+    hummus = _recipe(session, "Hummus recipe", "1", "piece", menu_item_id=HUMMUS_ITEM)
     add_component(
         session, R, hummus, sub_recipe_id=kitchen["sauce"], quantity=Decimal(20), unit="g"
     )
-    assert _menu_allergens(session, hummus_item) == []
+    # The recipe so far derives no allergens, but it is not finished, so nothing is hidden.
+    assert recipe_allergens(session, R, hummus) == []
+    assert _menu_allergens(session, HUMMUS_ITEM) == ["Sesame", "Wheat"]
+
+
+def test_finished_recipe_derives_the_dishs_allergens(session: Session, kitchen):
+    _finish(session, kitchen["sauce"], kitchen["plate"])
+    assert recipe_allergens(session, R, kitchen["plate"]) == ["gluten"]
+    assert _menu_allergens(session, CHICKEN_ITEM) == ["gluten"]
+
+
+def test_dish_waits_until_its_sub_recipes_are_finished(session: Session, kitchen):
+    session.execute(update(MenuItem).where(MenuItem.id == CHICKEN_ITEM).values(allergens=["typed"]))
+    _finish(session, kitchen["plate"])
+    assert _menu_allergens(session, CHICKEN_ITEM) == ["typed"]
+    _finish(session, kitchen["sauce"])
+    assert _menu_allergens(session, CHICKEN_ITEM) == ["gluten"]
+
+
+def test_editing_one_recipe_leaves_other_dishes_alone(session: Session, kitchen):
+    hummus = _recipe(session, "Hummus recipe", "1", "piece", menu_item_id=HUMMUS_ITEM)
+    tahini = _ingredient(session, "Tahini", "g", "0.015000", allergens=["sesame"])
+    add_component(session, R, hummus, ingredient_id=tahini, quantity=Decimal(30), unit="g")
+    _finish(session, hummus)
+    session.execute(
+        update(MenuItem).where(MenuItem.id == HUMMUS_ITEM).values(allergens=["sesame", "kept"])
+    )
+    _finish(session, kitchen["sauce"], kitchen["plate"])
+    yolk = _ingredient(session, "Egg yolk", "g", "0.020000", allergens=["egg"])
+    add_component(session, R, kitchen["plate"], ingredient_id=yolk, quantity=Decimal(5), unit="g")
+
+    assert _menu_allergens(session, CHICKEN_ITEM) == ["egg", "gluten"]
+    assert _menu_allergens(session, HUMMUS_ITEM) == ["sesame", "kept"]
+
+
+def test_sub_recipe_allergens_reach_every_finished_dish_that_uses_it(session: Session, kitchen):
+    hummus = _recipe(session, "Hummus recipe", "1", "piece", menu_item_id=HUMMUS_ITEM)
+    add_component(
+        session, R, hummus, sub_recipe_id=kitchen["sauce"], quantity=Decimal(20), unit="g"
+    )
+    _finish(session, kitchen["sauce"], kitchen["plate"], hummus)
+    assert _menu_allergens(session, HUMMUS_ITEM) == []
 
     yolk = _ingredient(session, "Egg yolk", "g", "0.020000", allergens=["egg", "egg"])
     add_component(session, R, kitchen["sauce"], ingredient_id=yolk, quantity=Decimal(30), unit="g")
 
     assert recipe_allergens(session, R, kitchen["sauce"]) == ["egg"]
     assert _menu_allergens(session, CHICKEN_ITEM) == ["egg", "gluten"]
-    assert _menu_allergens(session, hummus_item) == ["egg"]
+    assert _menu_allergens(session, HUMMUS_ITEM) == ["egg"]
 
 
 def test_changed_ingredient_allergens_resync_dishes_but_not_past_orders(session: Session, kitchen):
+    _finish(session, kitchen["sauce"], kitchen["plate"])
     session.execute(
         update(Ingredient)
         .where(Ingredient.id == kitchen["chicken"])
@@ -335,5 +382,10 @@ def test_changed_ingredient_allergens_resync_dishes_but_not_past_orders(session:
 
 
 def test_menu_items_without_a_recipe_keep_their_entered_labels(session: Session, kitchen):
-    hummus = seed_module.seed_id("menu:hummus")
-    assert _menu_allergens(session, hummus) == ["Sesame", "Wheat"]
+    sync_dish_allergens(session, R)
+    assert _menu_allergens(session, HUMMUS_ITEM) == ["Sesame", "Wheat"]
+
+
+def test_unknown_recipe_cannot_be_marked_complete(session: Session):
+    with pytest.raises(RecipeNotFoundError):
+        mark_recipe_complete(session, R, uuid.uuid4())

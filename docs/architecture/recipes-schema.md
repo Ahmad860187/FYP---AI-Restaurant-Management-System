@@ -44,16 +44,19 @@ at the top of `backend/tests/test_recipes.py`.
 ## Derived allergens (SCRUM-43)
 
 A dish's allergen set is the union of its ingredients' labels, through sub-recipes, de-duplicated
-and sorted (`recipe_allergens`). Saving a component calls `sync_dish_allergens`, which writes the
-derived set into `menu_items.allergens` for every recipe-backed dish, so the guest menu, new orders
-and kitchen tickets show it. Call `sync_dish_allergens` after changing an ingredient's allergens.
-Menu items without a recipe keep their hand-entered labels; past orders keep their snapshot.
-Labels are matched exactly as entered (`Sesame` ≠ `sesame`) and never inferred by AI.
+and sorted (`recipe_allergens`).
 
-**Open safety decision:** the derived set *replaces* hand-entered labels, so an incomplete recipe
-under-declares (a dish whose recipe so far lists only a sauce loses its typed `Sesame`). Options:
-replace (current, matches AC3), keep the union with hand-entered labels, or derive only once a
-recipe is marked complete. Needs a team decision before recipes are editable in the UI.
+**Completion policy (migration `0003`):** the chef marks a recipe finished
+(`mark_recipe_complete`, `recipes.is_complete`). Only when a dish recipe **and every sub-recipe it
+uses** are complete does the derived set replace `menu_items.allergens`; until then the dish keeps
+its hand-entered labels, so a half-entered recipe can never hide a declared allergen. Once finished,
+the recipe is the single source, so a removed ingredient tag also disappears from the dish.
+
+Saving a component or marking a recipe complete calls `sync_dish_allergens` for that recipe only:
+it touches the dishes that are or use it, never unrelated dishes. Call `sync_dish_allergens` with no
+recipe after changing an ingredient's allergens. Menu items without a recipe keep their
+hand-entered labels; past orders keep their snapshot. Labels are matched exactly as entered
+(`Sesame` ≠ `sesame`) and never inferred by AI.
 
 ## Enforced where
 
@@ -65,6 +68,7 @@ recipe is marked complete. Needs a team decision before recipes are editable in 
 | A used ingredient or sub-recipe cannot be deleted; deleting a recipe removes its components | `RESTRICT` / `CASCADE` FKs (database) |
 | Component unit matches the ingredient's or sub-recipe's dimension (no g ↔ ml) | `add_component` (service) |
 | No sub-recipe cycles (A → B → A) | `add_component`, and costing raises `RecipeCycleError` if one exists anyway |
+| Derived allergens replace typed ones only for complete recipes, and only for affected dishes | `sync_dish_allergens` (service) |
 
 ## Not in this change
 

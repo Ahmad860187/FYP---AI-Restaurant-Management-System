@@ -15,9 +15,11 @@ Units convert only within a dimension (g/kg, ml/l, piece). Converting between
 mass and volume needs a density per ingredient, which is not modelled.
 
 Allergens (SCRUM-43): a dish's allergen set is the union of its ingredients'
-labels, through sub-recipes. Saving a component rewrites ``menu_items.allergens``
-for every dish recipe, so the menu, orders and kitchen tickets show the derived
-set. Labels are compared exactly as entered; no allergen is inferred by AI.
+labels, through sub-recipes. Once the dish recipe and every sub-recipe it uses are
+marked complete, the derived set replaces ``menu_items.allergens``, so the menu,
+orders and kitchen tickets show it. Until then the typed labels stay, so a
+half-entered recipe never hides an allergen. Labels are compared exactly as
+entered; no allergen is inferred by AI.
 """
 
 import uuid
@@ -169,16 +171,24 @@ def recipe_allergens(session: Session, restaurant_id: uuid.UUID, recipe_id: uuid
     return sorted(costing.allergens(recipe_id))
 
 
-def sync_dish_allergens(session: Session, restaurant_id: uuid.UUID) -> None:
-    """Set every recipe-backed menu item's allergens to the set derived from its recipe.
+def sync_dish_allergens(
+    session: Session, restaurant_id: uuid.UUID, changed_recipe_id: uuid.UUID | None = None
+) -> None:
+    """Set each finished dish recipe's menu item allergens to the set derived from it.
 
-    Call after saving recipe components or changing ingredient allergens. Items
-    without a recipe keep their hand-entered labels. Past orders keep their snapshot.
+    A dish is updated only when its recipe and every sub-recipe it uses are complete;
+    otherwise its hand-entered labels stay. With ``changed_recipe_id``, only dishes
+    that are or use that recipe are touched. Call with no recipe after changing an
+    ingredient's allergens. Past orders keep their snapshot.
     """
 
     costing = _Costing(session, restaurant_id)
     for recipe in costing.recipes.values():
         if recipe.menu_item_id is None:
+            continue
+        if changed_recipe_id is not None and not _uses(costing, recipe.id, changed_recipe_id):
+            continue
+        if not _is_complete(costing, recipe.id):
             continue
         session.execute(
             update(MenuItem)
@@ -186,6 +196,21 @@ def sync_dish_allergens(session: Session, restaurant_id: uuid.UUID) -> None:
             .values(allergens=sorted(costing.allergens(recipe.id)))
         )
     session.flush()
+
+
+def mark_recipe_complete(
+    session: Session, restaurant_id: uuid.UUID, recipe_id: uuid.UUID, complete: bool = True
+) -> None:
+    """Record that every component is entered, so the recipe's allergens can be trusted."""
+
+    recipe = session.scalar(
+        select(Recipe).where(Recipe.restaurant_id == restaurant_id, Recipe.id == recipe_id)
+    )
+    if recipe is None:
+        raise RecipeNotFoundError(f"recipe {recipe_id} not found")
+    recipe.is_complete = complete
+    session.flush()
+    sync_dish_allergens(session, restaurant_id, recipe_id)
 
 
 def add_component(
@@ -202,7 +227,7 @@ def add_component(
 ) -> RecipeComponent:
     """Add a component after checking what the database cannot: units and cycles.
 
-    Saving it re-derives the allergens of every dish (SCRUM-43).
+    Saving it re-derives the allergens of finished dishes that use this recipe (SCRUM-43).
 
     The database still enforces tenancy, one component kind, positive quantities
     and the yield range.
@@ -238,7 +263,7 @@ def add_component(
     )
     session.add(component)
     session.flush()
-    sync_dish_allergens(session, restaurant_id)
+    sync_dish_allergens(session, restaurant_id, recipe_id)
     return component
 
 
@@ -259,3 +284,22 @@ def _uses(costing: _Costing, recipe_id: uuid.UUID, target_id: uuid.UUID) -> bool
             if component.sub_recipe_id is not None
         )
     return False
+
+
+def _is_complete(costing: _Costing, recipe_id: uuid.UUID) -> bool:
+    """True if ``recipe_id`` and every sub-recipe it uses are marked complete."""
+
+    pending, seen = [recipe_id], set()
+    while pending:
+        current = pending.pop()
+        if current in seen:
+            continue
+        seen.add(current)
+        if not costing.recipes[current].is_complete:
+            return False
+        pending.extend(
+            component.sub_recipe_id
+            for component in costing.components.get(current, [])
+            if component.sub_recipe_id is not None
+        )
+    return True

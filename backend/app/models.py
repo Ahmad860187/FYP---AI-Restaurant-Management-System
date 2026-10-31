@@ -429,6 +429,9 @@ class Recipe(Base):
     name: Mapped[str] = mapped_column(String(200))
     yield_quantity: Mapped[Decimal] = mapped_column(RECIPE_QUANTITY)
     yield_unit: Mapped[str] = mapped_column(String(10))
+    # Set by the chef once every component is entered (SCRUM-43). Until then the
+    # dish keeps its hand-entered allergens, so a half-entered recipe never hides one.
+    is_complete: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     created_at: Mapped[datetime] = _created_at()
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
