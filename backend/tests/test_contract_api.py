@@ -11,9 +11,10 @@ from sqlalchemy.orm import Session
 
 from app.db import get_session
 from app.main import app
-from app.routers.orders import OrderBody
+from app.routers.orders import OrderBody, authorize_order
 from app.schemas.common import Currency, Money
 from app.schemas.kitchen import LineStatusChange, kitchen_event_adapter
+from app.staff_auth import require
 
 client = TestClient(app)
 order_adapter = TypeAdapter(OrderBody)
@@ -27,9 +28,14 @@ def schema_only_session():
         with Session() as session:
             yield session
 
+    access_dependencies = [require("kitchen.read"), require("kitchen.update"), authorize_order]
+    for dependency in access_dependencies:
+        app.dependency_overrides[dependency] = lambda: None
     app.dependency_overrides[get_session] = unbound
     yield
     app.dependency_overrides.pop(get_session, None)
+    for dependency in access_dependencies:
+        app.dependency_overrides.pop(dependency, None)
 
 
 RESTAURANT = "00000000-0000-4000-8000-000000000001"

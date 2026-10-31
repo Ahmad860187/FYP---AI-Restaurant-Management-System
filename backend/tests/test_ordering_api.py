@@ -17,6 +17,8 @@ from app import models as db
 from app import order_numbers, ordering
 from app.db import get_session
 from app.main import app
+from app.routers.orders import authorize_order
+from app.staff_auth import require
 from scripts.seed import MENU, RESTAURANT_ID, SAMPLE_ORDER_ID, run, seed_id
 
 R = RESTAURANT_ID
@@ -40,12 +42,17 @@ def api(migrated_engine):
         with Session(migrated_engine, expire_on_commit=False) as session:
             yield session
 
+    access_dependencies = [require("kitchen.read"), require("kitchen.update"), authorize_order]
+    for dependency in access_dependencies:
+        app.dependency_overrides[dependency] = lambda: None
     app.dependency_overrides[get_session] = sessions
     try:
         with TestClient(app) as client:
             yield client, migrated_engine
     finally:
         app.dependency_overrides.pop(get_session, None)
+        for dependency in access_dependencies:
+            app.dependency_overrides.pop(dependency, None)
 
 
 def body(*keys, channel="takeaway"):

@@ -1,3 +1,4 @@
+import { StaffWorkspace } from './components/StaffWorkspace'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ApiFailure, getMenu, postOrder } from './api/restaurant'
 import type { ApiMenu, ApiOrder } from './api/restaurant'
@@ -79,8 +80,11 @@ function App() {
       })
     return () => controller.abort()
   }, [reloadToken])
+  const staff = route === '/staff'
   const kitchen = route === '/kitchen'
-  const knownRoute = ['/menu', '/orders/new', '/kitchen'].includes(route)
+  const knownRoute = ['/menu', '/orders/new', '/kitchen', '/staff'].includes(
+    route,
+  )
   const quantity = lines.reduce((total, line) => total + line.quantity, 0)
   const items = menu ? menuItems(menu) : []
   const categories = [
@@ -226,6 +230,10 @@ function App() {
             <span>Kitchen</span>
             <span className="soon-dot" />
           </a>
+          <a href="#/staff" aria-current={staff ? 'page' : undefined}>
+            <Icon name="order" />
+            <span>Staff access</span>
+          </a>
         </nav>
         <div className="sidebar-bottom">
           <div className="slow-note">
@@ -252,11 +260,13 @@ function App() {
           <div className="breadcrumb">
             Workspace <Icon name="chevron" size={13} />
             <strong>
-              {kitchen
-                ? 'Kitchen'
-                : route === '/orders/new'
-                  ? 'New order'
-                  : 'Menu'}
+              {staff
+                ? 'Staff access'
+                : kitchen
+                  ? 'Kitchen'
+                  : route === '/orders/new'
+                    ? 'New order'
+                    : 'Menu'}
             </strong>
           </div>
           <div className="preview-pill">
@@ -274,18 +284,22 @@ function App() {
             <div>
               <p className="eyebrow">THE SERVICE WORKSPACE</p>
               <h1>
-                {!knownRoute
-                  ? 'A little off the menu.'
-                  : kitchen
-                    ? 'A calmer kitchen.'
-                    : route === '/orders/new'
-                      ? 'Something good starts here.'
-                      : 'Good food. Great service.'}
+                {staff
+                  ? 'Staff access.'
+                  : !knownRoute
+                    ? 'A little off the menu.'
+                    : kitchen
+                      ? 'A calmer kitchen.'
+                      : route === '/orders/new'
+                        ? 'Something good starts here.'
+                        : 'Good food. Great service.'}
               </h1>
               <p>
-                {kitchen
-                  ? 'A dedicated space for every station. Coming next.'
-                  : 'Choose from the seeded menu and place an order in the development database.'}
+                {staff
+                  ? 'Manage who can do what in your restaurant.'
+                  : kitchen
+                    ? 'A dedicated space for every station. Coming next.'
+                    : 'Choose from the seeded menu and place an order in the development database.'}
               </p>
             </div>
             <div className="heading-stamp">
@@ -297,7 +311,9 @@ function App() {
               </span>
             </div>
           </div>
-          {!knownRoute ? (
+          {staff ? (
+            <StaffWorkspace />
+          ) : !knownRoute ? (
             <section className="empty-route">
               <h2>We couldn’t find that page.</h2>
               <a href="#/menu" className="primary-button">
@@ -649,7 +665,7 @@ function App() {
           </footer>
         </main>
       </div>
-      {!kitchen && knownRoute && quantity > 0 && (
+      {!staff && !kitchen && knownRoute && quantity > 0 && (
         <button
           className="mobile-order-shortcut"
           onClick={() =>

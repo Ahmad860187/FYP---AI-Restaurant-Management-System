@@ -364,3 +364,93 @@ class OrderItemStatusEvent(Base):
         CheckConstraint("from_status IS NULL OR from_status <> to_status", name="status_changes"),
         Index("ix_order_item_status_events_item_time", "order_item_id", "changed_at"),
     )
+
+
+class StaffUser(Base):
+    __tablename__ = "staff_users"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    login: Mapped[str] = mapped_column(String(100), unique=True)
+    password_hash: Mapped[str] = mapped_column(Text)
+    active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    __table_args__ = (
+        CheckConstraint("login = lower(btrim(login)) AND login <> ''", name="login_normalized"),
+    )
+
+
+class StaffRole(Base):
+    __tablename__ = "staff_roles"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    name: Mapped[str] = mapped_column(String(80))
+    permissions: Mapped[list[str]] = mapped_column(ARRAY(String(50)), server_default=text("'{}'"))
+    version: Mapped[int] = mapped_column(Integer, server_default=text("1"))
+    __table_args__ = (
+        ForeignKeyConstraint(["restaurant_id"], ["restaurants.id"], ondelete="RESTRICT"),
+        UniqueConstraint("restaurant_id", "id"),
+        UniqueConstraint("restaurant_id", "name"),
+        CheckConstraint("btrim(name) <> ''", name="name_not_blank"),
+        CheckConstraint("version > 0", name="version_positive"),
+        CheckConstraint("array_position(permissions, NULL) IS NULL", name="permissions_no_nulls"),
+        CheckConstraint(
+            "permissions <@ ARRAY['discounts.apply','orders.void','payments.refund',"
+            "'menu.prices.update','reports.read','orders.read','orders.create',"
+            "'kitchen.read','kitchen.update']::varchar[]",
+            name="permissions_known",
+        ),
+    )
+
+
+class StaffMember(Base):
+    __tablename__ = "staff_memberships"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    role_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    is_owner: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    __table_args__ = (
+        ForeignKeyConstraint(["restaurant_id"], ["restaurants.id"], ondelete="RESTRICT"),
+        ForeignKeyConstraint(["user_id"], ["staff_users.id"], ondelete="RESTRICT"),
+        ForeignKeyConstraint(
+            ["restaurant_id", "role_id"],
+            ["staff_roles.restaurant_id", "staff_roles.id"],
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("restaurant_id", "user_id"),
+        CheckConstraint("is_owner OR role_id IS NOT NULL", name="role_required"),
+    )
+
+
+class StaffSession(Base):
+    __tablename__ = "staff_sessions"
+    digest: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    csrf: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = _created_at()
+    last_seen: Mapped[datetime] = _created_at()
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (ForeignKeyConstraint(["user_id"], ["staff_users.id"], ondelete="CASCADE"),)
+
+
+class StaffAudit(Base):
+    __tablename__ = "staff_access_events"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    action: Mapped[str] = mapped_column(String(80))
+    outcome: Mapped[str] = mapped_column(String(30))
+    target: Mapped[str | None] = mapped_column(String(100))
+    detail: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _created_at()
+    __table_args__ = (
+        ForeignKeyConstraint(["restaurant_id"], ["restaurants.id"], ondelete="RESTRICT"),
+        ForeignKeyConstraint(["actor_id"], ["staff_users.id"], ondelete="RESTRICT"),
+        Index("ix_staff_access_events_tenant_time", "restaurant_id", "created_at"),
+    )
+
+
+class StaffLoginLimit(Base):
+    __tablename__ = "staff_login_limits"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    attempts: Mapped[int] = mapped_column(Integer)
+    reset_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

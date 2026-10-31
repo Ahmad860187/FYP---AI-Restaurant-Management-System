@@ -13,9 +13,9 @@ Jira and GitHub — check them live; never copy them here.
 - **Product:** [working brief](../PROJECT_BRIEF.md) of the September 2026 Product Vision, [discovery process](../product/DISCOVERY_LOOP.md), [traceability notes](../TRACEABILITY.md).
 - **Technical decisions:** [ADR-0001](../architecture/ADR-0001-application-stack.md) (accepted: React/TypeScript PWA, FastAPI, PostgreSQL), [API contract](../api/README.md), [schema notes](../architecture/ordering-schema.md), [decision protocol](../architecture/DECISION_PROTOCOL.md).
 - **History:** [dated setup verification, 17 Oct 2026](SETUP_VERIFICATION.md) — historical evidence, not live status.
-- **Staff access proposal:** [ADR-0002](../architecture/ADR-0002-staff-access.md) and
-  [SCRUM-48 implementation plan](../design/SCRUM-48/PLAN.md). Check the ADR's approval
-  state before implementing authentication or changing the guest/staff boundary.
+- **Staff access decision:** [ADR-0002](../architecture/ADR-0002-staff-access.md) and
+  [SCRUM-48 implementation plan](../design/SCRUM-48/PLAN.md). Theana authorized implementation on the feature branch; independent team review
+  remains pending. See the ADR for the guest/staff boundary and pilot limitations.
 
 ## Things agents often get wrong
 

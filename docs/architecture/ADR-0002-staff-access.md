@@ -1,137 +1,109 @@
 # ADR-0002: Staff identity, sessions and restaurant permissions
 
-Status: Proposed (not accepted; no runtime implementation in this PR)
-Date: 2026-10-31
-Decision owner: Theana Mansour (proposal; team to confirm)
+Status: Accepted by Theana Mansour for implementation on the feature branch, 2026-10-31. Independent team review pending.
+Decision owner: Theana Mansour
 Jira: [SCRUM-48](https://fyp-ai-restaurant-manager.atlassian.net/browse/SCRUM-48)
-Reviewers: Sidra Smadi (schema/architecture), Ahmad Karnib (contract/frontend), Sleiman Koumaira (integration)
+Reviewers: Sidra Smadi (schema), Ahmad Karnib (contract/frontend), Sleiman Koumaira (integration)
 
-## Context and user need
+## Authorization and context
 
-SCRUM-48 requires owner-configurable permissions for discounts, voids, refunds,
-price changes and reports (AC1). Unauthorized attempts must be refused or
-escalated and recorded (AC2). Refusal is the proposed first implementation;
-manager escalation is not necessary to meet the ticket's alternative wording.
+Theana authorized choosing and implementing the design in chat on 2026-10-31:
+"lets make the decision me and you ... we implement it fully". This overrides
+the previous wait for a team decision for this feature branch. It does not
+represent the other reviewers' approval or authorize merging. Later team changes
+will revise this ADR and implementation.
 
-Inspection of main at `0b11b89`: no staff identity, session or authorization
-dependency exists. The six restaurant HTTP routes are unauthenticated. Discounts,
-voids, refunds, price editing and reports have no endpoints yet. This proposal
-does not claim these future workflows exist or that SCRUM-48 is complete.
-ADR-0001 and DECISION_PROTOCOL require a team decision before implementing auth.
-Detailed contract, matrix and acceptance coverage: [implementation plan](../design/SCRUM-48/PLAN.md).
+SCRUM-48 requires owner-configurable permission keys for discounts, voids,
+refunds, price changes and reports. Unauthorized attempts must be refused or
+escalated and recorded. We choose refusal; manager escalation is a future UX.
+Main at 0b11b89 had no staff identity or authorization. Guests must continue
+ordering without an account.
 
-## Decision criteria
+## Options and decision
 
-Hard requirements: backend-enforced default denial; restaurant-bound identity;
-owner-controlled grants; denied-attempt persistence; immediate access revocation;
-no paid identity service; no staff token in browser local storage; preserve a
-separate no-account guest path; testable with synthetic identities.
+| Option | Benefit | Cost | Decision |
+|---|---|---|---|
+| Opaque server-side sessions in PostgreSQL, HttpOnly cookie | Immediate revocation and live grants; fits the same-origin PWA | Database lookup and explicit CSRF controls | Chosen |
+| Short-lived bearer tokens plus refresh/revocation | Useful for third-party API clients | More refresh/key management; embedded roles become stale; immediate revocation still needs state | Rejected for this browser-only slice |
+| Development-only injected principal | Simple isolated tests | Cannot establish real identity or protect production requests | Tests only |
+| Defer access controls | No auth implementation work | Existing staff operations stay public | Rejected |
 
-Proposed preference weights, for team review BEFORE numerical scoring:
-maintainability/delivery 35, revocation and policy freshness 25, browser/security
-fit 25, operational cost 15. No weighted scores or benchmark results are claimed.
-Unknowns: owner bootstrap/recovery, idle session duration on kitchen screens,
-guest order authorization, report sensitivity and audit retention requirements.
+We chose sessions because PostgreSQL and a same-origin proxy already exist, no
+paid identity service is needed, and disabling accounts or changing grants must
+affect the next request. No numerical option scoring or performance benchmark is
+claimed.
 
-## Options considered
+## Implemented controls
 
-| Option | Benefits | Costs and failure modes |
-|---|---|---|
-| A: opaque server-side sessions in PostgreSQL, HttpOnly cookie | Logout/revocation without waiting for token expiry; live role lookup; same-origin PWA fits existing proxy | DB lookup; cookie requests need CSRF protection; must handle session expiry during service |
-| B: signed short-lived bearer access tokens plus server-side refresh/revocation | Fits third-party clients and OAuth scopes | Token expiry/refresh/key management; embedded roles become stale; immediate revocation still needs server state; browser storage must be designed |
-| Simpler baseline: development-only injected principal | Useful for isolated authorization tests, no login dependencies | Not trustworthy identity; cannot satisfy live AC1/AC2; must never enable on public routes or call it authentication |
-| Defer | No speculative schema or dependencies | Existing staff operations remain unprotected; no real restaurant deployment |
+- Argon2id passwords through pinned argon2-cffi 25.1.0, 19 MiB memory, two passes,
+  one lane. Generic login failures and PostgreSQL atomic 15-minute login/host
+  throttles. Hashes and secrets are never returned by administration APIs.
+- Random 256-bit opaque session token; only SHA-256 digest stored. Login rotates
+  the presented session. Twelve-hour absolute and thirty-minute idle expiry.
+  Password changes/recovery revoke all sessions for the user; logout deletes the
+  current session. There is no JWT or browser local-storage staff credential.
+- Production cookie `__Host-mezan_session`, Secure, HttpOnly, SameSite=Lax,
+  Path=/, no Domain. Explicit APP_ENV=development uses `mezan_dev_session` for
+  local HTTP. Deployments must set APP_ENV and STAFF_ALLOWED_ORIGINS explicitly.
+- Session-bound synchronizer CSRF token and exact allowed Origin on mutations;
+  login requires an allowed Origin. CSRF value is kept in memory in the frontend.
+- Restaurant membership and grants are resolved on each request. Owners have all
+  known permissions; unknown keys deny. Ownership is separate from role grants.
+  Only owners administer roles/accounts. API membership changes cannot change or
+  disable owners. Bootstrap refuses an existing owner or elevation of an existing
+  login. Operator password recovery does not change ownership.
+- Manager, Waiter, Cashier and Kitchen roles start with operational grants and no
+  sensitive grants. Owners edit permission lists using versioned updates; stale
+  updates fail with 409. Mutation checks and administration serialize on the same
+  restaurant row before reading grants, avoiding stale in-flight write authority.
+- Denied authorization, anonymous authentication, credential and CSRF attempts
+  persist through a separate transaction after rollback. If persistence fails,
+  return generic 503 and refuse. Successful grant/account/price/report operations
+  record their event in the business transaction. Events contain safe action/ID
+  metadata, never passwords, tokens, request bodies or raw IPs. Host throttle keys
+  are hashed. Anonymous/foreign-tenant events are operator-visible, not exposed
+  to an unrelated restaurant owner.
+- Guest menu and order creation stay public and accept no sensitive financial
+  authority. Reading an order requires staff orders.read or that order's original
+  unpredictable Idempotency-Key in the Order-Receipt-Key header. IDs alone grant
+  nothing. Keys must never appear in URLs or logs. Kitchen reads/updates require
+  kitchen.read/kitchen.update. No station/customer data is public for tests.
+- Price changes preserve price history; order prices remain snapshots. Reports
+  provide a factual order count. Discount/void/refund permission keys are fully
+  configurable, but their business workflows do not exist on main and are not
+  fabricated by this ticket. Future routes must depend on require(exact_key)
+  before mutation and use the same transactional success audit pattern.
 
-## Evidence and experiments
+## Tenant boundary and limitations
 
-Official sources read 2026-10-31; these inform a proposal, not team approval:
+Theana's decision accepts application-enforced tenant filtering and composite
+restaurant/role foreign keys for this synthetic implementation. RLS is not
+implemented. Review RLS, table-link/guest abuse controls, audit retention and
+operational password handling before a real multi-restaurant pilot. This is an
+explicit boundary, not a claim of database-policy isolation.
 
-- [FastAPI scopes](https://fastapi.tiangolo.com/advanced/security/oauth2-scopes/):
-  centralized dependency checks can enforce required permissions. OAuth2 scopes
-  are an alternative; choosing action names does not require choosing JWT.
-- [OWASP authorization](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html):
-  least privilege, default denial, per-request checks, safe failure and testing.
-- [OWASP sessions](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html):
-  cookie attributes and lifecycle controls. HttpOnly does not eliminate CSRF.
-- [OWASP CSRF](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html):
-  explicit CSRF defenses for cookie-authenticated mutations.
-- [OWASP password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html):
-  salted adaptive hashing; Argon2id recommended, parameters require measurement.
+Events are append-only through application routes; this is not protection against
+a privileged database administrator. No tamper-proof log is claimed. Login limits
+and expired sessions currently require operator housekeeping; add retention jobs
+when deployment operations are designed. No sensitive offline actions are enabled.
+The owner UI refreshes grants manually; backend authority always uses current data.
 
-No auth proof of concept, performance benchmark, dependency installation or
-security validation has been performed. Existing tests cannot validate this design.
+Migration 0048 follows 0001 without editing it. Recipe PRs #20/#21 were unmerged
+at implementation time. If their 0002 migration merges first, reconcile heads with
+an explicit merge migration before integrating this PR; do not rewrite an applied
+migration. Never downgrade live audit records without a retention/export decision.
 
-## Recommendation
+## Evidence and review
 
-Recommend A with medium confidence: one browser PWA and PostgreSQL already exist;
-immediate logout, disabled membership and permission changes should take effect
-on the next request. Propose Argon2id through a maintained library after checking
-compatibility and pinning its version; never implement password hashing ourselves.
+[Implementation and runbook](../design/SCRUM-48/PLAN.md) describes setup and tests.
+Security references used in design:
+[OWASP authorization](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html),
+[sessions](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html),
+[CSRF](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html),
+[password storage](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html).
+Passing tests do not replace independent security review. No deployment, paid
+service, repository-policy change, team approval or completed financial workflow
+is claimed.
 
-Proposed controls to approve as one coherent design:
-
-1. Generate a random opaque session token (at least 256 bits); store only its
-   digest, user ID, creation/last-use/expiry/revocation timestamps. Rotate at login.
-2. Production cookie `__Host-mezan_session`: Secure, HttpOnly, SameSite=Lax,
-   Path=/, no Domain. Explicit loopback-only HTTP development configuration uses
-   a different cookie name; no silent production downgrade.
-3. Synchronizer CSRF token bound to the session plus exact Origin validation on
-   cookie-authenticated mutations. Protect login against login-CSRF with exact
-   Origin checks and JSON-only requests. CORS is not authorization.
-4. Proposed absolute expiry 12 hours, idle expiry 30 minutes; team must confirm
-   usability. Login throttling, generic credential errors and audited logout.
-   No public staff signup; bootstrap via a one-time local operator command with
-   interactive secret entry, no committed/default password. Recovery stays local
-   and revokes existing sessions; validate usability before a real pilot.
-5. Resolve membership and grants on each request. Client role names, table
-   labels, hidden controls or restaurant IDs never establish authority.
-6. Only the owner membership administers permission grants or staff membership.
-   No owner wildcard over unknown future permission names. Owners get all known
-   operational permissions; owner status is separate and cannot be granted by
-   an ordinary role update. Other roles start with no sensitive grants.
-7. Refuse unauthorized actions with the existing error envelope; record an event
-   before responding. Denial events commit through a separate short transaction
-   so rolling back the failed business action does not erase the record.
-8. If audit persistence fails, deny the action and return a generic 503; emit an
-   operational error without request secrets. Do not claim the attempt was saved.
-
-## Security, privacy and product consequences
-
-All new restaurant-owned tables need direct restaurant FKs and composite tenant
-FKs. ADR-0001's login trigger also requires an explicit RLS decision: propose
-application-enforced tenant filtering with composite FKs for the synthetic first
-slice, with cross-tenant tests; require RLS review before a multi-restaurant pilot.
-The team must explicitly accept this boundary, not silently defer the trigger.
-Permission edits and membership changes require the same owner-row lock;
-the last active owner cannot be removed or disabled, including concurrent edits.
-Do not record passwords, tokens, request bodies, customer details or raw IPs in
-permission events. Role-change events record safe before/after permission keys.
-Append-only application access is proposed; hash-chain tamper evidence is NOT
-promised. Retention/export need an agreed policy before a real pilot.
-
-No authenticated staff action may be retried automatically after login without
-reviewing whether it already succeeded. Sensitive offline actions are refused.
-Public guest menu/order routes need their own bounded policy; existing arbitrary
-order-ID reads must not remain public merely to preserve a demo. Staff and guest
-credentials cannot be interchangeable. See the route boundary in the plan.
-
-Schema must coexist with the recipe PRs: do not edit migration 0001 or reserve
-an already-used migration revision. Choose the next revision after refreshing
-main at implementation time. Rollback requires reverting route/UI integration
-before removing the new tables; never remove live audit data without policy.
-No deployments, paid services, repository policy changes or real data are authorized.
-
-## Human approval
-
-Not approved. A draft PR or passing CI does not accept this ADR.
-The team must explicitly confirm: option A vs B; membership/owner rules and default
-grants; refusal without escalation; session durations/bootstrap; guest-route
-boundary and initial tenant/RLS controls. Sidra reviews schema, Ahmad reviews the API/guest migration, Sleiman
-reviews integration evidence. Record the decision, participants and date here
-before runtime work starts. Reviewer suggestions remain proposals until recorded.
-
-## Revisit triggers
-
-External API clients or SSO; more than one backend deployment/origin; owner
-recovery not workable for a pilot; session lookup performance measured as a
-bottleneck; privileged offline operation; new report or regulatory requirements.
+Revisit when adding third-party clients, offline staff actions, financial
+settlement workflows, multiple restaurant deployments or different session needs.
