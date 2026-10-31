@@ -175,6 +175,6 @@ test('Arabic ticket counts, takeaway and allergen lists use consistent localized
   })
   render(<KitchenWorkspace />)
   expect(await screen.findByText('سفري')).toBeVisible()
-  expect(screen.getByText('مسببات الحساسية: Sesame، Wheat')).toBeVisible()
+  expect(screen.getByText('مسببات الحساسية: Sesame وWheat')).toBeVisible()
   expect(screen.queryByText(/SCRUM-/)).not.toBeInTheDocument()
 })
