@@ -1,3 +1,4 @@
+import { KitchenWorkspace } from './components/KitchenWorkspace'
 import { StaffWorkspace } from './components/StaffWorkspace'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ApiFailure, getMenu, postOrder } from './api/restaurant'
@@ -298,7 +299,7 @@ function App() {
                 {staff
                   ? 'Manage who can do what in your restaurant.'
                   : kitchen
-                    ? 'A dedicated space for every station. Coming next.'
+                    ? 'Station tickets, live updates and one-touch preparation.'
                     : 'Choose from the seeded menu and place an order in the development database.'}
               </p>
             </div>
@@ -321,33 +322,7 @@ function App() {
               </a>
             </section>
           ) : kitchen ? (
-            <section className="kitchen-placeholder">
-              <div className="kitchen-icon">
-                <Icon name="kitchen" size={52} />
-              </div>
-              <p className="eyebrow">THE NEXT COURSE</p>
-              <h2>Your kitchen, in sync.</h2>
-              <p>
-                Clear tickets. The right station. One focused view.
-                <br />
-                This space is reserved for the kitchen workflow.
-              </p>
-              <div
-                className="station-preview"
-                aria-label="Planned kitchen stations"
-              >
-                <span>Cold kitchen</span>
-                <span>Hot kitchen</span>
-                <span>Bar</span>
-              </div>
-              <p className="small muted">
-                Kitchen tickets and live dispatch are not connected in this
-                preview.
-              </p>
-              <a href="#/menu" className="text-link">
-                Explore the menu <Icon name="arrow" size={17} />
-              </a>
-            </section>
+            <KitchenWorkspace />
           ) : (
             <div className="service-layout">
               <section className="menu-section" aria-labelledby="menu-heading">

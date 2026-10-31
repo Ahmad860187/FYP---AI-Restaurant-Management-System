@@ -134,6 +134,14 @@ See the [staff runbook](docs/design/SCRUM-48/PLAN.md) for password recovery, the
 sensitive-action scope, guest receipt authorization and deployment requirements.
 Set explicit STAFF_ALLOWED_ORIGINS and non-development APP_ENV when deploying.
 
+## Kitchen display
+
+Open `/#/kitchen` after staff sign-in, then select a station. Tickets update live;
+large buttons advance items from queued to cooking, ready and served. Notes and
+allergen snapshots stay visible. A failed refresh or offline connection pauses
+actions. The initial live broadcaster supports one backend process, per ADR-0001.
+See [kitchen acceptance and device checks](docs/collaboration/KITCHEN_WORKFLOW.md).
+
 ## Verify changes
 
 Backend (the schema tests need PostgreSQL; they are **skipped** without `TEST_DATABASE_URL`

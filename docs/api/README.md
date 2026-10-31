@@ -2,7 +2,7 @@
 
 Jira: [SCRUM-129](https://fyp-ai-restaurant-manager.atlassian.net/browse/SCRUM-129) · Owner: Ahmad Karnib · Architecture: [ADR-0001](../architecture/ADR-0001-application-stack.md) (Accepted)
 
-Status: **merged in PR #12**. SCRUM-130 implements the six HTTP routes against the merged SCRUM-128 PostgreSQL schema; implementation and verification notes are in [backend/SCRUM-130-DRAFT.md](../../backend/SCRUM-130-DRAFT.md). The WebSocket transport remains outside that implementation.
+Status: **merged in PR #12**. SCRUM-130 implements the six HTTP routes against the merged SCRUM-128 PostgreSQL schema; implementation and verification notes are in [backend/SCRUM-130-DRAFT.md](../../backend/SCRUM-130-DRAFT.md). The kitchen workflow branch implements the authenticated WebSocket transport; see [kitchen integration](../collaboration/KITCHEN_WORKFLOW.md).
 
 ## Files
 
@@ -103,7 +103,7 @@ Idempotency-Key: 6f1c2a3e-8a4b-4c1d-9e2f-0a1b2c3d4e5f
 - `ticket.created`: a new ticket (with its lines) for this station.
 - `order_line.status_changed`: one line changed status.
 
-Events are **notifications only**. REST and the database are the source of truth: after connecting or reconnecting, a screen must reload `GET …/stations/{station_id}/queue`, so a missed message never loses an order (ADR-0001 flow rules). Sprint 1 runs one backend process; multi-process broadcasting is a later decision. The WebSocket route itself is not part of this PR.
+Events are **notifications only**. REST and the database are the source of truth: after connecting or reconnecting, a screen must reload `GET …/stations/{station_id}/queue`, so a missed message never loses an order (ADR-0001 flow rules). Sprint 1 runs one backend process; multi-process broadcasting is a later decision. The kitchen workflow implements this route with a single-process broadcaster. The browser additionally reconciles REST every second and reloads on reconnect. Staff session, exact Origin, kitchen.read and tenant/station checks protect the handshake; live access is rechecked each second. See [implementation and acceptance notes](../collaboration/KITCHEN_WORKFLOW.md).
 
 ## Impact on other tickets
 
@@ -114,4 +114,4 @@ Events are **notifications only**. REST and the database are the source of truth
 
 ## Not covered yet
 
-Authentication and roles (needs an ADR) · Arabic menu content (UI translation is frontend i18n) · modifiers and modifier groups · tax, service charge, discounts · LBP rounding and exchange rates · payments · pickup and delivery · order cancellation and voids · offline kitchen dispatch (H6b, deferred) · pagination and rate limits.
+Production audit retention and PostgreSQL RLS (see ADR-0002) · Arabic menu content (UI translation is frontend i18n) · modifiers and modifier groups · tax, service charge, discounts · LBP rounding and exchange rates · payments · pickup and delivery · order cancellation and voids · offline kitchen dispatch (H6b, deferred) · pagination and rate limits.

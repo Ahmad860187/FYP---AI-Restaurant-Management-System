@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 
-from app import ordering
+from app import kitchen_live, ordering
 from app.dependencies import DatabaseSession
 from app.errors import error_responses
 from app.schemas.kitchen import LineStatusChange, LineStatusUpdate, Station, StationQueue
@@ -71,4 +71,7 @@ def update_line_status(
     409 `invalid_status_transition` for any other jump.
     404 `restaurant_not_found` or `order_line_not_found`.
     """
-    return ordering.update_line_status(session, restaurant_id, order_line_id, update)
+    result = ordering.update_line_status(session, restaurant_id, order_line_id, update)
+    session.commit()
+    kitchen_live.line_changed(session, restaurant_id, result)
+    return result

@@ -324,12 +324,10 @@ describe('menu and order workspace', () => {
     )
   })
 
-  it('renders the kitchen placeholder and recovers from unknown routes', () => {
+  it('renders the kitchen workspace and recovers from unknown routes', () => {
     window.location.hash = '/kitchen'
     const { unmount } = render(<App />)
-    expect(
-      screen.getByRole('heading', { name: 'Your kitchen, in sync.' }),
-    ).toBeInTheDocument()
+    expect(screen.getByText('Connecting to your kitchen…')).toBeInTheDocument()
     unmount()
     window.location.hash = '/missing'
     render(<App />)

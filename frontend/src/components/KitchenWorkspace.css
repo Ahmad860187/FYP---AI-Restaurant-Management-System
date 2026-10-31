@@ -1,0 +1,136 @@
+.kitchen-workspace {
+  display: grid;
+  gap: 22px;
+  color: #183c31;
+}
+.kitchen-controls {
+  display: flex;
+  align-items: end;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.kitchen-controls label {
+  display: grid;
+  gap: 8px;
+  font-weight: 700;
+}
+.kitchen-controls select,
+.kitchen-controls button {
+  min-height: 52px;
+  min-height: max(52px, 12mm);
+  padding: 12px 18px;
+  font: inherit;
+  border: 1px solid #9bad9b;
+  border-radius: 8px;
+  background: #fffefa;
+}
+.kitchen-connection {
+  padding: 14px;
+  border-radius: 8px;
+  background: #e4ecdf;
+}
+.kitchen-queue-heading {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+.kitchen-queue-heading h2 {
+  font-size: 30px;
+  margin: 0;
+}
+.kitchen-tickets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr));
+  gap: 22px;
+  align-items: start;
+}
+.kitchen-ticket {
+  background: #fffefa;
+  border: 2px solid #b5c4af;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.kitchen-ticket header {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  padding: 18px;
+  background: #e7ecdf;
+  flex-wrap: wrap;
+}
+.kitchen-ticket h3 {
+  font-size: 32px;
+  margin: 0;
+}
+.kitchen-ticket header strong {
+  font-size: 24px;
+}
+.kitchen-ticket time {
+  margin-left: auto;
+}
+.kitchen-line {
+  padding: 22px;
+  border-top: 1px solid #d5dfce;
+  display: grid;
+  gap: 18px;
+}
+.kitchen-line h4 {
+  font-size: 28px;
+  line-height: 1.3;
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
+}
+.kitchen-state {
+  font-size: 18px;
+  font-weight: 700;
+}
+.kitchen-line button {
+  min-height: 64px;
+  min-width: 12mm;
+  padding: 16px;
+  background: #224e3c;
+  color: #fff;
+  border: 0;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 22px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.kitchen-line button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.kitchen-line.state-ready {
+  border-left: 7px solid #718144;
+}
+.kitchen-line.state-preparing {
+  border-left: 7px solid #ad6e2e;
+}
+.kitchen-notes,
+.kitchen-allergens {
+  font-size: 22px;
+  line-height: 1.4;
+  margin: 12px 0 0;
+}
+.kitchen-allergens {
+  background: #fff0cf;
+  color: #5e3900;
+  padding: 10px;
+  border-radius: 5px;
+  font-weight: 700;
+}
+.kitchen-notice {
+  background: #fffefa;
+  padding: 30px;
+  border: 1px solid #ccd6c5;
+  border-radius: 12px;
+}
+.kitchen-error {
+  background: #fbe8e3;
+  color: #7a261d;
+  padding: 18px;
+  font-size: 20px;
+  border-radius: 8px;
+}
