@@ -1,5 +1,8 @@
 # SCRUM-132 — Sprint 1 menu-to-order demo and verification
 
+This is the original Sprint 1 walkthrough. Its implementation limits describe
+that milestone; see [README.md](../../README.md) for current staff and kitchen features.
+
 This walkthrough uses only the synthetic `Demo Restaurant` seed. Run it against a
 local development stack, never a real restaurant or shared production database.
 
@@ -37,7 +40,7 @@ If the smoke check fails, inspect `docker compose logs backend` and confirm
 the migration and seed steps completed. It must be run inside the backend
 container, which has the same `DATABASE_URL` as the API.
 
-## UI demo (human verification)
+## UI walkthrough
 
 1. Open `http://localhost:5173/#/menu`. Confirm eight seeded dishes load,
    including the unavailable Pistachio cloud (its Add button is disabled).
@@ -84,5 +87,5 @@ README. Record observed commands and results in the SCRUM-132 PR.
 
 Sleiman should run the clean setup, smoke check and UI walkthrough on his
 machine, record the observed results, then open a Jira-linked PR for an
-independent human review. A passing local test alone does not mark SCRUM-132
+teammate review. A passing local test alone does not mark SCRUM-132
 Done or authorize merging.

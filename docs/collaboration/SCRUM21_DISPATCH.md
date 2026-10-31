@@ -1,6 +1,6 @@
 # SCRUM-21 — committed station dispatch
 
-Owner: Sleiman Koumaira (`koumaira`). Theana explicitly requested this work.
+Owner: Sleiman Koumaira (`koumaira`).
 
 Uses ADR-0001's single-process WebSocket notification contract with authenticated
 restaurant/station rooms, exact Origin checks, bounded queues and live access

@@ -1,19 +1,16 @@
 # ADR-0002: Staff identity, sessions and restaurant permissions
 
-Status: Accepted by the full team, as confirmed by Theana Mansour in chat on 2026-10-31. Independent implementation review remains pending.
+Status: Accepted by the team on 2026-10-31, as confirmed by Theana Mansour. Implementation requires a separate PR review.
 Decision owner: Theana Mansour
 Jira: [SCRUM-48](https://fyp-ai-restaurant-manager.atlassian.net/browse/SCRUM-48)
 Reviewers: Sidra Smadi (schema), Ahmad Karnib (contract/frontend), Sleiman Koumaira (integration)
 
-## Authorization and context
+## Context
 
-Theana authorized choosing and implementing the design in chat on 2026-10-31:
-"lets make the decision me and you ... we implement it fully". This overrides
-the previous wait for a team decision for this feature branch. It does not
-represent the other reviewers' approval or authorize merging. Theana subsequently
-confirmed on 2026-10-31 that the full team approved the design ("we all approved").
-This records her confirmation; individual approval times were not provided.
-Later team changes will revise this ADR and implementation.
+Theana confirmed team agreement on this design on 2026-10-31.
+Design acceptance and implementation review are separate steps. Review the
+implementation through the normal PR process before merging. Record later
+design changes in this ADR.
 
 SCRUM-48 requires owner-configurable permission keys for discounts, voids,
 refunds, price changes and reports. Unauthorized attempts must be refused or

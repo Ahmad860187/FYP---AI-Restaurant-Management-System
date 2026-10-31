@@ -1,10 +1,8 @@
 # Kitchen workflow: SCRUM-21, SCRUM-36 and SCRUM-37
 
-Owner in Jira: Sleiman Koumaira. Implementation requested explicitly by Theana
-Mansour in chat on 2026-10-31. This authorizes work on these tickets without
-reassigning them or changing Sleiman's branches. The implementation is split into SCRUM-21 dispatch, SCRUM-36 display and
-SCRUM-37 actions. Merge SCRUM-48 first, then those branches in that order.
-Each PR targets main; review against its preceding dependency branch.
+Owner: Sleiman Koumaira. This guide covers station dispatch (SCRUM-21),
+the kitchen display (SCRUM-36) and status actions (SCRUM-37). Staff access
+(SCRUM-48) is a prerequisite.
 
 ## Choices and behavior
 
@@ -56,7 +54,7 @@ Grant kitchen.read and kitchen.update to a synthetic Kitchen account as needed;
 open /#/kitchen and select a station. Keep the backend at one worker under this
 ADR. Vite proxies /ws with WebSocket support as well as the existing /api proxy.
 
-Run all checks in AGENTS.md. The browser suite now includes kitchen.e2e.ts: it
+Run all checks in [README.md](../../README.md#verify-changes). The browser suite now includes kitchen.e2e.ts: it
 signs in, selects Cold mezze, submits a mixed-station guest order, measures dispatch,
 checks target dimensions/notes/allergens, recovers from offline, advances the cold
 line to served and confirms the grill line remains queued. Its JSON attachment
@@ -74,8 +72,7 @@ physical controls and two-metre name readability on the intended kitchen display
   ruff format/check passed.
 - Frontend: 18 unit tests passed; generated API check, formatting, lint and build
   passed. Local Node 25.9.0 emits engine warnings; CI uses declared Node 24.22.0.
-- Browser: all six runs passed in Chrome (three tests repeated twice), including
-  dispatch measurements of see the latest browser dispatch.json artifacts. Primary status target: 514 x 64 CSS px.
+- Browser: all six runs passed in Chrome (three tests repeated twice), with dispatch timings recorded in the browser `dispatch.json` artifacts. Primary status target: 514 x 64 CSS px.
 - Root governance: 29 tests passed; git diff --check passed.
 - Initial browser station-selector locator was corrected. Repeated local sign-ins
   later reached the intended throttle; only scrum_split_preview's synthetic login

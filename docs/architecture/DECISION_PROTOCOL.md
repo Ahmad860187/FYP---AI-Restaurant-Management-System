@@ -1,37 +1,36 @@
-# Evidence-first decision protocol
+# Technical decisions
 
-## Why
+Use an architecture decision record (ADR) for changes that affect several parts
+of the system or would be difficult to reverse. Examples include the application
+stack, database, authentication, offline support, payments and deployment.
 
-Our agents may research and recommend solutions, but cannot determine the "best" architecture without concrete requirements and empirical trade-offs. Jira SCRUM-126 begins the application-architecture decision; current technology choices are unapproved.
+Routine implementation choices can stay in the Jira ticket or PR description.
 
-## Classify the decision
+## Propose a decision
 
-- **Local/reversible** (naming, routine implementation under established conventions): task owner can decide and document briefly.
-- **Cross-component or long-lived** (stack, database, tenancy, offline consistency model, AI architecture, cloud, auth, payment design): draft an ADR; require at least one independent reviewer and explicit team decision before implementation.
-- **Consequential** (production deployment, paid services, real data, integrations, customer-facing pricing/promotion, external communications): obtain specific human authorization and security/privacy review.
+1. Describe the problem, requirements and limits. Link the Jira ticket and relevant
+   product requirements.
+2. Compare practical options, including a simpler approach where possible. Explain
+   the cost, maintenance, security and compatibility trade-offs.
+3. Support the comparison with documentation, test results or a small prototype.
+   Separate measured results from assumptions and list unanswered questions.
+4. Write the recommendation using [ADR_TEMPLATE.md](ADR_TEMPLATE.md). Name the
+   decision owner and explain when the decision should be reconsidered.
 
-## Research sequence
+## Review and agree
 
-1. Frame user problem, measurable requirements, exclusions and business assumptions; link Jira and product-vision source sections.
-2. Name at least two credible technology alternatives plus a simpler option when available. Include "not yet" when it avoids premature commitment.
-3. Propose criteria **before** scoring. Typical dimensions: domain correctness, offline capabilities, developer productivity, maintainability, security/tenant isolation, scalability, hosting cost, team familiarity, vendor lock-in and deployment risk.
-4. Separate hard gates from scored preferences. Never trade away a necessary requirement for a high score elsewhere. Explain and justify weights; change them only with a reason.
-5. Collect attributable evidence (official documentation, compatibility checks, benchmarks with methodology, small spikes, team capability, cost estimates). List assumptions and missing evidence.
-6. Run a bounded proof of concept when alternatives have uncertain decisive risks; attach code/tests/results.
-7. Produce an ADR using ADR_TEMPLATE.md: recommendation, consequences, rejected options, confidence, decision owner and reevaluation triggers.
-8. Human review and approval. Approved ADRs constrain subsequent work; a new ADR can supersede one with clear migration costs and evidence.
+A teammate reviews the proposal. The team agrees on changes that affect shared
+architecture, scope or costs. Record the decision, date, reviewers and remaining
+risks in the ADR before implementing the change.
 
-## SCRUM-126 research tasks to propose, not decide yet
+Deployments, paid services, new integrations and use of personal data also require
+the team's agreement and the relevant security and privacy checks.
 
-- Web/guest UI vs staff/kitchen interfaces; accessibility, device choices and offline requirements.
-- Backend architecture and API contracts; real-time dispatch and order correctness.
-- Storage consistency, migrations, financial precision, tenant isolation and auditing.
-- Offline reconciliation boundaries for limited critical operations.
-- AI methods: deterministic analytics vs forecasting/LLMs; data provenance and approval.
-- Deployment, observability, security, cost and actual team skill constraints.
+## Keep the record current
 
-## What good evidence looks like
+Follow accepted ADRs during development. If requirements change, propose an update
+or a replacement ADR and explain the migration work. Keep earlier decisions linked
+so the team can understand why the design changed.
 
-Avoid untestable statements like "X is most scalable." State expected workload, test method, observed results, cost model and applicability. Compare using the same workload, document versions and resource limits, and admit missing data.
-
-No stack is selected by this document.
+Use [ADR-0001](ADR-0001-application-stack.md) for the accepted application stack and
+offline scope. Each ADR records its own status; this guide does not select a stack.
