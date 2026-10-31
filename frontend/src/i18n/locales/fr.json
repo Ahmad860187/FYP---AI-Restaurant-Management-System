@@ -151,7 +151,7 @@
     "refreshAccess": "Actualiser les accès",
     "fullscreenError": "Le plein écran est indisponible.",
     "fullscreen": "Basculer en plein écran",
-    "readOnly": "Affichage du poste · Actions disponibles avec SCRUM-37.",
+    "readOnly": "Lecture seule. Les changements de statut ne sont pas disponibles dans cette vue.",
     "noStations": "Aucun poste n’est configuré.",
     "caughtUp": "Tout est à jour",
     "automatic": "Les nouvelles commandes apparaîtront automatiquement ici.",
@@ -247,6 +247,8 @@
     "saving": "Enregistrement…",
     "viewOnly": "Lecture seule. Le propriétaire peut autoriser les mises à jour cuisine.",
     "recorded": "{{name}} : {{status}}. Heure enregistrée.",
-    "failed": "Action non confirmée. Actualisez avant de réessayer."
+    "failed": "Action non confirmée. Actualisez avant de réessayer.",
+    "invalidTransition": "Le statut de cet article a changé. Actualisez avant de réessayer.",
+    "permissionDenied": "Vous n’avez plus l’autorisation de modifier les articles en cuisine."
   }
 }

@@ -8,6 +8,7 @@ import {
 } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import i18n from '../i18n'
+import { ApiFailure } from '../api/restaurant'
 import {
   KitchenWorkspace,
   QUEUE_FRESHNESS_MS,
@@ -127,6 +128,33 @@ test('going offline pauses status actions', async () => {
   expect(api.advanceLine).not.toHaveBeenCalled()
 })
 
+test.each([
+  ['ar', 'بدء الطهي', 'تغيرت حالة هذا الصنف. حدّث قبل المحاولة مجدداً.'],
+  [
+    'fr',
+    'Commencer la cuisson',
+    'Le statut de cet article a changé. Actualisez avant de réessayer.',
+  ],
+])(
+  'status transition failures use the chosen %s language',
+  async (language, button, message) => {
+    await i18n.changeLanguage(language)
+    api.advanceLine.mockRejectedValue(
+      new ApiFailure(
+        409,
+        'invalid_status_transition',
+        'Raw English server message',
+      ),
+    )
+    render(<KitchenWorkspace />)
+    fireEvent.click(await screen.findByRole('button', { name: button }))
+    expect(await screen.findByText(message)).toBeVisible()
+    expect(
+      screen.queryByText('Raw English server message'),
+    ).not.toBeInTheDocument()
+  },
+)
+
 test('a hanging queue expires while online, times out, and recovers without accepting a late result', async () => {
   vi.useFakeTimers()
   let late: ((value: ReturnType<typeof queue>) => void) | undefined
@@ -199,4 +227,28 @@ test('kitchen labels and ticket times follow the selected Arabic or French inter
   expect(screen.getByText('Allergènes : Sesame')).toBeVisible()
   expect(document.documentElement.dir).toBe('ltr')
   expect(formatTime).toHaveBeenCalledWith('fr')
+})
+
+test('Arabic ticket counts, takeaway and allergen lists use consistent localized wording', async () => {
+  await i18n.changeLanguage('ar')
+  const labels = [
+    [0, 'الأقدم أولًا · لا طلبات مفتوحة'],
+    [1, 'الأقدم أولًا · طلب مفتوح واحد'],
+    [2, 'الأقدم أولًا · طلبان مفتوحان'],
+    [3, 'الأقدم أولًا · 3 طلبات مفتوحة'],
+    [11, 'الأقدم أولًا · 11 طلبًا مفتوحًا'],
+    [100, 'الأقدم أولًا · 100 طلب مفتوح'],
+  ] as const
+  for (const [count, expected] of labels)
+    expect(i18n.t('kitchenDisplay.openTickets', { count })).toBe(expected)
+  api.getQueue.mockImplementation(async (station) => {
+    const result = queue(station)
+    Object.assign(result.tickets[0], { channel: 'takeaway', table_label: null })
+    result.tickets[0].lines[0].allergens = ['Sesame', 'Wheat']
+    return result
+  })
+  render(<KitchenWorkspace />)
+  expect(await screen.findByText('سفري')).toBeVisible()
+  expect(screen.getByText('مسببات الحساسية: Sesame وWheat')).toBeVisible()
+  expect(screen.queryByText(/SCRUM-/)).not.toBeInTheDocument()
 })

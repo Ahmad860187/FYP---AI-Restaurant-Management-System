@@ -1,3 +1,4 @@
+import { formatList } from '../domain/menu'
 import { useTranslation } from 'react-i18next'
 import { useEffect, useRef, useState } from 'react'
 import { ApiFailure } from '../api/restaurant'
@@ -226,7 +227,11 @@ export function KitchenWorkspace() {
     } catch (e) {
       if (selected.current === currentStation) {
         setActionError(
-          e instanceof Error ? e.message : t('kitchenActions.failed'),
+          e instanceof ApiFailure && e.code === 'invalid_status_transition'
+            ? t('kitchenActions.invalidTransition')
+            : e instanceof ApiFailure && e.code === 'permission_denied'
+              ? t('kitchenActions.permissionDenied')
+              : t('kitchenActions.failed'),
         )
         setFresh(false)
       }
@@ -384,7 +389,10 @@ export function KitchenWorkspace() {
                       {(line.allergens || []).length > 0 && (
                         <p className="kitchen-allergens">
                           {t('kitchenDisplay.allergens', {
-                            allergens: (line.allergens || []).join(', '),
+                            allergens: formatList(
+                              line.allergens || [],
+                              language,
+                            ),
                           })}
                         </p>
                       )}
