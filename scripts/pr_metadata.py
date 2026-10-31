@@ -18,7 +18,7 @@ SUMMARY_LINE = re.compile(
 
 def without_comments(text: str) -> str:
     # Guidance in the PR template is HTML-commented, not evidence of completed fields.
-    return re.sub(r"<!--[\s\S]*?-->", "", text or "")
+    return re.sub(r"<!--[\s\S]*?-->", "", (text or "").replace("\r\n", "\n"))
 
 
 def section(body: str, heading: str) -> str | None:
@@ -46,7 +46,8 @@ def validate(title: str, body: str, base: str) -> list[str]:
     keys = set(JIRA_KEY.findall(title or ""))
     if len(keys) != 1:
         errors.append("PR title must mention exactly one Jira issue key such as SCRUM-126.")
-    body = body or ""
+    # GitHub's browser editor can save CRLF; validate the same lines as LF input.
+    body = (body or "").replace("\r\n", "\n")
     declarations = re.findall(r"(?m)^Jira:\s*(SCRUM-[1-9][0-9]*)\s*$", body)
     if len(declarations) != 1:
         errors.append("PR description needs exactly one Jira: SCRUM-N line.")
