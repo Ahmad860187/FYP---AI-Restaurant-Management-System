@@ -1,7 +1,16 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, expect, test, vi } from 'vitest'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { StaffWorkspace } from './StaffWorkspace'
 import { ApiFailure } from '../api/restaurant'
+import i18n from '../i18n'
+
+afterEach(cleanup)
 
 const api = vi.hoisted(() => ({
   restoreSession: vi.fn(),
@@ -16,13 +25,31 @@ const session = {
   csrf_token: 'csrf',
   restaurants: ['test'],
 }
-beforeEach(() => {
+beforeEach(async () => {
+  await i18n.changeLanguage('en')
   vi.clearAllMocks()
   api.restoreSession.mockRejectedValue(
     new ApiFailure(401, 'authentication_required', 'Sign in.'),
   )
   api.signIn.mockResolvedValue(session)
 })
+
+test.each([
+  ['ar', 'تسجيل الدخول', 'اسم المستخدم', 'كلمة المرور'],
+  ['fr', 'Se connecter', 'Identifiant', 'Mot de passe'],
+])(
+  'staff login is accessible in %s',
+  async (language, button, username, password) => {
+    await i18n.changeLanguage(language)
+    render(<StaffWorkspace />)
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: button })).toBeEnabled(),
+    )
+    expect(screen.getByLabelText(username)).toBeInTheDocument()
+    expect(screen.getByLabelText(password)).toBeInTheDocument()
+    expect(screen.queryByText('Staff sign in')).not.toBeInTheDocument()
+  },
+)
 async function signIn() {
   render(<StaffWorkspace />)
   await waitFor(() =>

@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -6,7 +7,12 @@ import {
   waitFor,
 } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { KitchenWorkspace } from './KitchenWorkspace'
+import i18n from '../i18n'
+import {
+  KitchenWorkspace,
+  QUEUE_FRESHNESS_MS,
+  QUEUE_TIMEOUT_MS,
+} from './KitchenWorkspace'
 
 const api = vi.hoisted(() => ({
   restoreSession: vi.fn(),
@@ -68,7 +74,12 @@ beforeEach(() => {
   api.getQueue.mockImplementation(async (station) => queue(station))
   api.stationSocket.mockImplementation(() => ({ close: vi.fn() }))
 })
-afterEach(cleanup)
+afterEach(async () => {
+  cleanup()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  await i18n.changeLanguage('en')
+})
 test('station switching hides the previous station and retains notes and allergens', async () => {
   render(<KitchenWorkspace />)
   await screen.findByRole('heading', { name: '1 × Hummus' })
@@ -114,4 +125,78 @@ test('going offline pauses status actions', async () => {
   )
   expect(screen.getByText('Offline · Actions paused')).toBeVisible()
   expect(api.advanceLine).not.toHaveBeenCalled()
+})
+
+test('a hanging queue expires while online, times out, and recovers without accepting a late result', async () => {
+  vi.useFakeTimers()
+  let late: ((value: ReturnType<typeof queue>) => void) | undefined
+  let pendingSignal: AbortSignal | undefined
+  api.getQueue
+    .mockResolvedValueOnce(queue('cold'))
+    .mockImplementationOnce((_station, signal) => {
+      pendingSignal = signal
+      return new Promise((resolve) => {
+        late = resolve
+      })
+    })
+  render(<KitchenWorkspace />)
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0)
+  })
+  expect(screen.getByRole('heading', { name: '1 × Hummus' })).toBeVisible()
+  expect(screen.getByText('Connected · Refreshing every second')).toBeVisible()
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1000)
+  })
+  expect(api.getQueue).toHaveBeenCalledTimes(2)
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(QUEUE_FRESHNESS_MS - 1000)
+  })
+  expect(navigator.onLine).toBe(true)
+  expect(screen.getByRole('button', { name: 'Start cooking' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Start cooking' }))
+  expect(api.advanceLine).not.toHaveBeenCalled()
+  expect(screen.getByText('Not synchronized · Actions paused')).toBeVisible()
+  expect(pendingSignal?.aborted).toBe(false)
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(
+      QUEUE_TIMEOUT_MS - QUEUE_FRESHNESS_MS + 1000,
+    )
+  })
+  expect(pendingSignal?.aborted).toBe(true)
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(1000)
+  })
+  expect(screen.getByText('Connected · Refreshing every second')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Start cooking' })).toBeEnabled()
+  await act(async () => {
+    late?.({ ...queue('cold'), tickets: [] })
+  })
+  expect(screen.getByRole('heading', { name: '1 × Hummus' })).toBeVisible()
+})
+
+test('kitchen labels and ticket times follow the selected Arabic or French interface', async () => {
+  const formatTime = vi.spyOn(Date.prototype, 'toLocaleTimeString')
+  await i18n.changeLanguage('ar')
+  render(<KitchenWorkspace />)
+  await screen.findByRole('heading', { name: '1 × Hummus' })
+  expect(screen.getByLabelText('المحطة')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'بدء الطهي' })).toBeVisible()
+  expect(screen.getByText('مسببات الحساسية: Sesame')).toBeVisible()
+  expect(document.documentElement.dir).toBe('rtl')
+  expect(formatTime).toHaveBeenCalledWith('ar')
+  expect(formatTime).toHaveBeenCalledWith('ar', {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+  await act(async () => {
+    await i18n.changeLanguage('fr')
+  })
+  expect(await screen.findByLabelText('Poste')).toBeVisible()
+  expect(
+    screen.getByRole('button', { name: 'Commencer la cuisson' }),
+  ).toBeVisible()
+  expect(screen.getByText('Allergènes : Sesame')).toBeVisible()
+  expect(document.documentElement.dir).toBe('ltr')
+  expect(formatTime).toHaveBeenCalledWith('fr')
 })

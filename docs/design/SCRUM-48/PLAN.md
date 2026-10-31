@@ -1,8 +1,9 @@
 # SCRUM-48: permissions implementation and runbook
 
 Owner: Theana Mansour. [Jira SCRUM-48](https://fyp-ai-restaurant-manager.atlassian.net/browse/SCRUM-48).
-Decision: [ADR-0002](../../architecture/ADR-0002-staff-access.md), accepted by Theana
-for implementation on the feature branch. Independent review and merge remain pending.
+Decision: [ADR-0002](../../architecture/ADR-0002-staff-access.md), accepted by the
+full team as confirmed by Theana on 2026-10-31. Independent implementation review
+and merge remain pending.
 
 ## Delivered scope
 
@@ -86,7 +87,8 @@ Permission conflicts return 409; refresh access before retrying. Failed sensitiv
 requests are not automatically replayed after sign-in. An offline browser cannot
 authorize or commit sensitive actions.
 
-Migration 0048 branches from main's 0001. Reconcile heads if recipe migration 0002
-merges first. Rollback app routes/UI before any schema rollback; live audit data
+Migration 0048 branches from 0001; 0048_merge_recipes joins it with the merged
+recipe head 0003 without editing applied migrations. Rollback app routes/UI before
+any schema rollback; live audit data
 must follow a reviewed retention/export policy. The unrelated SCRUM-20 branch and
 stash remain untouched.

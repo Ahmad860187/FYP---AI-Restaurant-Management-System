@@ -56,7 +56,9 @@ def order_created(session: Session, order) -> None:
             )
         )
         for station in stations:
-            queue = ordering.get_station_queue(session, order.restaurant_id, station)
+            queue = ordering.get_station_queue(
+                session, order.restaurant_id, station, order_id=order.id
+            )
             ticket = next(t for t in queue.tickets if t.order_id == order.id)
             event = TicketCreatedEvent(
                 type="ticket.created",

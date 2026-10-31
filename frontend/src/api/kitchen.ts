@@ -8,8 +8,13 @@ export type StationQueue = S['StationQueue']
 export type TicketLine = S['TicketLine']
 export const getStations = () =>
   staffRequest<Station[]>(tenantPath + '/stations')
-export const getQueue = (station: string) =>
-  staffRequest<StationQueue>(tenantPath + `/stations/${station}/queue`)
+export const getQueue = (station: string, signal?: AbortSignal) =>
+  staffRequest<StationQueue>(
+    tenantPath + `/stations/${station}/queue`,
+    'GET',
+    undefined,
+    signal,
+  )
 export const advanceLine = (
   line: string,
   status: 'preparing' | 'ready' | 'served',

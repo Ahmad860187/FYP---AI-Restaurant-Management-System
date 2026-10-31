@@ -11,7 +11,7 @@ from typing import Annotated
 from uuid import UUID
 
 from argon2 import PasswordHasher
-from argon2.exceptions import VerificationError
+from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import Depends, Request
 from sqlalchemy import Engine, select
 from sqlalchemy.exc import SQLAlchemyError
@@ -100,7 +100,10 @@ def get_identity(request: Request, session: DatabaseSession, engine: AuditEngine
         or record.last_seen <= now - timedelta(minutes=30)
     ):
         session.rollback()
-        audit(engine, None, None, "staff.authentication", "denied")
+        # Cookie-less probes cannot grow the audit table. Invalid/expired
+        # presented sessions still leave durable refusal evidence.
+        if token:
+            audit(engine, None, None, "staff.authentication", "denied")
         raise ApiError(401, "authentication_required", "Sign in to continue.")
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         try:
@@ -182,5 +185,5 @@ def require(permission: str):
 def verify_password(encoded: str, password: str) -> bool:
     try:
         return HASHER.verify(encoded, password)
-    except VerificationError:
+    except (VerificationError, InvalidHashError):
         return False

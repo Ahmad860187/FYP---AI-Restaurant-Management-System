@@ -31,6 +31,7 @@ const paths: Record<IconName, string> = {
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   return (
     <svg
+      className={'icon icon-' + name}
       width={size}
       height={size}
       viewBox="0 0 24 24"

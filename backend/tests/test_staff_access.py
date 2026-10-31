@@ -60,10 +60,18 @@ def enroll(client, role_name="Waiter"):
     return role, response.json()
 
 
-def test_guest_boundary_and_durable_anonymous_refusal(staff_api):
+def test_guest_boundary_and_durable_invalid_cookie_refusal(staff_api):
     client, engine = staff_api
     assert client.get(BASE + "/menu").status_code == 200
     assert client.get(BASE + "/stations").status_code == 401
+    with Session(engine) as session:
+        assert (
+            session.scalar(select(StaffAudit).where(StaffAudit.action == "staff.authentication"))
+            is None
+        )
+    client.cookies.set(cookie_name(), "invalid-presented-session")
+    assert client.get(BASE + "/stations").status_code == 401
+    client.cookies.clear()
     with Session(engine) as session:
         assert (
             session.scalar(
@@ -85,6 +93,109 @@ def test_guest_boundary_and_durable_anonymous_refusal(staff_api):
     assert client.get(url).status_code == 401
     assert client.get(url, headers={"Order-Receipt-Key": str(uuid4())}).status_code == 401
     assert client.get(url, headers={"Order-Receipt-Key": key}).status_code == 200
+
+
+def test_successful_logins_do_not_consume_failure_budget(staff_api):
+    client, _ = staff_api
+    for _ in range(12):
+        login(client)
+
+
+def test_other_accounts_behind_same_proxy_do_not_lock_owner(staff_api):
+    client, _ = staff_api
+    for account in range(7):
+        for _ in range(10):
+            assert (
+                client.post(
+                    "/api/v1/staff/session",
+                    json={"login": f"missing.{account}", "password": "wrong"},
+                ).status_code
+                == 401
+            )
+    login(client)
+
+
+def test_success_clears_login_failures(staff_api):
+    client, _ = staff_api
+    for _ in range(4):
+        assert (
+            client.post(
+                "/api/v1/staff/session", json={"login": "test.owner", "password": "wrong"}
+            ).status_code
+            == 401
+        )
+    login(client)
+    for _ in range(10):
+        assert (
+            client.post(
+                "/api/v1/staff/session", json={"login": "test.owner", "password": "wrong"}
+            ).status_code
+            == 401
+        )
+    assert (
+        client.post(
+            "/api/v1/staff/session", json={"login": "test.owner", "password": PASSWORD}
+        ).status_code
+        == 429
+    )
+
+
+def test_password_change_failure_budget_persists_across_sessions(staff_api):
+    from app.models import StaffLoginLimit
+
+    client, engine = staff_api
+    login(client)
+    body = {"current_password": "wrong", "new_password": "new-synthetic-password-48"}
+    for _ in range(5):
+        assert client.put("/api/v1/staff/password", json=body).status_code == 403
+    login(client)
+    body["current_password"] = PASSWORD
+    assert client.put("/api/v1/staff/password", json=body).status_code == 429
+    with Session(engine) as session:
+        user = session.scalar(select(StaffUser).where(StaffUser.login == "test.owner"))
+        counter = session.get(StaffLoginLimit, digest("password:" + str(user.id)))
+        counter.reset_at = datetime.now(UTC) - timedelta(seconds=1)
+        session.commit()
+    assert client.put("/api/v1/staff/password", json=body).status_code == 204
+
+
+def test_malformed_password_hash_refuses_login(staff_api):
+    client, engine = staff_api
+    with Session(engine) as session:
+        user = session.scalar(select(StaffUser).where(StaffUser.login == "test.owner"))
+        user.password_hash = "malformed"
+        session.commit()
+    assert (
+        client.post(
+            "/api/v1/staff/session", json={"login": "test.owner", "password": PASSWORD}
+        ).status_code
+        == 401
+    )
+
+
+def test_real_kitchen_session_can_commit_status_change(staff_api):
+    from app.models import OrderItem
+
+    client, engine = staff_api
+    response = client.post(
+        BASE + "/orders",
+        headers={"Idempotency-Key": str(uuid4())},
+        json={
+            "channel": "takeaway",
+            "lines": [{"menu_item_id": str(seed_id("menu:hummus")), "quantity": 1}],
+        },
+    )
+    assert response.status_code == 201
+    line = response.json()["lines"][0]
+    login(client)
+    enroll(client, "Kitchen")
+    login(client, "test.waiter")
+    response = client.patch(BASE + "/order-lines/" + line["id"], json={"status": "preparing"})
+    assert response.status_code == 200, response.text
+    with Session(engine) as session:
+        from uuid import UUID
+
+        assert session.get(OrderItem, UUID(line["id"])).status == "preparing"
 
 
 def test_cookie_csrf_origin_logout_and_expiry(staff_api):

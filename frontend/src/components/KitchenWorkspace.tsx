@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next'
 import { useEffect, useRef, useState } from 'react'
 import { ApiFailure } from '../api/restaurant'
 import { restoreSession, staffRequest, tenantPath } from '../api/staff'
@@ -17,18 +18,23 @@ const nextStatus = {
   ready: 'served',
 } as const
 const actionLabel = {
-  queued: 'Start cooking',
-  preparing: 'Mark ready',
-  ready: 'Mark served',
-}
+  queued: 'kitchenActions.start',
+  preparing: 'kitchenActions.ready',
+  ready: 'kitchenActions.serve',
+} as const
+export const QUEUE_FRESHNESS_MS = 3000
+export const QUEUE_TIMEOUT_MS = 5000
+
 const statusLabel = {
-  queued: 'Queued',
-  preparing: 'Cooking',
-  ready: 'Ready',
-  served: 'Served',
-}
+  queued: 'kitchenDisplay.queued',
+  preparing: 'kitchenDisplay.preparing',
+  ready: 'kitchenDisplay.ready',
+  served: 'kitchenDisplay.served',
+} as const
 
 export function KitchenWorkspace() {
+  const { t, i18n } = useTranslation()
+  const language = i18n.resolvedLanguage || 'en'
   const [stations, setStations] = useState<Station[]>([])
   const [station, setStation] = useState('')
   const [queue, setQueue] = useState<StationQueue | null>(null)
@@ -43,6 +49,7 @@ export function KitchenWorkspace() {
   const [live, setLive] = useState(false)
   const [pending, setPending] = useState<Set<string>>(new Set())
   const [reload, setReload] = useState(0)
+  const [queueReload, setQueueReload] = useState(0)
   const selected = useRef(station)
   useEffect(() => {
     selected.current = station
@@ -73,7 +80,7 @@ export function KitchenWorkspace() {
         setAccess(rights)
         setAuth(true)
         if (!rights.permissions.includes('kitchen.read')) {
-          setLoadError('Your account cannot view kitchen tickets.')
+          setLoadError(t('kitchenDisplay.noPermission'))
           return
         }
         const list = await getStations()
@@ -84,7 +91,9 @@ export function KitchenWorkspace() {
       } catch (e) {
         if (active) {
           setAuth(!(e instanceof ApiFailure && e.status === 401))
-          setLoadError(e instanceof Error ? e.message : 'Could not connect.')
+          setLoadError(
+            e instanceof Error ? e.message : t('kitchenDisplay.connectError'),
+          )
         }
       } finally {
         if (active) setInitializing(false)
@@ -94,7 +103,7 @@ export function KitchenWorkspace() {
     return () => {
       active = false
     }
-  }, [reload])
+  }, [reload, t])
 
   useEffect(() => {
     if (!station || !online || !access?.permissions.includes('kitchen.read'))
@@ -104,21 +113,42 @@ export function KitchenWorkspace() {
       socket: WebSocket | null = null,
       reconnect: ReturnType<typeof setTimeout> | undefined
     let forbidden = false
+    let request: AbortController | undefined
+    let deadline: ReturnType<typeof setTimeout> | undefined
+    let freshness: ReturnType<typeof setTimeout> | undefined
     async function refresh() {
       if (fetching || !active || forbidden) return
       fetching = true
+      const controller = new AbortController()
+      request = controller
       try {
-        const next = await getQueue(station)
+        const timeout = new Promise<never>((_, reject) => {
+          deadline = setTimeout(() => {
+            reject(new Error(t('kitchenDisplay.timeout')))
+            controller.abort()
+          }, QUEUE_TIMEOUT_MS)
+        })
+        // The deadline releases the refresh lock even if a transport ignores abort.
+        // A late result from that request cannot replace the reconciled queue.
+        const next = await Promise.race([
+          getQueue(station, controller.signal),
+          timeout,
+        ])
         if (active) {
           setQueue(next)
           setFresh(true)
           setLoadError('')
+          clearTimeout(freshness)
+          freshness = setTimeout(() => {
+            setFresh(false)
+            setLoadError(t('kitchenDisplay.staleError'))
+          }, QUEUE_FRESHNESS_MS)
         }
       } catch (e) {
         if (active) {
           setFresh(false)
           setLoadError(
-            e instanceof Error ? e.message : 'Tickets could not refresh.',
+            e instanceof Error ? e.message : t('kitchenDisplay.refreshError'),
           )
           if (e instanceof ApiFailure && [401, 403, 404].includes(e.status)) {
             forbidden = true
@@ -128,6 +158,8 @@ export function KitchenWorkspace() {
           }
         }
       } finally {
+        clearTimeout(deadline)
+        request = undefined
         fetching = false
       }
     }
@@ -166,9 +198,12 @@ export function KitchenWorkspace() {
       active = false
       clearInterval(timer)
       clearTimeout(reconnect)
+      clearTimeout(deadline)
+      clearTimeout(freshness)
+      request?.abort()
       socket?.close()
     }
-  }, [station, online, access, reload])
+  }, [station, online, access, reload, queueReload, t])
 
   async function advance(line: TicketLine) {
     const target = nextStatus[line.status as keyof typeof nextStatus]
@@ -180,16 +215,18 @@ export function KitchenWorkspace() {
       const changed = await advanceLine(line.order_line_id, target)
       if (selected.current === currentStation) {
         setAnnouncement(
-          `${line.name}: ${statusLabel[changed.status]}. Time recorded.`,
+          t('kitchenActions.recorded', {
+            name: line.name,
+            status: t(statusLabel[changed.status]),
+          }),
         )
-        setQueue(await getQueue(currentStation))
+        setFresh(false)
+        setQueueReload((n) => n + 1)
       }
     } catch (e) {
       if (selected.current === currentStation) {
         setActionError(
-          e instanceof Error
-            ? e.message
-            : 'Action not confirmed. Refresh before trying again.',
+          e instanceof Error ? e.message : t('kitchenActions.failed'),
         )
         setFresh(false)
       }
@@ -210,24 +247,27 @@ export function KitchenWorkspace() {
   if (initializing)
     return (
       <section className="kitchen-notice" role="status">
-        Connecting to your kitchen…
+        {t('kitchenDisplay.connecting')}
       </section>
     )
   if (!auth)
     return (
       <section className="kitchen-notice">
-        <h2>Staff sign in required</h2>
-        <p>Sign in to view and update kitchen tickets.</p>
+        <h2>{t('kitchenDisplay.signInTitle')}</h2>
+        <p>{t('kitchenDisplay.signInText')}</p>
         <a className="primary-button" href="#/staff">
-          Go to staff sign in
+          {t('kitchenDisplay.signInLink')}
         </a>
       </section>
     )
   return (
-    <section className="kitchen-workspace" aria-label="Station kitchen display">
+    <section
+      className="kitchen-workspace"
+      aria-label={t('kitchenDisplay.displayLabel')}
+    >
       <div className="kitchen-controls">
         <label>
-          Station
+          {t('kitchenDisplay.station')}
           <select value={station} onChange={(e) => setStation(e.target.value)}>
             {stations.map((s) => (
               <option key={s.id} value={s.id}>
@@ -238,14 +278,16 @@ export function KitchenWorkspace() {
         </label>
         <p className="kitchen-connection" role="status">
           {!online
-            ? 'Offline · Actions paused'
+            ? t('kitchenDisplay.offline')
             : !synchronized
-              ? 'Not synchronized · Actions paused'
+              ? t('kitchenDisplay.stale')
               : live
-                ? 'Live · Up to date'
-                : 'Connected · Refreshing every second'}
+                ? t('kitchenDisplay.live')
+                : t('kitchenDisplay.polling')}
         </p>
-        <button onClick={() => setReload((n) => n + 1)}>Refresh access</button>
+        <button onClick={() => setReload((n) => n + 1)}>
+          {t('kitchenDisplay.refreshAccess')}
+        </button>
         {document.fullscreenEnabled && (
           <button
             onClick={() => {
@@ -253,10 +295,10 @@ export function KitchenWorkspace() {
                 document.fullscreenElement
                   ? document.exitFullscreen()
                   : document.documentElement.requestFullscreen()
-              ).catch(() => setActionError('Fullscreen is unavailable.'))
+              ).catch(() => setActionError(t('kitchenDisplay.fullscreenError')))
             }}
           >
-            Toggle full screen
+            {t('kitchenDisplay.fullscreen')}
           </button>
         )}
       </div>
@@ -271,25 +313,32 @@ export function KitchenWorkspace() {
         </p>
       )}
       {!access?.permissions.includes('kitchen.update') && (
-        <p>View only. Your owner can grant kitchen updates.</p>
+        <p>{t('kitchenActions.viewOnly')}</p>
       )}
       {!stations.length && !loadError && (
-        <p>No stations have been configured.</p>
+        <p>{t('kitchenDisplay.noStations')}</p>
       )}
       {currentQueue && (
         <>
           <div className="kitchen-queue-heading">
             <h2>{stations.find((s) => s.id === station)?.name}</h2>
-            <p>Oldest first · {currentQueue.tickets.length} open tickets</p>
+            <p>
+              {t('kitchenDisplay.openTickets', {
+                count: currentQueue.tickets.length,
+              })}
+            </p>
             <small>
-              Last checked{' '}
-              {new Date(currentQueue.generated_at).toLocaleTimeString()}
+              {t('kitchenDisplay.lastChecked', {
+                time: new Date(currentQueue.generated_at).toLocaleTimeString(
+                  language,
+                ),
+              })}
             </small>
           </div>
           {!currentQueue.tickets.length && (
             <div className="kitchen-notice">
-              <h3>All caught up</h3>
-              <p>New orders will appear here automatically.</p>
+              <h3>{t('kitchenDisplay.caughtUp')}</h3>
+              <p>{t('kitchenDisplay.automatic')}</p>
             </div>
           )}
           <div className="kitchen-tickets">
@@ -297,17 +346,19 @@ export function KitchenWorkspace() {
               <article
                 className="kitchen-ticket"
                 key={ticket.order_id}
-                aria-label={`Order ${ticket.display_number}`}
+                aria-label={t('kitchenDisplay.order', {
+                  number: ticket.display_number,
+                })}
               >
                 <header>
                   <h3>#{ticket.display_number}</h3>
                   <strong>
                     {ticket.table_label
-                      ? `Table ${ticket.table_label}`
-                      : 'Takeaway'}
+                      ? t('kitchenDisplay.table', { table: ticket.table_label })
+                      : t('kitchenDisplay.takeaway')}
                   </strong>
                   <time dateTime={ticket.placed_at}>
-                    {new Date(ticket.placed_at).toLocaleTimeString([], {
+                    {new Date(ticket.placed_at).toLocaleTimeString(language, {
                       hour: '2-digit',
                       minute: '2-digit',
                     })}
@@ -323,14 +374,18 @@ export function KitchenWorkspace() {
                         {line.quantity} × {line.name}
                       </h4>
                       <span className="kitchen-state">
-                        {statusLabel[line.status]}
+                        {t(statusLabel[line.status])}
                       </span>
                       {line.notes && (
-                        <p className="kitchen-notes">Note: {line.notes}</p>
+                        <p className="kitchen-notes">
+                          {t('kitchenDisplay.note', { note: line.notes })}
+                        </p>
                       )}
                       {(line.allergens || []).length > 0 && (
                         <p className="kitchen-allergens">
-                          Allergens: {(line.allergens || []).join(', ')}
+                          {t('kitchenDisplay.allergens', {
+                            allergens: (line.allergens || []).join(', '),
+                          })}
                         </p>
                       )}
                     </div>
@@ -347,8 +402,8 @@ export function KitchenWorkspace() {
                         }}
                       >
                         {pending.has(line.order_line_id)
-                          ? 'Saving…'
-                          : actionLabel[line.status]}
+                          ? t('kitchenActions.saving')
+                          : t(actionLabel[line.status])}
                       </button>
                     )}
                   </div>
