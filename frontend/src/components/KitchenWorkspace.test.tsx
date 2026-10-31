@@ -154,3 +154,27 @@ test('kitchen labels and ticket times follow the selected Arabic or French inter
   expect(document.documentElement.dir).toBe('ltr')
   expect(formatTime).toHaveBeenCalledWith('fr')
 })
+
+test('Arabic ticket counts, takeaway and allergen lists use consistent localized wording', async () => {
+  await i18n.changeLanguage('ar')
+  const labels = [
+    [0, 'الأقدم أولًا · لا طلبات مفتوحة'],
+    [1, 'الأقدم أولًا · طلب مفتوح واحد'],
+    [2, 'الأقدم أولًا · طلبان مفتوحان'],
+    [3, 'الأقدم أولًا · 3 طلبات مفتوحة'],
+    [11, 'الأقدم أولًا · 11 طلبًا مفتوحًا'],
+    [100, 'الأقدم أولًا · 100 طلب مفتوح'],
+  ] as const
+  for (const [count, expected] of labels)
+    expect(i18n.t('kitchenDisplay.openTickets', { count })).toBe(expected)
+  api.getQueue.mockImplementation(async (station) => {
+    const result = queue(station)
+    Object.assign(result.tickets[0], { channel: 'takeaway', table_label: null })
+    result.tickets[0].lines[0].allergens = ['Sesame', 'Wheat']
+    return result
+  })
+  render(<KitchenWorkspace />)
+  expect(await screen.findByText('سفري')).toBeVisible()
+  expect(screen.getByText('مسببات الحساسية: Sesame، Wheat')).toBeVisible()
+  expect(screen.queryByText(/SCRUM-/)).not.toBeInTheDocument()
+})

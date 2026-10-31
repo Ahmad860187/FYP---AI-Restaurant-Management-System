@@ -151,7 +151,7 @@
     "refreshAccess": "Actualiser les accès",
     "fullscreenError": "Le plein écran est indisponible.",
     "fullscreen": "Basculer en plein écran",
-    "readOnly": "Affichage du poste · Actions disponibles avec SCRUM-37.",
+    "readOnly": "Lecture seule. Les changements de statut ne sont pas disponibles dans cette vue.",
     "noStations": "Aucun poste n’est configuré.",
     "caughtUp": "Tout est à jour",
     "automatic": "Les nouvelles commandes apparaîtront automatiquement ici.",

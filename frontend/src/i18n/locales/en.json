@@ -149,7 +149,7 @@
     "refreshAccess": "Refresh access",
     "fullscreenError": "Fullscreen is unavailable.",
     "fullscreen": "Toggle full screen",
-    "readOnly": "Station display · Status actions arrive with SCRUM-37.",
+    "readOnly": "View only. Status updates are not available in this view.",
     "noStations": "No stations have been configured.",
     "caughtUp": "All caught up",
     "automatic": "New orders will appear here automatically.",

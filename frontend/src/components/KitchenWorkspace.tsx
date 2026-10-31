@@ -1,3 +1,4 @@
+import { formatList } from '../domain/menu'
 import { useTranslation } from 'react-i18next'
 import { useEffect, useState } from 'react'
 import { ApiFailure } from '../api/restaurant'
@@ -327,7 +328,10 @@ export function KitchenWorkspace() {
                       {(line.allergens || []).length > 0 && (
                         <p className="kitchen-allergens">
                           {t('kitchenDisplay.allergens', {
-                            allergens: (line.allergens || []).join(', '),
+                            allergens: formatList(
+                              line.allergens || [],
+                              language,
+                            ),
                           })}
                         </p>
                       )}
