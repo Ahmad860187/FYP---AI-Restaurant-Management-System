@@ -1,6 +1,14 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import i18n from '../i18n'
+import { ApiFailure } from '../api/restaurant'
 import {
   KitchenWorkspace,
   QUEUE_FRESHNESS_MS,
@@ -86,6 +94,66 @@ test('station switching hides the previous station and retains notes and allerge
   ).not.toBeInTheDocument()
   await screen.findByRole('heading', { name: '1 × Chicken' })
 })
+test('one touch sends one next-state update and blocks duplicate taps until saved', async () => {
+  let finish: ((value: unknown) => void) | undefined
+  api.advanceLine.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+  )
+  render(<KitchenWorkspace />)
+  const start = await screen.findByRole('button', { name: 'Start cooking' })
+  fireEvent.click(start)
+  expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled()
+  expect(api.advanceLine).toHaveBeenCalledExactlyOnceWith('cold', 'preparing')
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  status = 'preparing'
+  finish?.({ status: 'preparing' })
+  await screen.findByRole('button', { name: 'Mark ready' })
+  expect(
+    screen.getByText('Hummus: Cooking. Time recorded.'),
+  ).toBeInTheDocument()
+})
+test('going offline pauses status actions', async () => {
+  render(<KitchenWorkspace />)
+  await screen.findByRole('button', { name: 'Start cooking' })
+  fireEvent(window, new Event('offline'))
+  await waitFor(() =>
+    expect(
+      screen.getByRole('button', { name: 'Start cooking' }),
+    ).toBeDisabled(),
+  )
+  expect(screen.getByText('Offline · Actions paused')).toBeVisible()
+  expect(api.advanceLine).not.toHaveBeenCalled()
+})
+
+test.each([
+  ['ar', 'بدء الطهي', 'تغيرت حالة هذا الصنف. حدّث قبل المحاولة مجدداً.'],
+  [
+    'fr',
+    'Commencer la cuisson',
+    'Le statut de cet article a changé. Actualisez avant de réessayer.',
+  ],
+])(
+  'status transition failures use the chosen %s language',
+  async (language, button, message) => {
+    await i18n.changeLanguage(language)
+    api.advanceLine.mockRejectedValue(
+      new ApiFailure(
+        409,
+        'invalid_status_transition',
+        'Raw English server message',
+      ),
+    )
+    render(<KitchenWorkspace />)
+    fireEvent.click(await screen.findByRole('button', { name: button }))
+    expect(await screen.findByText(message)).toBeVisible()
+    expect(
+      screen.queryByText('Raw English server message'),
+    ).not.toBeInTheDocument()
+  },
+)
 
 test('a hanging queue expires while online, times out, and recovers without accepting a late result', async () => {
   vi.useFakeTimers()
@@ -113,9 +181,10 @@ test('a hanging queue expires while online, times out, and recovers without acce
     await vi.advanceTimersByTimeAsync(QUEUE_FRESHNESS_MS - 1000)
   })
   expect(navigator.onLine).toBe(true)
-  expect(
-    screen.getByText('Not synchronized · Display may be stale'),
-  ).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Start cooking' })).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Start cooking' }))
+  expect(api.advanceLine).not.toHaveBeenCalled()
+  expect(screen.getByText('Not synchronized · Actions paused')).toBeVisible()
   expect(pendingSignal?.aborted).toBe(false)
   await act(async () => {
     await vi.advanceTimersByTimeAsync(
@@ -127,6 +196,7 @@ test('a hanging queue expires while online, times out, and recovers without acce
     await vi.advanceTimersByTimeAsync(1000)
   })
   expect(screen.getByText('Connected · Refreshing every second')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Start cooking' })).toBeEnabled()
   await act(async () => {
     late?.({ ...queue('cold'), tickets: [] })
   })
@@ -139,6 +209,7 @@ test('kitchen labels and ticket times follow the selected Arabic or French inter
   render(<KitchenWorkspace />)
   await screen.findByRole('heading', { name: '1 × Hummus' })
   expect(screen.getByLabelText('المحطة')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'بدء الطهي' })).toBeVisible()
   expect(screen.getByText('مسببات الحساسية: Sesame')).toBeVisible()
   expect(document.documentElement.dir).toBe('rtl')
   expect(formatTime).toHaveBeenCalledWith('ar')
@@ -150,6 +221,9 @@ test('kitchen labels and ticket times follow the selected Arabic or French inter
     await i18n.changeLanguage('fr')
   })
   expect(await screen.findByLabelText('Poste')).toBeVisible()
+  expect(
+    screen.getByRole('button', { name: 'Commencer la cuisson' }),
+  ).toBeVisible()
   expect(screen.getByText('Allergènes : Sesame')).toBeVisible()
   expect(document.documentElement.dir).toBe('ltr')
   expect(formatTime).toHaveBeenCalledWith('fr')

@@ -15,6 +15,15 @@ export const getQueue = (station: string, signal?: AbortSignal) =>
     undefined,
     signal,
   )
+export const advanceLine = (
+  line: string,
+  status: 'preparing' | 'ready' | 'served',
+) =>
+  staffRequest<S['LineStatusChange']>(
+    tenantPath + `/order-lines/${line}`,
+    'PATCH',
+    { status },
+  )
 export function stationSocket(station: string) {
   const url = new URL(
     import.meta.env.VITE_API_BASE_URL || '/api/v1',

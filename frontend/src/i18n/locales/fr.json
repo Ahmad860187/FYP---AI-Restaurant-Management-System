@@ -144,8 +144,8 @@
     "signInLink": "Connexion du personnel",
     "displayLabel": "Écran de la cuisine par poste",
     "station": "Poste",
-    "offline": "Hors ligne · Affichage potentiellement périmé",
-    "stale": "Non synchronisé · Affichage potentiellement périmé",
+    "offline": "Hors ligne · Actions suspendues",
+    "stale": "Non synchronisé · Actions suspendues",
     "live": "En direct · À jour",
     "polling": "Connecté · Actualisation chaque seconde",
     "refreshAccess": "Actualiser les accès",
@@ -239,5 +239,16 @@
     "Kitchen": "Cuisine",
     "allowed": "autorisé",
     "denied": "refusé"
+  },
+  "kitchenActions": {
+    "start": "Commencer la cuisson",
+    "ready": "Marquer prêt",
+    "serve": "Marquer servi",
+    "saving": "Enregistrement…",
+    "viewOnly": "Lecture seule. Le propriétaire peut autoriser les mises à jour cuisine.",
+    "recorded": "{{name}} : {{status}}. Heure enregistrée.",
+    "failed": "Action non confirmée. Actualisez avant de réessayer.",
+    "invalidTransition": "Le statut de cet article a changé. Actualisez avant de réessayer.",
+    "permissionDenied": "Vous n’avez plus l’autorisation de modifier les articles en cuisine."
   }
 }

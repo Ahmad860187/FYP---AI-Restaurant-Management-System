@@ -142,8 +142,8 @@
     "signInLink": "Go to staff sign in",
     "displayLabel": "Station kitchen display",
     "station": "Station",
-    "offline": "Offline · Display may be stale",
-    "stale": "Not synchronized · Display may be stale",
+    "offline": "Offline · Actions paused",
+    "stale": "Not synchronized · Actions paused",
     "live": "Live · Up to date",
     "polling": "Connected · Refreshing every second",
     "refreshAccess": "Refresh access",
@@ -237,5 +237,16 @@
     "Kitchen": "Kitchen",
     "allowed": "allowed",
     "denied": "denied"
+  },
+  "kitchenActions": {
+    "start": "Start cooking",
+    "ready": "Mark ready",
+    "serve": "Mark served",
+    "saving": "Saving…",
+    "viewOnly": "View only. Your owner can grant kitchen updates.",
+    "recorded": "{{name}}: {{status}}. Time recorded.",
+    "failed": "Action not confirmed. Refresh before trying again.",
+    "invalidTransition": "This item has changed. Refresh before trying again.",
+    "permissionDenied": "You no longer have permission to update kitchen items."
   }
 }

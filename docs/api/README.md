@@ -132,7 +132,7 @@ idempotent replay. Each station's notification contains only that order's lines
 for that station; publication reads only the new order rather than its entire
 station backlog. The bounded per-connection queue holds 100 notifications; an
 overflow or publication failure drops a notification, never a committed order.
-Publishing `order_line.status_changed` is the separate SCRUM-37 action slice.
+SCRUM-37 publishes `order_line.status_changed` after the status transaction commits; the display reconciles over REST.
 
 The same-origin connection requires the staff session cookie, an explicitly
 allowed Origin, active restaurant membership and `kitchen.read`. No receipt key
