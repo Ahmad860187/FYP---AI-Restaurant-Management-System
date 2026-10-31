@@ -46,6 +46,8 @@ EXPECTED_TABLES = {
     "ingredients",
     "recipes",
     "recipe_components",
+    "modifiers",
+    "modifier_effects",
 }
 R = seed_module.RESTAURANT_ID
 sid = seed_module.seed_id
