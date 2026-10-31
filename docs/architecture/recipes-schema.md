@@ -46,6 +46,7 @@ at the top of `backend/tests/test_recipes.py`.
 | Rule | Where |
 |---|---|
 | Tenant isolation: components only reference the same restaurant's recipes and ingredients | Composite FKs (database) |
+| Every recipe, including a sub-recipe with no menu item, belongs to an existing restaurant | Direct `restaurant_id` FK (database) |
 | One component kind, positive quantity, known unit, yield in `(0, 100]`, not directly its own sub-recipe | CHECK constraints (database) |
 | A used ingredient or sub-recipe cannot be deleted; deleting a recipe removes its components | `RESTRICT` / `CASCADE` FKs (database) |
 | Component unit matches the ingredient's or sub-recipe's dimension (no g ↔ ml) | `add_component` (service) |

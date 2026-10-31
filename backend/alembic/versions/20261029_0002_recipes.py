@@ -103,6 +103,12 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint("yield_quantity > 0", name=op.f("ck_recipes_yield_quantity_positive")),
         sa.ForeignKeyConstraint(
+            ["restaurant_id"],
+            ["restaurants.id"],
+            name=op.f("fk_recipes_restaurant_id_restaurants"),
+            ondelete="RESTRICT",
+        ),
+        sa.ForeignKeyConstraint(
             ["restaurant_id", "menu_item_id"],
             ["menu_items.restaurant_id", "menu_items.id"],
             name=op.f("fk_recipes_restaurant_id_menu_items"),
