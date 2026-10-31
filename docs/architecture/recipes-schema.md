@@ -41,6 +41,23 @@ Exact `Decimal` arithmetic throughout. Only the reported per-unit cost is rounde
 cents; the unrounded batch cost is returned with it. A worked example with hand-checked numbers is
 at the top of `backend/tests/test_recipes.py`.
 
+## Derived allergens (SCRUM-43)
+
+A dish's allergen set is the union of its ingredients' labels, through sub-recipes, de-duplicated
+and sorted (`recipe_allergens`).
+
+**Completion policy (migration `0003`):** the chef marks a recipe finished
+(`mark_recipe_complete`, `recipes.is_complete`). Only when a dish recipe **and every sub-recipe it
+uses** are complete does the derived set replace `menu_items.allergens`; until then the dish keeps
+its hand-entered labels, so a half-entered recipe can never hide a declared allergen. Once finished,
+the recipe is the single source, so a removed ingredient tag also disappears from the dish.
+
+Saving a component or marking a recipe complete calls `sync_dish_allergens` for that recipe only:
+it touches the dishes that are or use it, never unrelated dishes. Call `sync_dish_allergens` with no
+recipe after changing an ingredient's allergens. Menu items without a recipe keep their
+hand-entered labels; past orders keep their snapshot. Labels are matched exactly as entered
+(`Sesame` ≠ `sesame`) and never inferred by AI.
+
 ## Enforced where
 
 | Rule | Where |
@@ -51,6 +68,7 @@ at the top of `backend/tests/test_recipes.py`.
 | A used ingredient or sub-recipe cannot be deleted; deleting a recipe removes its components | `RESTRICT` / `CASCADE` FKs (database) |
 | Component unit matches the ingredient's or sub-recipe's dimension (no g ↔ ml) | `add_component` (service) |
 | No sub-recipe cycles (A → B → A) | `add_component`, and costing raises `RecipeCycleError` if one exists anyway |
+| Derived allergens replace typed ones only for complete recipes, and only for affected dishes | `sync_dish_allergens` (service) |
 
 ## Not in this change
 
@@ -58,7 +76,6 @@ at the top of `backend/tests/test_recipes.py`.
 |---|---|
 | HTTP endpoints and frontend screens for editing recipes | Follow-up; needs an API contract addition (Ahmad's area) |
 | Ingredient price history and recalculation on price change | SCRUM-42 (costs are already recomputed on read) |
-| Dish allergens derived from ingredients | SCRUM-43 |
 | Modifier effects on ingredients | SCRUM-29 |
 | Stock depletion | SCRUM-44 |
 | Mass ↔ volume conversion (density), LBP purchase costs, supplier pack sizes | Not modelled |
