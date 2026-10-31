@@ -31,6 +31,13 @@ export default defineConfig(({ mode }) => ({
     port: 5173,
     strictPort: true,
     proxy: {
+      '/ws': {
+        target:
+          loadEnv(mode, '.', 'API_PROXY_TARGET').API_PROXY_TARGET ||
+          'http://127.0.0.1:8000',
+        ws: true,
+        changeOrigin: true,
+      },
       '/api': {
         target:
           loadEnv(mode, '.', 'API_PROXY_TARGET').API_PROXY_TARGET ||

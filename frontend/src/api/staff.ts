@@ -15,11 +15,13 @@ export async function staffRequest<T>(
   path: string,
   method = 'GET',
   body?: unknown,
+  signal?: AbortSignal,
 ): Promise<T> {
   const response = await fetch(base + path, {
     method,
     credentials: 'same-origin',
     cache: 'no-store',
+    signal,
     headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })

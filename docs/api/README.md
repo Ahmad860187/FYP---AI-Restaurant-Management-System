@@ -2,7 +2,7 @@
 
 Jira: [SCRUM-129](https://fyp-ai-restaurant-manager.atlassian.net/browse/SCRUM-129) · Owner: Ahmad Karnib · Architecture: [ADR-0001](../architecture/ADR-0001-application-stack.md) (Accepted)
 
-Status: **merged in PR #12**. SCRUM-130 implements the six HTTP routes against the merged SCRUM-128 PostgreSQL schema; implementation and verification notes are in [backend/SCRUM-130-DRAFT.md](../../backend/SCRUM-130-DRAFT.md). The WebSocket transport remains outside that implementation.
+Status: **HTTP contract merged in PR #12**. SCRUM-130 implements the original six HTTP routes; implementation notes are in [backend/SCRUM-130-DRAFT.md](../../backend/SCRUM-130-DRAFT.md). SCRUM-48 adds staff authority and SCRUM-21 implements authenticated station WebSocket dispatch.
 
 ## Files
 
@@ -125,7 +125,24 @@ Idempotency-Key: 6f1c2a3e-8a4b-4c1d-9e2f-0a1b2c3d4e5f
 - `ticket.created`: a new ticket (with its lines) for this station.
 - `order_line.status_changed`: one line changed status.
 
-Events are **notifications only**. REST and the database are the source of truth: after connecting or reconnecting, a screen must reload `GET …/stations/{station_id}/queue`, so a missed message never loses an order (ADR-0001 flow rules). Sprint 1 runs one backend process; multi-process broadcasting is a later decision. The WebSocket route itself is not part of this PR.
+Events are **notifications only**. REST and the database are the source of truth: after connecting or reconnecting, a screen must reload `GET …/stations/{station_id}/queue`, so a missed message never loses an order (ADR-0001 flow rules). Sprint 1 runs one backend process; multi-process broadcasting is a later decision.
+
+SCRUM-21 publishes `ticket.created` only after the order commits, never on an
+idempotent replay. Each station's notification contains only that order's lines
+for that station; publication reads only the new order rather than its entire
+station backlog. The bounded per-connection queue holds 100 notifications; an
+overflow or publication failure drops a notification, never a committed order.
+SCRUM-37 publishes `order_line.status_changed` after the status transaction commits; the display reconciles over REST.
+
+The same-origin connection requires the staff session cookie, an explicitly
+allowed Origin, active restaurant membership and `kitchen.read`. No receipt key
+or token is accepted in its URL. Origin, session, grants and station scope are
+checked at handshake and once per second while connected; failed rechecks close
+with policy code 1008. The one-second recheck deliberately keeps live revocation
+prompt; each screen currently incurs a session last-seen update and grant lookup
+per second. Reducing that interval requires accepting a longer revocation window.
+Production uses HTTPS/WSS and the secure session cookie. Vite proxies `/ws` during
+local development. The station display is delivered separately in SCRUM-36.
 
 ## Impact on other tickets
 
