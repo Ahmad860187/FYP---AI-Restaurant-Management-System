@@ -99,6 +99,23 @@ def test_seeded_menu_orders_categories_items_availability_prices_allergens(api):
         assert received["available"] is expected.available
 
 
+def test_menu_carries_translations_and_leaves_gaps_to_the_original_text(api):
+    client, _ = api
+    menu = client.get(f"{BASE}/menu").json()
+    categories = {c["name"]: c["translations"] for c in menu["categories"]}
+    assert categories["Drinks"] == {"ar": {"name": "مشروبات"}, "fr": {"name": "Boissons"}}
+    items = {item["name"]: item["translations"] for item in menu["items"]}
+    assert items["Hummus & warm pita"]["fr"] == {
+        "name": "Houmous et pita chaude",
+        "description": "Pois chiches onctueux, tahini, huile d’olive",
+    }
+    # Name only: the frontend shows the original description (US-049 AC2).
+    assert items["Iced oat latte"] == {
+        "ar": {"name": "لاتيه مثلج بحليب الشوفان", "description": None}
+    }
+    assert items["Pistachio cloud"] == {}
+
+
 def test_create_persists_separate_lines_prices_station_snapshots_and_history(api):
     client, engine = api
     payload = body("hummus", "chicken", "hummus", channel="dine_in")

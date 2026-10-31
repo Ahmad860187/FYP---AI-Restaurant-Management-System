@@ -43,8 +43,36 @@ def _prices(session: Session, restaurant: db.Restaurant, *, lock: bool = False) 
     return {price.menu_item_id: price.amount for price in session.scalars(query)}
 
 
+def _category_translations(session: Session, restaurant_id: UUID) -> dict:
+    by_category: dict[UUID, dict] = {}
+    for row in session.scalars(
+        select(db.MenuCategoryTranslation)
+        .where(db.MenuCategoryTranslation.restaurant_id == restaurant_id)
+        .order_by(db.MenuCategoryTranslation.category_id, db.MenuCategoryTranslation.language)
+    ):
+        by_category.setdefault(row.category_id, {})[row.language] = menu.CategoryTranslation(
+            name=row.name
+        )
+    return by_category
+
+
+def _item_translations(session: Session, restaurant_id: UUID) -> dict:
+    by_item: dict[UUID, dict] = {}
+    for row in session.scalars(
+        select(db.MenuItemTranslation)
+        .where(db.MenuItemTranslation.restaurant_id == restaurant_id)
+        .order_by(db.MenuItemTranslation.menu_item_id, db.MenuItemTranslation.language)
+    ):
+        by_item.setdefault(row.menu_item_id, {})[row.language] = menu.ItemTranslation(
+            name=row.name, description=row.description
+        )
+    return by_item
+
+
 def get_menu(session: Session, restaurant_id: UUID) -> menu.Menu:
     restaurant = _restaurant(session, restaurant_id)
+    category_translations = _category_translations(session, restaurant_id)
+    item_translations = _item_translations(session, restaurant_id)
     categories = session.scalars(
         select(db.MenuCategory)
         .where(db.MenuCategory.restaurant_id == restaurant_id)
@@ -67,7 +95,13 @@ def get_menu(session: Session, restaurant_id: UUID) -> menu.Menu:
         restaurant_id=restaurant_id,
         currency=restaurant.menu_currency,
         categories=[
-            menu.MenuCategory(id=c.id, name=c.name, sort_order=c.sort_order) for c in categories
+            menu.MenuCategory(
+                id=c.id,
+                name=c.name,
+                sort_order=c.sort_order,
+                translations=category_translations.get(c.id, {}),
+            )
+            for c in categories
         ],
         # No invented zero/stale/other-currency price: unpriced items aren't offered.
         items=[
@@ -80,6 +114,7 @@ def get_menu(session: Session, restaurant_id: UUID) -> menu.Menu:
                 price=Money(amount=prices[item.id], currency=restaurant.menu_currency),
                 available=item.is_available,
                 allergens=item.allergens,
+                translations=item_translations.get(item.id, {}),
             )
             for item in items
             if item.id in prices

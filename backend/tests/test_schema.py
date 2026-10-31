@@ -21,8 +21,10 @@ from app.models import (
     Base,
     KitchenStation,
     MenuCategory,
+    MenuCategoryTranslation,
     MenuItem,
     MenuItemPrice,
+    MenuItemTranslation,
     Order,
     OrderItem,
     OrderItemStatusEvent,
@@ -39,6 +41,8 @@ EXPECTED_TABLES = {
     "menu_categories",
     "menu_items",
     "menu_item_prices",
+    "menu_category_translations",
+    "menu_item_translations",
     "order_number_counters",
     "orders",
     "order_items",
@@ -152,6 +156,8 @@ def _counts(session: Session) -> dict[str, int]:
         MenuCategory,
         MenuItem,
         MenuItemPrice,
+        MenuCategoryTranslation,
+        MenuItemTranslation,
         OrderNumberCounter,
         Order,
         OrderItem,
@@ -167,6 +173,12 @@ def test_seed_loads_sample_data_and_is_idempotent(seeded: Session):
         "menu_categories": len(seed_module.CATEGORIES),
         "menu_items": len(seed_module.MENU),
         "menu_item_prices": len(seed_module.MENU),
+        "menu_category_translations": sum(
+            len(names) for names in seed_module.CATEGORY_TRANSLATIONS.values()
+        ),
+        "menu_item_translations": sum(
+            len(texts) for texts in seed_module.ITEM_TRANSLATIONS.values()
+        ),
         "order_number_counters": 1,
         "orders": 1,
         "order_items": len(seed_module.SAMPLE_LINES),
@@ -218,6 +230,64 @@ def test_allergen_snapshot_is_independent_of_later_menu_edits(seeded: Session, c
         select(OrderItem.allergens).where(OrderItem.id == sid("order:sample-1:item:hummus"))
     )
     assert snapshot == ["Sesame", "Wheat"]
+
+
+# --- menu translations (SCRUM-116) -----------------------------------------------------
+
+
+def _translation_row(**overrides) -> dict:
+    row = {
+        "restaurant_id": R,
+        "menu_item_id": sid("menu:cake"),
+        "language": "fr",
+        "name": "Nuage à la pistache",
+    }
+    return row | overrides
+
+
+@pytest.mark.parametrize(
+    ("overrides", "expected"),
+    [
+        ({"language": "de"}, ("23514", "ck_menu_item_translations_language_supported")),
+        ({"name": "   "}, ("23514", "ck_menu_item_translations_name_not_blank")),
+        ({"description": " "}, ("23514", "ck_menu_item_translations_description_not_blank")),
+        (
+            {"menu_item_id": sid("menu:hummus"), "language": "ar"},
+            ("23505", "pk_menu_item_translations"),
+        ),
+    ],
+)
+def test_menu_item_translation_constraints(seeded: Session, connection, overrides, expected):
+    statement = insert(MenuItemTranslation).values(_translation_row(**overrides))
+    assert _rejected_by(connection, statement) == expected
+
+
+def test_translations_cannot_point_into_another_restaurant(seeded: Session, connection):
+    other = _second_restaurant(connection)
+    item = insert(MenuItemTranslation).values(_translation_row(restaurant_id=other["r"]))
+    assert _rejected_by(connection, item) == (
+        "23503",
+        "fk_menu_item_translations_restaurant_id_menu_items",
+    )
+    category = insert(MenuCategoryTranslation).values(
+        restaurant_id=other["r"], category_id=sid("category:Mains"), language="fr", name="Plats"
+    )
+    assert _rejected_by(connection, category) == (
+        "23503",
+        "fk_menu_category_translations_restaurant_id_menu_categories",
+    )
+
+
+def test_deleting_a_dish_deletes_its_translations(seeded: Session, connection):
+    fattoush = sid("menu:fattoush")
+    connection.execute(delete(MenuItemPrice).where(MenuItemPrice.menu_item_id == fattoush))
+    connection.execute(delete(MenuItem).where(MenuItem.id == fattoush))
+    remaining = connection.scalar(
+        select(func.count())
+        .select_from(MenuItemTranslation)
+        .where(MenuItemTranslation.menu_item_id == fattoush)
+    )
+    assert remaining == 0
 
 
 # --- tenant isolation -------------------------------------------------------------------

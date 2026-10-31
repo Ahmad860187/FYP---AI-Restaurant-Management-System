@@ -25,7 +25,9 @@ const RLM = String.fromCharCode(0x200f)
 const hummus: MenuItem = {
   id: '2f12f8e7-2abf-5d2e-94e3-0acc4706e513',
   name: 'Hummus & warm pita',
+  originalName: 'Hummus & warm pita',
   description: 'Demo dish',
+  categoryId: 'mezze',
   category: 'Mezze',
   price: { amount: '6.50', currency: 'USD' },
   allergens: ['Sesame'],

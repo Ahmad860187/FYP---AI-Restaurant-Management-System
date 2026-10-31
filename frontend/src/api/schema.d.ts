@@ -187,6 +187,11 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** CategoryTranslation */
+        CategoryTranslation: {
+            /** Name */
+            name: string;
+        };
         /**
          * Currency
          * @description ISO 4217 codes supported by the first slice (ADR-0001 H1).
@@ -252,6 +257,16 @@ export interface components {
             service: string;
             /** Environment */
             environment: string;
+        };
+        /** ItemTranslation */
+        ItemTranslation: {
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @description Null when not translated: show the original description.
+             */
+            description?: string | null;
         };
         /**
          * KitchenTicket
@@ -338,13 +353,23 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /** Name */
+            /**
+             * Name
+             * @description Original name, as the restaurant entered it.
+             */
             name: string;
             /**
              * Sort Order
              * @description Ascending display order within the menu.
              */
             sort_order: number;
+            /**
+             * Translations
+             * @description Text per interface language (US-049). Only translated languages are present; for any other language, show the original text.
+             */
+            translations?: {
+                [key: string]: components["schemas"]["CategoryTranslation"];
+            };
         };
         /** MenuItem */
         MenuItem: {
@@ -363,7 +388,10 @@ export interface components {
              * @description Ascending display order within its category.
              */
             sort_order: number;
-            /** Name */
+            /**
+             * Name
+             * @description Original name; order lines and kitchen tickets keep this.
+             */
             name: string;
             /** Description */
             description?: string | null;
@@ -378,6 +406,13 @@ export interface components {
              * @description Restaurant-entered labels for guests and the kitchen (US-019). Not verified dietary claims.
              */
             allergens?: string[];
+            /**
+             * Translations
+             * @description Text per interface language (US-049). Only translated languages are present; for any other language, show the original text.
+             */
+            translations?: {
+                [key: string]: components["schemas"]["ItemTranslation"];
+            };
         };
         /**
          * Money

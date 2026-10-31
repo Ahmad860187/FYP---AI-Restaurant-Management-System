@@ -41,6 +41,8 @@ from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 SUPPORTED_CURRENCIES = ("USD", "LBP")
+# Interface languages (US-049); menu text may be translated into any of them.
+MENU_LANGUAGES = ("en", "ar", "fr")
 ORDER_CHANNELS = ("dine_in", "takeaway")
 # Contract LineStatus. `cancelled` returns only with a reviewed void/cancel flow (US-071).
 ORDER_ITEM_STATUSES = ("queued", "preparing", "ready", "served")
@@ -186,6 +188,60 @@ class MenuItem(Base):
         CheckConstraint("btrim(name) <> ''", name="name_not_blank"),
         CheckConstraint("sort_order >= 0", name="sort_order_not_negative"),
         CheckConstraint("array_position(allergens, NULL) IS NULL", name="allergens_no_nulls"),
+    )
+
+
+class MenuCategoryTranslation(Base):
+    """A category name in another interface language (US-049).
+
+    A missing language shows the original ``menu_categories.name``. Translations
+    belong to their category, so deleting the category deletes them.
+    """
+
+    __tablename__ = "menu_category_translations"
+
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    category_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    language: Mapped[str] = mapped_column(String(2), primary_key=True)
+    name: Mapped[str] = mapped_column(String(100))
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["restaurant_id", "category_id"],
+            ["menu_categories.restaurant_id", "menu_categories.id"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(_in("language", MENU_LANGUAGES), name="language_supported"),
+        CheckConstraint("btrim(name) <> ''", name="name_not_blank"),
+    )
+
+
+class MenuItemTranslation(Base):
+    """A dish name and description in another interface language (US-049).
+
+    A missing language, or a missing translated description, shows the original
+    ``menu_items`` text, never an empty field. Order lines keep the original name.
+    """
+
+    __tablename__ = "menu_item_translations"
+
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    menu_item_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    language: Mapped[str] = mapped_column(String(2), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    description: Mapped[str | None] = mapped_column(Text)
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["restaurant_id", "menu_item_id"],
+            ["menu_items.restaurant_id", "menu_items.id"],
+            ondelete="CASCADE",
+        ),
+        CheckConstraint(_in("language", MENU_LANGUAGES), name="language_supported"),
+        CheckConstraint("btrim(name) <> ''", name="name_not_blank"),
+        CheckConstraint(
+            "description IS NULL OR btrim(description) <> ''", name="description_not_blank"
+        ),
     )
 
 

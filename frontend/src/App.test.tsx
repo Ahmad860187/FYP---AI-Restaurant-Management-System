@@ -18,7 +18,12 @@ const menu = {
   restaurant_id: restaurantId,
   currency: 'USD',
   categories: [
-    { id: mezzeId, name: 'Mezze', sort_order: 1 },
+    {
+      id: mezzeId,
+      name: 'Mezze',
+      sort_order: 1,
+      translations: { ar: { name: 'مازة' }, fr: { name: 'Mezzés' } },
+    },
     { id: drinksId, name: 'Drinks', sort_order: 2 },
     { id: dessertId, name: 'Dessert', sort_order: 3 },
   ],
@@ -42,6 +47,8 @@ const menu = {
       price: { amount: '9.50', currency: 'USD' },
       available: true,
       allergens: ['Milk'],
+      // Arabic name only: the original description stays (US-049 AC2).
+      translations: { ar: { name: 'حلوم مشوي', description: null } },
     },
     {
       id: '34066293-2d49-5d84-b120-e82d856fe41c',
@@ -354,6 +361,49 @@ describe('menu and order workspace', () => {
     expect(document.documentElement).toHaveAttribute('dir', 'ltr')
     expect(screen.getAllByText('6,50 USD').length).toBeGreaterThan(0)
     expect(screen.getByText('Contient : Sesame')).toBeInTheDocument()
+  })
+
+  it('shows translated dish and category names, falling back to the original text', async () => {
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Grilled halloumi' })
+    fireEvent.click(screen.getByRole('button', { name: 'Mezze' }))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add Grilled halloumi' }),
+    )
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Language' }), {
+      target: { value: 'ar' },
+    })
+    // Translated name, original description; the same category stays selected.
+    expect(
+      await screen.findAllByRole('heading', { name: 'حلوم مشوي' }),
+    ).toHaveLength(2)
+    expect(screen.getByText('Cheese')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'مازة' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    expect(
+      screen.getByRole('heading', { name: 'Hummus & warm pita' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', { name: 'Mint lemonade' }),
+    ).not.toBeInTheDocument()
+    // The cart line shows the dish in the current language too.
+    const order = within(
+      screen.getByRole('complementary', { name: /الطلب الحالي/ }),
+    )
+    expect(
+      order.getByRole('heading', { name: 'حلوم مشوي' }),
+    ).toBeInTheDocument()
+
+    // Searching by the restaurant's original name still finds the dish.
+    fireEvent.change(screen.getByRole('searchbox'), {
+      target: { value: 'halloumi' },
+    })
+    expect(
+      screen.getAllByRole('heading', { name: 'حلوم مشوي' }).length,
+    ).toBeGreaterThan(0)
   })
 
   it('renders the kitchen placeholder and recovers from unknown routes', () => {

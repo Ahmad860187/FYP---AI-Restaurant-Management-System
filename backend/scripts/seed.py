@@ -21,8 +21,10 @@ from app.db import get_engine
 from app.models import (
     KitchenStation,
     MenuCategory,
+    MenuCategoryTranslation,
     MenuItem,
     MenuItemPrice,
+    MenuItemTranslation,
     Order,
     OrderItem,
     OrderItemStatusEvent,
@@ -98,6 +100,45 @@ MENU = {
         ("Pistachio", "Milk", "Egg", "Wheat"),
         available=False,
     ),
+}
+
+# Arabic and French menu text (US-049). Gaps are deliberate: the iced latte has no
+# translated description and the pistachio cloud no translation at all, so the
+# demo shows the original text as the fallback.
+CATEGORY_TRANSLATIONS = {
+    "Mezze": {"ar": "مازة", "fr": "Mezzés"},
+    "Mains": {"ar": "أطباق رئيسية", "fr": "Plats"},
+    "Sides": {"ar": "أطباق جانبية", "fr": "Accompagnements"},
+    "Drinks": {"ar": "مشروبات", "fr": "Boissons"},
+    "Dessert": {"ar": "حلويات", "fr": "Desserts"},
+}
+# key -> language -> (name, description or None)
+ITEM_TRANSLATIONS = {
+    "hummus": {
+        "ar": ("حمص مع خبز دافئ", "حمص ناعم، طحينة، زيت زيتون"),
+        "fr": ("Houmous et pita chaude", "Pois chiches onctueux, tahini, huile d’olive"),
+    },
+    "fattoush": {
+        "ar": ("فتوش", "خضار مقرمشة، سماق، خبز محمّص"),
+        "fr": ("Fattouche du jardin", "Salade croquante, sumac, pita grillée"),
+    },
+    "halloumi": {
+        "ar": ("حلوم مشوي", "جبنة ذهبية، أعشاب، ليمون"),
+        "fr": ("Halloumi grillé", "Fromage doré, herbes, citron"),
+    },
+    "chicken": {
+        "ar": ("دجاج بالليمون والأعشاب", "دجاج مشوي على الفحم، خضار موسمية"),
+        "fr": ("Poulet citron et herbes", "Poulet grillé au charbon, légumes de saison"),
+    },
+    "fries": {
+        "ar": ("بطاطا بالزعتر", "بطاطا مقرمشة، زعتر، ملح بحري"),
+        "fr": ("Frites au zaatar", "Pommes de terre croustillantes, zaatar, sel de mer"),
+    },
+    "lemonade": {
+        "ar": ("ليموناضة بالنعناع", "ليمون طازج، نعناع، ثلج"),
+        "fr": ("Citronnade à la menthe", "Citron frais, menthe du jardin, glaçons"),
+    },
+    "coffee": {"ar": ("لاتيه مثلج بحليب الشوفان", None)},
 }
 
 # One dine-in sample order so kitchen screens have something to show.
@@ -183,6 +224,35 @@ def _seed_menu(session: Session) -> None:
                 "amount": Decimal(item.price),
             }
             for key, item in MENU.items()
+        ],
+    )
+    _insert_ignore(
+        session,
+        MenuCategoryTranslation,
+        [
+            {
+                "restaurant_id": RESTAURANT_ID,
+                "category_id": seed_id(f"category:{category}"),
+                "language": language,
+                "name": name,
+            }
+            for category, names in CATEGORY_TRANSLATIONS.items()
+            for language, name in names.items()
+        ],
+    )
+    _insert_ignore(
+        session,
+        MenuItemTranslation,
+        [
+            {
+                "restaurant_id": RESTAURANT_ID,
+                "menu_item_id": seed_id(f"menu:{key}"),
+                "language": language,
+                "name": name,
+                "description": description,
+            }
+            for key, texts in ITEM_TRANSLATIONS.items()
+            for language, (name, description) in texts.items()
         ],
     )
 
