@@ -435,6 +435,9 @@ class Recipe(Base):
     )
 
     __table_args__ = (
+        # Sub-recipes have no menu item, so the composite key below does not check the
+        # restaurant for them; this direct key does.
+        ForeignKeyConstraint(["restaurant_id"], ["restaurants.id"], ondelete="RESTRICT"),
         ForeignKeyConstraint(
             ["restaurant_id", "menu_item_id"],
             ["menu_items.restaurant_id", "menu_items.id"],

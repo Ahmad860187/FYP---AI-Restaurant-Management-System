@@ -256,6 +256,14 @@ def test_ingredient_cost_uses_the_restaurants_menu_currency(session: Session, co
     assert _rejected_by(connection, statement) == "fk_ingredients_restaurant_id_restaurants"
 
 
+def test_sub_recipe_cannot_reference_a_nonexistent_restaurant(session: Session, connection):
+    statement = insert(Recipe).values(
+        restaurant_id=uuid.uuid4(), name="Orphan sauce", yield_quantity=Decimal(500),
+        yield_unit="g", menu_item_id=None,
+    )  # fmt: skip
+    assert _rejected_by(connection, statement) == "fk_recipes_restaurant_id_restaurants"
+
+
 def test_menu_item_has_at_most_one_recipe(session: Session, kitchen, connection):
     statement = insert(Recipe).values(
         restaurant_id=R, name="Second chicken recipe", yield_quantity=Decimal(1),
