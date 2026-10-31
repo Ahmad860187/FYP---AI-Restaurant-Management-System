@@ -11,6 +11,7 @@ from decimal import Decimal
 import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
+from alembic.script import ScriptDirectory
 from sqlalchemy import Connection, create_engine, delete, func, insert, inspect, select, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
@@ -55,6 +56,13 @@ VALID_HASH = "a" * 64
 
 
 # --- migrations -------------------------------------------------------------------------
+
+
+def test_migrations_have_a_single_head():
+    # Parallel PRs each branching from an older revision leave two heads, and
+    # `alembic upgrade head` then fails. Chain new migrations after the current head.
+    heads = ScriptDirectory.from_config(alembic_config("")).get_heads()
+    assert len(heads) == 1, f"several migration heads: {sorted(heads)}"
 
 
 def test_application_connects_to_configured_database(migrated_engine):

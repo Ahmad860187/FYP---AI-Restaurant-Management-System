@@ -6,11 +6,11 @@ own components. Its effect is computed from the current recipe, never typed::
 
     cost delta per dish = added costs - removed component costs / dish recipe yield
 
-Allergens follow the SCRUM-43 rule. When the dish recipe and every sub-recipe it uses
-are complete, the dish's set is re-derived without the removed components and with
-the added ones, so "No tahini" can drop Sesame. Otherwise the typed labels are the
-baseline and a modifier can only add to them. A removed component's allergen stays
-when another component (e.g. a sauce) still brings it.
+Allergens follow the SCRUM-43 rule. When the dish recipe, every sub-recipe it uses
+and every sub-recipe the modifier adds are complete, the dish's set is re-derived
+without the removed components and with the added ones, so "No tahini" can drop
+Sesame. Otherwise the typed labels are the baseline and a modifier can only add. A
+removed component's allergen stays when another component (e.g. a sauce) brings it.
 """
 
 import uuid
@@ -130,7 +130,14 @@ def modifier_impact(
     cost_delta = added_cost - removed_cost / recipe.yield_quantity
 
     added_labels = frozenset().union(*(_labels(costing, effect) for effect in added))
-    if _is_complete(costing, recipe.id):
+    # Removals may drop an allergen only when every recipe involved is finished: the
+    # dish, its sub-recipes, and any sub-recipe the modifier adds.
+    complete = _is_complete(costing, recipe.id) and all(
+        _is_complete(costing, effect.sub_recipe_id)
+        for effect in added
+        if effect.sub_recipe_id is not None
+    )
+    if complete:
         before = costing.allergens(recipe.id)
         kept = [c for c in costing.components.get(recipe.id, []) if c not in removed]
         after = frozenset().union(*(_labels(costing, c) for c in kept)) | added_labels

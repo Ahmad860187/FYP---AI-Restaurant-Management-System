@@ -192,6 +192,23 @@ def test_allergen_stays_when_another_component_still_brings_it(session: Session,
     assert modifier_impact(session, R, no_sauce).allergens_removed == []
 
 
+def test_modifier_adding_an_unfinished_sub_recipe_removes_no_allergen(session: Session, kitchen):
+    # Review regression: the new sauce may still contain gluten, so removing the bread
+    # must not drop it while that sauce is unfinished.
+    _finish(session, kitchen)
+    new_sauce = _recipe(session, "Garlic dip", "200", "g")
+    add_component(
+        session, R, new_sauce, ingredient_id=kitchen["garlic"], quantity=Decimal(50), unit="g"
+    )
+    swap = _modifier(session, "Garlic dip instead of bread")
+    _remove(session, swap, ingredient_id=kitchen["bread"])
+    _add(session, swap, "20", "g", sub_recipe_id=new_sauce)
+    assert modifier_impact(session, R, swap).allergens_removed == []
+
+    mark_recipe_complete(session, R, new_sauce)
+    assert modifier_impact(session, R, swap).allergens_removed == ["gluten"]
+
+
 # --- what the service checks ------------------------------------------------------------
 
 
@@ -242,6 +259,8 @@ def _rejected_by(connection: Connection, statement) -> str | None:
     [
         ({"action": "remove", "quantity": Decimal(1), "unit": "g"}, "quantity_matches_action"),
         ({"action": "add", "quantity": None, "unit": None}, "quantity_matches_action"),
+        # Review regression: NULL > 0 is NULL, which a CHECK alone would let through.
+        ({"action": "add", "quantity": None, "unit": "g"}, "quantity_matches_action"),
         ({"action": "add", "quantity": Decimal(0)}, "quantity_matches_action"),
         ({"action": "double"}, "action_known"),
         ({"unit": "cup"}, "unit_known"),

@@ -684,7 +684,9 @@ class ModifierEffect(Base):
             "num_nonnulls(ingredient_id, sub_recipe_id) = 1", name="one_component_kind"
         ),
         CheckConstraint(
-            "(action = 'add' AND quantity > 0 AND unit IS NOT NULL)"
+            # IS NOT NULL is explicit: a CHECK passes when its result is NULL, so
+            # "quantity > 0" alone would accept an add with no quantity.
+            "(action = 'add' AND quantity IS NOT NULL AND quantity > 0 AND unit IS NOT NULL)"
             " OR (action = 'remove' AND quantity IS NULL AND unit IS NULL)",
             name="quantity_matches_action",
         ),

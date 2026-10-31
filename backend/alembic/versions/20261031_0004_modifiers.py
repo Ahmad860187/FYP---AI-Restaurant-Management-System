@@ -7,7 +7,7 @@ than typed as a label. Generated from app/models.py with autogenerate and review
 by hand; tests/test_schema.py checks they stay equal.
 
 Revision ID: 0004
-Revises: 0003
+Revises: 0048_merge_recipes
 Create Date: 2026-10-31 17:45:02.799918
 """
 
@@ -18,7 +18,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0004"
-down_revision: str | None = "0003"
+down_revision: str | None = "0048_merge_recipes"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -71,7 +71,7 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.CheckConstraint(
-            "(action = 'add' AND quantity > 0 AND unit IS NOT NULL)"
+            "(action = 'add' AND quantity IS NOT NULL AND quantity > 0 AND unit IS NOT NULL)"
             " OR (action = 'remove' AND quantity IS NULL AND unit IS NULL)",
             name=op.f("ck_modifier_effects_quantity_matches_action"),
         ),
