@@ -17,6 +17,7 @@ import {
   MAX_NOTES_LENGTH,
   MAX_ORDER_LINES,
   MAX_QUANTITY,
+  menuCategories,
   menuItems,
   money,
   orderBody,
@@ -49,7 +50,7 @@ function App() {
   const [menuError, setMenuError] = useState('')
   const [menuLoading, setMenuLoading] = useState(true)
   const [reloadToken, setReloadToken] = useState(0)
-  // null = all dishes; otherwise a category name from the API.
+  // null = all dishes; otherwise a category id from the API.
   const [category, setCategory] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [lines, setLines] = useState<CartLine[]>([])
@@ -96,16 +97,23 @@ function App() {
     route,
   )
   const quantity = lines.reduce((total, line) => total + line.quantity, 0)
-  const items = menu ? menuItems(menu) : []
-  const categories = [null, ...(menu?.categories.map((c) => c.name) || [])]
+  const items = menu ? menuItems(menu, language, t('menu.otherCategory')) : []
+  const itemsById = new Map(items.map((item) => [item.id, item]))
+  // Lines keep the dish they were added with; show it in the current language.
+  const shownLines = lines.map((line) => ({
+    ...line,
+    item: itemsById.get(line.item.id) ?? line.item,
+  }))
+  const categories = [null, ...(menu ? menuCategories(menu, language) : [])]
   const currency = menu?.currency || 'USD'
   const draftTotal = formatCents(subtotalCents(lines), currency, language)
   const serviceLabel = (name: 'Dine in' | 'Takeaway') =>
     name === 'Dine in' ? t('order.dineIn') : t('order.takeaway')
   const filtered = items.filter(
     (item) =>
-      (category === null || item.category === category) &&
-      (item.name + ' ' + item.description)
+      (category === null || item.categoryId === category) &&
+      // Guests can also search by the restaurant's original dish name.
+      (item.name + ' ' + item.originalName + ' ' + item.description)
         .toLowerCase()
         .includes(query.trim().toLowerCase()),
   )
@@ -162,7 +170,7 @@ function App() {
           ...error.details.map((detail) =>
             t('order.noLongerAvailable', {
               name:
-                lines[Number(detail.location[2])]?.item.name ??
+                shownLines[Number(detail.location[2])]?.item.name ??
                 t('order.anItem'),
             }),
           ),
@@ -401,14 +409,14 @@ function App() {
                   </label>
                 </div>
                 <div className="categories" aria-label={t('menu.categories')}>
-                  {categories.map((name) => (
+                  {categories.map((entry) => (
                     <button
-                      key={name ?? ''}
-                      aria-pressed={category === name}
-                      onClick={() => setCategory(name)}
+                      key={entry?.id ?? ''}
+                      aria-pressed={category === (entry?.id ?? null)}
+                      onClick={() => setCategory(entry?.id ?? null)}
                     >
-                      {name === null && <Icon name="menu" size={15} />}
-                      {name ?? t('menu.allDishes')}
+                      {entry === null && <Icon name="menu" size={15} />}
+                      {entry?.name ?? t('menu.allDishes')}
                     </button>
                   ))}
                 </div>
@@ -564,7 +572,7 @@ function App() {
                   </div>
                 ) : (
                   <ul className="cart-lines">
-                    {lines.map((line) => {
+                    {shownLines.map((line) => {
                       const { item, quantity: count } = line
                       const label = lineLabel(line)
                       return (
@@ -714,7 +722,7 @@ function App() {
       </p>
       {reviewing && (
         <ReviewDialog
-          lines={lines}
+          lines={shownLines}
           service={service}
           table={table}
           currency={currency}

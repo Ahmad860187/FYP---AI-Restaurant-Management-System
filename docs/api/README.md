@@ -26,6 +26,7 @@ Status: **HTTP contract merged in PR #12**. SCRUM-130 implements the original si
 | Money precision (Sidra) | Every amount is exactly **2 decimal places** (matches `NUMERIC(14,2)`), at most 12 whole digits. | Ahmad, 2026-10-18 |
 | Item order (Sidra) | `MenuItem.sort_order` orders items within a category. | Ahmad, 2026-10-18 |
 | Dine-in vs takeaway body (Theana, PR #12 review) | `POST /orders` takes two body variants discriminated by `channel`: `dine_in` (requires `table_label`) and `takeaway` (rejects it), so generated clients know the rule. | Ahmad, 2026-10-18 |
+| Menu translations (SCRUM-116, US-049) | Every category and item carries `translations`: a map from interface language (`en`, `ar`, `fr`) to its translated `name` (and item `description`). **Only translated languages appear**; for any other language, and for a translation whose `description` is null, clients show the original text. The whole map comes with the menu so switching language needs no network. Order lines and kitchen tickets keep the original name. Stored in `menu_category_translations` / `menu_item_translations`. | Ahmad, 2026-10-31 |
 | Staff identity and permissions | PostgreSQL server-side sessions in an HttpOnly cookie; session-bound `X-CSRF-Token` plus allowed `Origin` on mutations. Grants are checked live for the restaurant. See [ADR-0002](../architecture/ADR-0002-staff-access.md). | Full team approval confirmed by Theana, 2026-10-31 |
 | Guest order receipt | Read an order using its original unpredictable `Idempotency-Key` in `Order-Receipt-Key`, or a staff session with `orders.read`. Never put receipt keys in URLs/logs. | SCRUM-48, 2026-10-31 |
 
@@ -71,7 +72,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 
 | Method and path | Purpose | Story |
 |---|---|---|
-| `GET /api/v1/restaurants/{restaurant_id}/menu` | Menu snapshot: categories, items, prices, availability, allergen labels. No account needed. | US-001, CF-08 |
+| `GET /api/v1/restaurants/{restaurant_id}/menu` | Menu snapshot: categories, items, prices, availability, allergen labels and translations. No account needed. | US-001, CF-08, US-049 |
 | `POST /api/v1/restaurants/{restaurant_id}/orders` | Place an order. Requires `Idempotency-Key`. | US-001 |
 | `GET /api/v1/restaurants/{restaurant_id}/orders/{order_id}` | Read one order: `orders.read` or matching `Order-Receipt-Key`. | |
 | `GET /api/v1/restaurants/{restaurant_id}/stations` | Stations a kitchen screen can choose; `kitchen.read`. | US-019 |

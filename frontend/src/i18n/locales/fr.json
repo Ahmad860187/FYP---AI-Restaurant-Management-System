@@ -61,6 +61,7 @@
     "search": "Rechercher dans le menu",
     "searchPlaceholder": "Trouver un plat…",
     "categories": "Catégories du menu",
+    "otherCategory": "Autres",
     "allDishes": "Tous les plats",
     "loading": "Chargement du menu…",
     "loadFailed": "Impossible de charger le menu.",

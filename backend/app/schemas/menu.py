@@ -1,23 +1,46 @@
 """Guest- and staff-facing menu read model."""
 
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
 from app.schemas.common import Currency, Money
 
+MenuLanguage = Literal["en", "ar", "fr"]
+"""Interface languages (US-049). Matches the frontend's language picker."""
+
+TRANSLATIONS_DESCRIPTION = (
+    "Text per interface language (US-049). Only translated languages are present; for any "
+    "other language, show the original text."
+)
+
+
+class CategoryTranslation(BaseModel):
+    name: str
+
+
+class ItemTranslation(BaseModel):
+    name: str
+    description: str | None = Field(
+        default=None, description="Null when not translated: show the original description."
+    )
+
 
 class MenuCategory(BaseModel):
     id: UUID
-    name: str
+    name: str = Field(description="Original name, as the restaurant entered it.")
     sort_order: int = Field(description="Ascending display order within the menu.")
+    translations: dict[MenuLanguage, CategoryTranslation] = Field(
+        default_factory=dict, description=TRANSLATIONS_DESCRIPTION
+    )
 
 
 class MenuItem(BaseModel):
     id: UUID
     category_id: UUID
     sort_order: int = Field(description="Ascending display order within its category.")
-    name: str
+    name: str = Field(description="Original name; order lines and kitchen tickets keep this.")
     description: str | None = None
     price: Money
     available: bool = Field(
@@ -29,6 +52,9 @@ class MenuItem(BaseModel):
             "Restaurant-entered labels for guests and the kitchen (US-019). "
             "Not verified dietary claims."
         ),
+    )
+    translations: dict[MenuLanguage, ItemTranslation] = Field(
+        default_factory=dict, description=TRANSLATIONS_DESCRIPTION
     )
 
 

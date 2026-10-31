@@ -61,6 +61,7 @@
     "search": "Search menu",
     "searchPlaceholder": "Find a dish…",
     "categories": "Menu categories",
+    "otherCategory": "Other",
     "allDishes": "All dishes",
     "loading": "Loading the seeded menu…",
     "loadFailed": "Could not load the menu.",

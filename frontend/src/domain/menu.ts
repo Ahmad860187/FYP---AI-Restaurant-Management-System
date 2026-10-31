@@ -4,8 +4,12 @@ import type { ArtKind } from '../data/menuArt'
 
 export interface MenuItem {
   id: string
+  /** In the interface language when translated, else the original (US-049 AC2). */
   name: string
+  /** The restaurant's own name; order lines and kitchen tickets use this one. */
+  originalName: string
   description: string
+  categoryId: string
   category: string
   price: ApiMoney
   allergens: string[]
@@ -32,19 +36,45 @@ const newLineKey = () => 'line-' + ++lineCounter
 const plainLine = (lines: CartLine[], itemId: string) =>
   lines.find((line) => line.item.id === itemId && !line.notes.trim())
 
-export function menuItems(menu: ApiMenu): MenuItem[] {
-  const categoryNames = new Map(menu.categories.map((c) => [c.id, c.name]))
-  return menu.items.map((item) => ({
-    id: item.id,
-    name: item.name,
-    description: item.description || '',
-    category: categoryNames.get(item.category_id) || 'Other',
-    price: item.price,
-    allergens: item.allergens ?? [],
-    available: item.available,
-    art: menuArt[item.name]?.art,
-    accent: menuArt[item.name]?.accent || 'sage',
+/** Categories in menu order, named in `language` where a translation exists. */
+export function menuCategories(
+  menu: ApiMenu,
+  language = 'en',
+): { id: string; name: string }[] {
+  return menu.categories.map((category) => ({
+    id: category.id,
+    name: category.translations?.[language]?.name ?? category.name,
   }))
+}
+
+/**
+ * Dishes in `language`; any missing translation shows the original text.
+ * `otherCategory` names dishes whose category is missing, in the same language.
+ */
+export function menuItems(
+  menu: ApiMenu,
+  language = 'en',
+  otherCategory = 'Other',
+): MenuItem[] {
+  const categoryNames = new Map(
+    menuCategories(menu, language).map((c) => [c.id, c.name]),
+  )
+  return menu.items.map((item) => {
+    const translated = item.translations?.[language]
+    return {
+      id: item.id,
+      name: translated?.name ?? item.name,
+      originalName: item.name,
+      description: translated?.description ?? item.description ?? '',
+      categoryId: item.category_id,
+      category: categoryNames.get(item.category_id) || otherCategory,
+      price: item.price,
+      allergens: item.allergens ?? [],
+      available: item.available,
+      art: menuArt[item.name]?.art,
+      accent: menuArt[item.name]?.accent || 'sage',
+    }
+  })
 }
 
 /** Whether `addItem` would change the order (available and under the limits). */
