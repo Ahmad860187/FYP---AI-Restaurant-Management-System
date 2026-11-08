@@ -1,5 +1,6 @@
 import {
   cleanup,
+  act,
   fireEvent,
   render,
   screen,
@@ -8,6 +9,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
 import i18next from './i18n'
+import { connectionFetch, requireConnection } from './connectivity'
 
 const restaurantId = 'c8fc168c-b516-5055-8a32-7ab06d0332f6'
 const hummusId = '2f12f8e7-2abf-5d2e-94e3-0acc4706e513'
@@ -128,6 +130,36 @@ afterEach(async () => {
 })
 
 describe('menu and order workspace', () => {
+  it('keeps the draft and explains an offline confirmation without sending an order', async () => {
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Hummus & warm pita' })
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add Hummus & warm pita' }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: /review order/i }))
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    act(() => {
+      expect(requireConnection).toThrow()
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Place order' }))
+    expect(await screen.findByText(/No request was sent/)).toBeVisible()
+    expect(screen.getByRole('dialog')).toHaveTextContent('Disconnected for 0 s')
+    expect(
+      fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST'),
+    ).toHaveLength(0)
+    expect(screen.getByRole('dialog')).toHaveTextContent('Hummus & warm pita')
+    vi.restoreAllMocks()
+    // Recovery must not submit automatically; only an explicit second confirmation sends it.
+    await act(async () => {
+      await connectionFetch('/api/test')
+    })
+    expect(
+      fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST'),
+    ).toHaveLength(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Place order' }))
+    expect(await screen.findByText(/Order #1 saved/)).toBeInTheDocument()
+  })
+
   it('loads the API menu, filters by category and search, and recovers from no results', async () => {
     render(<App />)
     expect(
@@ -224,6 +256,9 @@ describe('menu and order workspace', () => {
     fireEvent.click(screen.getByRole('button', { name: /review order/i }))
     fireEvent.click(screen.getByRole('button', { name: 'Place order' }))
     expect(await screen.findByText('Order not confirmed')).toBeInTheDocument()
+    await act(async () => {
+      await connectionFetch('/api/test')
+    })
     fireEvent.click(screen.getByRole('button', { name: 'Place order' }))
     expect(await screen.findByText(/Order #1 saved/)).toBeInTheDocument()
     const requests = fetchMock.mock.calls.filter(

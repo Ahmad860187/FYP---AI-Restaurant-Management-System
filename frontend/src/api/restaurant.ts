@@ -1,4 +1,5 @@
 import type { components } from './schema'
+import { connectionFetch } from '../connectivity'
 
 // The Vite development server proxies /api to the backend in local and Compose runs.
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(
@@ -50,7 +51,12 @@ function restaurantUrl(path: string): string {
 }
 
 export async function getMenu(signal?: AbortSignal): Promise<ApiMenu> {
-  return readResponse<ApiMenu>(await fetch(restaurantUrl('/menu'), { signal }))
+  return readResponse<ApiMenu>(
+    await connectionFetch(restaurantUrl('/menu'), {
+      signal,
+      cache: 'no-store',
+    }),
+  )
 }
 
 export async function postOrder(
@@ -58,7 +64,7 @@ export async function postOrder(
   idempotencyKey: string,
 ): Promise<ApiOrder> {
   return readResponse<ApiOrder>(
-    await fetch(restaurantUrl('/orders'), {
+    await connectionFetch(restaurantUrl('/orders'), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
