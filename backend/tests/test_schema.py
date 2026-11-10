@@ -44,6 +44,7 @@ EXPECTED_TABLES = {
     "menu_item_prices",
     "menu_category_translations",
     "menu_item_translations",
+    "menu_item_unavailability",
     "order_number_counters",
     "orders",
     "order_items",

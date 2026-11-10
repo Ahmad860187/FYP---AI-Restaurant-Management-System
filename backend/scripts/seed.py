@@ -25,6 +25,7 @@ from app.models import (
     MenuItem,
     MenuItemPrice,
     MenuItemTranslation,
+    MenuItemUnavailability,
     Order,
     OrderItem,
     OrderItemStatusEvent,
@@ -212,6 +213,21 @@ def _seed_menu(session: Session) -> None:
             }
         )
     _insert_ignore(session, MenuItem, items)
+    # An unavailable dish always has an open unavailability period (SCRUM-38).
+    _insert_ignore(
+        session,
+        MenuItemUnavailability,
+        [
+            {
+                "id": seed_id(f"unavailable:{key}"),
+                "restaurant_id": RESTAURANT_ID,
+                "menu_item_id": seed_id(f"menu:{key}"),
+                "reason": "sold_out",
+            }
+            for key, item in MENU.items()
+            if not item.available
+        ],
+    )
     _insert_ignore(
         session,
         MenuItemPrice,
