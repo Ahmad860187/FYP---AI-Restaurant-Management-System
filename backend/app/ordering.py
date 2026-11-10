@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import models as db
-from app import order_numbers
+from app import order_numbers, stock
 from app.errors import ApiError
 from app.order_validation import validate_order
 from app.schemas import kitchen, menu, orders
@@ -277,6 +277,8 @@ def create_order(
                     )
                 )
                 session.flush()
+            # SCRUM-44: deduct what the dishes used; never fails the order.
+            stock.record_sale(session, restaurant_id, order.id)
             result = _order_view(session, order)
         return result, True
     except IntegrityError as exc:

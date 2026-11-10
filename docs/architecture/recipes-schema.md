@@ -9,6 +9,8 @@ Follows [ADR-0001](ADR-0001-application-stack.md) and the tenant rules of the
 ```mermaid
 erDiagram
     restaurants ||--o{ ingredients : buys
+    ingredients ||--o{ stock_movements : "stock ledger"
+    order_items ||--o{ stock_movements : "sold, used"
     restaurants ||--o{ recipes : has
     menu_items |o--o| recipes : "dish recipe"
     recipes ||--o{ recipe_components : "made of"
@@ -62,6 +64,23 @@ recipe after changing an ingredient's allergens. Menu items without a recipe kee
 hand-entered labels; past orders keep their snapshot. Labels are matched exactly as entered
 (`Sesame` ≠ `sesame`) and never inferred by AI.
 
+## Stock depletion (SCRUM-44, migration `0009`)
+
+`stock_movements` is an append-only ledger per ingredient in its base unit; on-hand stock is the
+sum (`app/stock.py: stock_on_hand`). Kinds: `sale` (negative, linked to an order line),
+`delivery` (positive) and `adjustment` (a count correction, either sign).
+
+AC4 mapping: `create_order` calls `record_sale` inside the order's transaction. For each order
+line, one dish uses its recipe's components divided by the recipe's yield, through sub-recipes and
+their yields, times the line quantity; chosen modifiers drop a removed component of the dish's own
+recipe or add their per-dish quantity. One `sale` row per line and ingredient, rounded half up to
+0.001 of the base unit, with a unique index so a line is never deducted twice.
+
+Stock never blocks a sale: levels may go negative, and a failed deduction is rolled back to a
+savepoint and logged while the order is still saved. A dish with no recipe deducts nothing. Order
+lines do not record chosen modifiers yet (contract follow-up), so live orders pass none until
+then; `deplete_stock_for_order` already accepts them.
+
 ## Modifiers (SCRUM-29, migration `0005`)
 
 A **modifier** belongs to one dish (`modifiers.menu_item_id`), e.g. "No bread" or "Extra
@@ -107,6 +126,7 @@ kitchen are follow-ups (they change the API contract).
 | HTTP endpoints and frontend screens for editing recipes | Follow-up; needs an API contract addition (Ahmad's area) |
 | Ingredient price history and recalculation on price change | SCRUM-42 (costs are already recomputed on read) |
 | Modifiers on order lines, modifier prices, guest and kitchen display | Follow-up; needs an API contract addition |
-| Stock depletion | SCRUM-44 |
+| Recording chosen modifiers on order lines (so live sales deduct them) | Follow-up; needs an API contract addition |
+| Screens for deliveries, stock counts and stock levels | Follow-up; `record_stock_change` and `stock_on_hand` exist |
 | Mass ↔ volume conversion (density), LBP purchase costs, supplier pack sizes | Not modelled |
 | Concurrent edits creating a cycle | Cycle check runs per request without locking; costing still detects and reports a cycle |
