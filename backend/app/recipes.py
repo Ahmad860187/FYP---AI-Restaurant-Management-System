@@ -20,6 +20,10 @@ marked complete, the derived set replaces ``menu_items.allergens``, so the menu,
 orders and kitchen tickets show it. Until then the typed labels stay, so a
 half-entered recipe never hides an allergen. Labels are compared exactly as
 entered; no allergen is inferred by AI.
+
+Price changes (SCRUM-42): ``change_ingredient_cost`` records the new unit cost with
+its history and reports every affected dish's cost before and after. Menu prices
+are never changed automatically.
 """
 
 import uuid
@@ -29,9 +33,17 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from app.models import Ingredient, MenuItem, Recipe, RecipeComponent, Restaurant
+from app.models import (
+    Ingredient,
+    IngredientCostChange,
+    MenuItem,
+    Recipe,
+    RecipeComponent,
+    Restaurant,
+)
 
 CENT = Decimal("0.01")
+UNIT_COST_STEP = Decimal("0.000001")  # ingredients.unit_cost is NUMERIC(14, 6)
 
 # unit -> (dimension, factor to that dimension's base unit)
 _UNITS: dict[str, tuple[str, Decimal]] = {
@@ -56,6 +68,10 @@ class RecipeCycleError(RecipeError):
 
 
 class RecipeNotFoundError(RecipeError):
+    pass
+
+
+class IngredientNotFoundError(RecipeError):
     pass
 
 
@@ -149,16 +165,113 @@ def recipe_cost(session: Session, restaurant_id: uuid.UUID, recipe_id: uuid.UUID
     recipe = costing.recipes.get(recipe_id)
     if recipe is None:
         raise RecipeNotFoundError(f"recipe {recipe_id} not found")
-    batch = costing.batch_cost(recipe_id)
+    return _priced(costing, recipe, _menu_currency(session, restaurant_id))
+
+
+def _menu_currency(session: Session, restaurant_id: uuid.UUID) -> str:
     # Ingredient costs are pinned to the menu currency by a foreign key.
-    currency = session.scalar(
-        select(Restaurant.menu_currency).where(Restaurant.id == restaurant_id)
-    )
+    return session.scalar(select(Restaurant.menu_currency).where(Restaurant.id == restaurant_id))
+
+
+def _priced(costing: _Costing, recipe: Recipe, currency: str) -> RecipeCost:
+    batch = costing.batch_cost(recipe.id)
     return RecipeCost(
         batch_cost=batch,
         unit_cost=(batch / recipe.yield_quantity).quantize(CENT, ROUND_HALF_UP),
         yield_unit=recipe.yield_unit,
         currency=currency,
+    )
+
+
+@dataclass(frozen=True)
+class DishCostChange:
+    """One dish whose cost moved because an ingredient's price changed."""
+
+    recipe_id: uuid.UUID
+    menu_item_id: uuid.UUID
+    name: str
+    before: RecipeCost
+    after: RecipeCost
+
+
+@dataclass(frozen=True)
+class IngredientCostUpdate:
+    change: IngredientCostChange | None  # None when the new cost equals the old one
+    dishes: list[DishCostChange]  # every dish using the ingredient, sorted by name
+
+
+def change_ingredient_cost(
+    session: Session,
+    restaurant_id: uuid.UUID,
+    ingredient_id: uuid.UUID,
+    new_unit_cost: Decimal,
+    *,
+    changed_by: uuid.UUID | None = None,
+) -> IngredientCostUpdate:
+    """Record a new unit cost and recalculate every dish that uses the ingredient (SCRUM-42).
+
+    The new cost and its history row (old cost, new cost, who, when) are written in
+    the caller's transaction. Dish costs are computed on read, so from now on every
+    dish using the ingredient, directly or through sub-recipes, costs the new price;
+    the result lists each of them with its cost before and after, as evidence for the
+    chef. Menu prices are never changed (no automatic repricing). Setting the same
+    cost again records nothing.
+    """
+
+    if (
+        not isinstance(new_unit_cost, Decimal)
+        or not new_unit_cost.is_finite()
+        or new_unit_cost < 0
+        or new_unit_cost != new_unit_cost.quantize(UNIT_COST_STEP)
+    ):
+        raise RecipeError("a unit cost is a non-negative Decimal with at most 6 decimals")
+    ingredient = session.scalar(
+        select(Ingredient)
+        .where(Ingredient.restaurant_id == restaurant_id, Ingredient.id == ingredient_id)
+        .with_for_update()
+    )
+    if ingredient is None:
+        raise IngredientNotFoundError(f"ingredient {ingredient_id} not found")
+    if new_unit_cost == ingredient.unit_cost:
+        return IngredientCostUpdate(change=None, dishes=[])
+
+    costing = _Costing(session, restaurant_id)
+    dishes = sorted(
+        (
+            recipe
+            for recipe in costing.recipes.values()
+            if recipe.menu_item_id is not None
+            and _uses_ingredient(costing, recipe.id, ingredient_id)
+        ),
+        key=lambda recipe: (recipe.name, recipe.id),
+    )
+    currency = _menu_currency(session, restaurant_id)
+    before = {recipe.id: _priced(costing, recipe, currency) for recipe in dishes}
+
+    change = IngredientCostChange(
+        restaurant_id=restaurant_id,
+        ingredient_id=ingredient_id,
+        old_unit_cost=ingredient.unit_cost,
+        new_unit_cost=new_unit_cost,
+        changed_by=changed_by,
+    )
+    ingredient.unit_cost = new_unit_cost
+    session.add(change)
+    session.flush()
+
+    recosted = _Costing(session, restaurant_id)
+    return IngredientCostUpdate(
+        change=change,
+        dishes=[
+            DishCostChange(
+                recipe_id=recipe.id,
+                menu_item_id=recipe.menu_item_id,
+                name=recipe.name,
+                before=before[recipe.id],
+                after=_priced(recosted, recipe, currency),
+            )
+            for recipe in dishes
+        ],
     )
 
 
@@ -283,6 +396,23 @@ def _uses(costing: _Costing, recipe_id: uuid.UUID, target_id: uuid.UUID) -> bool
             for component in costing.components.get(current, [])
             if component.sub_recipe_id is not None
         )
+    return False
+
+
+def _uses_ingredient(costing: _Costing, recipe_id: uuid.UUID, ingredient_id: uuid.UUID) -> bool:
+    """True if ``recipe_id`` uses ``ingredient_id``, directly or through sub-recipes."""
+
+    pending, seen = [recipe_id], set()
+    while pending:
+        current = pending.pop()
+        if current in seen:
+            continue
+        seen.add(current)
+        for component in costing.components.get(current, []):
+            if component.ingredient_id == ingredient_id:
+                return True
+            if component.sub_recipe_id is not None:
+                pending.append(component.sub_recipe_id)
     return False
 
 

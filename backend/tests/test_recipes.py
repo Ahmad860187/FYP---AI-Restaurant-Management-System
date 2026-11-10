@@ -1,5 +1,6 @@
 """SCRUM-41: recipes of ingredients and sub-recipes, costed from their components.
 SCRUM-43: a dish's allergens are derived from its recipe.
+SCRUM-42: an ingredient price change recalculates every dish that uses it.
 
 Worked example used below (USD, synthetic costs):
 
@@ -18,17 +19,30 @@ import uuid
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import Connection, delete, insert, select, update
+from sqlalchemy import Connection, delete, func, insert, select, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
-from app.models import Ingredient, MenuItem, OrderItem, Recipe, RecipeComponent, Restaurant
+from app.models import (
+    Ingredient,
+    IngredientCostChange,
+    MenuItem,
+    MenuItemPrice,
+    OrderItem,
+    Recipe,
+    RecipeComponent,
+    Restaurant,
+    StaffUser,
+)
 from app.recipes import (
     IncompatibleUnitError,
+    IngredientCostUpdate,
+    IngredientNotFoundError,
     RecipeCycleError,
     RecipeError,
     RecipeNotFoundError,
     add_component,
+    change_ingredient_cost,
     convert,
     mark_recipe_complete,
     recipe_allergens,
@@ -389,3 +403,122 @@ def test_menu_items_without_a_recipe_keep_their_entered_labels(session: Session,
 def test_unknown_recipe_cannot_be_marked_complete(session: Session):
     with pytest.raises(RecipeNotFoundError):
         mark_recipe_complete(session, R, uuid.uuid4())
+
+
+# --- price changes (SCRUM-42) -----------------------------------------------------------
+
+FRIES_ITEM = seed_module.seed_id("menu:fries")
+
+
+@pytest.fixture
+def menu(session: Session, kitchen) -> dict[str, uuid.UUID]:
+    """Adds two dishes to the worked example: one uses garlic only through the sauce."""
+
+    potato = _ingredient(session, "Potato", "g", "0.002000")
+    hummus = _recipe(session, "Hummus plate", "1", "piece", menu_item_id=HUMMUS_ITEM)
+    fries = _recipe(session, "Fries", "1", "piece", menu_item_id=FRIES_ITEM)
+    add_component(
+        session, R, hummus, sub_recipe_id=kitchen["sauce"], quantity=Decimal(100), unit="g"
+    )
+    add_component(session, R, fries, ingredient_id=potato, quantity=Decimal(200), unit="g")
+    return {**kitchen, "hummus": hummus, "fries": fries}
+
+
+def _price(session: Session, item_id: uuid.UUID) -> Decimal:
+    return session.scalar(
+        select(MenuItemPrice.amount).where(
+            MenuItemPrice.menu_item_id == item_id, MenuItemPrice.valid_to.is_(None)
+        )
+    )
+
+
+def test_price_change_recalculates_every_dish_that_uses_the_ingredient(session: Session, menu):
+    menu_price = _price(session, CHICKEN_ITEM)
+
+    update_ = change_ingredient_cost(session, R, menu["garlic"], Decimal("0.02"))
+
+    # Sauce batch 2.225 -> 2.85, so 0.00445 -> 0.0057 per g (see the worked example).
+    moved = {
+        dish.name: (dish.before.batch_cost, dish.before.unit_cost, dish.after.batch_cost,
+                    dish.after.unit_cost)
+        for dish in update_.dishes
+    }  # fmt: skip
+    assert list(moved) == ["Chicken plate", "Hummus plate"]  # Fries do not use garlic
+    assert moved["Chicken plate"] == (
+        Decimal("3.478"),
+        Decimal("3.48"),
+        Decimal("3.528"),
+        Decimal("3.53"),
+    )
+    assert moved["Hummus plate"] == (
+        Decimal("0.445"),
+        Decimal("0.45"),
+        Decimal("0.57"),
+        Decimal("0.57"),
+    )
+    assert {dish.menu_item_id for dish in update_.dishes} == {CHICKEN_ITEM, HUMMUS_ITEM}
+    assert all(dish.after.currency == "USD" for dish in update_.dishes)
+    # Reading the cost afterwards gives the new figure; menu prices are never repriced.
+    assert recipe_cost(session, R, menu["plate"]).unit_cost == Decimal("3.53")
+    assert _price(session, CHICKEN_ITEM) == menu_price
+
+
+def test_price_change_is_recorded_with_old_and_new_cost(session: Session, menu):
+    chef = StaffUser(login="chef.test", password_hash="synthetic-hash")
+    session.add(chef)
+    session.flush()
+
+    update_ = change_ingredient_cost(session, R, menu["bread"], Decimal("0.35"), changed_by=chef.id)
+
+    history = session.scalars(
+        select(IngredientCostChange).where(IngredientCostChange.ingredient_id == menu["bread"])
+    ).all()
+    assert history == [update_.change]
+    row = history[0]
+    assert (row.restaurant_id, row.old_unit_cost, row.new_unit_cost, row.changed_by) == (
+        R, Decimal("0.300000"), Decimal("0.35"), chef.id
+    )  # fmt: skip
+    session.refresh(row)
+    assert row.changed_at is not None
+    assert session.get(Ingredient, menu["bread"]).unit_cost == Decimal("0.35")
+
+
+def test_same_price_records_nothing(session: Session, menu):
+    update_ = change_ingredient_cost(session, R, menu["garlic"], Decimal("0.010"))
+
+    assert update_ == IngredientCostUpdate(change=None, dishes=[])
+    assert session.scalar(select(func.count()).select_from(IngredientCostChange)) == 0
+
+
+@pytest.mark.parametrize("cost", [Decimal("-0.01"), Decimal("0.0000001"), Decimal("NaN"), 0.02])
+def test_invalid_price_is_rejected_and_nothing_changes(session: Session, menu, cost):
+    with pytest.raises(RecipeError):
+        change_ingredient_cost(session, R, menu["garlic"], cost)
+
+    assert session.get(Ingredient, menu["garlic"]).unit_cost == Decimal("0.010000")
+    assert session.scalar(select(func.count()).select_from(IngredientCostChange)) == 0
+
+
+def test_price_of_unknown_or_other_restaurants_ingredient_cannot_change(session: Session, menu):
+    with pytest.raises(IngredientNotFoundError):
+        change_ingredient_cost(session, R, uuid.uuid4(), Decimal(1))
+    with pytest.raises(IngredientNotFoundError):
+        change_ingredient_cost(session, uuid.uuid4(), menu["garlic"], Decimal(1))
+
+
+def test_cost_history_constraints(session: Session, menu, connection):
+    row = {"restaurant_id": R, "ingredient_id": menu["garlic"]}
+    table = IngredientCostChange.__table__
+    unchanged = insert(table).values(**row, old_unit_cost=1, new_unit_cost=1)
+    negative = insert(table).values(**row, old_unit_cost=1, new_unit_cost=-1)
+    foreign = insert(table).values(
+        restaurant_id=uuid.uuid4(), ingredient_id=menu["garlic"], old_unit_cost=1, new_unit_cost=2
+    )
+
+    assert _rejected_by(connection, unchanged) == "ck_ingredient_cost_changes_cost_changes"
+    assert _rejected_by(connection, negative) == (
+        "ck_ingredient_cost_changes_new_unit_cost_not_negative"
+    )
+    assert _rejected_by(connection, foreign) == (
+        "fk_ingredient_cost_changes_restaurant_id_ingredients"
+    )
