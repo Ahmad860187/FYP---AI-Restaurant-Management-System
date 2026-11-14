@@ -318,5 +318,17 @@
     "paidInFull": "Entièrement réglée",
     "open": "Pas entièrement réglée",
     "print": "Imprimer le reçu"
+  },
+  "outbox": {
+    "label": "Commandes en attente d'envoi",
+    "queue": "Enregistrer sur cet appareil et envoyer automatiquement",
+    "queued": "Commande enregistrée sur cet appareil. Elle sera envoyée automatiquement au retour de la connexion.",
+    "waiting_one": "{{count}} commande est enregistrée sur cet appareil et attend l'envoi.",
+    "waiting_other": "{{count}} commandes sont enregistrées sur cet appareil et attendent l'envoi.",
+    "sendNow": "Envoyer maintenant",
+    "refused": "Une commande enregistrée à {{time}} a été refusée : {{message}}",
+    "discard": "La supprimer",
+    "sent_one": "Commande enregistrée envoyée : n° {{numbers}}",
+    "sent_other": "Commandes enregistrées envoyées : n° {{numbers}}"
   }
 }
