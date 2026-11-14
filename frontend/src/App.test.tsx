@@ -7,6 +7,7 @@ import {
 } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import { readOutbox } from './offline/outbox'
 import i18next from './i18n'
 
 const restaurantId = 'c8fc168c-b516-5055-8a32-7ab06d0332f6'
@@ -232,6 +233,48 @@ describe('menu and order workspace', () => {
     expect(requests[0][1].headers['Idempotency-Key']).toBe(
       requests[1][1].headers['Idempotency-Key'],
     )
+  })
+
+  it('queues an unconfirmed order with its key and sends it once when back online', async () => {
+    let reachable = false
+    fetchMock.mockImplementation(
+      async (_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method !== 'POST')
+          return new Response(JSON.stringify(menu), { status: 200 })
+        if (!reachable) throw new TypeError('Failed to fetch')
+        return new Response(JSON.stringify(savedOrder), { status: 200 })
+      },
+    )
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Hummus & warm pita' })
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add Hummus & warm pita' }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: /review order/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Place order' }))
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Save on this device and send automatically',
+      }),
+    )
+    expect(
+      await screen.findByText(
+        '1 order is saved on this device and waiting to send.',
+      ),
+    ).toBeInTheDocument()
+
+    reachable = true
+    fireEvent(window, new Event('online'))
+    expect(await screen.findByText('Saved order sent: #1')).toBeInTheDocument()
+    const keys = fetchMock.mock.calls
+      .filter(([, init]) => init?.method === 'POST')
+      .map(([, init]) => init.headers['Idempotency-Key'])
+    // The failed attempt and the queued retry are one order to the server.
+    expect(keys).toEqual([
+      '0f1e2d3c-4b5a-4978-8123-123456789abc',
+      '0f1e2d3c-4b5a-4978-8123-123456789abc',
+    ])
+    expect(readOutbox()).toEqual([])
   })
 
   it('blocks sold-out dishes and supports takeaway without a table', async () => {

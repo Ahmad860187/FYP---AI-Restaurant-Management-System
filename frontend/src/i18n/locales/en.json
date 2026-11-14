@@ -23,7 +23,8 @@
   "nav": {
     "menu": "Menu",
     "newOrder": "New order",
-    "kitchen": "Kitchen"
+    "kitchen": "Kitchen",
+    "bills": "Bills"
   },
   "status": {
     "unavailable": "Menu unavailable",
@@ -37,7 +38,9 @@
     "newOrder": "Something good starts here.",
     "menu": "Good food. Great service.",
     "kitchenIntro": "A dedicated space for every station. Coming next.",
-    "serviceIntro": "Choose from the seeded menu and place an order in the development database."
+    "serviceIntro": "Choose from the seeded menu and place an order in the development database.",
+    "bills": "Every bill, settled fairly.",
+    "billsIntro": "Today's bills, discounts and what each table owes."
   },
   "notFound": {
     "title": "We couldn’t find that page.",
@@ -249,5 +252,46 @@
     "failed": "Action not confirmed. Refresh before trying again.",
     "invalidTransition": "This item has changed. Refresh before trying again.",
     "permissionDenied": "You no longer have permission to update kitchen items."
+  },
+  "bills": {
+    "label": "Bills",
+    "connecting": "Loading bills…",
+    "loadError": "Bills could not be loaded.",
+    "noPermission": "Your account cannot view bills.",
+    "signInTitle": "Staff sign in required",
+    "signInText": "Sign in to view and settle bills.",
+    "signInLink": "Go to staff sign in",
+    "today": "Today's bills",
+    "refresh": "Refresh",
+    "none": "No bills yet today.",
+    "order": "Order {{number}}",
+    "table": "Table {{table}}",
+    "takeaway": "Takeaway",
+    "subtotal": "Subtotal",
+    "discountLine": "Discount · {{reason}} · by {{by}}",
+    "owed": "Owed",
+    "giveDiscount": "Give a discount",
+    "pickReason": "1. Reason (required)",
+    "pickSize": "2. How much",
+    "amountOff": "Amount off ({{currency}})",
+    "confirmDiscount": "Confirm discount",
+    "saving": "Saving…",
+    "reasonRequired": "Pick a reason to give a discount.",
+    "discountGiven": "Discount saved. Now owed: {{total}}",
+    "connectionFailed": "Could not reach the server. The discount was not confirmed; try again.",
+    "unconfirmedDiscount": "A discount on this bill was sent but not confirmed. Retry it before giving another one; if it already went through, it will not be applied twice.",
+    "retryDiscount": "Retry discount"
+  },
+  "outbox": {
+    "label": "Orders waiting to send",
+    "queue": "Save on this device and send automatically",
+    "queued": "Order saved on this device. It will be sent automatically when the connection returns.",
+    "waiting_one": "{{count}} order is saved on this device and waiting to send.",
+    "waiting_other": "{{count}} orders are saved on this device and waiting to send.",
+    "sendNow": "Send now",
+    "refused": "An order saved at {{time}} was refused: {{message}}",
+    "discard": "Discard it",
+    "sent_one": "Saved order sent: #{{numbers}}",
+    "sent_other": "Saved orders sent: #{{numbers}}"
   }
 }

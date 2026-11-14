@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_engine
 from app.models import (
+    DiscountReason,
     KitchenStation,
     MenuCategory,
     MenuCategoryTranslation,
@@ -140,6 +141,9 @@ ITEM_TRANSLATIONS = {
     },
     "coffee": {"ar": ("لاتيه مثلج بحليب الشوفان", None)},
 }
+
+# The restaurant's short list of discount reasons (SCRUM-24), in display order.
+DISCOUNT_REASONS = ["Long wait", "Dish not right", "Regular guest", "Manager goodwill"]
 
 # One dine-in sample order so kitchen screens have something to show.
 SAMPLE_ORDER_ID = seed_id("order:sample-1")
@@ -319,8 +323,25 @@ def _seed_sample_order(session: Session) -> None:
     session.execute(insert(OrderItemStatusEvent).values(events))
 
 
+def _seed_discount_reasons(session: Session) -> None:
+    _insert_ignore(
+        session,
+        DiscountReason,
+        [
+            {
+                "id": seed_id(f"discount-reason:{label}"),
+                "restaurant_id": RESTAURANT_ID,
+                "label": label,
+                "sort_order": index,
+            }
+            for index, label in enumerate(DISCOUNT_REASONS)
+        ],
+    )
+
+
 def seed(session: Session) -> None:
     _seed_menu(session)
+    _seed_discount_reasons(session)
     _seed_sample_order(session)
 
 
