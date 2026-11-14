@@ -27,22 +27,43 @@ export type FlushResult = {
 
 export type Sender = (entry: OutboxEntry) => Promise<ApiOrder>
 
-export const STORAGE_KEY = 'mise.outbox.v1'
+/**
+ * One storage record per entry, named by its key. Queuing, acknowledging and
+ * discarding each touch only their own record, so tabs never rewrite (and lose)
+ * each other's entries the way a shared array would.
+ */
+export const STORAGE_PREFIX = 'mise.outbox.v1:'
+const recordName = (key: string) => STORAGE_PREFIX + key
 const listeners = new Set<() => void>()
 
-export function readOutbox(): OutboxEntry[] {
+function parse(raw: string | null): OutboxEntry | null {
+  if (!raw) return null
   try {
-    const parsed: unknown = JSON.parse(
-      window.localStorage.getItem(STORAGE_KEY) ?? '[]',
-    )
-    return Array.isArray(parsed) ? (parsed as OutboxEntry[]) : []
+    const parsed: unknown = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' && 'key' in parsed
+      ? (parsed as OutboxEntry)
+      : null
   } catch {
-    return []
+    return null
   }
 }
 
-function write(entries: OutboxEntry[]) {
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(entries))
+/** Every entry, oldest first. */
+export function readOutbox(): OutboxEntry[] {
+  const entries: OutboxEntry[] = []
+  for (let index = 0; index < window.localStorage.length; index++) {
+    const name = window.localStorage.key(index)
+    if (!name?.startsWith(STORAGE_PREFIX)) continue
+    const entry = parse(window.localStorage.getItem(name))
+    if (entry) entries.push(entry)
+  }
+  return entries.sort(
+    (a, b) =>
+      a.createdAt.localeCompare(b.createdAt) || a.key.localeCompare(b.key),
+  )
+}
+
+function changed() {
   listeners.forEach((listener) => listener())
 }
 
@@ -53,8 +74,7 @@ export function subscribeOutbox(listener: () => void): () => void {
 
 /** Queue work under the key of its first attempt. Queuing the same key twice is a no-op. */
 export function enqueue(body: OrderBody, key: string): OutboxEntry {
-  const entries = readOutbox()
-  const existing = entries.find((entry) => entry.key === key)
+  const existing = parse(window.localStorage.getItem(recordName(key)))
   if (existing) return existing
   const entry: OutboxEntry = {
     key,
@@ -63,20 +83,25 @@ export function enqueue(body: OrderBody, key: string): OutboxEntry {
     createdAt: new Date().toISOString(),
     attempts: 0,
   }
-  write([...entries, entry])
+  window.localStorage.setItem(recordName(key), JSON.stringify(entry))
+  changed()
   return entry
 }
 
 export function discard(key: string) {
-  write(readOutbox().filter((entry) => entry.key !== key))
+  window.localStorage.removeItem(recordName(key))
+  changed()
 }
 
+/** Never brings back an entry that was acknowledged or discarded meanwhile. */
 function update(key: string, change: Partial<OutboxEntry>) {
-  write(
-    readOutbox().map((entry) =>
-      entry.key === key ? { ...entry, ...change } : entry,
-    ),
+  const current = parse(window.localStorage.getItem(recordName(key)))
+  if (!current) return
+  window.localStorage.setItem(
+    recordName(key),
+    JSON.stringify({ ...current, ...change }),
   )
+  changed()
 }
 
 /** The server answered and refused the request itself; resending would not help. */
@@ -120,11 +145,24 @@ async function pass(send: Sender): Promise<FlushResult> {
 /**
  * Send queued entries oldest first, one at a time. A network or server failure stops
  * the pass and keeps the entry (and every later one) for the next pass, so order is
- * kept. Calls made while a pass is running share that pass.
+ * kept. Calls made while a pass is running in this tab share that pass; other tabs
+ * wait for the cross-tab send lock.
  */
 export function flush(send: Sender): Promise<FlushResult> {
-  running ??= pass(send).finally(() => {
+  running ??= withSendLock(() => pass(send)).finally(() => {
     running = null
   })
   return running
+}
+
+/**
+ * One sender across all tabs (Web Locks API), so only one tab updates or acknowledges
+ * entries at a time. Browsers without it still never lose entries (one record each);
+ * at worst two tabs send the same entry and the server replays it.
+ */
+export const SEND_LOCK = 'mise-outbox-send'
+function withSendLock<T>(work: () => Promise<T>): Promise<T> {
+  return 'locks' in navigator && navigator.locks
+    ? navigator.locks.request(SEND_LOCK, work)
+    : work()
 }

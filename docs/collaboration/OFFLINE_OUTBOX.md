@@ -3,7 +3,8 @@
 When an order is placed but the server cannot confirm it (network failure, timeout,
 HTTP 5xx, 408 or 429), the review dialog offers **Save on this device and send
 automatically**. The order then goes into a small queue in the browser
-(`frontend/src/offline/outbox.ts`, stored in `localStorage` under `mise.outbox.v1`).
+(`frontend/src/offline/outbox.ts`). Each queued order is its own `localStorage`
+record named `mise.outbox.v1:<Idempotency-Key>`.
 
 ## Why it is applied exactly once
 
@@ -21,8 +22,17 @@ automatically**. The order then goes into a small queue in the browser
 
 The queue is sent when the order screen opens, when the browser reports it is back
 online, every 15 seconds while entries wait, and on **Send now**. Calls made while a
-pass is running share it. Two tabs may send the same entry at once; the server's
-idempotency makes that safe.
+pass is running share it.
+
+## Several tabs
+
+- Queuing, acknowledging and discarding each write or remove only their own record,
+  never a shared list, so one tab cannot overwrite another tab's newly queued order.
+- Sending holds a cross-tab lock (Web Locks API, `mise-outbox-send`), so only one tab
+  sends and updates entries at a time. An update never recreates an entry that was
+  acknowledged or discarded meanwhile.
+- In a browser without Web Locks, two tabs may send the same entry at once; no entry
+  is lost and the server's idempotency turns the second send into a replay.
 
 Discounts and payments (SCRUM-24/22) use the same `Idempotency-Key` rule on the
 server, so they can join this queue later without server changes.
@@ -35,7 +45,8 @@ server, so they can join this queue later without server changes.
 - The server numbers and timestamps a queued order when it arrives, not when it
   was captured.
 - `localStorage` was chosen over IndexedDB for synchronous writes and no new
-  dependency; the queue holds a few hundred orders comfortably. Clearing site data
-  clears the queue.
+  dependency; one record per entry gives the same no-lost-update property as one
+  IndexedDB record per entry. It holds a few hundred orders comfortably. Clearing
+  site data clears the queue.
 - Changes made both offline and online to the same record (SCRUM-115) are not
   handled here.

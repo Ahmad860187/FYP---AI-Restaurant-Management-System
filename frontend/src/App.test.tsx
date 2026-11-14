@@ -7,6 +7,7 @@ import {
 } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App'
+import { readOutbox } from './offline/outbox'
 import i18next from './i18n'
 
 const restaurantId = 'c8fc168c-b516-5055-8a32-7ab06d0332f6'
@@ -273,7 +274,7 @@ describe('menu and order workspace', () => {
       '0f1e2d3c-4b5a-4978-8123-123456789abc',
       '0f1e2d3c-4b5a-4978-8123-123456789abc',
     ])
-    expect(window.localStorage.getItem('mise.outbox.v1')).toBe('[]')
+    expect(readOutbox()).toEqual([])
   })
 
   it('blocks sold-out dishes and supports takeaway without a table', async () => {

@@ -4,7 +4,7 @@ import {
   discard,
   flush,
   readOutbox,
-  STORAGE_KEY,
+  STORAGE_PREFIX,
   subscribeOutbox,
 } from './outbox'
 import type { OutboxEntry, Sender } from './outbox'
@@ -15,7 +15,7 @@ function subscribe(listener: () => void) {
   const unsubscribe = subscribeOutbox(listener)
   // Another tab changed the queue.
   const onStorage = (event: StorageEvent) => {
-    if (event.key === STORAGE_KEY) listener()
+    if (event.key === null || event.key.startsWith(STORAGE_PREFIX)) listener()
   }
   window.addEventListener('storage', onStorage)
   return () => {
@@ -24,13 +24,13 @@ function subscribe(listener: () => void) {
   }
 }
 
-const snapshot = () => window.localStorage.getItem(STORAGE_KEY) ?? '[]'
+// A string, so an unchanged queue compares equal and does not re-render.
+const snapshot = () => JSON.stringify(readOutbox())
 
 /** Keeps sending queued work: now, when the browser comes back online, and every 15 s. */
 export function useOutbox(send: Sender) {
   const raw = useSyncExternalStore(subscribe, snapshot)
-  // Parse through readOutbox so a damaged value reads as an empty queue.
-  const entries: OutboxEntry[] = useMemo(() => (raw ? readOutbox() : []), [raw])
+  const entries = useMemo(() => JSON.parse(raw) as OutboxEntry[], [raw])
   const [sent, setSent] = useState<string[]>([])
   const sendNow = useCallback(async () => {
     const result = await flush(send)
