@@ -14,19 +14,20 @@ Do this once on your own machine. How we work day to day is in [WORKFLOW.md](WOR
 Then follow the README: clone the repo, `docker compose up -d db`, migrate, seed, and run the
 backend and frontend.
 
-## Team accounts and access
+## Connect your AI agent
 
-1. **GitHub:** sign in with your own account using
-   `gh auth login --hostname github.com --git-protocol https --web` and verify
-   access to `Ahmad860187/FYP---AI-Restaurant-Management-System`.
-2. **Jira:** sign in to the `fyp-ai-restaurant-manager` site using your own
-   Atlassian account. Confirm you can view the SCRUM board and your assigned tickets.
-3. **Slack:** join **FYP--Resto** and **#all-fyp-resto**. Check the workspace before
-   posting if you use several Slack accounts.
-4. Read [WORKFLOW.md](WORKFLOW.md), [CONTRIBUTING.md](../../CONTRIBUTING.md) and
-   the relevant ADRs. Check your ticket and existing PRs before starting work.
-5. Run the root governance tests and the application checks in
-   [README.md](../../README.md#verify-changes). Record any local setup failures.
+1. **GitHub** — `gh auth login --hostname github.com --git-protocol https --web`, using your own account.
+2. **Jira** — connect the Atlassian connector with **your own** Atlassian account and check it
+   reaches the site `fyp-ai-restaurant-manager` (not a work or other site).
+3. **Slack** — connect the workspace **FYP--Resto** (channel #all-fyp-resto). If several Slack
+   accounts are connected, check which one is FYP--Resto.
+4. **Rules loading:**
+   - Claude Code: run it from the repo root; `CLAUDE.md` loads `AGENTS.md` automatically.
+   - Codex: reads `AGENTS.md` automatically.
+   - ChatGPT on the web: start with *"Read AGENTS.md and docs/collaboration/WORKFLOW.md from
+     the main branch of the FYP repo and follow them."*
+5. Ask your agent: *"What are the team rules and what is my next ticket?"* — it should answer
+   from AGENTS.md and live Jira. If it cannot, the connection is not working yet.
 
 ## Let the Slack bot mention you
 

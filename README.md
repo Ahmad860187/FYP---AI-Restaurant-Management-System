@@ -15,6 +15,7 @@ AI features are not implemented.
 - **Product direction:** [Working project brief](docs/PROJECT_BRIEF.md), derived from the September 2026 Product Vision and Market Analysis.
 - **Work tracking:** [Jira SCRUM project](https://fyp-ai-restaurant-manager.atlassian.net/jira/software/projects/SCRUM/boards/1), with existing backlog and four current workflow statuses.
 - **How we work (start here):** [team workflow](docs/collaboration/WORKFLOW.md) — ticket ownership, development, teammate review, summaries, Slack threads and merge rules.
+- **Agent rules:** [AGENTS.md](AGENTS.md), imported by [CLAUDE.md](CLAUDE.md).
 - **Setup for each teammate:** [development tools and team access](docs/collaboration/SETUP.md); [contributing in short](CONTRIBUTING.md).
 - **Project context:** [canonical locations and common pitfalls](docs/collaboration/PROJECT_CONTEXT.md).
 - **Architecture research and decisions:** [decision protocol](docs/architecture/DECISION_PROTOCOL.md) and [ADR template](docs/architecture/ADR_TEMPLATE.md).

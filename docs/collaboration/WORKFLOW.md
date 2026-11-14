@@ -145,5 +145,26 @@ Preserve teammates' work and discuss ownership conflicts before proceeding.
   kitchen dispatch (H6b) remains deferred until its own approved ADR.
 - Compute money exactly on the server using `Decimal`. Scope restaurant-owned rows
   by `restaurant_id`.
-- Product AI features must show evidence and require staff approval for consequential
+- Product AI features must show evidence and require human approval for consequential
   actions. Do not add employee ranking, unconsented guest profiles or automatic repricing.
+
+## Agent-assisted work
+
+[AGENTS.md](../../AGENTS.md) remains the authoritative agent rulebook and is imported by [CLAUDE.md](../../CLAUDE.md). Follow the agent connection instructions in [SETUP.md](SETUP.md).
+
+The author's agent never approves or merges its own PR. The reviewer's agent may merge only when its human asks and every merge rule above holds. Only humans change priority, scope, estimates, sprint contents or another person's assignment; agents follow [the Jira rules](../../AGENTS.md#jira). Sprint plans stay proposed until the team approves them.
+
+### What to say to your agent
+
+| You say | What happens |
+|---|---|
+| `start SCRUM-N` | Assign to you, In Progress, new branch |
+| `open the PR` | Checks, summaries, PR, reviewer, Jira In Review, Slack thread |
+| `fix PR #N` | Fix failing checks or review comments, push, reply in the thread |
+| `review PR #N` | Review on GitHub and tell you the result |
+| `review and merge PR #N` | Review; if every merge rule holds: approve, merge, Jira Done, ✅ |
+| `what's next?` | Takes the top unassigned, unblocked ticket of the sprint for you |
+| `status` / `detailed status` | Where the sprint stands: done, in review, blocked, who is on what |
+| `prepare the sprint plan` | A PROPOSED plan for the planning meeting (changes nothing) |
+| `sprint summary` | End-of-sprint report: short for Slack, detailed for the repo |
+
