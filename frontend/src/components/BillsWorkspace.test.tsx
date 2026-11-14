@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({
   getBill: vi.fn(),
   getDiscountReasons: vi.fn(),
   giveDiscount: vi.fn(),
+  takePayment: vi.fn(),
 }))
 vi.mock('../api/staff', () => ({
   restoreSession: api.restoreSession,
@@ -22,6 +23,7 @@ vi.mock('../api/bills', () => ({
   getBill: api.getBill,
   getDiscountReasons: api.getDiscountReasons,
   giveDiscount: api.giveDiscount,
+  takePayment: api.takePayment,
 }))
 
 const usd = (amount: string) => ({ amount, currency: 'USD' as const })
@@ -320,5 +322,92 @@ test('a refused discount is settled, so a corrected one can be given', async () 
   expect(api.giveDiscount.mock.calls.map((call) => call[2])).toEqual([
     'key-1',
     'key-2',
+  ])
+})
+
+// Order 7 after a 5.00 USD cash payment, as the server returns it.
+const paidBill = () => ({
+  ...bill(),
+  payments: [
+    {
+      id: 'p1',
+      method: 'cash' as const,
+      tendered: usd('5.00'),
+      exchange_rate: null,
+      applied: usd('5.00'),
+      change: usd('0.00'),
+      recorded_by: 'test.cashier',
+      created_at: '2026-11-14T10:00:00Z',
+    },
+  ],
+  paid: usd('5.00'),
+  balance: usd('8.00'),
+})
+
+/** Send a payment on order 7, then visit order 8 and come back while it is sending. */
+async function payThenLeaveAndReturn(method: 'Cash' | 'Card', amount: string) {
+  render(<BillsWorkspace />)
+  await cell('2 × Hummus')
+  fireEvent.click(screen.getByRole('button', { name: method }))
+  fireEvent.change(screen.getByLabelText('Amount handed over (USD)'), {
+    target: { value: amount },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
+  fireEvent.click(screen.getByRole('button', { name: /Order 8/ }))
+  await cell('1 × Chicken')
+  fireEvent.click(screen.getByRole('button', { name: /Order 7/ }))
+  await cell('2 × Hummus')
+}
+
+test('a payment still sending when the cashier comes back is waited for, never sent twice', async () => {
+  twoBills()
+  signedIn(['orders.read', 'orders.create'])
+  let finish: (value: unknown) => void = () => undefined
+  api.takePayment.mockImplementationOnce(
+    () => new Promise((resolve) => (finish = resolve)),
+  )
+  await payThenLeaveAndReturn('Cash', '5.00')
+  // The first request has not answered: nothing can be sent until it does.
+  expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled()
+  expect(
+    screen.queryByRole('button', { name: 'Retry payment' }),
+  ).not.toBeInTheDocument()
+
+  finish(paidBill())
+  await screen.findByText(/Payment recorded/)
+  // The draft it restored is cleared, so its amount cannot be sent again as new work.
+  expect(screen.getByLabelText('Amount handed over (USD)')).toHaveValue('')
+  expect(screen.getByRole('button', { name: 'Record payment' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: /Order 7/ })).toHaveTextContent(
+    '8.00',
+  )
+  expect(api.takePayment).toHaveBeenCalledExactlyOnceWith(
+    'order-7',
+    { method: 'cash', currency: 'USD', amount: '5.00' },
+    'key-1',
+  )
+})
+
+test('a payment refused after the cashier came back is shown, and a corrected one gets a new key', async () => {
+  twoBills()
+  signedIn(['orders.read', 'orders.create'])
+  let refuse: (reason: unknown) => void = () => undefined
+  api.takePayment
+    .mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)))
+    .mockResolvedValueOnce(paidBill())
+  await payThenLeaveAndReturn('Card', '20.00')
+
+  refuse(new ApiFailure(409, 'payment_exceeds_balance', 'More than is owed.'))
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'More than is owed.',
+  )
+  fireEvent.change(screen.getByLabelText('Amount handed over (USD)'), {
+    target: { value: '5.00' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
+  await screen.findByText(/Payment recorded/)
+  expect(api.takePayment.mock.calls).toEqual([
+    ['order-7', { method: 'card', currency: 'USD', amount: '20.00' }, 'key-1'],
+    ['order-7', { method: 'card', currency: 'USD', amount: '5.00' }, 'key-2'],
   ])
 })

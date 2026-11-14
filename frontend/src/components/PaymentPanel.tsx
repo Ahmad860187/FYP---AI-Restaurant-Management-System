@@ -1,12 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { takePayment } from '../api/bills'
 import type { Bill, PaymentBody } from '../api/bills'
 import {
-  beginAttempt,
   isRefusal,
   pendingAttempt,
-  settleAttempt,
+  runningAttempt,
+  sendAttempt,
 } from '../domain/attempts'
 import { money } from '../domain/menu'
 import { formatRate } from '../domain/rate'
@@ -30,7 +30,8 @@ export function PaymentPanel({ bill, onRecorded }: Props) {
     unconfirmed?.body.currency ?? bill.balance.currency,
   )
   const [amount, setAmount] = useState(unconfirmed?.body.amount ?? '')
-  const [saving, setSaving] = useState(false)
+  // Still on the wire when the cashier comes back to the bill: wait for it.
+  const [saving, setSaving] = useState(() => !!runningAttempt(scope))
   const [error, setError] = useState('')
   const other = bill.balance_in_other_currency
   // What is owed in the chosen currency, as computed by the server.
@@ -41,18 +42,39 @@ export function PaymentPanel({ bill, onRecorded }: Props) {
         ? other
         : null
 
+  // A payment sent from this bill before the panel was last unmounted: follow that
+  // request instead of offering to send it again, then clear the draft it restored.
+  useEffect(() => {
+    const sent = runningAttempt<Bill>(scope)
+    if (!sent) return
+    let active = true
+    sent
+      .then(() => {
+        if (active) setAmount('')
+      })
+      .catch((e: unknown) => {
+        if (active)
+          setError(isRefusal(e) ? e.message : t('payments.connectionFailed'))
+      })
+      .finally(() => {
+        if (active) setSaving(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [scope, t])
+
   async function record() {
     if (saving || (!unconfirmed && !amount.trim())) return
-    // Resumes an unconfirmed payment exactly as it was sent, with the same key.
-    const { body, key } = beginAttempt<PaymentBody>(
-      scope,
-      unconfirmed?.body ?? { method, currency, amount: amount.trim() },
-    )
     setSaving(true)
     setError('')
     try {
-      const updated = await takePayment(bill.order_id, body, key)
-      settleAttempt(scope)
+      // Resumes an unconfirmed payment exactly as it was sent, with the same key.
+      const updated = await sendAttempt<PaymentBody, Bill>(
+        scope,
+        unconfirmed?.body ?? { method, currency, amount: amount.trim() },
+        (body, key) => takePayment(bill.order_id, body, key),
+      )
       setAmount('')
       const last = updated.payments[updated.payments.length - 1]
       onRecorded(
@@ -69,7 +91,6 @@ export function PaymentPanel({ bill, onRecorded }: Props) {
       )
     } catch (e) {
       // A refusal means nothing was recorded; anything else may have been.
-      if (isRefusal(e)) settleAttempt(scope)
       setError(isRefusal(e) ? e.message : t('payments.connectionFailed'))
     } finally {
       setSaving(false)
