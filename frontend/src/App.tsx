@@ -36,6 +36,11 @@ import {
   subtotalCents,
 } from './domain/menu'
 import type { CartLine, MenuItem } from './domain/menu'
+import {
+  ConnectionRequired,
+  getDisconnectedAt,
+  subscribeConnection,
+} from './connectivity'
 import i18next from './i18n'
 import { getRoute, subscribeRoute } from './routing'
 
@@ -66,6 +71,10 @@ function lineLabel(line: CartLine): string {
 function App() {
   const { t, i18n } = useTranslation()
   const language = i18n.resolvedLanguage ?? 'en'
+  const disconnectedAt = useSyncExternalStore(
+    subscribeConnection,
+    getDisconnectedAt,
+  )
   const route = useSyncExternalStore(subscribeRoute, getRoute)
   const [menu, setMenu] = useState<ApiMenu | null>(null)
   const [menuError, setMenuError] = useState('')
@@ -204,6 +213,14 @@ function App() {
           t('order.removedRetry'),
         ])
         setReloadToken((value) => value + 1)
+      } else if (error instanceof ConnectionRequired) {
+        setSubmitError([
+          t(
+            error.reason === 'required'
+              ? 'connection.orderRequired'
+              : 'connection.orderUncertain',
+          ),
+        ])
       } else if (error instanceof ApiFailure) {
         setSubmitError([
           error.message,
@@ -353,11 +370,13 @@ function App() {
             <LanguagePicker />
             <div className="preview-pill">
               <span />{' '}
-              {menuError
-                ? t('status.unavailable')
-                : menuLoading
-                  ? t('status.connecting')
-                  : t('status.connected')}{' '}
+              {disconnectedAt !== null
+                ? t('connection.offline')
+                : menuError
+                  ? t('status.unavailable')
+                  : menuLoading
+                    ? t('status.connecting')
+                    : t('status.connected')}{' '}
               <span className="preview-pill-detail">
                 {t('status.synthetic')}
               </span>

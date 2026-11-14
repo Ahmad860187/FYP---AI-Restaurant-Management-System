@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ApiFailure } from '../api/restaurant'
+import { connectionFetch } from '../connectivity'
 import { resetAttempts } from '../domain/attempts'
 import { BillsWorkspace } from './BillsWorkspace'
 
@@ -307,4 +308,36 @@ test('a refused discount is settled, so a corrected one can be given', async () 
     'key-1',
     'key-2',
   ])
+})
+
+test('offline discount sends nothing and leaves the panel editable for recovery', async () => {
+  api.giveDiscount.mockResolvedValue(bill(true))
+  render(<BillsWorkspace />)
+  await screen.findByRole('cell', { name: /Hummus/ })
+  fireEvent.click(screen.getByRole('button', { name: 'Long wait' }))
+  fireEvent.click(screen.getByRole('button', { name: '10%' }))
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  try {
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm discount' }))
+    expect(await screen.findByText(/No request was sent/)).toBeVisible()
+    expect(api.giveDiscount).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Retry discount' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Long wait' })).toBeEnabled()
+    online.mockReturnValue(true)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}')),
+    )
+    await connectionFetch('/api/test')
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm discount' }))
+    await screen.findByText('Discount saved. Now owed: USD 11.70')
+    expect(api.giveDiscount).toHaveBeenCalledTimes(1)
+  } finally {
+    online.mockRestore()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}')),
+    )
+    await connectionFetch('/api/test')
+  }
 })

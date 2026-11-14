@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import type { CartLine } from '../domain/menu'
 import { cents, formatCents, subtotalCents } from '../domain/menu'
 import { Icon } from './Icon'
+import { ConnectionStatus } from './ConnectionStatus'
 export function ReviewDialog({
   lines,
   service,
@@ -53,6 +54,7 @@ export function ReviewDialog({
         if (!submitting && event.target === event.currentTarget) onClose()
       }}
     >
+      <ConnectionStatus />
       <div className="dialog-heading">
         <span className="eyebrow">{t('review.eyebrow')}</span>
         <button

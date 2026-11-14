@@ -299,5 +299,16 @@
     "discard": "Discard it",
     "sent_one": "Saved order sent: #{{numbers}}",
     "sent_other": "Saved orders sent: #{{numbers}}"
+  },
+  "connection": {
+    "unavailable": "Cannot reach the server. Reconnect and try again.",
+    "title": "Connection status",
+    "offline": "Offline — server unavailable",
+    "elapsed": "Disconnected for {{seconds}} s",
+    "limit": "Server actions need a connection. Only orders you save on this device are sent automatically.",
+    "required": "This action needs a connection. No request was sent; reconnect and try again.",
+    "uncertain": "Connection lost. This action is not confirmed and may have reached the server. Check its result before retrying.",
+    "orderRequired": "This order needs a connection. No request was sent. Reconnect and try again, or save it on this device to send automatically.",
+    "orderUncertain": "The order may have reached the server. Retry this unchanged order or save it on this device; the same order key prevents duplicates."
   }
 }

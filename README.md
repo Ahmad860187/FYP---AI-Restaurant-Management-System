@@ -154,6 +154,9 @@ Ordering from the phone is SCRUM-55; generating and printing the codes is not bu
 
 ## Verify changes
 
+Connection loss, elapsed-time indicators and action limits are documented in
+[Connection status (SCRUM-113)](docs/collaboration/OFFLINE_STATUS.md).
+
 Backend (the schema tests need PostgreSQL; they are **skipped** without `TEST_DATABASE_URL`
 locally and fail in CI, which provides its own PostgreSQL service):
 

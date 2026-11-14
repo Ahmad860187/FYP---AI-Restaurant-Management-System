@@ -301,5 +301,16 @@
     "discard": "La supprimer",
     "sent_one": "Commande enregistrée envoyée : n° {{numbers}}",
     "sent_other": "Commandes enregistrées envoyées : n° {{numbers}}"
+  },
+  "connection": {
+    "unavailable": "Serveur inaccessible. Reconnectez-vous puis réessayez.",
+    "title": "État de la connexion",
+    "offline": "Hors ligne — serveur inaccessible",
+    "elapsed": "Déconnecté depuis {{seconds}} s",
+    "limit": "Les actions serveur nécessitent une connexion. Seules les commandes enregistrées sur cet appareil sont envoyées automatiquement.",
+    "required": "Cette action nécessite une connexion. Aucune requête envoyée ; reconnectez-vous puis réessayez.",
+    "uncertain": "Connexion perdue. Cette action n’est pas confirmée et peut avoir atteint le serveur. Vérifiez son résultat avant de réessayer.",
+    "orderRequired": "Cette commande nécessite une connexion. Aucune requête envoyée. Réessayez après reconnexion ou enregistrez-la sur cet appareil pour un envoi automatique.",
+    "orderUncertain": "La commande a peut-être atteint le serveur. Réessayez sans la modifier ou enregistrez-la sur cet appareil ; la même clé évite les doublons."
   }
 }
