@@ -1,5 +1,6 @@
 import { BillsWorkspace } from './components/BillsWorkspace'
 import { KitchenWorkspace } from './components/KitchenWorkspace'
+import { OutboxStatus } from './components/OutboxStatus'
 import { StaffWorkspace } from './components/StaffWorkspace'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -8,6 +9,7 @@ import type { ApiMenu, ApiOrder } from './api/restaurant'
 import { FoodArt } from './components/FoodArt'
 import { Icon } from './components/Icon'
 import { ReviewDialog } from './components/ReviewDialog'
+import { enqueue } from './offline/outbox'
 import {
   addItem,
   canAdd,
@@ -60,6 +62,8 @@ function App() {
   const [reviewing, setReviewing] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string[]>([])
+  // The last attempt may or may not have reached the server, so it can be queued.
+  const [canQueue, setCanQueue] = useState(false)
   const [confirmed, setConfirmed] = useState<ApiOrder | null>(null)
   const attempt = useRef<{ body: string; key: string } | null>(null)
   const [announcement, setAnnouncement] = useState('')
@@ -155,6 +159,7 @@ function App() {
     attempt.current = { body: serialized, key }
     setSubmitting(true)
     setSubmitError([])
+    setCanQueue(false)
     try {
       const saved = await postOrder(body, key)
       setConfirmed(saved)
@@ -165,6 +170,11 @@ function App() {
         t('order.savedAnnouncement', { number: saved.display_number }),
       )
     } catch (error) {
+      setCanQueue(
+        !(error instanceof ApiFailure) ||
+          error.status >= 500 ||
+          [408, 429].includes(error.status),
+      )
       if (
         error instanceof ApiFailure &&
         UNAVAILABLE_CODES.includes(error.code)
@@ -194,6 +204,20 @@ function App() {
     } finally {
       setSubmitting(false)
     }
+  }
+
+  // Keep the attempt's key: if the lost request did reach the server, the queued
+  // copy is recognised as the same order and applied once (US-048a).
+  function queueOrder() {
+    const current = attempt.current
+    if (!current) return
+    enqueue(JSON.parse(current.body), current.key)
+    attempt.current = null
+    setLines([])
+    setReviewing(false)
+    setSubmitError([])
+    setCanQueue(false)
+    setAnnouncement(t('outbox.queued'))
   }
 
   return (
@@ -395,6 +419,7 @@ function App() {
           ) : (
             <div className="service-layout">
               <section className="menu-section" aria-labelledby="menu-heading">
+                <OutboxStatus />
                 {confirmed && (
                   <div className="order-confirmation" role="status">
                     <strong>
@@ -751,7 +776,11 @@ function App() {
           submitting={submitting}
           errors={submitError}
           onSubmit={submitOrder}
-          onClose={() => setReviewing(false)}
+          onQueue={canQueue ? queueOrder : undefined}
+          onClose={() => {
+            setReviewing(false)
+            setCanQueue(false)
+          }}
         />
       )}
     </div>
