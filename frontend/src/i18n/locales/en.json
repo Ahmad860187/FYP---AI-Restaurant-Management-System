@@ -255,5 +255,17 @@
     "title": "Our menu",
     "intro": "Browse today’s dishes. To order, ask your server.",
     "table": "Table {{table}}"
+  },
+  "outbox": {
+    "label": "Orders waiting to send",
+    "queue": "Save on this device and send automatically",
+    "queued": "Order saved on this device. It will be sent automatically when the connection returns.",
+    "waiting_one": "{{count}} order is saved on this device and waiting to send.",
+    "waiting_other": "{{count}} orders are saved on this device and waiting to send.",
+    "sendNow": "Send now",
+    "refused": "An order saved at {{time}} was refused: {{message}}",
+    "discard": "Discard it",
+    "sent_one": "Saved order sent: #{{numbers}}",
+    "sent_other": "Saved orders sent: #{{numbers}}"
   }
 }
