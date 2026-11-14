@@ -1,8 +1,9 @@
 # Kitchen workflow: SCRUM-21, SCRUM-36 and SCRUM-37
 
-Owner: Sleiman Koumaira. This guide covers station dispatch (SCRUM-21),
-the kitchen display (SCRUM-36) and status actions (SCRUM-37). Staff access
-(SCRUM-48) is a prerequisite.
+Owner in Jira: Sleiman Koumaira. Implementation requested explicitly by Theana
+Mansour in chat on 2026-10-31. This authorizes work on these tickets without
+reassigning them or changing Sleiman's branches. The implementation is split into SCRUM-21 dispatch, SCRUM-36 display and
+SCRUM-37 actions.
 
 ## Choices and behavior
 

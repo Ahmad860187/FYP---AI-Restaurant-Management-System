@@ -88,7 +88,7 @@ container health/menu requests, then removes its disposable CI containers/volume
 Its observed result is recorded in the PR; do not infer success merely from this
 job's presence.
 
-## Limits and follow-up work
+## Limits and human handoff
 
 No browser/frontend integration or SCRUM-132 test ownership is taken over.
 No WebSocket transport, auth/roles, payments, cancellations, price publishing,
@@ -101,5 +101,6 @@ fail numbering rather than guessing. A future menu must also respect the
 contract's bounded Money range for totals. No claim is made that passing these
 checks establishes production readiness or measured kitchen latency.
 
-Sidra reviews the latest revision. Approval and required checks must be complete
-before merging. Mark Jira Done after the ticket meets its acceptance criteria.
+Sidra independently reviews the latest revision. Human approval and required
+checks remain necessary before anyone merges. No agent approves/merges or marks
+Jira Done.

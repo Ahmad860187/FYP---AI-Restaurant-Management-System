@@ -33,7 +33,7 @@ Backend prices, availability, order validation and money totals must be authorit
 
 This branch includes the reviewed PR #3 scaffold, synchronized through `3c4a0ad6a8db25da4f81ba5b8214c51283872d2d`, and main at `ca539a2972d376bc462441c43e93567d7ee4e43f`. Its README retains the current rollout-policy link, startup instructions and frontend preview notes. Theana's branch was not edited. This draft must be reconciled after PR #3 lands, especially if it is squash-merged.
 
-The Option A selection and H6b deferral are [recorded on PR #2](https://github.com/Ahmad860187/FYP---AI-Restaurant-Management-System/pull/2#issuecomment-6249857464).
+Ahmad explicitly delegated the Option A selection to his assistant; the selection and H6b deferral are [recorded on PR #2](https://github.com/Ahmad860187/FYP---AI-Restaurant-Management-System/pull/2#issuecomment-6249857464).
 See [ADR-0001](../../architecture/ADR-0001-application-stack.md) for the accepted
 stack and offline scope. Implementation changes require a separate teammate review.
 

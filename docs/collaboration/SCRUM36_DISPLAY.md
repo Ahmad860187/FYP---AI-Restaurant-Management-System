@@ -1,6 +1,6 @@
 # SCRUM-36 — selected-station display
 
-Owner: Sleiman Koumaira (`koumaira`).
+Owner: Sleiman Koumaira (`koumaira`); requested by Theana.
 
 Depends on SCRUM-48 and SCRUM-21. The display shows only the selected station,
 oldest first, with notes/allergens and large item names. Switching stations hides

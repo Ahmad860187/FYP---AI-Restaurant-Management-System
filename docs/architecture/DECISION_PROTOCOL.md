@@ -34,3 +34,7 @@ so the team can understand why the design changed.
 
 Use [ADR-0001](ADR-0001-application-stack.md) for the accepted application stack and
 offline scope. Each ADR records its own status; this guide does not select a stack.
+
+## Evidence and explicit approval
+
+Set evaluation criteria before scoring options. Separate hard requirements from preferences, and compare benchmarks using the same workload. Decisions involving real data, customer-facing pricing or promotions, or external communications require explicit human sign-off.

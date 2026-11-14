@@ -58,3 +58,5 @@ At the next sprint review, compare the observed outcome with the prior plan. Adj
 ## Scope boundaries
 
 Team members own planning, delivery, review and Jira updates. CI and Slack notifications support that work; they do not make planning or acceptance decisions. Jira remains canonical for backlog and status; GitHub holds code, ADRs and PR reviews; Slack is a notification/discussion channel, not a replacement for decisions recorded in Jira/PRs.
+
+Assistants may draft proposed plans. They must not decide business value or silently change Jira; the Product Owner and team approve the plan first.

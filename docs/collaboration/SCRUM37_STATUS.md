@@ -1,6 +1,6 @@
 # SCRUM-37 — one-touch item state and time recording
 
-Owner: Sleiman Koumaira (`koumaira`).
+Owner: Sleiman Koumaira (`koumaira`); explicitly requested by Theana.
 
 Depends on SCRUM-48 -> SCRUM-21 -> SCRUM-36. One touch advances queued to
 preparing, ready, then served, without a dialog. Server times/history persist;
