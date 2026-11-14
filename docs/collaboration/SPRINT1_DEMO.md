@@ -86,6 +86,6 @@ README. Record observed commands and results in the SCRUM-132 PR.
   charges, payment and refunds are outside this slice.
 
 Sleiman should run the clean setup, smoke check and UI walkthrough on his
-machine, record the observed results, then open a Jira-linked PR for an
+machine, record the observed results, then open a Jira-linked PR for a
 teammate review. A passing local test alone does not mark SCRUM-132
 Done or authorize merging.
