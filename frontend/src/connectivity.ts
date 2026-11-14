@@ -69,9 +69,11 @@ export async function connectionFetch(
   if (mutation && options.guard !== false) requireConnection()
   const started = revision
   const controller = new AbortController()
-  const signal = init.signal
-    ? AbortSignal.any([init.signal, controller.signal])
-    : controller.signal
+  // Forward caller cancellation without AbortSignal.any (older guest browsers).
+  const cancel = () => controller.abort(init.signal?.reason)
+  if (init.signal?.aborted) cancel()
+  else init.signal?.addEventListener('abort', cancel, { once: true })
+  const signal = controller.signal
   const timer = setTimeout(() => controller.abort(), CONNECTION_TIMEOUT_MS)
   try {
     const response = await fetch(url, { ...init, signal })
@@ -87,6 +89,7 @@ export async function connectionFetch(
     throw new ConnectionRequired(mutation ? 'uncertain' : 'unavailable')
   } finally {
     clearTimeout(timer)
+    init.signal?.removeEventListener('abort', cancel)
   }
 }
 

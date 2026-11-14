@@ -162,3 +162,32 @@ test('only an explicitly queued sender can send while an outage is recorded', as
   expect(fetchMock).toHaveBeenCalledTimes(1)
   expect(getDisconnectedAt()).toBeNull()
 })
+
+test('menu loads without AbortSignal.any and releases the caller listener', async () => {
+  vi.spyOn(AbortSignal, 'any').mockImplementation(() => {
+    throw new Error('unsupported')
+  })
+  const controller = new AbortController()
+  const remove = vi.spyOn(controller.signal, 'removeEventListener')
+  const { getMenu } = await import('./api/restaurant')
+  await expect(getMenu(controller.signal)).resolves.toEqual({})
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+  expect(remove).toHaveBeenCalledWith('abort', expect.any(Function))
+})
+
+test('forwarded caller cancellation aborts the request without declaring an outage', async () => {
+  const controller = new AbortController()
+  fetchMock.mockImplementation(
+    (_url, init: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () =>
+          reject(new DOMException('Aborted', 'AbortError')),
+        )
+      }),
+  )
+  const pending = connectionFetch('/api/test', { signal: controller.signal })
+  const result = expect(pending).rejects.toThrow('Aborted')
+  controller.abort()
+  await result
+  expect(getDisconnectedAt()).toBeNull()
+})
