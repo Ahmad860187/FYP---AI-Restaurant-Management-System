@@ -11,6 +11,7 @@ export function ReviewDialog({
   submitting,
   errors,
   onSubmit,
+  onQueue,
   onClose,
 }: {
   lines: CartLine[]
@@ -20,6 +21,8 @@ export function ReviewDialog({
   submitting: boolean
   errors: string[]
   onSubmit: () => Promise<void>
+  /** Offered after an uncertain failure: save on this device and send automatically. */
+  onQueue?: () => void
   onClose: () => void
 }) {
   const { t, i18n } = useTranslation()
@@ -111,6 +114,11 @@ export function ReviewDialog({
         {submitting ? t('review.saving') : t('review.place')}{' '}
         <Icon name="arrow" />
       </button>
+      {onQueue && !submitting && (
+        <button className="secondary-button" onClick={onQueue}>
+          {t('outbox.queue')}
+        </button>
+      )}
       <button className="text-link" onClick={onClose} disabled={submitting}>
         {t('review.continue')}
       </button>

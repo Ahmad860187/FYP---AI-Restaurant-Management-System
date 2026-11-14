@@ -1,0 +1,41 @@
+# Offline outbox: queued work applied exactly once (SCRUM-114)
+
+When an order is placed but the server cannot confirm it (network failure, timeout,
+HTTP 5xx, 408 or 429), the review dialog offers **Save on this device and send
+automatically**. The order then goes into a small queue in the browser
+(`frontend/src/offline/outbox.ts`, stored in `localStorage` under `mise.outbox.v1`).
+
+## Why it is applied exactly once
+
+- The queued order keeps the `Idempotency-Key` of the attempt that failed. Every
+  retry sends that same key; a new key is never made for queued work.
+- The server stores each key with a hash of the request (SCRUM-130). A retry of
+  work it already applied returns **200** with the original order instead of
+  creating another one, even when several retries race.
+- An entry leaves the queue only after the server acknowledges it (201 or 200). A
+  lost acknowledgement just means one more harmless replay.
+- Entries are sent oldest first, one at a time. A network or server failure stops
+  the pass and keeps that entry and everything after it for the next pass.
+- If the server refuses an entry (other 4xx, e.g. a dish sold out meanwhile), it is
+  kept, marked refused, never resent, and shown for a person to discard.
+
+The queue is sent when the order screen opens, when the browser reports it is back
+online, every 15 seconds while entries wait, and on **Send now**. Calls made while a
+pass is running share it. Two tabs may send the same entry at once; the server's
+idempotency makes that safe.
+
+Discounts and payments (SCRUM-24/22) use the same `Idempotency-Key` rule on the
+server, so they can join this queue later without server changes.
+
+## Limits
+
+- Only orders are queued. Card payments are never queued offline (ADR-0001), and
+  offline kitchen dispatch, printing and cash (H6b, SCRUM-111/112) still need the
+  in-restaurant server ADR. A queued order reaches the kitchen only once sent.
+- The server numbers and timestamps a queued order when it arrives, not when it
+  was captured.
+- `localStorage` was chosen over IndexedDB for synchronous writes and no new
+  dependency; the queue holds a few hundred orders comfortably. Clearing site data
+  clears the queue.
+- Changes made both offline and online to the same record (SCRUM-115) are not
+  handled here.
