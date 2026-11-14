@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { requestMenuEarly } from '../api/restaurant'
+import { connectionFetch, requireConnection } from '../connectivity'
 import i18next from '../i18n'
 import { Root } from '../Root'
 import { tableFromRoute } from '../routing'
@@ -137,5 +138,27 @@ describe('guest table menu (SCRUM-54)', () => {
       screen.getByRole('heading', { name: 'Hummus & warm pita' }),
     ).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Mint lemonade' })).toBeNull()
+  })
+
+  it('tells a guest what an outage means for them, not for staff', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    expect(requireConnection).toThrow()
+    window.location.hash = '/table/T7'
+    render(<Root />)
+    const banner = screen.getByRole('complementary', {
+      name: 'Connection status',
+    })
+    expect(banner).toHaveTextContent(
+      'The menu may be out of date until the connection returns. To order, ask your server.',
+    )
+    expect(banner).not.toHaveTextContent('saved on this device')
+    // Back online: a fresh API response clears the banner for the next test.
+    online.mockRestore()
+    await act(async () => {
+      await connectionFetch('/api/test')
+    })
+    expect(
+      screen.queryByRole('complementary', { name: 'Connection status' }),
+    ).toBeNull()
   })
 })

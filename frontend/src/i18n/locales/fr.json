@@ -308,6 +308,7 @@
     "offline": "Hors ligne — serveur inaccessible",
     "elapsed": "Déconnecté depuis {{seconds}} s",
     "limit": "Les actions serveur nécessitent une connexion. Seules les commandes enregistrées sur cet appareil sont envoyées automatiquement.",
+    "guestLimit": "Le menu peut ne pas être à jour tant que la connexion n'est pas revenue. Pour commander, demandez à votre serveur.",
     "required": "Cette action nécessite une connexion. Aucune requête envoyée ; reconnectez-vous puis réessayez.",
     "uncertain": "Connexion perdue. Cette action n’est pas confirmée et peut avoir atteint le serveur. Vérifiez son résultat avant de réessayer.",
     "orderRequired": "Cette commande nécessite une connexion. Aucune requête envoyée. Réessayez après reconnexion ou enregistrez-la sur cet appareil pour un envoi automatique.",

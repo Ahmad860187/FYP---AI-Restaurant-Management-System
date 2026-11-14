@@ -2,7 +2,6 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
 import { getMenu, requestMenuEarly } from './api/restaurant'
-import { ConnectionStatus } from './components/ConnectionStatus'
 import { monitorConnection } from './connectivity'
 import { Root } from './Root'
 import './i18n'
@@ -17,7 +16,6 @@ if (import.meta.hot) import.meta.hot.dispose(stopMonitoring)
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ConnectionStatus />
     <Root />
   </StrictMode>,
 )

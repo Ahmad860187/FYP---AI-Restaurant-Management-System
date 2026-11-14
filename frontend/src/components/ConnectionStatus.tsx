@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { getDisconnectedAt, subscribeConnection } from '../connectivity'
 import './ConnectionStatus.css'
 
-export function ConnectionStatus() {
+/** Guests reading the menu from a table code get guest wording (SCRUM-54). */
+export function ConnectionStatus({ guest = false }: { guest?: boolean }) {
   const { t, i18n } = useTranslation()
   const since = useSyncExternalStore(subscribeConnection, getDisconnectedAt)
   const [now, setNow] = useState(Date.now)
@@ -22,7 +23,7 @@ export function ConnectionStatus() {
           seconds: new Intl.NumberFormat(i18n.resolvedLanguage).format(seconds),
         })}
       </span>
-      <p>{t('connection.limit')}</p>
+      <p>{t(guest ? 'connection.guestLimit' : 'connection.limit')}</p>
     </aside>
   )
 }

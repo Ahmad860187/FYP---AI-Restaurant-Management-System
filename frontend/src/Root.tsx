@@ -1,4 +1,5 @@
 import { lazy, Suspense, useSyncExternalStore } from 'react'
+import { ConnectionStatus } from './components/ConnectionStatus'
 import { GuestMenu } from './components/GuestMenu'
 import { getRoute, subscribeRoute, tableFromRoute } from './routing'
 
@@ -10,10 +11,16 @@ const App = lazy(() => import('./App'))
 export function Root() {
   const route = useSyncExternalStore(subscribeRoute, getRoute)
   const table = tableFromRoute(route)
-  if (table !== null) return <GuestMenu table={table} />
   return (
-    <Suspense fallback={<p className="app-loading" role="status" />}>
-      <App />
-    </Suspense>
+    <>
+      <ConnectionStatus guest={table !== null} />
+      {table !== null ? (
+        <GuestMenu table={table} />
+      ) : (
+        <Suspense fallback={<p className="app-loading" role="status" />}>
+          <App />
+        </Suspense>
+      )}
+    </>
   )
 }
