@@ -40,7 +40,13 @@ import i18next from './i18n'
 import { getRoute, subscribeRoute } from './routing'
 
 const UNAVAILABLE_CODES = ['menu_item_unavailable', 'menu_item_not_found']
-// Staff and kitchen screens load on first visit, so guests and waiters download less.
+// Staff, bills and kitchen screens load on first visit, so guests and waiters
+// download less.
+const BillsWorkspace = lazy(() =>
+  import('./components/BillsWorkspace').then((module) => ({
+    default: module.BillsWorkspace,
+  })),
+)
 const StaffWorkspace = lazy(() =>
   import('./components/StaffWorkspace').then((module) => ({
     default: module.StaffWorkspace,
@@ -110,9 +116,14 @@ function App() {
   }, [reloadToken])
   const staff = route === '/staff'
   const kitchen = route === '/kitchen'
-  const knownRoute = ['/menu', '/orders/new', '/kitchen', '/staff'].includes(
-    route,
-  )
+  const billsRoute = route === '/bills'
+  const knownRoute = [
+    '/menu',
+    '/orders/new',
+    '/kitchen',
+    '/bills',
+    '/staff',
+  ].includes(route)
   const quantity = lines.reduce((total, line) => total + line.quantity, 0)
   const items = menu ? menuItems(menu, language, t('menu.otherCategory')) : []
   const itemsById = new Map(items.map((item) => [item.id, item]))
@@ -286,6 +297,14 @@ function App() {
             <span className="soon-dot" />
           </a>
           <a
+            href="#/bills"
+            aria-label={t('nav.bills')}
+            aria-current={billsRoute ? 'page' : undefined}
+          >
+            <Icon name="order" />
+            <span>{t('nav.bills')}</span>
+          </a>
+          <a
             aria-label={t('staff.nav')}
             href="#/staff"
             aria-current={staff ? 'page' : undefined}
@@ -321,11 +340,13 @@ function App() {
             <strong>
               {staff
                 ? t('staff.nav')
-                : kitchen
-                  ? t('nav.kitchen')
-                  : route === '/orders/new'
-                    ? t('nav.newOrder')
-                    : t('nav.menu')}
+                : billsRoute
+                  ? t('nav.bills')
+                  : kitchen
+                    ? t('nav.kitchen')
+                    : route === '/orders/new'
+                      ? t('nav.newOrder')
+                      : t('nav.menu')}
             </strong>
           </div>
           <div className="topbar-actions">
@@ -350,20 +371,24 @@ function App() {
               <h1>
                 {staff
                   ? t('staff.heading')
-                  : !knownRoute
-                    ? t('heading.notFound')
-                    : kitchen
-                      ? t('heading.kitchen')
-                      : route === '/orders/new'
-                        ? t('heading.newOrder')
-                        : t('heading.menu')}
+                  : billsRoute
+                    ? t('heading.bills')
+                    : !knownRoute
+                      ? t('heading.notFound')
+                      : kitchen
+                        ? t('heading.kitchen')
+                        : route === '/orders/new'
+                          ? t('heading.newOrder')
+                          : t('heading.menu')}
               </h1>
               <p>
                 {staff
                   ? t('staff.intro')
-                  : kitchen
-                    ? t('kitchenDisplay.intro')
-                    : t('heading.serviceIntro')}
+                  : billsRoute
+                    ? t('heading.billsIntro')
+                    : kitchen
+                      ? t('kitchenDisplay.intro')
+                      : t('heading.serviceIntro')}
               </p>
             </div>
             <div className="heading-stamp">
@@ -378,6 +403,10 @@ function App() {
           {staff ? (
             <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
               <StaffWorkspace />
+            </Suspense>
+          ) : billsRoute ? (
+            <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
+              <BillsWorkspace />
             </Suspense>
           ) : !knownRoute ? (
             <section className="empty-route">

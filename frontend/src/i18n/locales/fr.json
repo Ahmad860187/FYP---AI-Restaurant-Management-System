@@ -24,7 +24,8 @@
   "nav": {
     "menu": "Menu",
     "newOrder": "Nouvelle commande",
-    "kitchen": "Cuisine"
+    "kitchen": "Cuisine",
+    "bills": "Additions"
   },
   "status": {
     "unavailable": "Menu indisponible",
@@ -38,7 +39,9 @@
     "newOrder": "Tout commence ici.",
     "menu": "Bonne cuisine. Excellent service.",
     "kitchenIntro": "Un espace dédié à chaque poste. Bientôt disponible.",
-    "serviceIntro": "Choisissez dans le menu de démonstration et passez une commande dans la base de développement."
+    "serviceIntro": "Choisissez dans le menu de démonstration et passez une commande dans la base de développement.",
+    "bills": "Chaque addition, réglée avec justesse.",
+    "billsIntro": "Les additions du jour, les remises et ce que doit chaque table."
   },
   "notFound": {
     "title": "Nous n’avons pas trouvé cette page.",
@@ -257,6 +260,35 @@
     "title": "Notre menu",
     "intro": "Découvrez les plats du jour. Pour commander, demandez à votre serveur.",
     "table": "Table {{table}}"
+  },
+  "bills": {
+    "label": "Additions",
+    "connecting": "Chargement des additions…",
+    "loadError": "Impossible de charger les additions.",
+    "noPermission": "Votre compte ne peut pas consulter les additions.",
+    "signInTitle": "Connexion du personnel requise",
+    "signInText": "Connectez-vous pour consulter et régler les additions.",
+    "signInLink": "Aller à la connexion du personnel",
+    "today": "Additions du jour",
+    "refresh": "Actualiser",
+    "none": "Aucune addition aujourd'hui.",
+    "order": "Commande {{number}}",
+    "table": "Table {{table}}",
+    "takeaway": "À emporter",
+    "subtotal": "Sous-total",
+    "discountLine": "Remise · {{reason}} · par {{by}}",
+    "owed": "À payer",
+    "giveDiscount": "Accorder une remise",
+    "pickReason": "1. Motif (obligatoire)",
+    "pickSize": "2. Montant",
+    "amountOff": "Montant de la remise ({{currency}})",
+    "confirmDiscount": "Confirmer la remise",
+    "saving": "Enregistrement…",
+    "reasonRequired": "Choisissez un motif pour accorder une remise.",
+    "discountGiven": "Remise enregistrée. Reste à payer : {{total}}",
+    "connectionFailed": "Serveur injoignable. La remise n'a pas été confirmée ; réessayez.",
+    "unconfirmedDiscount": "Une remise sur cette addition a été envoyée sans confirmation. Réessayez-la avant d'en accorder une autre ; si elle est déjà passée, elle ne sera pas appliquée deux fois.",
+    "retryDiscount": "Réessayer la remise"
   },
   "outbox": {
     "label": "Commandes en attente d'envoi",
