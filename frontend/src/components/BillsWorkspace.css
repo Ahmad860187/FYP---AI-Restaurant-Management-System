@@ -1,0 +1,120 @@
+.bills-workspace {
+  display: grid;
+  grid-template-columns: minmax(200px, 280px) 1fr;
+  gap: 24px;
+  align-items: start;
+}
+.bills-list,
+.bills-detail,
+.bills-notice {
+  background: var(--surface, #fffefa);
+  border: 1px solid #dce2d2;
+  border-radius: 16px;
+  padding: 20px;
+}
+.bills-list {
+  display: grid;
+  gap: 8px;
+}
+.bills-list-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.bills-list-heading h2,
+.bills-detail h2 {
+  margin: 0 0 8px;
+}
+.bills-list > button {
+  display: grid;
+  gap: 2px;
+  text-align: start;
+  padding: 12px;
+  border: 1px solid #dce2d2;
+  border-radius: 10px;
+  background: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.bills-list > button[aria-current='true'] {
+  border-color: #4f6b3c;
+  box-shadow: inset 4px 0 0 #4f6b3c;
+}
+.bills-lines {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 16px;
+}
+.bills-lines td {
+  padding: 8px 0;
+  border-bottom: 1px solid #eef1ea;
+}
+.bills-lines td:last-child {
+  text-align: end;
+  white-space: nowrap;
+}
+.bills-subtotal td,
+.bills-total td {
+  font-weight: 600;
+}
+.bills-total td {
+  font-size: 1.15em;
+  border-bottom: 0;
+}
+.bills-discount td {
+  color: #7a4b1f;
+}
+.bills-discount-panel {
+  display: grid;
+  gap: 10px;
+  border: 1px solid #dce2d2;
+  border-radius: 12px;
+  padding: 16px;
+}
+.bills-step,
+.bills-hint {
+  margin: 0;
+  font-size: 0.9em;
+  color: #5d6657;
+}
+.bills-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: end;
+}
+.bills-choices button {
+  min-height: 48px;
+  min-width: 64px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  border: 1px solid #b8c5b1;
+  background: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.bills-choices button[aria-pressed='true'] {
+  background: #4f6b3c;
+  border-color: #4f6b3c;
+  color: #fff;
+}
+.bills-choices label {
+  display: grid;
+  gap: 4px;
+}
+.bills-choices input {
+  padding: 12px;
+  border: 1px solid #cbd4c4;
+  border-radius: 7px;
+  font: inherit;
+  width: 9em;
+}
+.bills-error {
+  color: #9b2c1c;
+}
+@media (max-width: 760px) {
+  .bills-workspace {
+    grid-template-columns: 1fr;
+  }
+}

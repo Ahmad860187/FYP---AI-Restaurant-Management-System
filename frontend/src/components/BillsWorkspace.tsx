@@ -1,0 +1,304 @@
+import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { ApiFailure } from '../api/restaurant'
+import {
+  getBill,
+  getBills,
+  getDiscountReasons,
+  giveDiscount,
+} from '../api/bills'
+import type {
+  Bill,
+  BillSummary,
+  DiscountBody,
+  DiscountReason,
+} from '../api/bills'
+import { restoreSession, staffRequest, tenantPath } from '../api/staff'
+import type { StaffAccess } from '../api/staff'
+import { money } from '../domain/menu'
+import './BillsWorkspace.css'
+
+// One tap each: reason, size, confirm, so a discount takes seconds (US-003a AC3).
+const QUICK_PERCENTS = ['10', '15', '20', '50']
+
+type Size = { percent: string } | { amount: string }
+
+export function BillsWorkspace() {
+  const { t, i18n } = useTranslation()
+  const language = i18n.resolvedLanguage || 'en'
+  const [access, setAccess] = useState<StaffAccess | null>(null)
+  const [auth, setAuth] = useState(true)
+  const [initializing, setInitializing] = useState(true)
+  const [error, setError] = useState('')
+  const [summaries, setSummaries] = useState<BillSummary[]>([])
+  const [selected, setSelected] = useState('')
+  const [bill, setBill] = useState<Bill | null>(null)
+  const [reasons, setReasons] = useState<DiscountReason[]>([])
+  const [reason, setReason] = useState('')
+  const [size, setSize] = useState<Size | null>(null)
+  const [customAmount, setCustomAmount] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [reload, setReload] = useState(0)
+  const attempt = useRef<{ body: string; key: string } | null>(null)
+  const canDiscount = !!access?.permissions.includes('discounts.apply')
+
+  useEffect(() => {
+    let active = true
+    async function initialize() {
+      try {
+        await restoreSession()
+        const rights = await staffRequest<StaffAccess>(
+          tenantPath + '/staff/access',
+        )
+        if (!active) return
+        setAccess(rights)
+        if (!rights.permissions.includes('orders.read')) {
+          setError(t('bills.noPermission'))
+          return
+        }
+        const [list, configured] = await Promise.all([
+          getBills(),
+          rights.permissions.includes('discounts.apply')
+            ? getDiscountReasons()
+            : Promise.resolve([]),
+        ])
+        if (!active) return
+        setSummaries(list)
+        setReasons(configured)
+        setSelected((previous) => previous || list[0]?.order_id || '')
+      } catch (e) {
+        if (!active) return
+        if (e instanceof ApiFailure && e.status === 401) setAuth(false)
+        else setError(e instanceof Error ? e.message : t('bills.loadError'))
+      } finally {
+        if (active) setInitializing(false)
+      }
+    }
+    void initialize()
+    return () => {
+      active = false
+    }
+  }, [reload, t])
+
+  useEffect(() => {
+    if (!selected) return
+    const controller = new AbortController()
+    getBill(selected, controller.signal)
+      .then(setBill)
+      .catch((e: unknown) => {
+        if (!controller.signal.aborted)
+          setError(e instanceof Error ? e.message : t('bills.loadError'))
+      })
+    return () => controller.abort()
+  }, [selected, t])
+
+  function choose(order: string) {
+    setSelected(order)
+    setBill(null)
+    setReason('')
+    setSize(null)
+    setCustomAmount('')
+    setNotice('')
+    setError('')
+    attempt.current = null
+  }
+
+  function show(updated: Bill) {
+    setBill(updated)
+    setSummaries((list) =>
+      list.map((entry) =>
+        entry.order_id === updated.order_id
+          ? { ...entry, total: updated.total }
+          : entry,
+      ),
+    )
+  }
+
+  async function confirmDiscount() {
+    const chosen: Size | null =
+      size ?? (customAmount.trim() ? { amount: customAmount.trim() } : null)
+    if (!bill || !reason || !chosen || saving) return
+    const body: DiscountBody = { reason_id: reason, ...chosen }
+    const serialized = JSON.stringify([bill.order_id, body])
+    const key =
+      attempt.current?.body === serialized
+        ? attempt.current.key
+        : crypto.randomUUID()
+    attempt.current = { body: serialized, key }
+    setSaving(true)
+    setError('')
+    try {
+      const updated = await giveDiscount(bill.order_id, body, key)
+      attempt.current = null
+      show(updated)
+      setReason('')
+      setSize(null)
+      setCustomAmount('')
+      setNotice(
+        t('bills.discountGiven', { total: money(updated.total, language) }),
+      )
+    } catch (e) {
+      setError(
+        e instanceof ApiFailure ? e.message : t('bills.connectionFailed'),
+      )
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  if (initializing)
+    return <section className="bills-notice">{t('bills.connecting')}</section>
+  if (!auth)
+    return (
+      <section className="bills-notice">
+        <h2>{t('bills.signInTitle')}</h2>
+        <p>{t('bills.signInText')}</p>
+        <a className="primary-button" href="#/staff">
+          {t('bills.signInLink')}
+        </a>
+      </section>
+    )
+  return (
+    <section className="bills-workspace" aria-label={t('bills.label')}>
+      <nav className="bills-list" aria-label={t('bills.today')}>
+        <div className="bills-list-heading">
+          <h2>{t('bills.today')}</h2>
+          <button onClick={() => setReload((n) => n + 1)}>
+            {t('bills.refresh')}
+          </button>
+        </div>
+        {!summaries.length && !error && <p>{t('bills.none')}</p>}
+        {summaries.map((entry) => (
+          <button
+            key={entry.order_id}
+            aria-current={entry.order_id === selected ? 'true' : undefined}
+            onClick={() => choose(entry.order_id)}
+          >
+            <strong>
+              {t('bills.order', { number: entry.display_number })}
+            </strong>
+            <span>
+              {entry.table_label
+                ? t('bills.table', { table: entry.table_label })
+                : t('bills.takeaway')}
+            </span>
+            <span>{money(entry.total, language)}</span>
+          </button>
+        ))}
+      </nav>
+      <div className="bills-detail">
+        {error && (
+          <p className="bills-error" role="alert">
+            {error}
+          </p>
+        )}
+        {notice && (
+          <p className="bills-notice-line" role="status">
+            {notice}
+          </p>
+        )}
+        {bill && (
+          <>
+            <h2>
+              {t('bills.order', { number: bill.display_number })}
+              {' · '}
+              {bill.table_label
+                ? t('bills.table', { table: bill.table_label })
+                : t('bills.takeaway')}
+            </h2>
+            <table className="bills-lines">
+              <tbody>
+                {bill.lines.map((line) => (
+                  <tr key={line.id}>
+                    <td>
+                      {line.quantity} × {line.name}
+                    </td>
+                    <td>{money(line.line_total, language)}</td>
+                  </tr>
+                ))}
+                <tr className="bills-subtotal">
+                  <td>{t('bills.subtotal')}</td>
+                  <td>{money(bill.subtotal, language)}</td>
+                </tr>
+                {bill.discounts.map((entry) => (
+                  <tr key={entry.id} className="bills-discount">
+                    <td>
+                      {t('bills.discountLine', {
+                        reason: entry.reason,
+                        by: entry.applied_by,
+                      })}
+                      {entry.percent &&
+                        ` (${entry.percent.replace(/\.?0+$/, '')}%)`}
+                    </td>
+                    <td>−{money(entry.amount, language)}</td>
+                  </tr>
+                ))}
+                <tr className="bills-total">
+                  <td>{t('bills.owed')}</td>
+                  <td>{money(bill.total, language)}</td>
+                </tr>
+              </tbody>
+            </table>
+            {canDiscount && (
+              <fieldset className="bills-discount-panel" disabled={saving}>
+                <legend>{t('bills.giveDiscount')}</legend>
+                <p className="bills-step">{t('bills.pickReason')}</p>
+                <div className="bills-choices">
+                  {reasons.map((entry) => (
+                    <button
+                      key={entry.id}
+                      aria-pressed={reason === entry.id}
+                      onClick={() => setReason(entry.id)}
+                    >
+                      {entry.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="bills-step">{t('bills.pickSize')}</p>
+                <div className="bills-choices">
+                  {QUICK_PERCENTS.map((percent) => (
+                    <button
+                      key={percent}
+                      aria-pressed={
+                        !!size && 'percent' in size && size.percent === percent
+                      }
+                      onClick={() => {
+                        setSize({ percent })
+                        setCustomAmount('')
+                      }}
+                    >
+                      {percent}%
+                    </button>
+                  ))}
+                  <label>
+                    {t('bills.amountOff', { currency: bill.total.currency })}
+                    <input
+                      inputMode="decimal"
+                      value={customAmount}
+                      placeholder="0.00"
+                      onChange={(event) => {
+                        setCustomAmount(event.target.value)
+                        setSize(null)
+                      }}
+                    />
+                  </label>
+                </div>
+                <button
+                  className="primary-button"
+                  disabled={!reason || (!size && !customAmount.trim())}
+                  onClick={() => void confirmDiscount()}
+                >
+                  {saving ? t('bills.saving') : t('bills.confirmDiscount')}
+                </button>
+                {!reason && (
+                  <p className="bills-hint">{t('bills.reasonRequired')}</p>
+                )}
+              </fieldset>
+            )}
+          </>
+        )}
+      </div>
+    </section>
+  )
+}

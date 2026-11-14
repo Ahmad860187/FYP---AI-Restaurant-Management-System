@@ -319,6 +319,96 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/discount-reasons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the restaurant's discount reasons
+         * @description Active reasons in the restaurant's order. 404 `restaurant_not_found`.
+         */
+        get: operations["list_discount_reasons_api_v1_restaurants__restaurant_id__discount_reasons_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/bills": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List today's bills
+         * @description Orders of the current business day, newest first (at most 100).
+         *
+         *     404 `restaurant_not_found`.
+         */
+        get: operations["list_bills_api_v1_restaurants__restaurant_id__bills_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/orders/{order_id}/bill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an order's bill
+         * @description 404 `restaurant_not_found` or `order_not_found`.
+         */
+        get: operations["get_bill_api_v1_restaurants__restaurant_id__orders__order_id__bill_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/orders/{order_id}/discounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a discount with a reason
+         * @description A reason from the restaurant's list is mandatory. Returns the updated bill.
+         *
+         *     - 201: given. 200: replay of the same key and body.
+         *     - 422 `validation_error`: missing reason, or not exactly one of percent/amount.
+         *     - 422 `discount_reason_unknown`: not one of the restaurant's active reasons.
+         *     - 422 `discount_too_small`: a percentage that rounds to 0.00 on this bill.
+         *     - 409 `discount_exceeds_total`: more than the guest still owes.
+         *     - 409 `idempotency_key_reused`: same key, different body or order.
+         *     - 404 `restaurant_not_found` or `order_not_found`.
+         */
+        post: operations["give_discount_api_v1_restaurants__restaurant_id__orders__order_id__discounts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -375,6 +465,70 @@ export interface components {
             /** Permissions */
             permissions: string[];
         };
+        /**
+         * Bill
+         * @description An order's lines, discounts and what the guest owes.
+         */
+        Bill: {
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /**
+             * Display Number
+             * @description Staff-facing order number, sent as a string. Restarts at 1 each business day per restaurant; the business day rolls over at 04:00 in the restaurant's timezone (Asia/Beirut by default). Unique per restaurant and business day.
+             * @example 42
+             */
+            display_number: string;
+            channel: components["schemas"]["OrderChannel"];
+            /** Table Label */
+            table_label?: string | null;
+            /** Lines */
+            lines: components["schemas"]["OrderLine"][];
+            /** @description Sum of line totals. */
+            subtotal: components["schemas"]["Money"];
+            /** Discounts */
+            discounts: components["schemas"]["Discount"][];
+            discount_total: components["schemas"]["Money"];
+            /** @description Subtotal minus discounts: what the guest owes. */
+            total: components["schemas"]["Money"];
+            /**
+             * Created At
+             * Format: date-time
+             * @description RFC 3339 timestamp in UTC, always ending in Z.
+             * @example 2026-10-18T12:00:00Z
+             */
+            created_at: string;
+        };
+        /**
+         * BillSummary
+         * @description One of today's bills in the cashier's list.
+         */
+        BillSummary: {
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /**
+             * Display Number
+             * @description Staff-facing order number, sent as a string. Restarts at 1 each business day per restaurant; the business day rolls over at 04:00 in the restaurant's timezone (Asia/Beirut by default). Unique per restaurant and business day.
+             * @example 42
+             */
+            display_number: string;
+            channel: components["schemas"]["OrderChannel"];
+            /** Table Label */
+            table_label?: string | null;
+            total: components["schemas"]["Money"];
+            /**
+             * Created At
+             * Format: date-time
+             * @description RFC 3339 timestamp in UTC, always ending in Z.
+             * @example 2026-10-18T12:00:00Z
+             */
+            created_at: string;
+        };
         /** CategoryTranslation */
         CategoryTranslation: {
             /** Name */
@@ -403,6 +557,72 @@ export interface components {
             table_label: string;
             /** Lines */
             lines: components["schemas"]["OrderLineCreate"][];
+        };
+        /** Discount */
+        Discount: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Reason Id
+             * Format: uuid
+             */
+            reason_id: string;
+            /**
+             * Reason
+             * @description Reason label captured when the discount was given.
+             */
+            reason: string;
+            /** Percent */
+            percent?: string | null;
+            /** @description Money taken off, computed by the server. */
+            amount: components["schemas"]["Money"];
+            /**
+             * Applied By
+             * @description Login of the staff member who gave the discount.
+             */
+            applied_by: string;
+            /**
+             * Created At
+             * Format: date-time
+             * @description RFC 3339 timestamp in UTC, always ending in Z.
+             * @example 2026-10-18T12:00:00Z
+             */
+            created_at: string;
+        };
+        /**
+         * DiscountCreate
+         * @description Give a discount. Send exactly one of `percent` or `amount`; the reason is mandatory.
+         */
+        DiscountCreate: {
+            /**
+             * Reason Id
+             * Format: uuid
+             * @description One of the restaurant's active discount reasons.
+             */
+            reason_id: string;
+            /** Percent */
+            percent?: string | null;
+            /**
+             * Amount
+             * @description Fixed amount off, in the order's currency.
+             */
+            amount?: string | null;
+        };
+        /**
+         * DiscountReason
+         * @description One entry in the restaurant's configured list of discount reasons.
+         */
+        DiscountReason: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Label */
+            label: string;
         };
         /** Enroll */
         Enroll: {
@@ -933,7 +1153,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Unprocessable Content */
+            /** @description Unprocessable Entity */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -998,7 +1218,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Unprocessable Content */
+            /** @description Unprocessable Entity */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1059,7 +1279,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Unprocessable Content */
+            /** @description Unprocessable Entity */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1126,7 +1346,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Unprocessable Content */
+            /** @description Unprocessable Entity */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1194,7 +1414,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Unprocessable Content */
+            /** @description Unprocessable Entity */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -1275,7 +1495,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Unprocessable Content */
+            /** @description Unprocessable Entity */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2381,6 +2601,301 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_discount_reasons_api_v1_restaurants__restaurant_id__discount_reasons_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscountReason"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_bills_api_v1_restaurants__restaurant_id__bills_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillSummary"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_bill_api_v1_restaurants__restaurant_id__orders__order_id__bill_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bill"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    give_discount_api_v1_restaurants__restaurant_id__orders__order_id__discounts_post: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, one per discount attempt, reused for every retry. The same key and body return the bill instead of a second discount. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                restaurant_id: string;
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscountCreate"];
+            };
+        };
+        responses: {
+            /** @description Replay: this Idempotency-Key already gave this discount. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bill"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bill"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
