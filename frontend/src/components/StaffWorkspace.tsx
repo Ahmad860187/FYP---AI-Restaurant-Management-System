@@ -16,6 +16,7 @@ import type {
   StaffSession,
 } from '../api/staff'
 import './StaffWorkspace.css'
+import { requireConnection } from '../connectivity'
 
 const permissions = [
   'discounts.apply',
@@ -107,6 +108,7 @@ export function StaffWorkspace() {
     setError('')
     setMessage('')
     try {
+      requireConnection()
       await operation()
       setMessage(success)
     } catch (e) {
