@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ApiFailure } from '../api/restaurant'
+import { resetAttempts } from '../domain/attempts'
 import { BillsWorkspace } from './BillsWorkspace'
 
 const api = vi.hoisted(() => ({
@@ -95,7 +96,41 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  resetAttempts()
 })
+
+// A second bill, so tests can switch between bills.
+const chickenBill = {
+  ...bill(),
+  order_id: 'order-8',
+  display_number: '8',
+  table_label: 'T9',
+  lines: [{ ...bill().lines[0], id: 'line-8', name: 'Chicken', quantity: 1 }],
+}
+function twoBills() {
+  api.getBills.mockResolvedValue([
+    {
+      order_id: 'order-7',
+      display_number: '7',
+      channel: 'dine_in',
+      table_label: 'T4',
+      total: usd('13.00'),
+      created_at: '2026-11-14T09:00:00Z',
+    },
+    {
+      order_id: 'order-8',
+      display_number: '8',
+      channel: 'dine_in',
+      table_label: 'T9',
+      total: usd('13.00'),
+      created_at: '2026-11-14T09:05:00Z',
+    },
+  ])
+  api.getBill.mockImplementation(async (order: string) =>
+    order === 'order-8' ? chickenBill : bill(),
+  )
+}
+const cell = (name: string) => screen.findByRole('cell', { name })
 
 test('signed-out staff are sent to sign in', async () => {
   api.restoreSession.mockRejectedValue(
@@ -144,10 +179,10 @@ test('a retry after a lost response reuses the same key, so it applies once', as
     target: { value: '1.30' },
   })
   fireEvent.click(screen.getByRole('button', { name: 'Confirm discount' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    'The discount was not confirmed',
-  )
-  fireEvent.click(screen.getByRole('button', { name: 'Confirm discount' }))
+  expect(
+    await screen.findByText(/The discount was not confirmed/),
+  ).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Retry discount' }))
   await screen.findByText('Discount saved. Now owed: USD 11.70')
   expect(api.giveDiscount.mock.calls.map((call) => call[2])).toEqual([
     'key-1',
@@ -163,4 +198,113 @@ test('staff without the discount grant see the bill but cannot discount', async 
     screen.queryByRole('button', { name: 'Confirm discount' }),
   ).not.toBeInTheDocument()
   expect(api.getDiscountReasons).not.toHaveBeenCalled()
+})
+
+test('a late discount response never replaces the bill now on screen', async () => {
+  twoBills()
+  let finish: (value: unknown) => void = () => undefined
+  api.giveDiscount.mockImplementation(
+    () => new Promise((resolve) => (finish = resolve)),
+  )
+  render(<BillsWorkspace />)
+  await cell('2 × Hummus')
+  fireEvent.click(screen.getByRole('button', { name: 'Long wait' }))
+  fireEvent.click(screen.getByRole('button', { name: '10%' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm discount' }))
+  fireEvent.click(screen.getByRole('button', { name: /Order 8/ }))
+  await cell('1 × Chicken')
+
+  finish(bill(true))
+  await vi.waitFor(() =>
+    expect(screen.getByRole('button', { name: /Order 7/ })).toHaveTextContent(
+      '11.70',
+    ),
+  )
+  expect(screen.getByRole('cell', { name: '1 × Chicken' })).toBeVisible()
+  expect(screen.queryByText(/Long wait · by/)).not.toBeInTheDocument()
+  expect(screen.queryByText(/Discount saved/)).not.toBeInTheDocument()
+})
+
+test('Refresh reloads the selected bill as well as the list', async () => {
+  render(<BillsWorkspace />)
+  await cell('2 × Hummus')
+  // Another till gives a discount on this bill.
+  api.getBill.mockResolvedValue(bill(true))
+  api.getBills.mockResolvedValue([
+    {
+      order_id: 'order-7',
+      display_number: '7',
+      channel: 'dine_in',
+      table_label: 'T4',
+      total: usd('11.70'),
+      created_at: '2026-11-14T09:00:00Z',
+    },
+  ])
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+  expect(
+    await screen.findByText('Discount · Long wait · by test.owner (10%)'),
+  ).toBeVisible()
+  expect(screen.getByRole('button', { name: /Order 7/ })).toHaveTextContent(
+    '11.70',
+  )
+})
+
+test('an unconfirmed discount comes back with its key after switching bills', async () => {
+  twoBills()
+  api.giveDiscount
+    .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    .mockResolvedValueOnce(bill(true))
+  render(<BillsWorkspace />)
+  await cell('2 × Hummus')
+  fireEvent.click(screen.getByRole('button', { name: 'Long wait' }))
+  fireEvent.click(screen.getByRole('button', { name: '10%' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm discount' }))
+  await screen.findByText(/The discount was not confirmed/)
+
+  fireEvent.click(screen.getByRole('button', { name: /Order 8/ }))
+  await cell('1 × Chicken')
+  // The other bill is unaffected.
+  expect(screen.getByRole('button', { name: 'Confirm discount' })).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: /Order 7/ }))
+  await cell('2 × Hummus')
+
+  expect(
+    screen.getByText(/A discount on this bill was sent but not confirmed/),
+  ).toBeVisible()
+  // Only the retry is possible; its choices are locked as they were sent.
+  expect(screen.getByRole('button', { name: 'Regular guest' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Long wait' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Retry discount' }))
+  await screen.findByText('Discount saved. Now owed: USD 11.70')
+  expect(api.giveDiscount.mock.calls).toEqual([
+    ['order-7', { reason_id: 'wait', percent: '10' }, 'key-1'],
+    ['order-7', { reason_id: 'wait', percent: '10' }, 'key-1'],
+  ])
+  expect(
+    screen.queryByText(/A discount on this bill was sent but not confirmed/),
+  ).not.toBeInTheDocument()
+})
+
+test('a refused discount is settled, so a corrected one can be given', async () => {
+  api.giveDiscount
+    .mockRejectedValueOnce(
+      new ApiFailure(409, 'discount_exceeds_total', 'Too much.'),
+    )
+    .mockResolvedValueOnce(bill(true))
+  render(<BillsWorkspace />)
+  await cell('2 × Hummus')
+  fireEvent.click(screen.getByRole('button', { name: 'Long wait' }))
+  fireEvent.click(screen.getByRole('button', { name: '50%' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm discount' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Too much.')
+  fireEvent.click(screen.getByRole('button', { name: '10%' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm discount' }))
+  await screen.findByText('Discount saved. Now owed: USD 11.70')
+  expect(api.giveDiscount.mock.calls.map((call) => call[2])).toEqual([
+    'key-1',
+    'key-2',
+  ])
 })

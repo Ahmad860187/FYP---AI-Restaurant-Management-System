@@ -278,6 +278,8 @@
     "saving": "Saving…",
     "reasonRequired": "Pick a reason to give a discount.",
     "discountGiven": "Discount saved. Now owed: {{total}}",
-    "connectionFailed": "Could not reach the server. The discount was not confirmed; try again."
+    "connectionFailed": "Could not reach the server. The discount was not confirmed; try again.",
+    "unconfirmedDiscount": "A discount on this bill was sent but not confirmed. Retry it before giving another one; if it already went through, it will not be applied twice.",
+    "retryDiscount": "Retry discount"
   }
 }
