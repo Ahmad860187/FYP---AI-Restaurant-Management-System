@@ -16,6 +16,12 @@ import type {
 } from '../api/bills'
 import { restoreSession, staffRequest, tenantPath } from '../api/staff'
 import type { StaffAccess } from '../api/staff'
+import {
+  beginAttempt,
+  isRefusal,
+  pendingAttempt,
+  settleAttempt,
+} from '../domain/attempts'
 import { money } from '../domain/menu'
 import { formatRate } from '../domain/rate'
 import { PaymentPanel } from './PaymentPanel'
@@ -26,6 +32,8 @@ import './BillsWorkspace.css'
 const QUICK_PERCENTS = ['10', '15', '20', '50']
 
 type Size = { percent: string } | { amount: string }
+
+const discountScope = (order: string) => `discount:${order}`
 
 export function BillsWorkspace() {
   const { t, i18n } = useTranslation()
@@ -44,11 +52,15 @@ export function BillsWorkspace() {
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState('')
   const [reload, setReload] = useState(0)
-  const attempt = useRef<{ body: string; key: string } | null>(null)
   const [rateDraft, setRateDraft] = useState('')
+  // The bill on screen; late responses for other bills must not replace it.
+  const shown = useRef('')
   const canDiscount = !!access?.permissions.includes('discounts.apply')
   const canPay = !!access?.permissions.includes('orders.create')
   const canSetRate = !!access?.permissions.includes('menu.prices.update')
+  const unconfirmed = bill
+    ? pendingAttempt<DiscountBody>(discountScope(bill.order_id))
+    : null
 
   useEffect(() => {
     let active = true
@@ -73,7 +85,10 @@ export function BillsWorkspace() {
         if (!active) return
         setSummaries(list)
         setReasons(configured)
-        setSelected((previous) => previous || list[0]?.order_id || '')
+        setSelected((previous) => {
+          shown.current = previous || list[0]?.order_id || ''
+          return shown.current
+        })
       } catch (e) {
         if (!active) return
         if (e instanceof ApiFailure && e.status === 401) setAuth(false)
@@ -88,31 +103,38 @@ export function BillsWorkspace() {
     }
   }, [reload, t])
 
+  // Refresh (reload) refetches the selected bill too, not only the list.
   useEffect(() => {
     if (!selected) return
     const controller = new AbortController()
     getBill(selected, controller.signal)
-      .then(setBill)
+      .then((loaded) => {
+        if (!controller.signal.aborted) setBill(loaded)
+      })
       .catch((e: unknown) => {
         if (!controller.signal.aborted)
           setError(e instanceof Error ? e.message : t('bills.loadError'))
       })
     return () => controller.abort()
-  }, [selected, t])
+  }, [selected, reload, t])
 
   function choose(order: string) {
+    shown.current = order
     setSelected(order)
     setBill(null)
-    setReason('')
-    setSize(null)
-    setCustomAmount('')
+    // An unconfirmed discount on this bill comes back exactly as it was sent.
+    const resumed = pendingAttempt<DiscountBody>(discountScope(order))?.body
+    setReason(resumed?.reason_id ?? '')
+    setSize(resumed?.percent ? { percent: resumed.percent } : null)
+    setCustomAmount(resumed?.amount ?? '')
     setNotice('')
     setError('')
-    attempt.current = null
   }
 
-  function show(updated: Bill) {
-    setBill(updated)
+  /** Returns whether the updated bill is still the one on screen. */
+  function show(updated: Bill): boolean {
+    const onScreen = updated.order_id === shown.current
+    if (onScreen) setBill(updated)
     setSummaries((list) =>
       list.map((entry) =>
         entry.order_id === updated.order_id
@@ -125,25 +147,26 @@ export function BillsWorkspace() {
           : entry,
       ),
     )
+    return onScreen
   }
 
   async function confirmDiscount() {
     const chosen: Size | null =
       size ?? (customAmount.trim() ? { amount: customAmount.trim() } : null)
-    if (!bill || !reason || !chosen || saving) return
-    const body: DiscountBody = { reason_id: reason, ...chosen }
-    const serialized = JSON.stringify([bill.order_id, body])
-    const key =
-      attempt.current?.body === serialized
-        ? attempt.current.key
-        : crypto.randomUUID()
-    attempt.current = { body: serialized, key }
+    if (!bill || saving || (!unconfirmed && (!reason || !chosen))) return
+    const order = bill.order_id
+    const scope = discountScope(order)
+    // Resumes an unconfirmed discount with its original body and key.
+    const { body, key } = beginAttempt<DiscountBody>(
+      scope,
+      unconfirmed?.body ?? { reason_id: reason, ...chosen! },
+    )
     setSaving(true)
     setError('')
     try {
-      const updated = await giveDiscount(bill.order_id, body, key)
-      attempt.current = null
-      show(updated)
+      const updated = await giveDiscount(order, body, key)
+      settleAttempt(scope)
+      if (!show(updated)) return
       setReason('')
       setSize(null)
       setCustomAmount('')
@@ -153,9 +176,10 @@ export function BillsWorkspace() {
         }),
       )
     } catch (e) {
-      setError(
-        e instanceof ApiFailure ? e.message : t('bills.connectionFailed'),
-      )
+      // A refusal means nothing was applied; anything else may have been.
+      if (isRefusal(e)) settleAttempt(scope)
+      if (shown.current === order)
+        setError(isRefusal(e) ? e.message : t('bills.connectionFailed'))
     } finally {
       setSaving(false)
     }
@@ -172,7 +196,8 @@ export function BillsWorkspace() {
           rate: formatRate(saved.lbp_per_usd, language),
         }),
       )
-      if (bill) setBill(await getBill(bill.order_id))
+      // Refetch through the guarded effects so the bill on screen stays the selected one.
+      setReload((n) => n + 1)
     } catch (e) {
       setError(e instanceof Error ? e.message : t('bills.loadError'))
     }
@@ -349,63 +374,78 @@ export function BillsWorkspace() {
                 key={bill.order_id}
                 bill={bill}
                 onRecorded={(updated, message) => {
-                  show(updated)
-                  setNotice(message)
+                  if (show(updated)) setNotice(message)
                 }}
               />
             )}
             {canDiscount && bill.status === 'open' && (
               <fieldset className="bills-discount-panel" disabled={saving}>
                 <legend>{t('bills.giveDiscount')}</legend>
-                <p className="bills-step">{t('bills.pickReason')}</p>
-                <div className="bills-choices">
-                  {reasons.map((entry) => (
-                    <button
-                      key={entry.id}
-                      aria-pressed={reason === entry.id}
-                      onClick={() => setReason(entry.id)}
-                    >
-                      {entry.label}
-                    </button>
-                  ))}
-                </div>
-                <p className="bills-step">{t('bills.pickSize')}</p>
-                <div className="bills-choices">
-                  {QUICK_PERCENTS.map((percent) => (
-                    <button
-                      key={percent}
-                      aria-pressed={
-                        !!size && 'percent' in size && size.percent === percent
-                      }
-                      onClick={() => {
-                        setSize({ percent })
-                        setCustomAmount('')
-                      }}
-                    >
-                      {percent}%
-                    </button>
-                  ))}
-                  <label>
-                    {t('bills.amountOff', { currency: bill.total.currency })}
-                    <input
-                      inputMode="decimal"
-                      value={customAmount}
-                      placeholder="0.00"
-                      onChange={(event) => {
-                        setCustomAmount(event.target.value)
-                        setSize(null)
-                      }}
-                    />
-                  </label>
-                </div>
+                {unconfirmed && !saving && (
+                  <p className="bills-error" role="alert">
+                    {t('bills.unconfirmedDiscount')}
+                  </p>
+                )}
+                {/* Locked while a sent discount is unconfirmed: only its retry is allowed. */}
+                <fieldset className="bills-plain" disabled={!!unconfirmed}>
+                  <p className="bills-step">{t('bills.pickReason')}</p>
+                  <div className="bills-choices">
+                    {reasons.map((entry) => (
+                      <button
+                        key={entry.id}
+                        aria-pressed={reason === entry.id}
+                        onClick={() => setReason(entry.id)}
+                      >
+                        {entry.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="bills-step">{t('bills.pickSize')}</p>
+                  <div className="bills-choices">
+                    {QUICK_PERCENTS.map((percent) => (
+                      <button
+                        key={percent}
+                        aria-pressed={
+                          !!size &&
+                          'percent' in size &&
+                          size.percent === percent
+                        }
+                        onClick={() => {
+                          setSize({ percent })
+                          setCustomAmount('')
+                        }}
+                      >
+                        {percent}%
+                      </button>
+                    ))}
+                    <label>
+                      {t('bills.amountOff', { currency: bill.total.currency })}
+                      <input
+                        inputMode="decimal"
+                        value={customAmount}
+                        placeholder="0.00"
+                        onChange={(event) => {
+                          setCustomAmount(event.target.value)
+                          setSize(null)
+                        }}
+                      />
+                    </label>
+                  </div>
+                </fieldset>
                 <button
                   className="primary-button"
-                  disabled={!reason || (!size && !customAmount.trim())}
+                  disabled={
+                    !unconfirmed && (!reason || (!size && !customAmount.trim()))
+                  }
                   onClick={() => void confirmDiscount()}
                 >
-                  {saving ? t('bills.saving') : t('bills.confirmDiscount')}
+                  {saving
+                    ? t('bills.saving')
+                    : unconfirmed
+                      ? t('bills.retryDiscount')
+                      : t('bills.confirmDiscount')}
                 </button>
-                {!reason && (
+                {!reason && !unconfirmed && (
                   <p className="bills-hint">{t('bills.reasonRequired')}</p>
                 )}
               </fieldset>

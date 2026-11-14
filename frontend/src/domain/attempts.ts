@@ -1,0 +1,79 @@
+import { ApiFailure } from '../api/restaurant'
+
+/**
+ * Requests whose outcome is unknown: sent, but no answer came back. They are kept per
+ * bill outside any screen (and across reloads in this tab), so a retry after switching
+ * bills reuses the original body and Idempotency-Key and the server applies it once.
+ */
+export type Attempt<T> = { body: T; key: string }
+
+const STORAGE_KEY = 'mise.unconfirmed.v1'
+
+function load(): Record<string, Attempt<unknown>> {
+  try {
+    const parsed: unknown = JSON.parse(
+      window.sessionStorage.getItem(STORAGE_KEY) ?? '{}',
+    )
+    return parsed && typeof parsed === 'object'
+      ? (parsed as Record<string, Attempt<unknown>>)
+      : {}
+  } catch {
+    return {}
+  }
+}
+
+function save(all: Record<string, Attempt<unknown>>) {
+  try {
+    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(all))
+  } catch {
+    // Storage full or blocked: the in-memory copy below still covers this visit.
+  }
+  memory = all
+}
+
+let memory: Record<string, Attempt<unknown>> | null = null
+const current = () => (memory ??= load())
+
+export function pendingAttempt<T>(scope: string): Attempt<T> | null {
+  return (current()[scope] as Attempt<T> | undefined) ?? null
+}
+
+/** Start an attempt, or resume the unresolved one for this scope exactly as it was. */
+export function beginAttempt<T>(scope: string, body: T): Attempt<T> {
+  const existing = pendingAttempt<T>(scope)
+  if (existing) return existing
+  const attempt = { body, key: crypto.randomUUID() }
+  save({ ...current(), [scope]: attempt })
+  return attempt
+}
+
+/** Forget an attempt once its outcome is known. */
+export function settleAttempt(scope: string) {
+  const rest = { ...current() }
+  delete rest[scope]
+  save(rest)
+}
+
+/**
+ * The server answered and refused the request, so nothing was applied. Network
+ * failures, timeouts, rate limits and 5xx leave the outcome unknown.
+ */
+export function isRefusal(error: unknown): error is ApiFailure {
+  return (
+    error instanceof ApiFailure &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    error.status !== 408 &&
+    error.status !== 429
+  )
+}
+
+/** Test helper: forget everything, as a new tab would. */
+export function resetAttempts() {
+  memory = null
+  try {
+    window.sessionStorage.removeItem(STORAGE_KEY)
+  } catch {
+    // ignore
+  }
+}

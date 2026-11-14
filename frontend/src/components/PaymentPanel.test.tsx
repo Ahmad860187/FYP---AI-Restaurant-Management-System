@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Bill } from '../api/bills'
+import { ApiFailure } from '../api/restaurant'
+import { resetAttempts } from '../domain/attempts'
 import { PaymentPanel } from './PaymentPanel'
 import { Receipt } from './Receipt'
 
@@ -85,6 +87,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  resetAttempts()
 })
 
 test('the remaining balance is reported after each payment of a mixed bill', async () => {
@@ -140,10 +143,8 @@ test('a retried payment reuses its key so it is charged once', async () => {
     target: { value: '20.00' },
   })
   fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
-  expect(await screen.findByRole('alert')).toHaveTextContent(
-    'The payment was not confirmed',
-  )
-  fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
+  expect(await screen.findByText(/The payment was not confirmed/)).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Retry payment' }))
   await vi.waitFor(() => expect(api.takePayment).toHaveBeenCalledTimes(2))
   expect(api.takePayment.mock.calls.map((call) => call[2])).toEqual([
     'key-1',
@@ -163,4 +164,78 @@ test('the receipt prints the rate used by each other-currency payment', () => {
   expect(receipt).toHaveTextContent('Paid in full')
   // The USD card payment needs no rate line.
   expect(receipt.textContent?.match(/Rate:/g)).toHaveLength(1)
+})
+
+test('an unconfirmed payment keeps its key when the cashier leaves the bill and comes back', async () => {
+  // The first payment reached the server but its answer was lost.
+  api.takePayment
+    .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    .mockResolvedValueOnce(bill([cardPayment]))
+  const first = render(<PaymentPanel bill={bill()} onRecorded={vi.fn()} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Card' }))
+  fireEvent.change(screen.getByLabelText('Amount handed over (USD)'), {
+    target: { value: '20.00' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
+  await screen.findByText(/The payment was not confirmed/)
+  // Switching bills unmounts this panel; another bill's panel is unaffected.
+  first.unmount()
+  const other = render(
+    <PaymentPanel
+      bill={{ ...bill(), order_id: 'order-10' }}
+      onRecorded={vi.fn()}
+    />,
+  )
+  expect(
+    screen.getByRole('button', { name: 'Record payment' }),
+  ).toBeInTheDocument()
+  other.unmount()
+
+  const onRecorded = vi.fn()
+  render(<PaymentPanel bill={bill()} onRecorded={onRecorded} />)
+  expect(
+    screen.getByText(/A payment on this bill was sent but not confirmed/),
+  ).toBeVisible()
+  // Nothing new can be taken until that payment is retried.
+  expect(screen.getByLabelText('Amount handed over (USD)')).toHaveValue('20.00')
+  expect(screen.getByLabelText('Amount handed over (USD)')).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Card' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Retry payment' }))
+  await vi.waitFor(() => expect(onRecorded).toHaveBeenCalledTimes(1))
+  expect(api.takePayment.mock.calls).toEqual([
+    ['order-9', { method: 'card', currency: 'USD', amount: '20.00' }, 'key-1'],
+    ['order-9', { method: 'card', currency: 'USD', amount: '20.00' }, 'key-1'],
+  ])
+  expect(
+    screen.queryByText(/A payment on this bill was sent but not confirmed/),
+  ).not.toBeInTheDocument()
+})
+
+test('a refused payment is settled, so a corrected one gets a new key', async () => {
+  api.takePayment
+    .mockRejectedValueOnce(
+      new ApiFailure(409, 'payment_exceeds_balance', 'Too much on card.'),
+    )
+    .mockResolvedValueOnce(bill([cardPayment]))
+  render(<PaymentPanel bill={bill()} onRecorded={vi.fn()} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Card' }))
+  fireEvent.change(screen.getByLabelText('Amount handed over (USD)'), {
+    target: { value: '40.00' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Too much on card.',
+  )
+  fireEvent.change(screen.getByLabelText('Amount handed over (USD)'), {
+    target: { value: '20.00' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
+  await vi.waitFor(() => expect(api.takePayment).toHaveBeenCalledTimes(2))
+  expect(api.takePayment.mock.calls.map((call) => call[2])).toEqual([
+    'key-1',
+    'key-2',
+  ])
 })

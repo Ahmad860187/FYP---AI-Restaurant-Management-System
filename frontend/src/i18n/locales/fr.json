@@ -282,7 +282,9 @@
     "discountGiven": "Remise enregistrée. Reste à payer : {{total}}",
     "connectionFailed": "Serveur injoignable. La remise n'a pas été confirmée ; réessayez.",
     "total": "Total",
-    "paid": "Payée"
+    "paid": "Payée",
+    "unconfirmedDiscount": "Une remise sur cette addition a été envoyée sans confirmation. Réessayez-la avant d'en accorder une autre ; si elle est déjà passée, elle ne sera pas appliquée deux fois.",
+    "retryDiscount": "Réessayer la remise"
   },
   "payments": {
     "take": "Encaisser un paiement",
@@ -301,7 +303,9 @@
     "connectionFailed": "Serveur injoignable. Le paiement n'a pas été confirmé ; réessayez.",
     "setRate": "LBP pour 1 USD",
     "saveRate": "Enregistrer le taux",
-    "rateSaved": "Taux enregistré : 1 USD = {{rate}} LBP"
+    "rateSaved": "Taux enregistré : 1 USD = {{rate}} LBP",
+    "unconfirmed": "Un paiement sur cette addition a été envoyé sans confirmation. Réessayez-le avant d'en encaisser un autre ; s'il est déjà passé, il ne sera pas enregistré deux fois.",
+    "retry": "Réessayer le paiement"
   },
   "receipt": {
     "label": "Reçu",
