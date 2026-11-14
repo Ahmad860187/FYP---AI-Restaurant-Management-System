@@ -269,7 +269,7 @@
     "takeaway": "Takeaway",
     "subtotal": "Subtotal",
     "discountLine": "Discount · {{reason}} · by {{by}}",
-    "owed": "Owed",
+    "owed": "Still owed",
     "giveDiscount": "Give a discount",
     "pickReason": "1. Reason (required)",
     "pickSize": "2. How much",
@@ -278,6 +278,39 @@
     "saving": "Saving…",
     "reasonRequired": "Pick a reason to give a discount.",
     "discountGiven": "Discount saved. Now owed: {{total}}",
-    "connectionFailed": "Could not reach the server. The discount was not confirmed; try again."
+    "connectionFailed": "Could not reach the server. The discount was not confirmed; try again.",
+    "total": "Total",
+    "paid": "Paid"
+  },
+  "payments": {
+    "take": "Take a payment",
+    "method": "Payment method",
+    "currency": "Currency",
+    "cash": "Cash",
+    "card": "Card",
+    "rate": "1 USD = {{rate}} LBP",
+    "amount": "Amount handed over ({{currency}})",
+    "exact": "Exact: {{amount}}",
+    "record": "Record payment",
+    "recorded": "Payment recorded. Still owed: {{balance}}",
+    "settled": "Payment recorded. The bill is paid in full.",
+    "settledWithChange": "Paid in full. Give back {{change}}.",
+    "orOther": "or {{amount}}",
+    "connectionFailed": "Could not reach the server. The payment was not confirmed; try again.",
+    "setRate": "LBP for 1 USD",
+    "saveRate": "Save rate",
+    "rateSaved": "Rate saved: 1 USD = {{rate}} LBP"
+  },
+  "receipt": {
+    "label": "Receipt",
+    "title": "Receipt · order {{number}}",
+    "discount": "Discount · {{reason}}",
+    "total": "Total",
+    "rate": "Rate: 1 USD = {{rate}} LBP",
+    "change": "Change: {{change}}",
+    "balance": "Balance",
+    "paidInFull": "Paid in full",
+    "open": "Not fully paid",
+    "print": "Print receipt"
   }
 }

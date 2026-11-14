@@ -58,6 +58,12 @@ function bill(discounted = false) {
       : [],
     discount_total: usd(discounted ? '1.30' : '0.00'),
     total: usd(discounted ? '11.70' : '13.00'),
+    payments: [],
+    paid: usd('0.00'),
+    balance: usd(discounted ? '11.70' : '13.00'),
+    status: 'open' as const,
+    exchange_rate: null,
+    balance_in_other_currency: null,
     created_at: '2026-11-14T09:00:00Z',
   }
 }
@@ -83,6 +89,8 @@ beforeEach(() => {
       channel: 'dine_in',
       table_label: 'T4',
       total: usd('13.00'),
+      balance: usd('13.00'),
+      status: 'open',
       created_at: '2026-11-14T09:00:00Z',
     },
   ])
@@ -110,7 +118,7 @@ test('signed-out staff are sent to sign in', async () => {
 test('a discount is reason, size and confirm, and the reason is mandatory', async () => {
   api.giveDiscount.mockResolvedValue(bill(true))
   render(<BillsWorkspace />)
-  await screen.findByText('2 × Hummus')
+  await screen.findByRole('cell', { name: '2 × Hummus' })
   const confirm = screen.getByRole('button', { name: 'Confirm discount' })
   fireEvent.click(screen.getByRole('button', { name: '10%' }))
   expect(confirm).toBeDisabled()
@@ -138,7 +146,7 @@ test('a retry after a lost response reuses the same key, so it applies once', as
     .mockRejectedValueOnce(new TypeError('Failed to fetch'))
     .mockResolvedValueOnce(bill(true))
   render(<BillsWorkspace />)
-  await screen.findByText('2 × Hummus')
+  await screen.findByRole('cell', { name: '2 × Hummus' })
   fireEvent.click(screen.getByRole('button', { name: 'Long wait' }))
   fireEvent.change(screen.getByLabelText('Amount off (USD)'), {
     target: { value: '1.30' },
@@ -158,7 +166,7 @@ test('a retry after a lost response reuses the same key, so it applies once', as
 test('staff without the discount grant see the bill but cannot discount', async () => {
   signedIn(['orders.read'])
   render(<BillsWorkspace />)
-  await screen.findByText('2 × Hummus')
+  await screen.findByRole('cell', { name: '2 × Hummus' })
   expect(
     screen.queryByRole('button', { name: 'Confirm discount' }),
   ).not.toBeInTheDocument()

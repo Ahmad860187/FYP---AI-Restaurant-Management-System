@@ -55,7 +55,7 @@ erDiagram
 | Allowed status transitions (`queued → preparing → ready → served`) | SCRUM-130 | The contract defines them; the database checks only the values. The service must enforce transitions and write a status event with every change (no trigger). |
 | Validating `restaurants.timezone` names | Later | Not checked by the database; an unknown name makes number allocation fail loudly. |
 | Arabic/English menu text | Later ticket | Not modelled. |
-| LBP rounding and exchange rates | Later ticket | Not modelled; amounts are stored with two decimals in the menu currency. |
+| LBP rounding and exchange rates | SCRUM-22 | Modelled for payments: see "Payments" below. Menu prices stay in the one menu currency. |
 | Who changed a status (staff identity) | Auth ADR | Not modelled until authentication exists. |
 | Overlapping price periods | Later, if needed | Only the "one open price" rule is enforced; full non-overlap needs an exclusion constraint (`btree_gist`). |
 
@@ -64,6 +64,13 @@ erDiagram
 - `discount_reasons` is the restaurant's short list of reasons. Reasons are retired with `active = false`, never deleted, because past discounts point at them.
 - `order_discounts` is append-only. Each row stores the reason (id and a label snapshot), `kind` (`percent` or `amount`), the `percent` when given, the `amount` actually taken off in the order's currency, who gave it (`applied_by`) and an `idempotency_key` + `request_hash` so a retried request applies once.
 - The server computes percentage amounts from the subtotal (round half up to the cent) and refuses a discount larger than what is still owed.
+
+## Payments (SCRUM-22)
+
+- `exchange_rates` holds the restaurant's LBP-per-USD rate with history (`valid_from`/`valid_to`, at most one open row), like menu prices. `set_by` records who set it (NULL only for the seeded rate).
+- `payments` is append-only. A row stores `method` (`cash`/`card`), what was handed over (`tendered` in `currency`), the `exchange_rate` used when that currency is not the bill's (NULL otherwise, enforced by a CHECK), what the bill was credited (`applied`, in the order's currency), and cash `change_given` in the tendered currency (always 0 for card).
+- Conversion: LBP→USD is `tendered / rate`, USD→LBP is `tendered × rate`, rounded half up to the cent. A cash payment above the balance credits exactly the balance and records the change; a card payment above the balance is refused. A bill is `closed` only when its balance is exactly zero.
+- Payments and discounts lock the order row, so concurrent actions on one bill are applied one at a time.
 
 ## Seed data
 

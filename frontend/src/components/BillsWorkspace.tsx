@@ -6,6 +6,7 @@ import {
   getBills,
   getDiscountReasons,
   giveDiscount,
+  setExchangeRate,
 } from '../api/bills'
 import type {
   Bill,
@@ -16,6 +17,9 @@ import type {
 import { restoreSession, staffRequest, tenantPath } from '../api/staff'
 import type { StaffAccess } from '../api/staff'
 import { money } from '../domain/menu'
+import { formatRate } from '../domain/rate'
+import { PaymentPanel } from './PaymentPanel'
+import { Receipt } from './Receipt'
 import './BillsWorkspace.css'
 
 // One tap each: reason, size, confirm, so a discount takes seconds (US-003a AC3).
@@ -41,7 +45,10 @@ export function BillsWorkspace() {
   const [notice, setNotice] = useState('')
   const [reload, setReload] = useState(0)
   const attempt = useRef<{ body: string; key: string } | null>(null)
+  const [rateDraft, setRateDraft] = useState('')
   const canDiscount = !!access?.permissions.includes('discounts.apply')
+  const canPay = !!access?.permissions.includes('orders.create')
+  const canSetRate = !!access?.permissions.includes('menu.prices.update')
 
   useEffect(() => {
     let active = true
@@ -109,7 +116,12 @@ export function BillsWorkspace() {
     setSummaries((list) =>
       list.map((entry) =>
         entry.order_id === updated.order_id
-          ? { ...entry, total: updated.total }
+          ? {
+              ...entry,
+              total: updated.total,
+              balance: updated.balance,
+              status: updated.status,
+            }
           : entry,
       ),
     )
@@ -136,7 +148,9 @@ export function BillsWorkspace() {
       setSize(null)
       setCustomAmount('')
       setNotice(
-        t('bills.discountGiven', { total: money(updated.total, language) }),
+        t('bills.discountGiven', {
+          total: money(updated.balance, language),
+        }),
       )
     } catch (e) {
       setError(
@@ -144,6 +158,23 @@ export function BillsWorkspace() {
       )
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function saveRate() {
+    if (!rateDraft.trim()) return
+    setError('')
+    try {
+      const saved = await setExchangeRate(rateDraft.trim())
+      setRateDraft('')
+      setNotice(
+        t('payments.rateSaved', {
+          rate: formatRate(saved.lbp_per_usd, language),
+        }),
+      )
+      if (bill) setBill(await getBill(bill.order_id))
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t('bills.loadError'))
     }
   }
 
@@ -168,6 +199,28 @@ export function BillsWorkspace() {
             {t('bills.refresh')}
           </button>
         </div>
+        {canSetRate && (
+          <form
+            className="bills-rate"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void saveRate()
+            }}
+          >
+            <label>
+              {t('payments.setRate')}
+              <input
+                inputMode="decimal"
+                value={rateDraft}
+                placeholder={bill?.exchange_rate?.lbp_per_usd ?? '89500'}
+                onChange={(event) => setRateDraft(event.target.value)}
+              />
+            </label>
+            <button disabled={!rateDraft.trim()}>
+              {t('payments.saveRate')}
+            </button>
+          </form>
+        )}
         {!summaries.length && !error && <p>{t('bills.none')}</p>}
         {summaries.map((entry) => (
           <button
@@ -183,7 +236,11 @@ export function BillsWorkspace() {
                 ? t('bills.table', { table: entry.table_label })
                 : t('bills.takeaway')}
             </span>
-            <span>{money(entry.total, language)}</span>
+            <span>
+              {entry.status === 'closed'
+                ? t('bills.paid')
+                : money(entry.balance, language)}
+            </span>
           </button>
         ))}
       </nav>
@@ -234,13 +291,70 @@ export function BillsWorkspace() {
                     <td>−{money(entry.amount, language)}</td>
                   </tr>
                 ))}
+                <tr className="bills-subtotal">
+                  <td>{t('bills.total')}</td>
+                  <td>{money(bill.total, language)}</td>
+                </tr>
+                {bill.payments.map((payment) => (
+                  <tr key={payment.id} className="bills-payment">
+                    <td>
+                      {t(`payments.${payment.method}`)} ·{' '}
+                      {money(payment.tendered, language)}
+                      {payment.exchange_rate &&
+                        ' · ' +
+                          t('payments.rate', {
+                            rate: formatRate(payment.exchange_rate, language),
+                          })}
+                      {payment.change.amount !== '0.00' &&
+                        ' · ' +
+                          t('receipt.change', {
+                            change: money(payment.change, language),
+                          })}
+                    </td>
+                    <td>−{money(payment.applied, language)}</td>
+                  </tr>
+                ))}
                 <tr className="bills-total">
                   <td>{t('bills.owed')}</td>
-                  <td>{money(bill.total, language)}</td>
+                  <td>
+                    {money(bill.balance, language)}
+                    {bill.balance_in_other_currency &&
+                      bill.status === 'open' && (
+                        <small>
+                          {t('payments.orOther', {
+                            amount: money(
+                              bill.balance_in_other_currency,
+                              language,
+                            ),
+                          })}
+                        </small>
+                      )}
+                  </td>
                 </tr>
               </tbody>
             </table>
-            {canDiscount && (
+            <div className="bills-actions">
+              {bill.status === 'closed' && (
+                <strong className="bills-paid">
+                  {t('receipt.paidInFull')}
+                </strong>
+              )}
+              <button onClick={() => window.print()}>
+                {t('receipt.print')}
+              </button>
+            </div>
+            <Receipt bill={bill} />
+            {canPay && bill.status === 'open' && (
+              <PaymentPanel
+                key={bill.order_id}
+                bill={bill}
+                onRecorded={(updated, message) => {
+                  show(updated)
+                  setNotice(message)
+                }}
+              />
+            )}
+            {canDiscount && bill.status === 'open' && (
               <fieldset className="bills-discount-panel" disabled={saving}>
                 <legend>{t('bills.giveDiscount')}</legend>
                 <p className="bills-step">{t('bills.pickReason')}</p>

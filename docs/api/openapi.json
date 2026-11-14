@@ -2219,7 +2219,7 @@
           "bills"
         ],
         "summary": "Give a discount with a reason",
-        "description": "A reason from the restaurant's list is mandatory. Returns the updated bill.\n\n- 201: given. 200: replay of the same key and body.\n- 422 `validation_error`: missing reason, or not exactly one of percent/amount.\n- 422 `discount_reason_unknown`: not one of the restaurant's active reasons.\n- 422 `discount_too_small`: a percentage that rounds to 0.00 on this bill.\n- 409 `discount_exceeds_total`: more than the guest still owes.\n- 409 `idempotency_key_reused`: same key, different body or order.\n- 404 `restaurant_not_found` or `order_not_found`.",
+        "description": "A reason from the restaurant's list is mandatory. Returns the updated bill.\n\n- 201: given. 200: replay of the same key and body.\n- 422 `validation_error`: missing reason, or not exactly one of percent/amount.\n- 422 `discount_reason_unknown`: not one of the restaurant's active reasons.\n- 422 `discount_too_small`: a percentage that rounds to 0.00 on this bill.\n- 409 `discount_exceeds_total`: more than the guest still owes.\n- 409 `bill_closed`: the bill is already settled.\n- 409 `idempotency_key_reused`: same key, different body or order.\n- 404 `restaurant_not_found` or `order_not_found`.",
         "operationId": "give_discount_api_v1_restaurants__restaurant_id__orders__order_id__discounts_post",
         "parameters": [
           {
@@ -2308,6 +2308,318 @@
           },
           "200": {
             "description": "Replay: this Idempotency-Key already gave this discount.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bill"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/exchange-rate": {
+      "get": {
+        "tags": [
+          "bills"
+        ],
+        "summary": "Get the current LBP-per-USD rate",
+        "description": "404 `restaurant_not_found` or `exchange_rate_not_set`.",
+        "operationId": "get_exchange_rate_api_v1_restaurants__restaurant_id__exchange_rate_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeRateView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "bills"
+        ],
+        "summary": "Set the LBP-per-USD rate",
+        "description": "New payments use the new rate; past payments keep the rate stored on them.\n\nSetting the current value again changes nothing. 404 `restaurant_not_found`.",
+        "operationId": "set_exchange_rate_api_v1_restaurants__restaurant_id__exchange_rate_put",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExchangeRateUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeRateView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/orders/{order_id}/payments": {
+      "post": {
+        "tags": [
+          "bills"
+        ],
+        "summary": "Take a payment in cash or card, in USD or LBP",
+        "description": "Returns the bill with its new balance; the bill closes only at zero.\n\nA payment in the bill's other currency is converted at the current rate (half up to\nthe cent) and stores that rate. Cash above the balance settles the bill and records\nthe change in the tendered currency.\n\n- 201: recorded. 200: replay of the same key and body.\n- 409 `bill_closed`: nothing is owed.\n- 409 `payment_exceeds_balance`: a card payment above the balance.\n- 409 `exchange_rate_not_set`: other-currency payment before a rate is set.\n- 409 `idempotency_key_reused`: same key, different body or order.\n- 422 `payment_too_small`: worth less than one cent in the bill's currency.\n- 404 `restaurant_not_found` or `order_not_found`.",
+        "operationId": "take_payment_api_v1_restaurants__restaurant_id__orders__order_id__payments_post",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Client-generated UUID, one per payment attempt, reused for every retry. The same key and body return the bill instead of charging twice.",
+              "title": "Idempotency-Key"
+            },
+            "description": "Client-generated UUID, one per payment attempt, reused for every retry. The same key and body return the bill instead of charging twice."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bill"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Replay: this Idempotency-Key already recorded this payment.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2471,6 +2783,46 @@
             "$ref": "#/components/schemas/Money",
             "description": "Subtotal minus discounts: what the guest owes."
           },
+          "payments": {
+            "items": {
+              "$ref": "#/components/schemas/Payment"
+            },
+            "type": "array",
+            "title": "Payments"
+          },
+          "paid": {
+            "$ref": "#/components/schemas/Money",
+            "description": "Sum of payments applied to the bill."
+          },
+          "balance": {
+            "$ref": "#/components/schemas/Money",
+            "description": "Total minus paid: what is still owed."
+          },
+          "status": {
+            "$ref": "#/components/schemas/BillStatus"
+          },
+          "exchange_rate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExchangeRateView"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The restaurant's current rate, if one is set."
+          },
+          "balance_in_other_currency": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The balance at the current rate in the other currency, for quoting."
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -2491,10 +2843,23 @@
           "discounts",
           "discount_total",
           "total",
+          "payments",
+          "paid",
+          "balance",
+          "status",
           "created_at"
         ],
         "title": "Bill",
-        "description": "An order's lines, discounts and what the guest owes."
+        "description": "An order's lines, discounts, payments and what the guest still owes."
+      },
+      "BillStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "closed"
+        ],
+        "title": "BillStatus",
+        "description": "`closed` only when nothing is owed: the bill closes at exactly zero."
       },
       "BillSummary": {
         "properties": {
@@ -2528,6 +2893,12 @@
           "total": {
             "$ref": "#/components/schemas/Money"
           },
+          "balance": {
+            "$ref": "#/components/schemas/Money"
+          },
+          "status": {
+            "$ref": "#/components/schemas/BillStatus"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -2544,6 +2915,8 @@
           "display_number",
           "channel",
           "total",
+          "balance",
+          "status",
           "created_at"
         ],
         "title": "BillSummary",
@@ -2899,6 +3272,53 @@
           "created_at"
         ],
         "title": "EventView"
+      },
+      "ExchangeRateUpdate": {
+        "properties": {
+          "lbp_per_usd": {
+            "type": "string",
+            "pattern": "^\\d{1,10}(\\.\\d{1,4})?$",
+            "title": "Lbp Per Usd",
+            "description": "Lebanese pounds for one US dollar, as an exact decimal string.",
+            "examples": [
+              "89500"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lbp_per_usd"
+        ],
+        "title": "ExchangeRateUpdate"
+      },
+      "ExchangeRateView": {
+        "properties": {
+          "lbp_per_usd": {
+            "type": "string",
+            "pattern": "^\\d{1,10}(\\.\\d{1,4})?$",
+            "title": "Lbp Per Usd",
+            "description": "Lebanese pounds for one US dollar, as an exact decimal string.",
+            "examples": [
+              "89500"
+            ]
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Valid From",
+            "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "lbp_per_usd",
+          "valid_from"
+        ],
+        "title": "ExchangeRateView"
       },
       "Grants": {
         "properties": {
@@ -3550,6 +3970,109 @@
           "new_password"
         ],
         "title": "PasswordChange"
+      },
+      "Payment": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "method": {
+            "$ref": "#/components/schemas/PaymentMethod"
+          },
+          "tendered": {
+            "$ref": "#/components/schemas/Money",
+            "description": "What the guest handed over."
+          },
+          "exchange_rate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{1,10}(\\.\\d{1,4})?$",
+                "description": "Lebanese pounds for one US dollar, as an exact decimal string.",
+                "examples": [
+                  "89500"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exchange Rate",
+            "description": "LBP per USD used for this payment; set when it was in the other currency."
+          },
+          "applied": {
+            "$ref": "#/components/schemas/Money",
+            "description": "What the bill was credited, in the bill's currency."
+          },
+          "change": {
+            "$ref": "#/components/schemas/Money",
+            "description": "Cash handed back, in the tendered currency."
+          },
+          "recorded_by": {
+            "type": "string",
+            "title": "Recorded By",
+            "description": "Login of the staff member who took the payment."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At",
+            "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "method",
+          "tendered",
+          "applied",
+          "change",
+          "recorded_by",
+          "created_at"
+        ],
+        "title": "Payment"
+      },
+      "PaymentCreate": {
+        "properties": {
+          "method": {
+            "$ref": "#/components/schemas/PaymentMethod"
+          },
+          "currency": {
+            "$ref": "#/components/schemas/Currency",
+            "description": "Currency handed over; may differ from the bill's."
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^\\d{1,12}\\.\\d{2}$",
+            "title": "Amount",
+            "description": "Amount handed over, in `currency`. Cash above the balance gets change.",
+            "examples": [
+              "12.50"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "method",
+          "currency",
+          "amount"
+        ],
+        "title": "PaymentCreate",
+        "description": "What the guest hands over. The server converts it and applies it to the bill."
+      },
+      "PaymentMethod": {
+        "type": "string",
+        "enum": [
+          "cash",
+          "card"
+        ],
+        "title": "PaymentMethod"
       },
       "PriceChange": {
         "properties": {

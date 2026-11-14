@@ -1,4 +1,7 @@
-"""Bills and discounts (SCRUM-24). Money is Decimal and computed here, never by clients."""
+"""Bills, discounts (SCRUM-24) and payment views (SCRUM-22).
+
+Money is Decimal and computed here, never by clients.
+"""
 
 import hashlib
 import json
@@ -64,11 +67,62 @@ def _discounts(session: Session, restaurant_id: UUID, order_id: UUID) -> list[bi
     ]
 
 
+def current_rate(session: Session, restaurant_id: UUID) -> db.ExchangeRate | None:
+    return session.scalar(
+        select(db.ExchangeRate).where(
+            db.ExchangeRate.restaurant_id == restaurant_id, db.ExchangeRate.valid_to.is_(None)
+        )
+    )
+
+
+def convert(amount: Decimal, source: str, target: str, lbp_per_usd: Decimal) -> Decimal:
+    """Convert between USD and LBP at an LBP-per-USD rate, rounded half up to the cent."""
+
+    if source == target:
+        return amount
+    exact = amount * lbp_per_usd if source == "USD" else amount / lbp_per_usd
+    return exact.quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def other_currency(currency: str) -> str:
+    return "LBP" if currency == "USD" else "USD"
+
+
+def _payments(session: Session, restaurant_id: UUID, order_id: UUID) -> list[bills.Payment]:
+    rows = session.execute(
+        select(db.Payment, db.StaffUser.login)
+        .join(db.StaffUser, db.StaffUser.id == db.Payment.recorded_by)
+        .where(db.Payment.restaurant_id == restaurant_id, db.Payment.order_id == order_id)
+        .order_by(db.Payment.created_at, db.Payment.id)
+    )
+    return [
+        bills.Payment(
+            id=payment.id,
+            method=payment.method,
+            tendered=Money(amount=payment.tendered, currency=payment.currency),
+            exchange_rate=payment.exchange_rate,
+            applied=Money(amount=payment.applied, currency=payment.order_currency),
+            change=Money(amount=payment.change_given, currency=payment.currency),
+            recorded_by=login,
+            created_at=payment.created_at,
+        )
+        for payment, login in rows
+    ]
+
+
+def _status(balance: Decimal) -> bills.BillStatus:
+    return bills.BillStatus.CLOSED if balance == 0 else bills.BillStatus.OPEN
+
+
 def get_bill(session: Session, restaurant_id: UUID, order_id: UUID) -> bills.Bill:
     order = ordering.get_order(session, restaurant_id, order_id)
     currency = order.total.currency
     discounts = _discounts(session, restaurant_id, order_id)
     discount_total = sum((d.amount.amount for d in discounts), Decimal("0"))
+    payments = _payments(session, restaurant_id, order_id)
+    paid = sum((p.applied.amount for p in payments), Decimal("0"))
+    balance = order.total.amount - discount_total - paid
+    rate = current_rate(session, restaurant_id)
     return bills.Bill(
         order_id=order.id,
         display_number=order.display_number,
@@ -79,6 +133,23 @@ def get_bill(session: Session, restaurant_id: UUID, order_id: UUID) -> bills.Bil
         discounts=discounts,
         discount_total=Money(amount=discount_total, currency=currency),
         total=Money(amount=order.total.amount - discount_total, currency=currency),
+        payments=payments,
+        paid=Money(amount=paid, currency=currency),
+        balance=Money(amount=balance, currency=currency),
+        status=_status(balance),
+        exchange_rate=(
+            bills.ExchangeRateView(lbp_per_usd=rate.lbp_per_usd, valid_from=rate.valid_from)
+            if rate
+            else None
+        ),
+        balance_in_other_currency=(
+            Money(
+                amount=convert(balance, currency, other_currency(currency), rate.lbp_per_usd),
+                currency=other_currency(currency),
+            )
+            if rate
+            else None
+        ),
         created_at=order.created_at,
     )
 
@@ -112,21 +183,31 @@ def list_bills(session: Session, restaurant_id: UUID) -> list[bills.BillSummary]
             .group_by(db.OrderDiscount.order_id)
         ).all()
     )
-    return [
-        bills.BillSummary(
-            order_id=order.id,
-            display_number=str(order.display_number),
-            channel=order.channel,
-            table_label=order.table_label,
-            total=Money(
-                amount=subtotals.get(order.id, Decimal("0"))
-                - discounted.get(order.id, Decimal("0")),
-                currency=order.currency,
-            ),
-            created_at=order.created_at,
+    paid = dict(
+        session.execute(
+            select(db.Payment.order_id, func.sum(db.Payment.applied))
+            .where(db.Payment.restaurant_id == restaurant_id, db.Payment.order_id.in_(ids))
+            .group_by(db.Payment.order_id)
+        ).all()
+    )
+    zero = Decimal("0")
+    summaries = []
+    for order in orders:
+        total = subtotals.get(order.id, zero) - discounted.get(order.id, zero)
+        balance = total - paid.get(order.id, zero)
+        summaries.append(
+            bills.BillSummary(
+                order_id=order.id,
+                display_number=str(order.display_number),
+                channel=order.channel,
+                table_label=order.table_label,
+                total=Money(amount=total, currency=order.currency),
+                balance=Money(amount=balance, currency=order.currency),
+                status=_status(balance),
+                created_at=order.created_at,
+            )
         )
-        for order in orders
-    ]
+    return summaries
 
 
 def discount_hash(order_id: UUID, body: bills.DiscountCreate) -> str:
@@ -140,7 +221,7 @@ def discount_hash(order_id: UUID, body: bills.DiscountCreate) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
-def _locked_order(session: Session, restaurant_id: UUID, order_id: UUID) -> db.Order:
+def locked_order(session: Session, restaurant_id: UUID, order_id: UUID) -> db.Order:
     ordering._restaurant(session, restaurant_id)
     order = session.scalar(
         select(db.Order)
@@ -172,7 +253,7 @@ def apply_discount(
     fingerprint = discount_hash(order_id, body)
     try:
         with session.begin_nested() if session.in_transaction() else session.begin():
-            order = _locked_order(session, restaurant_id, order_id)
+            order = locked_order(session, restaurant_id, order_id)
             previous = session.scalar(
                 select(db.OrderDiscount).where(
                     db.OrderDiscount.restaurant_id == restaurant_id,
@@ -201,16 +282,18 @@ def apply_discount(
                     [ErrorDetail(location=["body", "reason_id"], code="unknown", message=message)],
                 )
             bill = get_bill(session, restaurant_id, order_id)
+            if bill.status == bills.BillStatus.CLOSED:
+                raise ApiError(409, "bill_closed", "This bill is already settled.")
             amount = _discount_amount(bill.subtotal.amount, body)
             if amount <= 0:
                 raise ApiError(
                     422, "discount_too_small", "This discount rounds to nothing on this bill."
                 )
-            if amount > bill.total.amount:
+            if amount > bill.balance.amount:
                 raise ApiError(
                     409,
                     "discount_exceeds_total",
-                    f"The discount is more than the {bill.total.amount} {order.currency} owed.",
+                    f"The discount is more than the {bill.balance.amount} {order.currency} owed.",
                 )
             session.add(
                 db.OrderDiscount(

@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from app.db import get_engine
 from app.models import (
     DiscountReason,
+    ExchangeRate,
     KitchenStation,
     MenuCategory,
     MenuCategoryTranslation,
@@ -144,6 +145,8 @@ ITEM_TRANSLATIONS = {
 
 # The restaurant's short list of discount reasons (SCRUM-24), in display order.
 DISCOUNT_REASONS = ["Long wait", "Dish not right", "Regular guest", "Manager goodwill"]
+# Synthetic LBP-per-USD rate so mixed-currency payments work in development (SCRUM-22).
+EXCHANGE_RATE = Decimal("89500")
 
 # One dine-in sample order so kitchen screens have something to show.
 SAMPLE_ORDER_ID = seed_id("order:sample-1")
@@ -339,9 +342,31 @@ def _seed_discount_reasons(session: Session) -> None:
     )
 
 
+def _seed_exchange_rate(session: Session) -> None:
+    # Skipped when the restaurant already has a current rate, so a rate set by staff is kept.
+    if session.scalar(
+        select(ExchangeRate.id).where(
+            ExchangeRate.restaurant_id == RESTAURANT_ID, ExchangeRate.valid_to.is_(None)
+        )
+    ):
+        return
+    _insert_ignore(
+        session,
+        ExchangeRate,
+        [
+            {
+                "id": seed_id("exchange-rate:initial"),
+                "restaurant_id": RESTAURANT_ID,
+                "lbp_per_usd": EXCHANGE_RATE,
+            }
+        ],
+    )
+
+
 def seed(session: Session) -> None:
     _seed_menu(session)
     _seed_discount_reasons(session)
+    _seed_exchange_rate(session)
     _seed_sample_order(session)
 
 

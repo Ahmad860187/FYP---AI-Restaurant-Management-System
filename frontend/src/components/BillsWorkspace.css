@@ -118,3 +118,78 @@
     grid-template-columns: 1fr;
   }
 }
+.bills-payment-panel {
+  display: grid;
+  gap: 10px;
+  border: 1px solid #dce2d2;
+  border-radius: 12px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+.bills-payment td {
+  color: #2f5a3a;
+}
+.bills-total small {
+  display: block;
+  font-weight: 400;
+  font-size: 0.8em;
+  color: #5d6657;
+}
+.bills-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.bills-actions button,
+.bills-rate button {
+  padding: 10px 16px;
+  border-radius: 7px;
+  border: 1px solid #b8c5b1;
+  background: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.bills-paid {
+  color: #2f5a3a;
+}
+.bills-rate {
+  display: flex;
+  gap: 8px;
+  align-items: end;
+}
+.bills-rate label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.9em;
+}
+.bills-rate input {
+  padding: 8px;
+  border: 1px solid #cbd4c4;
+  border-radius: 7px;
+  font: inherit;
+  width: 8em;
+}
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .bills-receipt,
+  .bills-receipt * {
+    visibility: visible;
+  }
+  .bills-receipt {
+    display: block;
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 80mm;
+    font-size: 12px;
+  }
+  .bills-receipt table {
+    width: 100%;
+  }
+  .bills-receipt td:last-child {
+    text-align: end;
+  }
+}

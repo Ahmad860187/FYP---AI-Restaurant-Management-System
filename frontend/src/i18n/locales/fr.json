@@ -271,7 +271,7 @@
     "takeaway": "À emporter",
     "subtotal": "Sous-total",
     "discountLine": "Remise · {{reason}} · par {{by}}",
-    "owed": "À payer",
+    "owed": "Reste à payer",
     "giveDiscount": "Accorder une remise",
     "pickReason": "1. Motif (obligatoire)",
     "pickSize": "2. Montant",
@@ -280,6 +280,39 @@
     "saving": "Enregistrement…",
     "reasonRequired": "Choisissez un motif pour accorder une remise.",
     "discountGiven": "Remise enregistrée. Reste à payer : {{total}}",
-    "connectionFailed": "Serveur injoignable. La remise n'a pas été confirmée ; réessayez."
+    "connectionFailed": "Serveur injoignable. La remise n'a pas été confirmée ; réessayez.",
+    "total": "Total",
+    "paid": "Payée"
+  },
+  "payments": {
+    "take": "Encaisser un paiement",
+    "method": "Moyen de paiement",
+    "currency": "Devise",
+    "cash": "Espèces",
+    "card": "Carte",
+    "rate": "1 USD = {{rate}} LBP",
+    "amount": "Montant remis ({{currency}})",
+    "exact": "Montant exact : {{amount}}",
+    "record": "Enregistrer le paiement",
+    "recorded": "Paiement enregistré. Reste à payer : {{balance}}",
+    "settled": "Paiement enregistré. L'addition est entièrement réglée.",
+    "settledWithChange": "Entièrement réglée. Rendez {{change}}.",
+    "orOther": "ou {{amount}}",
+    "connectionFailed": "Serveur injoignable. Le paiement n'a pas été confirmé ; réessayez.",
+    "setRate": "LBP pour 1 USD",
+    "saveRate": "Enregistrer le taux",
+    "rateSaved": "Taux enregistré : 1 USD = {{rate}} LBP"
+  },
+  "receipt": {
+    "label": "Reçu",
+    "title": "Reçu · commande {{number}}",
+    "discount": "Remise · {{reason}}",
+    "total": "Total",
+    "rate": "Taux : 1 USD = {{rate}} LBP",
+    "change": "Monnaie rendue : {{change}}",
+    "balance": "Solde",
+    "paidInFull": "Entièrement réglée",
+    "open": "Pas entièrement réglée",
+    "print": "Imprimer le reçu"
   }
 }
