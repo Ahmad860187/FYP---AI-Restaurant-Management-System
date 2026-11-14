@@ -1,4 +1,6 @@
+import { BillsWorkspace } from './components/BillsWorkspace'
 import { KitchenWorkspace } from './components/KitchenWorkspace'
+import { OutboxStatus } from './components/OutboxStatus'
 import { StaffWorkspace } from './components/StaffWorkspace'
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -7,6 +9,7 @@ import type { ApiMenu, ApiOrder } from './api/restaurant'
 import { FoodArt } from './components/FoodArt'
 import { Icon } from './components/Icon'
 import { ReviewDialog } from './components/ReviewDialog'
+import { enqueue } from './offline/outbox'
 import {
   addItem,
   canAdd,
@@ -68,6 +71,8 @@ function App() {
   const [reviewing, setReviewing] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string[]>([])
+  // The last attempt may or may not have reached the server, so it can be queued.
+  const [canQueue, setCanQueue] = useState(false)
   const [confirmed, setConfirmed] = useState<ApiOrder | null>(null)
   const attempt = useRef<{ body: string; key: string } | null>(null)
   const [announcement, setAnnouncement] = useState('')
@@ -102,9 +107,14 @@ function App() {
   }, [reloadToken])
   const staff = route === '/staff'
   const kitchen = route === '/kitchen'
-  const knownRoute = ['/menu', '/orders/new', '/kitchen', '/staff'].includes(
-    route,
-  )
+  const billsRoute = route === '/bills'
+  const knownRoute = [
+    '/menu',
+    '/orders/new',
+    '/kitchen',
+    '/bills',
+    '/staff',
+  ].includes(route)
   const quantity = lines.reduce((total, line) => total + line.quantity, 0)
   const items = menu ? menuItems(menu, language, t('menu.otherCategory')) : []
   const itemsById = new Map(items.map((item) => [item.id, item]))
@@ -158,6 +168,7 @@ function App() {
     attempt.current = { body: serialized, key }
     setSubmitting(true)
     setSubmitError([])
+    setCanQueue(false)
     try {
       const saved = await postOrder(body, key)
       setConfirmed(saved)
@@ -168,6 +179,11 @@ function App() {
         t('order.savedAnnouncement', { number: saved.display_number }),
       )
     } catch (error) {
+      setCanQueue(
+        !(error instanceof ApiFailure) ||
+          error.status >= 500 ||
+          [408, 429].includes(error.status),
+      )
       if (
         error instanceof ApiFailure &&
         UNAVAILABLE_CODES.includes(error.code)
@@ -187,7 +203,13 @@ function App() {
         ])
         setReloadToken((value) => value + 1)
       } else if (error instanceof ConnectionRequired) {
-        setSubmitError([error.message])
+        setSubmitError([
+          t(
+            error.reason === 'required'
+              ? 'connection.orderRequired'
+              : 'connection.orderUncertain',
+          ),
+        ])
       } else if (error instanceof ApiFailure) {
         setSubmitError([
           error.message,
@@ -199,6 +221,20 @@ function App() {
     } finally {
       setSubmitting(false)
     }
+  }
+
+  // Keep the attempt's key: if the lost request did reach the server, the queued
+  // copy is recognised as the same order and applied once (US-048a).
+  function queueOrder() {
+    const current = attempt.current
+    if (!current) return
+    enqueue(JSON.parse(current.body), current.key)
+    attempt.current = null
+    setLines([])
+    setReviewing(false)
+    setSubmitError([])
+    setCanQueue(false)
+    setAnnouncement(t('outbox.queued'))
   }
 
   return (
@@ -267,6 +303,14 @@ function App() {
             <span className="soon-dot" />
           </a>
           <a
+            href="#/bills"
+            aria-label={t('nav.bills')}
+            aria-current={billsRoute ? 'page' : undefined}
+          >
+            <Icon name="order" />
+            <span>{t('nav.bills')}</span>
+          </a>
+          <a
             aria-label={t('staff.nav')}
             href="#/staff"
             aria-current={staff ? 'page' : undefined}
@@ -302,11 +346,13 @@ function App() {
             <strong>
               {staff
                 ? t('staff.nav')
-                : kitchen
-                  ? t('nav.kitchen')
-                  : route === '/orders/new'
-                    ? t('nav.newOrder')
-                    : t('nav.menu')}
+                : billsRoute
+                  ? t('nav.bills')
+                  : kitchen
+                    ? t('nav.kitchen')
+                    : route === '/orders/new'
+                      ? t('nav.newOrder')
+                      : t('nav.menu')}
             </strong>
           </div>
           <div className="topbar-actions">
@@ -347,20 +393,24 @@ function App() {
               <h1>
                 {staff
                   ? t('staff.heading')
-                  : !knownRoute
-                    ? t('heading.notFound')
-                    : kitchen
-                      ? t('heading.kitchen')
-                      : route === '/orders/new'
-                        ? t('heading.newOrder')
-                        : t('heading.menu')}
+                  : billsRoute
+                    ? t('heading.bills')
+                    : !knownRoute
+                      ? t('heading.notFound')
+                      : kitchen
+                        ? t('heading.kitchen')
+                        : route === '/orders/new'
+                          ? t('heading.newOrder')
+                          : t('heading.menu')}
               </h1>
               <p>
                 {staff
                   ? t('staff.intro')
-                  : kitchen
-                    ? t('kitchenDisplay.intro')
-                    : t('heading.serviceIntro')}
+                  : billsRoute
+                    ? t('heading.billsIntro')
+                    : kitchen
+                      ? t('kitchenDisplay.intro')
+                      : t('heading.serviceIntro')}
               </p>
             </div>
             <div className="heading-stamp">
@@ -374,6 +424,8 @@ function App() {
           </div>
           {staff ? (
             <StaffWorkspace />
+          ) : billsRoute ? (
+            <BillsWorkspace />
           ) : !knownRoute ? (
             <section className="empty-route">
               <h2>{t('notFound.title')}</h2>
@@ -386,6 +438,7 @@ function App() {
           ) : (
             <div className="service-layout">
               <section className="menu-section" aria-labelledby="menu-heading">
+                <OutboxStatus />
                 {confirmed && (
                   <div className="order-confirmation" role="status">
                     <strong>
@@ -742,7 +795,11 @@ function App() {
           submitting={submitting}
           errors={submitError}
           onSubmit={submitOrder}
-          onClose={() => setReviewing(false)}
+          onQueue={canQueue ? queueOrder : undefined}
+          onClose={() => {
+            setReviewing(false)
+            setCanQueue(false)
+          }}
         />
       )}
     </div>

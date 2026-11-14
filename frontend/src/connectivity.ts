@@ -40,25 +40,33 @@ function recordConnection(connected: boolean) {
 }
 
 export class ConnectionRequired extends Error {
-  constructor(reason: 'required' | 'uncertain' | 'unavailable' = 'required') {
+  constructor(
+    public readonly reason:
+      'required' | 'uncertain' | 'unavailable' = 'required',
+  ) {
     super(i18next.t(`connection.${reason}` as const))
   }
 }
 
 /** Guard for connection-dependent operations, including future card/loyalty APIs. */
 export function requireConnection() {
-  if (disconnectedAt !== null || !navigator.onLine) {
+  if (disconnectedAt !== null) throw new ConnectionRequired()
+  if (!navigator.onLine) {
     recordConnection(false)
     throw new ConnectionRequired()
   }
 }
 
 /** Never retries a mutation: a lost response may already have committed. */
-export async function connectionFetch(url: string, init: RequestInit = {}) {
+export async function connectionFetch(
+  url: string,
+  init: RequestInit = {},
+  options: { guard?: boolean } = {},
+) {
   const mutation = !['GET', 'HEAD'].includes(
     (init.method || 'GET').toUpperCase(),
   )
-  if (mutation) requireConnection()
+  if (mutation && options.guard !== false) requireConnection()
   const started = revision
   const controller = new AbortController()
   const signal = init.signal

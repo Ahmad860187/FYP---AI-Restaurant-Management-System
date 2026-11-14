@@ -22,15 +22,17 @@ the result is uncertain and must be checked before retrying. No mutation is retr
 by the monitor; order drafts and existing idempotency keys stay in the current UI.
 Kitchen actions continue to require a fresh station queue after recovery.
 
-Card authorisation and loyalty redemption have no runtime flows yet. Their future
-API commands must use the shared guard. This ticket does not add those features,
-durable offline drafts, an outbox, payment processing, offline kitchen dispatch or
-conflict resolution (SCRUM-111/114). Changes entered in the current tab are not a
-promise of durable storage; the banner states that unsaved changes are not sent
-automatically.
+The [offline order outbox](OFFLINE_OUTBOX.md) from PR #39 stores orders only
+when the user explicitly chooses to save them on this device. Its sender alone
+bypasses the mutation guard and reuses the original Idempotency-Key, allowing
+safe recovery while the outage banner is still visible. Ordinary order submissions,
+discounts, and future card/loyalty actions retain the guard. Order-specific feedback
+explains the save/retry choices; other interrupted writes still need verification.
+Blocked taps do not invalidate a recovery check already in flight. Discounts check
+connectivity before creating a pending attempt, so an unsent discount stays editable.
 
-The QR menu PR #32 is independent: the banner lives in `main.tsx` around the routed
-application so it can also cover its guest screen when that PR is merged.
+The banner surrounds all routes, including guest, kitchen, staff and bills.
+Full offline kitchen dispatch and payment processing remain separate work.
 
 Tests cover blocked order confirmation with draft preservation, no automatic
 resubmission, network and server failure, verified recovery, caller cancellation,

@@ -62,15 +62,20 @@ export async function getMenu(signal?: AbortSignal): Promise<ApiMenu> {
 export async function postOrder(
   body: OrderBody,
   idempotencyKey: string,
+  queued = false,
 ): Promise<ApiOrder> {
   return readResponse<ApiOrder>(
-    await connectionFetch(restaurantUrl('/orders'), {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Idempotency-Key': idempotencyKey,
+    await connectionFetch(
+      restaurantUrl('/orders'),
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': idempotencyKey,
+        },
+        body: JSON.stringify(body),
       },
-      body: JSON.stringify(body),
-    }),
+      { guard: !queued },
+    ),
   )
 }

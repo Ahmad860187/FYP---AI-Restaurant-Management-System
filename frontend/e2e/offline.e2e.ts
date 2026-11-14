@@ -50,7 +50,7 @@ test('offline confirmation keeps the draft, shows a timer across screens, and ne
     path: test.info().outputPath('offline-phone-dialog.png'),
   })
   await dialog.getByRole('button', { name: 'Continue editing' }).click()
-  for (const route of ['/kitchen', '/staff', '/missing']) {
+  for (const route of ['/kitchen', '/staff', '/bills', '/missing']) {
     await page.evaluate((route) => {
       window.location.hash = route
     }, route)

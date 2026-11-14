@@ -127,3 +127,38 @@ test('the monitor detects API failure while idle and recovers without replaying 
   expect(getDisconnectedAt()).toBeNull()
   expect(fetchMock.mock.calls.every(([, init]) => !init.method)).toBe(true)
 })
+
+test('blocked taps preserve a recovery response already in flight', async () => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  expect(requireConnection).toThrow()
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true)
+  let resolve!: (response: Response) => void
+  fetchMock.mockImplementation(
+    () =>
+      new Promise<Response>((done) => {
+        resolve = done
+      }),
+  )
+  const pending = connectionFetch('/api/test')
+  expect(requireConnection).toThrow()
+  resolve(new Response('{}'))
+  await pending
+  expect(getDisconnectedAt()).toBeNull()
+})
+
+test('only an explicitly queued sender can send while an outage is recorded', async () => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  expect(requireConnection).toThrow()
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true)
+  await expect(
+    connectionFetch('/api/pay', { method: 'POST' }),
+  ).rejects.toMatchObject({ reason: 'required' })
+  expect(fetchMock).not.toHaveBeenCalled()
+  await connectionFetch(
+    '/api/orders',
+    { method: 'POST', headers: { 'Idempotency-Key': 'saved-key' } },
+    { guard: false },
+  )
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+  expect(getDisconnectedAt()).toBeNull()
+})
