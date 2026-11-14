@@ -313,7 +313,7 @@ test('a refused discount is settled, so a corrected one can be given', async () 
 test('offline discount sends nothing and leaves the panel editable for recovery', async () => {
   api.giveDiscount.mockResolvedValue(bill(true))
   render(<BillsWorkspace />)
-  await screen.findByText('2 x Hummus')
+  await screen.findByRole('cell', { name: /Hummus/ })
   fireEvent.click(screen.getByRole('button', { name: 'Long wait' }))
   fireEvent.click(screen.getByRole('button', { name: '10%' }))
   const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
