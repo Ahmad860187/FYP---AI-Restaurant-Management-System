@@ -167,4 +167,3 @@ The author's agent never approves or merges its own PR. The reviewer's agent may
 | `status` / `detailed status` | Where the sprint stands: done, in review, blocked, who is on what |
 | `prepare the sprint plan` | A PROPOSED plan for the planning meeting (changes nothing) |
 | `sprint summary` | End-of-sprint report: short for Slack, detailed for the repo |
-
