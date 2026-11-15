@@ -34,7 +34,8 @@ vi.mock('../api/kitchen', () => ({
   advanceLine: api.advanceLine,
   stationSocket: api.stationSocket,
 }))
-let status: 'queued' | 'preparing' = 'queued'
+let status: 'queued' | 'preparing' | 'ready' = 'queued'
+let requirements: string[] = []
 function queue(station: string) {
   return {
     station_id: station,
@@ -54,6 +55,7 @@ function queue(station: string) {
             status,
             notes: 'No onions',
             allergens: ['Sesame'],
+            allergen_requirements: requirements,
           },
         ],
       },
@@ -63,6 +65,7 @@ function queue(station: string) {
 beforeEach(() => {
   vi.clearAllMocks()
   status = 'queued'
+  requirements = []
   api.restoreSession.mockResolvedValue({})
   api.staffRequest.mockResolvedValue({
     owner: false,
@@ -94,6 +97,28 @@ test('station switching hides the previous station and retains notes and allerge
   ).not.toBeInTheDocument()
   await screen.findByRole('heading', { name: '1 × Chicken' })
 })
+test('a ticket without a stated allergy shows no allergy alert', async () => {
+  render(<KitchenWorkspace />)
+  await screen.findByRole('heading', { name: '1 × Hummus' })
+  expect(screen.queryByRole('note')).not.toBeInTheDocument()
+  expect(screen.queryByText('Allergy')).not.toBeInTheDocument()
+})
+test.each(['queued', 'preparing', 'ready'] as const)(
+  'a stated allergy stays prominent on a %s line',
+  async (state) => {
+    status = state
+    requirements = ['Peanuts', 'Sesame']
+    render(<KitchenWorkspace />)
+    await screen.findByRole('heading', { name: '1 × Hummus' })
+    const alert = screen.getByRole('note')
+    expect(alert).toHaveTextContent('Allergy: Peanuts, Sesame')
+    expect(alert).toHaveClass('kitchen-allergy')
+    expect(alert).toBeVisible()
+    // The ticket header flags it too, and the dish's own labels stay separate.
+    expect(screen.getByText('Allergy')).toHaveClass('kitchen-allergy-badge')
+    expect(screen.getByText('Allergens: Sesame')).toBeVisible()
+  },
+)
 test('one touch sends one next-state update and blocks duplicate taps until saved', async () => {
   let finish: ((value: unknown) => void) | undefined
   api.advanceLine.mockImplementation(
@@ -247,8 +272,10 @@ test('Arabic ticket counts, takeaway and allergen lists use consistent localized
     result.tickets[0].lines[0].allergens = ['Sesame', 'Wheat']
     return result
   })
+  requirements = ['Peanuts', 'Milk']
   render(<KitchenWorkspace />)
   expect(await screen.findByText('سفري')).toBeVisible()
   expect(screen.getByText('مسببات الحساسية: Sesame وWheat')).toBeVisible()
+  expect(screen.getByRole('note')).toHaveTextContent('حساسية: Peanuts وMilk')
   expect(screen.queryByText(/SCRUM-/)).not.toBeInTheDocument()
 })

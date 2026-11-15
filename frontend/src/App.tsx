@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiFailure, getMenu, postOrder } from './api/restaurant'
 import type { ApiMenu, ApiOrder } from './api/restaurant'
+import { AllergyPicker } from './components/AllergyPicker'
 import { FoodArt } from './components/FoodArt'
 import { Icon } from './components/Icon'
 import { ReviewDialog } from './components/ReviewDialog'
@@ -20,6 +21,7 @@ import {
   MAX_NOTES_LENGTH,
   MAX_ORDER_LINES,
   MAX_QUANTITY,
+  menuAllergens,
   menuCategories,
   menuItems,
   money,
@@ -28,6 +30,7 @@ import {
   removeLine,
   setLineNotes,
   subtotalCents,
+  toggleAllergenRequirement,
 } from './domain/menu'
 import type { CartLine, MenuItem } from './domain/menu'
 import i18next, { chooseLanguage, LANGUAGES } from './i18n'
@@ -118,6 +121,7 @@ function App() {
   const quantity = lines.reduce((total, line) => total + line.quantity, 0)
   const items = menu ? menuItems(menu, language, t('menu.otherCategory')) : []
   const itemsById = new Map(items.map((item) => [item.id, item]))
+  const allergenChoices = menuAllergens(items, language)
   // Lines keep the dish they were added with; show it in the current language.
   const shownLines = lines.map((line) => ({
     ...line,
@@ -697,6 +701,20 @@ function App() {
                                     previous,
                                     line.key,
                                     event.target.value,
+                                  ),
+                                )
+                              }
+                            />
+                            <AllergyPicker
+                              name={item.name}
+                              selected={line.allergenRequirements}
+                              choices={allergenChoices}
+                              onToggle={(allergen) =>
+                                setLines((previous) =>
+                                  toggleAllergenRequirement(
+                                    previous,
+                                    line.key,
+                                    allergen,
                                   ),
                                 )
                               }

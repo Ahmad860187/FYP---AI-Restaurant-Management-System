@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.db import get_session
 from app.main import app
+from app.ordering import request_hash
 from app.routers.orders import OrderBody, authorize_order
 from app.schemas.common import Currency, Money
 from app.schemas.kitchen import LineStatusChange, kitchen_event_adapter
@@ -142,6 +143,57 @@ def test_notes_are_limited_to_140_characters() -> None:
     response = post_order(dine_in(lines=[line(notes="x" * 141)]), key=new_key())
 
     assert ["body", "lines", 0, "notes"] in locations(response)
+
+
+def test_allergen_requirements_default_to_none_and_are_trimmed_and_deduplicated() -> None:
+    assert order_adapter.validate_python(takeaway()).lines[0].allergen_requirements == []
+    stated = takeaway(lines=[line(allergen_requirements=[" Sesame ", "Peanuts", "sesame"])])
+    assert order_adapter.validate_python(stated).lines[0].allergen_requirements == [
+        "Sesame",
+        "Peanuts",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("requirements", "error"),
+    [
+        ([""], "string_too_short"),
+        (["   "], "string_too_short"),
+        (["x" * 51], "string_too_long"),
+        ([f"Allergen {n}" for n in range(15)], "too_long"),
+        ("Sesame", "list_type"),
+        ([None], "string_type"),
+    ],
+)
+def test_allergen_requirements_are_limited(requirements: Any, error: str) -> None:
+    response = post_order(takeaway(lines=[line(allergen_requirements=requirements)]), new_key())
+    assert response.status_code == 422
+    assert {detail["code"] for detail in response.json()["details"]} == {error}
+    assert all(
+        detail["location"][:4] == ["body", "lines", 0, "allergen_requirements"]
+        for detail in response.json()["details"]
+    )
+
+
+def test_orders_without_allergen_requirements_keep_their_pre_scrum_39_hash() -> None:
+    # Computed with main before SCRUM-39, so orders queued offline then still replay.
+    body = dine_in(
+        table_label="T7",
+        lines=[
+            {
+                "menu_item_id": "00000000-0000-4000-8000-0000000000aa",
+                "quantity": 2,
+                "notes": "no onions",
+            },
+            {"menu_item_id": "00000000-0000-4000-8000-0000000000bb", "quantity": 1},
+        ],
+    )
+    expected = "73bc025a7ec8ed24c11252bb8364ca85c3ca4216f8c14aa41c09da639b704ea1"
+    assert request_hash(order_adapter.validate_python(body)) == expected
+    body["lines"][1]["allergen_requirements"] = []
+    assert request_hash(order_adapter.validate_python(body)) == expected
+    body["lines"][1]["allergen_requirements"] = ["Sesame"]
+    assert request_hash(order_adapter.validate_python(body)) != expected
 
 
 def test_every_schema_problem_is_reported_together() -> None:

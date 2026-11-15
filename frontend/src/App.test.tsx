@@ -361,6 +361,70 @@ describe('menu and order workspace', () => {
     ])
   })
 
+  it('sends the guest allergies chosen on a line and shows them before confirming', async () => {
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Hummus & warm pita' })
+    const order = within(
+      screen.getByRole('complementary', { name: /current order/i }),
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add Hummus & warm pita' }),
+    )
+    const allergies = within(
+      order.getByRole('group', {
+        name: 'Guest allergies for Hummus & warm pita',
+      }),
+    )
+    const toggle = allergies.getByRole('button', { name: 'Guest allergy' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(toggle)
+    // Every allergen on the menu is one tap away, sorted.
+    const choices = within(
+      allergies.getByRole('group', { name: 'Allergens on the menu' }),
+    )
+    expect(
+      choices.getAllByRole('button').map((button) => button.textContent),
+    ).toEqual(['Milk', 'Sesame', 'Tree nuts'])
+    fireEvent.click(choices.getByRole('button', { name: 'Milk' }))
+    expect(choices.getByRole('button', { name: 'Milk' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    expect(
+      allergies.getByRole('button', { name: 'Add allergy' }),
+    ).toBeDisabled()
+    fireEvent.change(allergies.getByLabelText('Other allergy'), {
+      target: { value: ' Peanuts ' },
+    })
+    fireEvent.click(allergies.getByRole('button', { name: 'Add allergy' }))
+    expect(allergies.getByLabelText('Other allergy')).toHaveValue('')
+    expect(
+      allergies.getByRole('button', { name: 'Remove Milk allergy' }),
+    ).toBeVisible()
+    // A plain portion of the same dish stays a separate line without the allergy.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add Hummus & warm pita' }),
+    )
+
+    fireEvent.click(order.getByRole('button', { name: /review order/i }))
+    expect(
+      within(screen.getByRole('dialog')).getByText('Allergy: Milk, Peanuts'),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Place order' }))
+    expect(await screen.findByText(/Order #1 saved/)).toBeInTheDocument()
+    const [, request] = fetchMock.mock.calls.find(
+      ([, init]) => init?.method === 'POST',
+    )!
+    expect(JSON.parse(request.body).lines).toEqual([
+      {
+        menu_item_id: hummusId,
+        quantity: 1,
+        allergen_requirements: ['Milk', 'Peanuts'],
+      },
+      { menu_item_id: hummusId, quantity: 1 },
+    ])
+  })
+
   it('names a dish the server reports unavailable and refreshes the menu', async () => {
     let menuCalls = 0
     fetchMock.mockImplementation(

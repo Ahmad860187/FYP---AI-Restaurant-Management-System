@@ -5,15 +5,18 @@ import {
   cents,
   changeQuantity,
   formatList,
+  MAX_ALLERGEN_REQUIREMENTS,
   MAX_NOTES_LENGTH,
   MAX_ORDER_LINES,
   MAX_QUANTITY,
+  menuAllergens,
   money,
   orderBody,
   quantityOf,
   removeLine,
   setLineNotes,
   subtotalCents,
+  toggleAllergenRequirement,
 } from './menu'
 import type { CartLine, MenuItem } from './menu'
 
@@ -39,6 +42,7 @@ const line = (item: MenuItem, quantity: number, notes = ''): CartLine => ({
   item,
   quantity,
   notes,
+  allergenRequirements: [],
 })
 
 describe('API-backed order calculations', () => {
@@ -125,5 +129,55 @@ describe('API-backed order calculations', () => {
       channel: 'takeaway',
       lines: [{ menu_item_id: hummus.id, quantity: 2 }],
     })
+  })
+
+  it('keeps a line with a guest allergy separate and sends it to the kitchen', () => {
+    let lines = addItem([], hummus)
+    lines = toggleAllergenRequirement(lines, lines[0].key, ' Sesame ')
+    lines = addItem(lines, hummus)
+    expect(lines.map((l) => [l.quantity, l.allergenRequirements])).toEqual([
+      [1, ['Sesame']],
+      [1, []],
+    ])
+    // Another tap of the same allergen, in any case, removes it again.
+    lines = toggleAllergenRequirement(lines, lines[0].key, 'Peanuts')
+    lines = toggleAllergenRequirement(lines, lines[0].key, 'sesame')
+    expect(lines[0].allergenRequirements).toEqual(['Peanuts'])
+    expect(toggleAllergenRequirement(lines, lines[0].key, '  ')).toBe(lines)
+    expect(toggleAllergenRequirement(lines, lines[0].key, 'x'.repeat(51))).toBe(
+      lines,
+    )
+    expect(orderBody(lines, 'Takeaway', '').lines).toEqual([
+      {
+        menu_item_id: hummus.id,
+        quantity: 1,
+        allergen_requirements: ['Peanuts'],
+      },
+      { menu_item_id: hummus.id, quantity: 1 },
+    ])
+  })
+
+  it('caps a line at the API limit of stated allergies', () => {
+    let lines = addItem([], hummus)
+    for (let i = 0; i < MAX_ALLERGEN_REQUIREMENTS + 3; i++) {
+      lines = toggleAllergenRequirement(lines, lines[0].key, 'Allergen ' + i)
+    }
+    expect(lines[0].allergenRequirements).toHaveLength(
+      MAX_ALLERGEN_REQUIREMENTS,
+    )
+    // Removing still works at the limit.
+    lines = toggleAllergenRequirement(lines, lines[0].key, 'Allergen 0')
+    expect(lines[0].allergenRequirements).toHaveLength(
+      MAX_ALLERGEN_REQUIREMENTS - 1,
+    )
+  })
+
+  it('offers every allergen label on the menu once, sorted', () => {
+    expect(
+      menuAllergens([
+        { ...hummus, allergens: ['Wheat', 'Sesame'] },
+        { ...hummus, allergens: ['sesame ', 'Milk', ''] },
+      ]),
+    ).toEqual(['Milk', 'Sesame', 'Wheat'])
   })
 })

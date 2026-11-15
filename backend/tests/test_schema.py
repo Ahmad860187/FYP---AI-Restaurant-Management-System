@@ -431,6 +431,14 @@ def test_restaurant_cannot_switch_currency_once_it_has_orders(seeded: Session, c
         ({"quantity": 100}, "ck_order_items_quantity_range"),
         ({"notes": ""}, "ck_order_items_notes_length"),
         ({"allergens": ["Milk", None]}, "ck_order_items_allergens_no_nulls"),
+        (
+            {"allergen_requirements": ["Sesame", None]},
+            "ck_order_items_allergen_requirements_no_nulls",
+        ),
+        (
+            {"allergen_requirements": [f"Allergen {n}" for n in range(15)]},
+            "ck_order_items_allergen_requirements_count",
+        ),
         ({"unit_price": Decimal("-0.01")}, "ck_order_items_unit_price_not_negative"),
         ({"currency": "EUR"}, "ck_order_items_currency_supported"),
         ({"currency": "LBP"}, "fk_order_items_restaurant_id_orders"),
@@ -441,6 +449,8 @@ def test_restaurant_cannot_switch_currency_once_it_has_orders(seeded: Session, c
         "quantity-over-99",
         "empty-note",
         "null-allergen",
+        "null-allergen-requirement",
+        "over-14-allergen-requirements",
         "negative-price",
         "unsupported-currency",
         "currency-differs-from-order",

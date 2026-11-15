@@ -438,6 +438,59 @@ def test_station_routes_queue_order_and_status_lifecycle_history(api):
         ]
 
 
+def test_allergen_requirements_reach_the_station_and_stay_until_served(api):
+    client, engine = api
+    payload = body("hummus", "hummus", channel="dine_in")
+    payload["lines"][0]["allergen_requirements"] = [" Sesame ", "Peanuts", "sesame"]
+    order = post(client, payload).json()
+    assert [line["allergen_requirements"] for line in order["lines"]] == [
+        ["Sesame", "Peanuts"],
+        [],
+    ]
+    assert client.get(f"{BASE}/orders/{order['id']}").json() == order
+    with Session(engine) as session:
+        saved = session.get(db.OrderItem, UUID(order["lines"][0]["id"]))
+        assert saved.allergen_requirements == ["Sesame", "Peanuts"]
+        # The dish's own labels stay a separate snapshot.
+        assert saved.allergens == list(MENU["hummus"].allergens)
+
+    path = f"{BASE}/stations/{seed_id('station:cold')}/queue"
+    line_id = order["lines"][0]["id"]
+
+    def shown():
+        for ticket in client.get(path).json()["tickets"]:
+            for line in ticket["lines"]:
+                if line["order_line_id"] == line_id:
+                    return line["allergen_requirements"]
+        return None
+
+    assert shown() == ["Sesame", "Peanuts"]
+    for status in ("preparing", "ready"):
+        patch = client.patch(f"{BASE}/order-lines/{line_id}", json={"status": status})
+        assert patch.status_code == 200
+        assert shown() == ["Sesame", "Peanuts"]
+    patch = client.patch(f"{BASE}/order-lines/{line_id}", json={"status": "served"})
+    assert patch.status_code == 200
+    assert shown() is None
+
+
+def test_allergen_requirements_are_part_of_the_idempotent_request(api):
+    client, _ = api
+    key = uuid4()
+    payload = body("hummus")
+    payload["lines"][0]["allergen_requirements"] = ["Sesame"]
+    first = post(client, payload, key)
+    assert first.status_code == 201
+    payload["lines"][0]["allergen_requirements"] = ["  sesame", "Sesame "]
+    assert post(client, payload, key).status_code == 409
+    payload["lines"][0]["allergen_requirements"] = [" Sesame "]
+    replay = post(client, payload, key)
+    assert replay.status_code == 200
+    assert replay.json() == first.json()
+    payload["lines"][0]["allergen_requirements"] = []
+    assert post(client, payload, key).json()["code"] == "idempotency_key_reused"
+
+
 def test_concurrent_same_status_is_one_transition(api):
     client, engine = api
     order = post(client).json()

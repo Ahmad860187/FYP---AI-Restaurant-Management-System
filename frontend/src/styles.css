@@ -1525,6 +1525,105 @@ p {
   font-style: italic;
 }
 
+/* Guest allergies per line (SCRUM-39) */
+.allergy-picker {
+  margin-top: 8px;
+  font-size: 11px;
+}
+.allergy-selected {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+.allergy-selected li {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 8px;
+  border-radius: 999px;
+  background: #b3261e;
+  color: #ffffff;
+  font-weight: 700;
+}
+.allergy-selected button {
+  display: inline-flex;
+  border: 0;
+  padding: 2px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.allergy-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid #e4c9c6;
+  border-radius: 6px;
+  padding: 4px 8px;
+  background: #fff7f6;
+  color: #8a1f17;
+  font-size: 11px;
+  cursor: pointer;
+}
+.allergy-panel {
+  margin-top: 6px;
+}
+.allergy-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.allergy-choices button {
+  border: 1px solid #e4e8dd;
+  border-radius: 999px;
+  padding: 3px 8px;
+  background: #fafbf6;
+  color: #4b5f40;
+  font-size: 11px;
+  cursor: pointer;
+}
+.allergy-choices button[aria-pressed='true'] {
+  border-color: #b3261e;
+  background: #b3261e;
+  color: #ffffff;
+}
+.allergy-choices button:disabled,
+.allergy-other button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.allergy-other {
+  display: flex;
+  gap: 4px;
+  margin-top: 6px;
+}
+.allergy-other input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #e4e8dd;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 11px;
+}
+.allergy-other button {
+  border: 1px solid #b3261e;
+  border-radius: 6px;
+  padding: 4px 8px;
+  background: #ffffff;
+  color: #8a1f17;
+  font-size: 11px;
+  cursor: pointer;
+}
+.line-allergy {
+  display: block;
+  font-size: 11px;
+  color: #b3261e;
+  font-weight: 700;
+}
+
 /* Languages (SCRUM-116). Layout above uses logical start/end properties, so it
    mirrors itself when <html dir="rtl"> is set for Arabic. */
 .topbar-actions {

@@ -26,15 +26,24 @@ export interface CartLine {
   item: MenuItem
   quantity: number
   notes: string
+  /** Allergens the guest stated for this line (US-010a), shown to the kitchen. */
+  allergenRequirements: string[]
 }
 export const MAX_QUANTITY = 99
 export const MAX_ORDER_LINES = 50
 export const MAX_NOTES_LENGTH = 140
+export const MAX_ALLERGEN_LABEL_LENGTH = 50
+export const MAX_ALLERGEN_REQUIREMENTS = 14
 
 let lineCounter = 0
 const newLineKey = () => 'line-' + ++lineCounter
 const plainLine = (lines: CartLine[], itemId: string) =>
-  lines.find((line) => line.item.id === itemId && !line.notes.trim())
+  lines.find(
+    (line) =>
+      line.item.id === itemId &&
+      !line.notes.trim() &&
+      line.allergenRequirements.length === 0,
+  )
 
 /** Categories in menu order, named in `language` where a translation exists. */
 export function menuCategories(
@@ -84,12 +93,21 @@ export function canAdd(lines: CartLine[], item: MenuItem): boolean {
   return plain ? plain.quantity < MAX_QUANTITY : lines.length < MAX_ORDER_LINES
 }
 
-/** Adds one to the dish's line without a note, or starts a new line. */
+/** Adds one to the dish's line without a note or allergy, or starts a new line. */
 export function addItem(lines: CartLine[], item: MenuItem): CartLine[] {
   if (!canAdd(lines, item)) return lines
   const plain = plainLine(lines, item.id)
   if (!plain) {
-    return [...lines, { key: newLineKey(), item, quantity: 1, notes: '' }]
+    return [
+      ...lines,
+      {
+        key: newLineKey(),
+        item,
+        quantity: 1,
+        notes: '',
+        allergenRequirements: [],
+      },
+    ]
   }
   return lines.map((line) =>
     line === plain ? { ...line, quantity: line.quantity + 1 } : line,
@@ -119,6 +137,53 @@ export function setLineNotes(
       : line,
   )
 }
+/**
+ * Adds a stated allergen to a line, or removes it when it is already there (ignoring
+ * case, as the server does). Blank, over-long and over-the-limit labels are ignored.
+ */
+export function toggleAllergenRequirement(
+  lines: CartLine[],
+  key: string,
+  allergen: string,
+): CartLine[] {
+  const label = allergen.trim()
+  if (!label || label.length > MAX_ALLERGEN_LABEL_LENGTH) return lines
+  return lines.map((line) => {
+    if (line.key !== key) return line
+    const same = (other: string) =>
+      other.toLocaleLowerCase() === label.toLocaleLowerCase()
+    if (line.allergenRequirements.some(same)) {
+      return {
+        ...line,
+        allergenRequirements: line.allergenRequirements.filter(
+          (other) => !same(other),
+        ),
+      }
+    }
+    if (line.allergenRequirements.length >= MAX_ALLERGEN_REQUIREMENTS) {
+      return line
+    }
+    return {
+      ...line,
+      allergenRequirements: [...line.allergenRequirements, label],
+    }
+  })
+}
+
+/** Every allergen label on the menu, sorted, to offer as one-touch choices. */
+export function menuAllergens(items: MenuItem[], language = 'en'): string[] {
+  const labels = new Map<string, string>()
+  for (const item of items) {
+    for (const label of item.allergens) {
+      const trimmed = label.trim()
+      if (trimmed && !labels.has(trimmed.toLocaleLowerCase())) {
+        labels.set(trimmed.toLocaleLowerCase(), trimmed)
+      }
+    }
+  }
+  return [...labels.values()].sort((a, b) => a.localeCompare(b, language))
+}
+
 export function removeLine(lines: CartLine[], key: string): CartLine[] {
   return lines.filter((line) => line.key !== key)
 }
@@ -183,10 +248,13 @@ export function orderBody(
   table: string,
 ): OrderBody {
   const shared = {
-    lines: lines.map(({ item, quantity, notes }) => ({
+    lines: lines.map(({ item, quantity, notes, allergenRequirements }) => ({
       menu_item_id: item.id,
       quantity,
       ...(notes.trim() ? { notes: notes.trim() } : {}),
+      ...(allergenRequirements.length
+        ? { allergen_requirements: allergenRequirements }
+        : {}),
     })),
   }
   return service === 'Dine in'

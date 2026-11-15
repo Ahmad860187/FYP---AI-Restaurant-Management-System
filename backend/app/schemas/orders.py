@@ -4,7 +4,7 @@ from enum import StrEnum
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, StrictInt
+from pydantic import AfterValidator, BaseModel, Field, StrictInt, StringConstraints
 
 from app.schemas.common import Money, RequestModel, UtcDatetime
 
@@ -12,6 +12,8 @@ MAX_LINE_QUANTITY = 99
 MAX_ORDER_LINES = 50
 MAX_NOTES_LENGTH = 140
 MAX_TABLE_LABEL_LENGTH = 20
+MAX_ALLERGEN_LABEL_LENGTH = 50
+MAX_ALLERGEN_REQUIREMENTS = 14
 
 DISPLAY_NUMBER_DESCRIPTION = (
     "Staff-facing order number, sent as a string. Restarts at 1 each business day per "
@@ -36,6 +38,36 @@ class LineStatus(StrEnum):
     SERVED = "served"
 
 
+def _distinct(labels: list[str]) -> list[str]:
+    """Drops repeats of a label, ignoring case, so "Sesame" and "sesame" show once."""
+    seen: set[str] = set()
+    kept = []
+    for label in labels:
+        if label.casefold() not in seen:
+            seen.add(label.casefold())
+            kept.append(label)
+    return kept
+
+
+AllergenRequirements = Annotated[
+    list[
+        Annotated[
+            str,
+            StringConstraints(
+                strip_whitespace=True, min_length=1, max_length=MAX_ALLERGEN_LABEL_LENGTH
+            ),
+        ]
+    ],
+    Field(max_length=MAX_ALLERGEN_REQUIREMENTS),
+    AfterValidator(_distinct),
+]
+ALLERGEN_REQUIREMENTS_DESCRIPTION = (
+    "Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen "
+    "screens show them prominently until the line is served. Labels are trimmed and "
+    "repeats (ignoring case) dropped; they are not checked against the dish's own allergens."
+)
+
+
 class OrderLineCreate(RequestModel):
     """One line as sent by the client. The same menu item may appear on several lines."""
 
@@ -43,6 +75,9 @@ class OrderLineCreate(RequestModel):
     quantity: Annotated[StrictInt, Field(ge=1, le=MAX_LINE_QUANTITY)]
     notes: Annotated[str | None, Field(min_length=1, max_length=MAX_NOTES_LENGTH)] = Field(
         default=None, description="Free-text kitchen note, e.g. 'no onions'."
+    )
+    allergen_requirements: AllergenRequirements = Field(
+        default_factory=list, description=ALLERGEN_REQUIREMENTS_DESCRIPTION
     )
 
 
@@ -76,6 +111,9 @@ class OrderLine(BaseModel):
     name: str = Field(description="Menu item name captured when the order was placed.")
     quantity: int
     notes: str | None = None
+    allergen_requirements: list[str] = Field(
+        default_factory=list, description=ALLERGEN_REQUIREMENTS_DESCRIPTION
+    )
     unit_price: Money
     line_total: Money
     status: LineStatus
