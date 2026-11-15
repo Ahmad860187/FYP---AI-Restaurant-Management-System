@@ -50,6 +50,7 @@ EXPECTED_TABLES = {
     "order_items",
     "order_item_status_events",
     "ingredients",
+    "ingredient_cost_changes",
     "recipes",
     "recipe_components",
     "modifiers",
