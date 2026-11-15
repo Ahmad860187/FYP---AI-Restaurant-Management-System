@@ -20,8 +20,8 @@ Rules:
 * Quantities are exact ``Decimal``, rounded half up to a thousandth of a base unit
   (0.001 g) per line and ingredient.
 
-Order lines do not record chosen modifiers yet (a contract follow-up of SCRUM-29),
-so orders saved today pass none; ``deplete_stock_for_order`` already accepts them.
+The modifiers chosen for each line are read from ``order_item_modifiers`` (SCRUM-39)
+unless the caller passes them.
 """
 
 import logging
@@ -38,6 +38,7 @@ from app.models import (
     Modifier,
     ModifierEffect,
     OrderItem,
+    OrderItemModifier,
     Recipe,
     StockMovement,
     StockProcessedOrderLine,
@@ -76,12 +77,14 @@ def deplete_stock_for_order(
 ) -> dict[uuid.UUID, Usage]:
     """Write the ``sale`` movements for every line of an order; return them per line.
 
-    ``modifiers`` maps an order line id to the modifier ids chosen for it. Every line
-    processed gets a ``stock_processed_order_lines`` marker, even when it used nothing;
-    marked lines are skipped, so calling this twice changes nothing.
+    ``modifiers`` maps an order line id to the modifier ids chosen for it; when omitted,
+    the modifiers saved on the order's lines are used. Every line processed gets a
+    ``stock_processed_order_lines`` marker, even when it used nothing; marked lines are
+    skipped, so calling this twice changes nothing.
     """
 
-    modifiers = modifiers or {}
+    if modifiers is None:
+        modifiers = _saved_modifiers(session, restaurant_id, order_id)
     lines = list(
         session.scalars(
             select(OrderItem)
@@ -211,6 +214,25 @@ def _use(
     batches = amount * yield_share * factor / sub_recipe.yield_quantity
     for component in costing.components.get(sub_recipe.id, []):
         _use(costing, usage, component, factor=batches, path=(*path, sub_recipe.id))
+
+
+def _saved_modifiers(
+    session: Session, restaurant_id: uuid.UUID, order_id: uuid.UUID
+) -> dict[uuid.UUID, list[uuid.UUID]]:
+    chosen: dict[uuid.UUID, list[uuid.UUID]] = defaultdict(list)
+    rows = session.execute(
+        select(OrderItemModifier.order_item_id, OrderItemModifier.modifier_id)
+        .join(
+            OrderItem,
+            (OrderItem.id == OrderItemModifier.order_item_id)
+            & (OrderItem.restaurant_id == OrderItemModifier.restaurant_id),
+        )
+        .where(OrderItem.restaurant_id == restaurant_id, OrderItem.order_id == order_id)
+        .order_by(OrderItemModifier.order_item_id, OrderItemModifier.position)
+    )
+    for line_id, modifier_id in rows:
+        chosen[line_id].append(modifier_id)
+    return chosen
 
 
 def _effects(

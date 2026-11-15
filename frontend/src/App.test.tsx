@@ -40,6 +40,10 @@ const menu = {
       price: { amount: '6.50', currency: 'USD' },
       available: true,
       allergens: ['Sesame'],
+      modifiers: [
+        { id: 'no-tahini', name: 'No tahini' },
+        { id: 'extra-pita', name: 'Extra pita' },
+      ],
     },
     {
       id: 'da68c33b-b435-5b0b-a393-dc8886450da6',
@@ -358,6 +362,42 @@ describe('menu and order workspace', () => {
     expect(JSON.parse(request.body).lines).toEqual([
       { menu_item_id: hummusId, quantity: 1, notes: 'no garlic' },
       { menu_item_id: hummusId, quantity: 1 },
+    ])
+  })
+
+  it('sends the modifiers chosen on a line and shows them before confirming', async () => {
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Hummus & warm pita' })
+    const order = within(
+      screen.getByRole('complementary', { name: /current order/i }),
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add Hummus & warm pita' }),
+    )
+    const changes = order.getByRole('group', { name: /^Changes for/ })
+    fireEvent.click(within(changes).getByRole('button', { name: 'Extra pita' }))
+    fireEvent.click(within(changes).getByRole('button', { name: 'No tahini' }))
+    expect(
+      within(changes).getByRole('button', { name: 'No tahini' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+
+    fireEvent.click(order.getByRole('button', { name: /review order/i }))
+    expect(
+      within(screen.getByRole('dialog')).getByText(
+        'Changes: Extra pita, No tahini',
+      ),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Place order' }))
+    expect(await screen.findByText(/Order #1 saved/)).toBeInTheDocument()
+    const [, request] = fetchMock.mock.calls.find(
+      ([, init]) => init?.method === 'POST',
+    )!
+    expect(JSON.parse(request.body).lines).toEqual([
+      {
+        menu_item_id: hummusId,
+        quantity: 1,
+        modifier_ids: ['extra-pita', 'no-tahini'],
+      },
     ])
   })
 

@@ -14,6 +14,7 @@ removed component's allergen stays when another component (e.g. a sauce) brings 
 """
 
 import uuid
+from collections.abc import Iterable
 from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -156,6 +157,64 @@ def modifier_impact(
         allergens_removed=sorted(before - after),
         currency=currency,
     )
+
+
+def recipe_book(session: Session, restaurant_id: uuid.UUID) -> _Costing:
+    """The restaurant's recipes, loaded once and shared by every line of an order."""
+    return _Costing(session, restaurant_id)
+
+
+def allergens_with_modifiers(
+    session: Session,
+    restaurant_id: uuid.UUID,
+    item: MenuItem,
+    modifier_ids: Iterable[uuid.UUID],
+    book: _Costing | None = None,
+) -> list[str]:
+    """A dish's allergen labels with the chosen modifiers applied (SCRUM-39, US-010a AC2).
+
+    Without modifiers the dish's own labels are returned unchanged. An addition always
+    adds its labels. A removal follows the SCRUM-43 rule: it drops a label only when the
+    dish recipe, its sub-recipes and every sub-recipe added are complete, and only a label
+    that the removed components brought and nothing left on the plate brings. The dish's
+    own labels are the baseline, so a half-entered recipe, or a recipe changed since the
+    modifier was set up, never hides an allergen.
+    """
+
+    modifier_ids = set(modifier_ids)
+    if not modifier_ids:
+        return list(item.allergens)
+    costing = book or _Costing(session, restaurant_id)
+    effects = session.scalars(
+        select(ModifierEffect).where(
+            ModifierEffect.restaurant_id == restaurant_id,
+            ModifierEffect.modifier_id.in_(modifier_ids),
+        )
+    ).all()
+    added = [effect for effect in effects if effect.action == "add"]
+    added_labels = frozenset().union(*(_labels(costing, effect) for effect in added))
+    labels = set(item.allergens) | added_labels
+    removals = [
+        (effect.ingredient_id, effect.sub_recipe_id)
+        for effect in effects
+        if effect.action == "remove"
+    ]
+    recipe = next((r for r in costing.recipes.values() if r.menu_item_id == item.id), None)
+    complete = (
+        recipe is not None
+        and _is_complete(costing, recipe.id)
+        and all(
+            _is_complete(costing, effect.sub_recipe_id)
+            for effect in added
+            if effect.sub_recipe_id is not None
+        )
+    )
+    if removals and complete:
+        components = costing.components.get(recipe.id, [])
+        kept = [c for c in components if (c.ingredient_id, c.sub_recipe_id) not in removals]
+        kept_labels = frozenset().union(*(_labels(costing, c) for c in kept))
+        labels -= costing.allergens(recipe.id) - kept_labels - added_labels
+    return sorted(labels)
 
 
 def _modifier(session: Session, restaurant_id: uuid.UUID, modifier_id: uuid.UUID) -> Modifier:

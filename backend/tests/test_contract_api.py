@@ -223,8 +223,20 @@ def test_orders_without_allergen_requirements_keep_their_pre_scrum_39_hash() -> 
     assert request_hash(order_adapter.validate_python(body)) == expected
     body["lines"][1]["allergen_requirements"] = []
     assert request_hash(order_adapter.validate_python(body)) == expected
+    body["lines"][1]["modifier_ids"] = []
+    assert request_hash(order_adapter.validate_python(body)) == expected
     body["lines"][1]["allergen_requirements"] = ["Sesame"]
     assert request_hash(order_adapter.validate_python(body)) != expected
+
+
+def test_modifier_ids_are_limited_and_repeats_dropped() -> None:
+    first, second = "00000000-0000-4000-8000-0000000000c1", "00000000-0000-4000-8000-0000000000c2"
+    body = dine_in(lines=[{**line(1), "modifier_ids": [first, second, first]}])
+    parsed = order_adapter.validate_python(body)
+    assert [str(m) for m in parsed.lines[0].modifier_ids] == [first, second]
+    too_many = [f"00000000-0000-4000-8000-0000000001{n:02d}" for n in range(11)]
+    with pytest.raises(ValidationError):
+        order_adapter.validate_python(dine_in(lines=[{**line(1), "modifier_ids": too_many}]))
 
 
 def test_every_schema_problem_is_reported_together() -> None:

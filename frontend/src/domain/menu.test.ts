@@ -24,6 +24,9 @@ import {
   setLineNotes,
   subtotalCents,
   toggleAllergenRequirement,
+  toggleModifier,
+  chosenModifierNames,
+  MAX_LINE_MODIFIERS,
 } from './menu'
 import type { CartLine, MenuItem } from './menu'
 
@@ -41,6 +44,7 @@ const hummus: MenuItem = {
   category: 'Mezze',
   price: { amount: '6.50', currency: 'USD' },
   allergens: ['Sesame'],
+  modifiers: [],
   available: true,
   accent: 'sand',
 }
@@ -51,6 +55,43 @@ const line = (item: MenuItem, quantity: number, notes = ''): CartLine => ({
   notes,
   allergenRequirements: [],
   allergyDraft: '',
+  modifierIds: [],
+})
+
+describe('modifiers chosen on a line (US-010a AC2)', () => {
+  const modifiers = Array.from({ length: MAX_LINE_MODIFIERS + 1 }, (_, n) => ({
+    id: 'modifier-' + n,
+    name: 'Change ' + n,
+  }))
+  const dish = { ...hummus, modifiers }
+
+  it('toggles only modifiers set up for the dish, in the order chosen, up to ten', () => {
+    let lines = addItem([], dish)
+    const key = lines[0].key
+    lines = toggleModifier(lines, key, 'modifier-2')
+    lines = toggleModifier(lines, key, 'modifier-0')
+    lines = toggleModifier(lines, key, 'not-this-dish')
+    expect(lines[0].modifierIds).toEqual(['modifier-2', 'modifier-0'])
+    expect(chosenModifierNames(lines[0])).toEqual(['Change 2', 'Change 0'])
+    lines = toggleModifier(lines, key, 'modifier-2')
+    expect(lines[0].modifierIds).toEqual(['modifier-0'])
+    // modifier-0 comes off, then 1-10 fill the line to the limit.
+    for (const { id } of modifiers) lines = toggleModifier(lines, key, id)
+    expect(lines[0].modifierIds).toHaveLength(MAX_LINE_MODIFIERS)
+    lines = toggleModifier(lines, key, 'modifier-0')
+    expect(lines[0].modifierIds).not.toContain('modifier-0')
+  })
+
+  it('sends modifier ids only when chosen and keeps a changed dish on its own line', () => {
+    let lines = addItem([], dish)
+    lines = toggleModifier(lines, lines[0].key, 'modifier-1')
+    lines = addItem(lines, dish)
+    expect(lines).toHaveLength(2)
+    expect(orderBody(lines, 'Takeaway', '').lines).toEqual([
+      { menu_item_id: dish.id, quantity: 1, modifier_ids: ['modifier-1'] },
+      { menu_item_id: dish.id, quantity: 1 },
+    ])
+  })
 })
 
 describe('API-backed order calculations', () => {

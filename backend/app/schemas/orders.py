@@ -15,6 +15,7 @@ MAX_NOTES_LENGTH = 140
 MAX_TABLE_LABEL_LENGTH = 20
 MAX_ALLERGEN_LABEL_LENGTH = 50
 MAX_ALLERGEN_REQUIREMENTS = 14
+MAX_LINE_MODIFIERS = 10
 
 DISPLAY_NUMBER_DESCRIPTION = (
     "Staff-facing order number, sent as a string. Restarts at 1 each business day per "
@@ -89,6 +90,32 @@ AllergenRequirements = Annotated[
     Field(max_length=MAX_ALLERGEN_REQUIREMENTS),
     AfterValidator(_distinct),
 ]
+
+
+def _first_of_each(ids: list[UUID]) -> list[UUID]:
+    """Drops a repeated modifier id, keeping the order the modifiers were chosen in."""
+    return list(dict.fromkeys(ids))
+
+
+ModifierIds = Annotated[
+    list[UUID], Field(max_length=MAX_LINE_MODIFIERS), AfterValidator(_first_of_each)
+]
+MODIFIER_IDS_DESCRIPTION = (
+    "Modifiers chosen for this line (US-010a), from the dish's `modifiers` on the menu, "
+    'e.g. "No tahini". The server recomputes the line\'s allergens from the recipe with '
+    "them applied. They do not change the price. Repeats are dropped."
+)
+MODIFIERS_DESCRIPTION = (
+    "Modifiers chosen for this line, in the order chosen; names are captured when the "
+    "order was placed."
+)
+
+
+class ChosenModifier(BaseModel):
+    id: UUID
+    name: str
+
+
 ALLERGEN_REQUIREMENTS_DESCRIPTION = (
     "Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen "
     "screens show them prominently until the line is served. Invisible formatting "
@@ -109,6 +136,7 @@ class OrderLineCreate(RequestModel):
     allergen_requirements: AllergenRequirements = Field(
         default_factory=list, description=ALLERGEN_REQUIREMENTS_DESCRIPTION
     )
+    modifier_ids: ModifierIds = Field(default_factory=list, description=MODIFIER_IDS_DESCRIPTION)
 
 
 OrderLines = Annotated[list[OrderLineCreate], Field(min_length=1, max_length=MAX_ORDER_LINES)]
@@ -144,6 +172,7 @@ class OrderLine(BaseModel):
     allergen_requirements: list[str] = Field(
         default_factory=list, description=ALLERGEN_REQUIREMENTS_DESCRIPTION
     )
+    modifiers: list[ChosenModifier] = Field(default_factory=list, description=MODIFIERS_DESCRIPTION)
     unit_price: Money
     line_total: Money
     status: LineStatus

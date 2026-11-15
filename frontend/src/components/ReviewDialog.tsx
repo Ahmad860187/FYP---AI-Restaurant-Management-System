@@ -1,7 +1,13 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CartLine } from '../domain/menu'
-import { cents, formatCents, formatList, subtotalCents } from '../domain/menu'
+import {
+  cents,
+  chosenModifierNames,
+  formatCents,
+  formatList,
+  subtotalCents,
+} from '../domain/menu'
 import { Icon } from './Icon'
 import { ConnectionStatus } from './ConnectionStatus'
 export function ReviewDialog({
@@ -73,30 +79,41 @@ export function ReviewDialog({
           : t('order.takeaway')}
       </p>
       <ul className="review-lines">
-        {lines.map(({ key, item, quantity, notes, allergenRequirements }) => (
-          <li key={key}>
-            <span>
-              <b>{quantity} ×</b> {item.name}
-              {notes.trim() && (
-                <small className="line-note">{notes.trim()}</small>
-              )}
-              {allergenRequirements.length > 0 && (
-                <small className="line-allergy">
-                  {t('review.allergy', {
-                    allergens: formatList(allergenRequirements, language),
-                  })}
-                </small>
-              )}
-            </span>
-            <strong>
-              {formatCents(
-                cents(item.price.amount) * BigInt(quantity),
-                currency,
-                language,
-              )}
-            </strong>
-          </li>
-        ))}
+        {lines.map((line) => {
+          const { key, item, quantity, notes, allergenRequirements } = line
+          const changes = chosenModifierNames(line)
+          return (
+            <li key={key}>
+              <span>
+                <b>{quantity} ×</b> {item.name}
+                {notes.trim() && (
+                  <small className="line-note">{notes.trim()}</small>
+                )}
+                {changes.length > 0 && (
+                  <small className="line-note">
+                    {t('review.modifiers', {
+                      modifiers: formatList(changes, language),
+                    })}
+                  </small>
+                )}
+                {allergenRequirements.length > 0 && (
+                  <small className="line-allergy">
+                    {t('review.allergy', {
+                      allergens: formatList(allergenRequirements, language),
+                    })}
+                  </small>
+                )}
+              </span>
+              <strong>
+                {formatCents(
+                  cents(item.price.amount) * BigInt(quantity),
+                  currency,
+                  language,
+                )}
+              </strong>
+            </li>
+          )
+        })}
       </ul>
       <div className="total-row">
         <span>{t('review.estimatedSubtotal')}</span>

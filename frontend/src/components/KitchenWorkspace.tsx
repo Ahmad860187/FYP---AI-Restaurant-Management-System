@@ -410,6 +410,16 @@ export function KitchenWorkspace() {
                       <span className="kitchen-state">
                         {t(statusLabel[line.status])}
                       </span>
+                      {(line.modifiers || []).length > 0 && (
+                        <p className="kitchen-notes kitchen-modifiers">
+                          {t('kitchenDisplay.modifiers', {
+                            modifiers: formatList(
+                              (line.modifiers || []).map(({ name }) => name),
+                              language,
+                            ),
+                          })}
+                        </p>
+                      )}
                       {line.notes && (
                         <p className="kitchen-notes">
                           {t('kitchenDisplay.note', { note: line.notes })}

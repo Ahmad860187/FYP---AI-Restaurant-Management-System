@@ -612,6 +612,16 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** ChosenModifier */
+        ChosenModifier: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
         /**
          * Currency
          * @description ISO 4217 codes supported by the first slice (ADR-0001 H1).
@@ -1004,6 +1014,25 @@ export interface components {
             translations?: {
                 [key: string]: components["schemas"]["ItemTranslation"];
             };
+            /**
+             * Modifiers
+             * @description Modifiers staff can choose for this dish (US-010a), in display order. Send their ids as an order line's `modifier_ids`.
+             */
+            modifiers?: components["schemas"]["MenuModifier"][];
+        };
+        /**
+         * MenuModifier
+         * @description A choice on one dish, such as "No tahini" (SCRUM-29). Not priced: it changes the
+         *     recipe, so the kitchen ticket's allergens, but not what the guest pays.
+         */
+        MenuModifier: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
         };
         /**
          * Money
@@ -1083,6 +1112,11 @@ export interface components {
              * @description Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Invisible formatting characters (zero-width and bidi controls) are removed and labels trimmed; labels must not contain control characters, and repeats (ignoring case) are dropped. They are not checked against the dish's own allergens.
              */
             allergen_requirements?: string[];
+            /**
+             * Modifiers
+             * @description Modifiers chosen for this line, in the order chosen; names are captured when the order was placed.
+             */
+            modifiers?: components["schemas"]["ChosenModifier"][];
             unit_price: components["schemas"]["Money"];
             line_total: components["schemas"]["Money"];
             status: components["schemas"]["LineStatus"];
@@ -1109,6 +1143,11 @@ export interface components {
              * @description Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Invisible formatting characters (zero-width and bidi controls) are removed and labels trimmed; labels must not contain control characters, and repeats (ignoring case) are dropped. They are not checked against the dish's own allergens.
              */
             allergen_requirements?: string[];
+            /**
+             * Modifier Ids
+             * @description Modifiers chosen for this line (US-010a), from the dish's `modifiers` on the menu, e.g. "No tahini". The server recomputes the line's allergens from the recipe with them applied. They do not change the price. Repeats are dropped.
+             */
+            modifier_ids?: string[];
         };
         /** PasswordChange */
         PasswordChange: {
@@ -1262,7 +1301,7 @@ export interface components {
             notes?: string | null;
             /**
              * Allergens
-             * @description Allergen labels captured when the order was placed, not live menu labels.
+             * @description Allergen labels captured when the order was placed, not live menu labels. Computed from the recipe with the line's modifiers applied (US-010a).
              */
             allergens?: string[];
             /**
@@ -1270,6 +1309,11 @@ export interface components {
              * @description Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Invisible formatting characters (zero-width and bidi controls) are removed and labels trimmed; labels must not contain control characters, and repeats (ignoring case) are dropped. They are not checked against the dish's own allergens.
              */
             allergen_requirements?: string[];
+            /**
+             * Modifiers
+             * @description Modifiers chosen for this line, in the order chosen; names are captured when the order was placed.
+             */
+            modifiers?: components["schemas"]["ChosenModifier"][];
             status: components["schemas"]["LineStatus"];
         };
         /** ValidationError */

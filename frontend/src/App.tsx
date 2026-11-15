@@ -43,6 +43,7 @@ import {
   shownAllergies,
   subtotalCents,
   toggleAllergenRequirement,
+  toggleModifier,
 } from './domain/menu'
 import type { CartLine, MenuItem } from './domain/menu'
 import {
@@ -737,6 +738,36 @@ function App() {
                                 )
                               }
                             />
+                            {item.modifiers.length > 0 && (
+                              <div
+                                className="allergy-choices line-modifiers"
+                                role="group"
+                                aria-label={t('order.modifiersFor', {
+                                  label,
+                                })}
+                              >
+                                {item.modifiers.map((modifier) => (
+                                  <button
+                                    key={modifier.id}
+                                    type="button"
+                                    aria-pressed={line.modifierIds.includes(
+                                      modifier.id,
+                                    )}
+                                    onClick={() =>
+                                      setLines((previous) =>
+                                        toggleModifier(
+                                          previous,
+                                          line.key,
+                                          modifier.id,
+                                        ),
+                                      )
+                                    }
+                                  >
+                                    {modifier.name}
+                                  </button>
+                                ))}
+                              </div>
+                            )}
                           </div>
                           <div className="cart-item-end">
                             <strong>

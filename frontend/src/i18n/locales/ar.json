@@ -137,7 +137,8 @@
     "noLongerAvailable": "{{name}} لم يعد متوفراً.",
     "anItem": "أحد الأصناف",
     "removedRetry": "تمت إزالته من طلبك. راجع الطلب وقدّمه مرة أخرى.",
-    "connectionFailed": "تعذّر تأكيد الطلب. تحقّق من اتصالك وأعد المحاولة دون تغييره."
+    "connectionFailed": "تعذّر تأكيد الطلب. تحقّق من اتصالك وأعد المحاولة دون تغييره.",
+    "modifiersFor": "تعديلات {{label}}"
   },
   "review": {
     "eyebrow": "راجع طلبك",
@@ -150,7 +151,8 @@
     "notConfirmed": "لم يتم تأكيد الطلب",
     "saving": "جارٍ حفظ الطلب…",
     "place": "قدّم الطلب",
-    "continue": "متابعة التعديل"
+    "continue": "متابعة التعديل",
+    "modifiers": "التعديلات: {{modifiers}}"
   },
   "kitchenDisplay": {
     "intro": "طلبات المحطة وتحديثاتها المباشرة.",
@@ -193,7 +195,8 @@
     "openTickets_two": "الأقدم أولًا · طلبان مفتوحان",
     "openTickets_few": "الأقدم أولًا · {{count}} طلبات مفتوحة",
     "openTickets_many": "الأقدم أولًا · {{count}} طلبًا مفتوحًا",
-    "openTickets_other": "الأقدم أولًا · {{count}} طلب مفتوح"
+    "openTickets_other": "الأقدم أولًا · {{count}} طلب مفتوح",
+    "modifiers": "التعديلات: {{modifiers}}"
   },
   "staff": {
     "nav": "صلاحيات الموظفين",

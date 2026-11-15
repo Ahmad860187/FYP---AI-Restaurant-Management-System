@@ -199,3 +199,27 @@ def test_same_key_after_validation_failure_can_reach_validation_again(
     assert failed.status_code == 422
     assert corrected.status_code == 204
     assert calls == [UUID(KEY), UUID(KEY)]
+
+
+def test_modifiers_must_be_set_up_for_the_lines_dish() -> None:
+    mine, elsewhere, unknown = (
+        UUID(f"00000000-0000-0000-0000-0000000000{n}") for n in (11, 12, 13)
+    )
+    order = TakeawayOrderCreate(
+        channel="takeaway",
+        lines=[
+            OrderLineCreate(menu_item_id=AVAILABLE, quantity=1, modifier_ids=[mine, elsewhere]),
+            OrderLineCreate(menu_item_id=AVAILABLE, quantity=1, modifier_ids=[unknown]),
+        ],
+    )
+    dishes = {mine: AVAILABLE, elsewhere: UNAVAILABLE}
+    assert validate_order(order_for(AVAILABLE), {AVAILABLE: True}, dishes) is None
+
+    with pytest.raises(ApiError) as error:
+        validate_order(order, {AVAILABLE: True}, dishes)
+
+    assert error.value.code == "modifier_not_found"
+    assert [detail.location for detail in error.value.details] == [
+        ["body", "lines", 0, "modifier_ids", 1],
+        ["body", "lines", 1, "modifier_ids", 0],
+    ]

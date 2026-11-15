@@ -67,6 +67,7 @@ ORDER_ITEM_STATUSES = ("queued", "preparing", "ready", "served")
 MAX_LINE_QUANTITY = 99
 MAX_NOTES_LENGTH = 140
 MAX_ALLERGEN_REQUIREMENTS = 14
+MAX_LINE_MODIFIERS = 10
 MAX_TABLE_LABEL_LENGTH = 20
 MAX_ALLERGEN_LABEL_LENGTH = 50
 
@@ -868,6 +869,41 @@ class ModifierEffect(Base):
         ),
         CheckConstraint(f"unit IS NULL OR {_in('unit', RECIPE_UNITS)}", name="unit_known"),
         Index("ix_modifier_effects_sub_recipe_id", "sub_recipe_id"),
+    )
+
+
+class OrderItemModifier(Base):
+    """A modifier chosen on one order line (SCRUM-39), such as "No tahini".
+
+    The name is a snapshot, like the line's item name. The line's ``allergens`` already
+    include the modifiers' effect, computed from the recipe when the order was placed,
+    and stock deduction (SCRUM-44) reads the chosen modifiers from here.
+    """
+
+    __tablename__ = "order_item_modifiers"
+
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    order_item_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    modifier_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    # Where the modifier was in the request, so tickets list them in the order chosen.
+    position: Mapped[int] = mapped_column(Integer)
+    name: Mapped[str] = mapped_column(String(100))
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["restaurant_id", "order_item_id"],
+            ["order_items.restaurant_id", "order_items.id"],
+            ondelete="RESTRICT",
+        ),
+        # A modifier that was ordered stays: past tickets and stock history refer to it.
+        ForeignKeyConstraint(
+            ["restaurant_id", "modifier_id"],
+            ["modifiers.restaurant_id", "modifiers.id"],
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("order_item_id", "position"),
+        CheckConstraint(f"position BETWEEN 0 AND {MAX_LINE_MODIFIERS - 1}", name="position_range"),
+        CheckConstraint("btrim(name) <> ''", name="name_not_blank"),
     )
 
 
