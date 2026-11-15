@@ -153,6 +153,14 @@ with no app, account or sign-in, in the phone's language where a translation exi
 The page downloads only the menu, never the staff, kitchen or ordering screens.
 Ordering from the phone is SCRUM-55; generating and printing the codes is not built.
 
+## In-restaurant server (proposed)
+
+[ADR-0003](docs/architecture/ADR-0003-in-restaurant-server.md) (**Proposed**, SCRUM-111) runs
+the whole system on one computer in the restaurant, so order capture and kitchen dispatch
+continue on the local network when the internet is down. Setup, device certificates and
+limits: [deploy/restaurant](deploy/restaurant/README.md). CI job `restaurant-offline` proves
+it with the internet cut. Printing and cash during an outage (SCRUM-112) are not covered.
+
 ## Verify changes
 
 Connection loss, elapsed-time indicators and action limits are documented in

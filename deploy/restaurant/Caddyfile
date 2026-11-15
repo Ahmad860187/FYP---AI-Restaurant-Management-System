@@ -1,0 +1,30 @@
+# In-restaurant server front door (ADR-0003, Proposed).
+# One HTTPS address for the app, the API and the kitchen WebSocket. HTTPS is required:
+# browsers give service workers and crypto.randomUUID (our Idempotency-Keys) only to
+# secure pages.
+{
+	# Certificates come from Caddy's own local authority, which works without the internet.
+	# Each device trusts its root certificate once (deploy/restaurant/README.md).
+	local_certs
+	skip_install_trust
+	# Nothing else on the network may change this configuration.
+	admin off
+}
+
+# The address(es) devices use, e.g. "192.168.1.20" or "192.168.1.20, mise.lan".
+{$RESTAURANT_ADDRESSES} {
+	tls internal
+	encode gzip
+
+	@backend path /api/* /ws/* /health
+	handle @backend {
+		reverse_proxy backend:8000
+	}
+
+	handle {
+		root * /srv
+		# Unknown paths load the single-page app (its routes live after the #).
+		try_files {path} /index.html
+		file_server
+	}
+}
