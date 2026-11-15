@@ -13,7 +13,7 @@ import uuid
 from dataclasses import dataclass
 from decimal import Decimal
 
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, String, exists, literal, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -26,6 +26,7 @@ from app.models import (
     MenuItem,
     MenuItemPrice,
     MenuItemTranslation,
+    MenuItemUnavailability,
     Order,
     OrderItem,
     OrderItemStatusEvent,
@@ -216,6 +217,25 @@ def _seed_menu(session: Session) -> None:
             }
         )
     _insert_ignore(session, MenuItem, items)
+    # An unavailable dish always has an open unavailability period (SCRUM-38). Read the
+    # flag from the database, not MENU: a dish the kitchen has restored stays restored,
+    # and one that already has an open period (or closed history) keeps it.
+    still_unavailable = select(
+        MenuItem.restaurant_id, MenuItem.id, literal("sold_out", String)
+    ).where(
+        MenuItem.restaurant_id == RESTAURANT_ID,
+        MenuItem.is_available.is_(False),
+        ~exists().where(
+            MenuItemUnavailability.restaurant_id == MenuItem.restaurant_id,
+            MenuItemUnavailability.menu_item_id == MenuItem.id,
+            MenuItemUnavailability.ended_at.is_(None),
+        ),
+    )
+    session.execute(
+        insert(MenuItemUnavailability)
+        .from_select(["restaurant_id", "menu_item_id", "reason"], still_unavailable)
+        .on_conflict_do_nothing()
+    )
     _insert_ignore(
         session,
         MenuItemPrice,
