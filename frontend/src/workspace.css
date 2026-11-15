@@ -25,7 +25,8 @@ h3 {
   background: var(--paper);
 }
 .brand {
-  font-size: 34px;
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  font-size: 43px;
   margin: 0 8px 36px;
 }
 .sidebar nav {
