@@ -66,6 +66,8 @@ EXPECTED_TABLES = {
     "recipe_components",
     "modifiers",
     "modifier_effects",
+    "stock_movements",
+    "stock_processed_order_lines",
     "discount_reasons",
     "order_discounts",
 }
