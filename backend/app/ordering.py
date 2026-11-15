@@ -151,6 +151,7 @@ def _order_view(session: Session, order: db.Order) -> orders.Order:
             name=line.item_name,
             quantity=line.quantity,
             notes=line.notes,
+            allergen_requirements=line.allergen_requirements,
             unit_price=Money(amount=line.unit_price, currency=line.currency),
             line_total=Money(amount=line.unit_price * line.quantity, currency=line.currency),
             status=line.status,
@@ -186,10 +187,16 @@ def get_order(session: Session, restaurant_id: UUID, order_id: UUID) -> orders.O
 
 
 def request_hash(order: orders.OrderCreate) -> str:
-    """Hash normalized schema values, including explicit defaults (e.g. notes=None)."""
-    canonical = json.dumps(
-        order.model_dump(mode="json"), sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    )
+    """Hash normalized schema values, including explicit defaults (e.g. notes=None).
+
+    A line without allergen requirements hashes as it did before SCRUM-39 added them, so
+    an order queued offline before that change still replays as the same order.
+    """
+    normalized = order.model_dump(mode="json")
+    for line in normalized["lines"]:
+        if not line["allergen_requirements"]:
+            del line["allergen_requirements"]
+    canonical = json.dumps(normalized, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
@@ -262,6 +269,7 @@ def create_order(
                     quantity=line.quantity,
                     notes=line.notes,
                     allergens=list(item.allergens),
+                    allergen_requirements=list(line.allergen_requirements),
                     unit_price=prices[item.id],
                     currency=restaurant.menu_currency,
                     status="queued",
@@ -360,6 +368,7 @@ def get_station_queue(
                 quantity=line.quantity,
                 notes=line.notes,
                 allergens=line.allergens,
+                allergen_requirements=line.allergen_requirements,
                 status=line.status,
             )
         )

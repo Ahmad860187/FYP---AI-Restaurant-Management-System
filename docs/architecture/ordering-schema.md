@@ -16,6 +16,7 @@ erDiagram
     menu_categories ||--o{ menu_items : groups
     kitchen_stations ||--o{ menu_items : "default route"
     menu_items ||--o{ menu_item_prices : "price history"
+    menu_items ||--o{ menu_item_unavailability : "unavailable periods"
     orders ||--|{ order_items : contains
     menu_items ||--o{ order_items : "ordered as"
     kitchen_stations ||--o{ order_items : "routed to"
@@ -31,9 +32,11 @@ erDiagram
 | One menu currency per restaurant | `restaurants.menu_currency` (default `USD`). FK `orders (restaurant_id, currency) → restaurants (id, menu_currency)`, so an order can only use its restaurant's currency. Consequence: a restaurant cannot switch currency once it has orders. Order items must match their order's currency (FK on `(restaurant_id, order_id, currency)`). |
 | Menu structure | `menu_categories` (`name`, `sort_order`) and `menu_items.category_id` / `sort_order`. Allergen labels are `menu_items.allergens text[]`: restaurant-entered, not verified claims. |
 | Price history | `menu_item_prices` rows are closed by setting `valid_to`, never edited in place. A partial unique index allows only one open price per item and currency. |
+| Dish availability (SCRUM-38) | `menu_items.is_available` is what the menu shows and what order creation checks (it locks the dish rows it reads), so one change stops every channel at once. `app.availability.mark_unavailable` / `restore` change the flag and open or close a `menu_item_unavailability` period in the same transaction: reason (`sold_out`, `missing_ingredient`, `equipment`, `other`), optional note (≤ 140), who and when. A partial unique index allows one open period per dish; a second tap keeps the first period. `sold_out` periods are the run-outs the Prep and Waste Assistant reads. |
 | Order snapshots | `order_items` copies `item_name`, `unit_price`, `currency`, `station_id` **and `allergens`** at order time, so later menu edits do not rewrite past orders or kitchen tickets. |
 | Channel and table | `orders.channel` is `dine_in` or `takeaway`. CHECK: dine-in requires a non-blank `table_label` (≤ 20 chars); takeaway must have none. |
 | Line limits | `quantity BETWEEN 1 AND 99`; `notes` NULL or 1–140 characters. |
+| Stated allergens (SCRUM-39) | `order_items.allergen_requirements text[]` (default `{}`, migration 0015): allergens the guest stated for the line, kept apart from the dish's `allergens` snapshot. CHECKs: no NULL element, at most 14 labels; labels are `varchar(50)`. |
 | Safe retries (H6a) | `orders.idempotency_key` is NOT NULL and unique per restaurant. `orders.request_hash` (lower-case SHA-256 hex) is the hash of the validated, normalized request, so the service can tell a retry (same hash → 200 with the order) from a reused key (different hash → 409 `idempotency_key_reused`). The exact normalization is SCRUM-130's, per the contract. |
 | Display numbers | `orders.business_date` + `display_number`, unique per restaurant and business day. The business day rolls over at **04:00** in `restaurants.timezone` (default `Asia/Beirut`). Allocate with `app.order_numbers.allocate_display_number()` inside the order's transaction: it bumps `order_number_counters` in one `INSERT … ON CONFLICT DO UPDATE … RETURNING`, so concurrent orders get distinct numbers and a rolled-back order releases its number. |
 | Kitchen status | `order_items.status` is the current state (`queued`, `preparing`, `ready`, `served`) with `status_changed_at`. `order_item_status_events` is the append-only history; `from_status` is NULL for the first event. `cancelled` is deliberately absent until a reviewed void/cancel flow (US-071). |
@@ -57,6 +60,7 @@ erDiagram
 | Arabic/English menu text | Later ticket | Not modelled. |
 | LBP rounding and exchange rates | SCRUM-22 | Modelled for payments: see "Payments" below. Menu prices stay in the one menu currency. |
 | Who changed a status (staff identity) | Auth ADR | Not modelled until authentication exists. |
+| Kitchen endpoint and button for marking a dish unavailable | API contract (Ahmad) | Service and storage exist (SCRUM-38); the HTTP endpoint (`kitchen.update` permission) and kitchen screen need a contract addition. |
 | Overlapping price periods | Later, if needed | Only the "one open price" rule is enforced; full non-overlap needs an exclusion constraint (`btree_gist`). |
 
 ## Discounts (SCRUM-24)
@@ -76,7 +80,7 @@ erDiagram
 
 `python -m scripts.seed` loads one synthetic restaurant (USD, Asia/Beirut): five stations, five
 categories, and the eight menu items from `frontend/src/data/sampleMenu.ts` with their USD
-prices and illustrative allergen labels (Pistachio cloud unavailable). It also loads one dine-in
+prices and illustrative allergen labels (Pistachio cloud unavailable, with an open `sold_out` period). It also loads one dine-in
 sample order for table **T12** with three lines at different kitchen statuses, including a
 "No onions" note on the chicken. Fixed UUIDs make re-runs a no-op, including the display number.
 There is no real restaurant, guest or employee data.

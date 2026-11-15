@@ -4,7 +4,7 @@ import type { OutboxEntry } from '../offline/outbox'
 import { useOutbox } from '../offline/useOutbox'
 
 // The key captured with the order is sent on every retry, so it applies once.
-const sendOrder = (entry: OutboxEntry) => postOrder(entry.body, entry.key)
+const sendOrder = (entry: OutboxEntry) => postOrder(entry.body, entry.key, true)
 
 /** Orders saved on this device while the server was unreachable, and what became of them. */
 export function OutboxStatus() {

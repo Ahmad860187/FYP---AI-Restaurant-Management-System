@@ -1,13 +1,20 @@
-import { BillsWorkspace } from './components/BillsWorkspace'
-import { KitchenWorkspace } from './components/KitchenWorkspace'
-import { OutboxStatus } from './components/OutboxStatus'
-import { StaffWorkspace } from './components/StaffWorkspace'
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiFailure, getMenu, postOrder } from './api/restaurant'
 import type { ApiMenu, ApiOrder } from './api/restaurant'
+import { AllergyPicker } from './components/AllergyPicker'
+import { DishCard } from './components/DishCard'
 import { FoodArt } from './components/FoodArt'
 import { Icon } from './components/Icon'
+import { LanguagePicker } from './components/LanguagePicker'
+import { OutboxStatus } from './components/OutboxStatus'
 import { ReviewDialog } from './components/ReviewDialog'
 import { enqueue } from './offline/outbox'
 import {
@@ -15,39 +22,77 @@ import {
   canAdd,
   cents,
   changeQuantity,
+  commitAllergyDrafts,
+  filterItems,
   formatCents,
   formatList,
+  hasAllergyDrafts,
+  hasStuckAllergyDrafts,
   MAX_NOTES_LENGTH,
   MAX_ORDER_LINES,
   MAX_QUANTITY,
+  menuAllergens,
   menuCategories,
   menuItems,
   money,
   orderBody,
   quantityOf,
   removeLine,
+  setAllergyDraft,
   setLineNotes,
+  shownAllergies,
   subtotalCents,
+  toggleAllergenRequirement,
 } from './domain/menu'
 import type { CartLine, MenuItem } from './domain/menu'
-import i18next, { chooseLanguage, LANGUAGES } from './i18n'
-import type { Language } from './i18n'
+import {
+  ConnectionRequired,
+  getDisconnectedAt,
+  subscribeConnection,
+} from './connectivity'
+import i18next from './i18n'
+import { getRoute, subscribeRoute } from './routing'
 
-const subscribeRoute = (callback: () => void) => {
-  window.addEventListener('hashchange', callback)
-  return () => window.removeEventListener('hashchange', callback)
-}
-const getRoute = () => window.location.hash.slice(1) || '/menu'
 const UNAVAILABLE_CODES = ['menu_item_unavailable', 'menu_item_not_found']
+// Staff, bills and kitchen screens load on first visit, so guests and waiters
+// download less.
+const BillsWorkspace = lazy(() =>
+  import('./components/BillsWorkspace').then((module) => ({
+    default: module.BillsWorkspace,
+  })),
+)
+const StaffWorkspace = lazy(() =>
+  import('./components/StaffWorkspace').then((module) => ({
+    default: module.StaffWorkspace,
+  })),
+)
+const KitchenWorkspace = lazy(() =>
+  import('./components/KitchenWorkspace').then((module) => ({
+    default: module.KitchenWorkspace,
+  })),
+)
 
-function lineLabel(line: CartLine): string {
+/**
+ * How screen readers name a line. The stated allergies are part of it, so a plain
+ * portion and an allergy portion of the same dish never sound alike.
+ */
+function lineLabel(
+  line: CartLine,
+  withAllergies: (label: string, allergens: string[]) => string,
+): string {
   const notes = line.notes.trim()
-  return line.item.name + (notes ? ' (' + notes + ')' : '')
+  const label = line.item.name + (notes ? ' (' + notes + ')' : '')
+  const allergens = shownAllergies(line)
+  return allergens.length > 0 ? withAllergies(label, allergens) : label
 }
 
 function App() {
   const { t, i18n } = useTranslation()
   const language = i18n.resolvedLanguage ?? 'en'
+  const disconnectedAt = useSyncExternalStore(
+    subscribeConnection,
+    getDisconnectedAt,
+  )
   const route = useSyncExternalStore(subscribeRoute, getRoute)
   const [menu, setMenu] = useState<ApiMenu | null>(null)
   const [menuError, setMenuError] = useState('')
@@ -67,6 +112,11 @@ function App() {
   const [confirmed, setConfirmed] = useState<ApiOrder | null>(null)
   const attempt = useRef<{ body: string; key: string } | null>(null)
   const [announcement, setAnnouncement] = useState('')
+  // Counts blocked review taps, so each one shows (and announces) the message again.
+  const [allergyBlocked, setAllergyBlocked] = useState(0)
+  const allergyStuck = hasStuckAllergyDrafts(lines)
+  // Once nothing is stuck, a later draft must not bring back an old message.
+  if (!allergyStuck && allergyBlocked !== 0) setAllergyBlocked(0)
   useEffect(() => {
     const controller = new AbortController()
     getMenu(controller.signal)
@@ -109,6 +159,7 @@ function App() {
   const quantity = lines.reduce((total, line) => total + line.quantity, 0)
   const items = menu ? menuItems(menu, language, t('menu.otherCategory')) : []
   const itemsById = new Map(items.map((item) => [item.id, item]))
+  const allergenChoices = menuAllergens(items, language)
   // Lines keep the dish they were added with; show it in the current language.
   const shownLines = lines.map((line) => ({
     ...line,
@@ -119,14 +170,7 @@ function App() {
   const draftTotal = formatCents(subtotalCents(lines), currency, language)
   const serviceLabel = (name: 'Dine in' | 'Takeaway') =>
     name === 'Dine in' ? t('order.dineIn') : t('order.takeaway')
-  const filtered = items.filter(
-    (item) =>
-      (category === null || item.categoryId === category) &&
-      // Guests can also search by the restaurant's original dish name.
-      (item.name + ' ' + item.originalName + ' ' + item.description)
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  )
+  const filtered = filterItems(items, category, query)
 
   function add(item: MenuItem) {
     if (!canAdd(lines, item)) {
@@ -193,6 +237,14 @@ function App() {
           t('order.removedRetry'),
         ])
         setReloadToken((value) => value + 1)
+      } else if (error instanceof ConnectionRequired) {
+        setSubmitError([
+          t(
+            error.reason === 'required'
+              ? 'connection.orderRequired'
+              : 'connection.orderUncertain',
+          ),
+        ])
       } else if (error instanceof ApiFailure) {
         setSubmitError([
           error.message,
@@ -339,28 +391,16 @@ function App() {
             </strong>
           </div>
           <div className="topbar-actions">
-            <label className="language-picker">
-              <span className="sr-only">{t('app.language')}</span>
-              <select
-                value={language}
-                onChange={(event) =>
-                  void chooseLanguage(event.target.value as Language)
-                }
-              >
-                {LANGUAGES.map(({ code, label }) => (
-                  <option key={code} value={code} lang={code}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <LanguagePicker />
             <div className="preview-pill">
               <span />{' '}
-              {menuError
-                ? t('status.unavailable')
-                : menuLoading
-                  ? t('status.connecting')
-                  : t('status.connected')}{' '}
+              {disconnectedAt !== null
+                ? t('connection.offline')
+                : menuError
+                  ? t('status.unavailable')
+                  : menuLoading
+                    ? t('status.connecting')
+                    : t('status.connected')}{' '}
               <span className="preview-pill-detail">
                 {t('status.synthetic')}
               </span>
@@ -404,9 +444,13 @@ function App() {
             </div>
           </div>
           {staff ? (
-            <StaffWorkspace />
+            <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
+              <StaffWorkspace />
+            </Suspense>
           ) : billsRoute ? (
-            <BillsWorkspace />
+            <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
+              <BillsWorkspace />
+            </Suspense>
           ) : !knownRoute ? (
             <section className="empty-route">
               <h2>{t('notFound.title')}</h2>
@@ -415,7 +459,9 @@ function App() {
               </a>
             </section>
           ) : kitchen ? (
-            <KitchenWorkspace />
+            <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
+              <KitchenWorkspace />
+            </Suspense>
           ) : (
             <div className="service-layout">
               <section className="menu-section" aria-labelledby="menu-heading">
@@ -486,51 +532,23 @@ function App() {
                   {filtered.map((item) => {
                     const inCart = quantityOf(lines, item.id)
                     return (
-                      <article
+                      <DishCard
                         key={item.id}
-                        className={
-                          'menu-card' + (!item.available ? ' unavailable' : '')
+                        item={item}
+                        action={
+                          <button
+                            className={
+                              'add-button' + (inCart ? ' has-items' : '')
+                            }
+                            aria-label={t('menu.add', { name: item.name })}
+                            disabled={!canAdd(lines, item)}
+                            onClick={() => add(item)}
+                          >
+                            {inCart > 0 && <span>{inCart}</span>}
+                            <Icon name="plus" size={18} />
+                          </button>
                         }
-                      >
-                        <div className={'dish-art ' + item.accent}>
-                          {item.art ? (
-                            <FoodArt kind={item.art} />
-                          ) : (
-                            <Icon name="menu" size={38} />
-                          )}
-                          {!item.available && (
-                            <span className="sold-out">
-                              {t('menu.soldOut')}
-                            </span>
-                          )}
-                        </div>
-                        <div className="dish-content">
-                          <span className="dish-category">{item.category}</span>
-                          <h3>{item.name}</h3>
-                          <p>{item.description}</p>
-                          <span className="allergen-line">
-                            {item.allergens.length
-                              ? t('menu.contains', {
-                                  list: formatList(item.allergens, language),
-                                })
-                              : t('menu.noAllergens')}
-                          </span>
-                          <div className="dish-footer">
-                            <strong>{money(item.price, language)}</strong>
-                            <button
-                              className={
-                                'add-button' + (inCart ? ' has-items' : '')
-                              }
-                              aria-label={t('menu.add', { name: item.name })}
-                              disabled={!canAdd(lines, item)}
-                              onClick={() => add(item)}
-                            >
-                              {inCart > 0 && <span>{inCart}</span>}
-                              <Icon name="plus" size={18} />
-                            </button>
-                          </div>
-                        </div>
-                      </article>
+                      />
                     )
                   })}
                 </div>
@@ -621,7 +639,19 @@ function App() {
                   <ul className="cart-lines">
                     {shownLines.map((line) => {
                       const { item, quantity: count } = line
-                      const label = lineLabel(line)
+                      const withAllergies = (
+                        base: string,
+                        allergens: string[],
+                      ) =>
+                        t('order.lineWithAllergy', {
+                          label: base,
+                          allergens: formatList(allergens, language),
+                        })
+                      const label = lineLabel(line, withAllergies)
+                      const noteName =
+                        shownAllergies(line).length > 0
+                          ? withAllergies(item.name, shownAllergies(line))
+                          : item.name
                       return (
                         <li key={line.key}>
                           <div className={'cart-art ' + item.accent}>
@@ -667,7 +697,7 @@ function App() {
                             <input
                               className="line-note-input"
                               aria-label={t('order.noteFor', {
-                                name: item.name,
+                                name: noteName,
                               })}
                               placeholder={t('order.notePlaceholder')}
                               maxLength={MAX_NOTES_LENGTH}
@@ -679,6 +709,31 @@ function App() {
                                     line.key,
                                     event.target.value,
                                   ),
+                                )
+                              }
+                            />
+                            <AllergyPicker
+                              label={label}
+                              selected={line.allergenRequirements}
+                              choices={allergenChoices}
+                              draft={line.allergyDraft}
+                              onToggle={(allergen) =>
+                                setLines((previous) =>
+                                  toggleAllergenRequirement(
+                                    previous,
+                                    line.key,
+                                    allergen,
+                                  ),
+                                )
+                              }
+                              onDraftChange={(draft) =>
+                                setLines((previous) =>
+                                  setAllergyDraft(previous, line.key, draft),
+                                )
+                              }
+                              onCommitDraft={() =>
+                                setLines((previous) =>
+                                  commitAllergyDrafts(previous, line.key),
                                 )
                               }
                             />
@@ -720,10 +775,35 @@ function App() {
                     <strong>{draftTotal}</strong>
                   </div>
                   <p>{t('order.estimate')}</p>
+                  {allergyBlocked > 0 && allergyStuck && (
+                    <p
+                      className="order-allergy-alert"
+                      role="alert"
+                      key={allergyBlocked}
+                    >
+                      {t('order.allergyNotAdded')}
+                    </p>
+                  )}
                   <button
                     className="primary-button"
                     disabled={lines.length === 0 || !menu || !!menuError}
-                    onClick={() => setReviewing(true)}
+                    onClick={() => {
+                      // A typed allergy is added before review, never dropped.
+                      const committed = commitAllergyDrafts(lines)
+                      setLines(committed)
+                      if (hasAllergyDrafts(committed)) {
+                        // It cannot fit: say so here and take the waiter to it.
+                        setAllergyBlocked((count) => count + 1)
+                        document
+                          .querySelector<HTMLInputElement>(
+                            'input[data-stuck="true"]',
+                          )
+                          ?.focus()
+                        return
+                      }
+                      setAllergyBlocked(0)
+                      setReviewing(true)
+                    }}
                   >
                     {t('order.review')} <Icon name="arrow" size={18} />
                   </button>

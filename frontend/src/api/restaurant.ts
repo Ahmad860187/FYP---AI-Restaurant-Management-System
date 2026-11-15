@@ -1,4 +1,5 @@
 import type { components } from './schema'
+import { connectionFetch } from '../connectivity'
 
 // The Vite development server proxies /api to the backend in local and Compose runs.
 const apiBase = (import.meta.env.VITE_API_BASE_URL || '/api/v1').replace(
@@ -50,21 +51,48 @@ function restaurantUrl(path: string): string {
 }
 
 export async function getMenu(signal?: AbortSignal): Promise<ApiMenu> {
-  return readResponse<ApiMenu>(await fetch(restaurantUrl('/menu'), { signal }))
+  return readResponse<ApiMenu>(
+    await connectionFetch(restaurantUrl('/menu'), {
+      signal,
+      cache: 'no-store',
+    }),
+  )
+}
+
+// A guest's phone starts the menu request before React's first render, so it
+// overlaps start-up on a slow connection (SCRUM-54). It is taken once; later
+// loads and retries fetch afresh.
+let earlyMenu: Promise<ApiMenu> | null = null
+
+export function requestMenuEarly() {
+  earlyMenu = getMenu()
+  // Handled where it is taken; this only stops an "unhandled rejection" warning.
+  earlyMenu.catch(() => {})
+}
+
+export function takeEarlyMenu(): Promise<ApiMenu> | null {
+  const menu = earlyMenu
+  earlyMenu = null
+  return menu
 }
 
 export async function postOrder(
   body: OrderBody,
   idempotencyKey: string,
+  queued = false,
 ): Promise<ApiOrder> {
   return readResponse<ApiOrder>(
-    await fetch(restaurantUrl('/orders'), {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Idempotency-Key': idempotencyKey,
+    await connectionFetch(
+      restaurantUrl('/orders'),
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': idempotencyKey,
+        },
+        body: JSON.stringify(body),
       },
-      body: JSON.stringify(body),
-    }),
+      { guard: !queued },
+    ),
   )
 }

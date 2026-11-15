@@ -58,12 +58,15 @@ SUPPORTED_CURRENCIES = ("USD", "LBP")
 # Interface languages (US-049); menu text may be translated into any of them.
 MENU_LANGUAGES = ("en", "ar", "fr")
 ORDER_CHANNELS = ("dine_in", "takeaway")
+# Why the kitchen took a dish off (SCRUM-38). `sold_out` periods are run-outs.
+UNAVAILABILITY_REASONS = ("sold_out", "missing_ingredient", "equipment", "other")
 # Contract LineStatus. `cancelled` returns only with a reviewed void/cancel flow (US-071).
 ORDER_ITEM_STATUSES = ("queued", "preparing", "ready", "served")
 
 # Contract limits (backend/app/schemas/orders.py).
 MAX_LINE_QUANTITY = 99
 MAX_NOTES_LENGTH = 140
+MAX_ALLERGEN_REQUIREMENTS = 14
 MAX_TABLE_LABEL_LENGTH = 20
 MAX_ALLERGEN_LABEL_LENGTH = 50
 
@@ -309,6 +312,56 @@ class MenuItemPrice(Base):
     )
 
 
+class MenuItemUnavailability(Base):
+    """One period during which a dish could not be sold (SCRUM-38, US-009).
+
+    Opened when the kitchen marks the item unavailable (``menu_items.is_available``
+    becomes false) and closed when it is restored. Written only by
+    ``app.availability`` together with the flag. Run-out periods are the input the
+    Prep and Waste Assistant reads; nothing here is inferred by AI.
+    """
+
+    __tablename__ = "menu_item_unavailability"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    menu_item_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    reason: Mapped[str] = mapped_column(String(30))
+    note: Mapped[str | None] = mapped_column(String(MAX_NOTES_LENGTH))
+    started_at: Mapped[datetime] = _created_at()
+    # NULL when not done by a signed-in staff member (seed, script).
+    started_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["restaurant_id", "menu_item_id"],
+            ["menu_items.restaurant_id", "menu_items.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(["started_by"], ["staff_users.id"], ondelete="RESTRICT"),
+        ForeignKeyConstraint(["ended_by"], ["staff_users.id"], ondelete="RESTRICT"),
+        CheckConstraint(_in("reason", UNAVAILABILITY_REASONS), name="reason_known"),
+        CheckConstraint("note IS NULL OR btrim(note) <> ''", name="note_not_blank"),
+        CheckConstraint("ended_at IS NULL OR ended_at >= started_at", name="ends_after_start"),
+        CheckConstraint(
+            "ended_by IS NULL OR ended_at IS NOT NULL", name="ended_by_only_when_ended"
+        ),
+        # At most one open period per dish.
+        Index(
+            "uq_menu_item_unavailability_open",
+            "restaurant_id",
+            "menu_item_id",
+            unique=True,
+            postgresql_where=text("ended_at IS NULL"),
+        ),
+        Index(
+            "ix_menu_item_unavailability_item_time", "restaurant_id", "menu_item_id", "started_at"
+        ),
+    )
+
+
 class OrderNumberCounter(Base):
     """Last ``display_number`` handed out per restaurant and business day."""
 
@@ -384,6 +437,8 @@ class OrderItem(Base):
     quantity: Mapped[int] = mapped_column(Integer)
     notes: Mapped[str | None] = mapped_column(String(MAX_NOTES_LENGTH))
     allergens: Mapped[list[str]] = _allergens()
+    # Allergens the guest stated for this line (SCRUM-39); shown until the line is served.
+    allergen_requirements: Mapped[list[str]] = _allergens()
     unit_price: Mapped[Decimal] = mapped_column(MONEY)
     currency: Mapped[str] = mapped_column(String(3))
     status: Mapped[str] = mapped_column(String(20), server_default=text("'queued'"))
@@ -415,6 +470,14 @@ class OrderItem(Base):
             name="notes_length",
         ),
         CheckConstraint("array_position(allergens, NULL) IS NULL", name="allergens_no_nulls"),
+        CheckConstraint(
+            "array_position(allergen_requirements, NULL) IS NULL",
+            name="allergen_requirements_no_nulls",
+        ),
+        CheckConstraint(
+            f"cardinality(allergen_requirements) <= {MAX_ALLERGEN_REQUIREMENTS}",
+            name="allergen_requirements_count",
+        ),
         CheckConstraint("unit_price >= 0", name="unit_price_not_negative"),
         CheckConstraint(_in("currency", SUPPORTED_CURRENCIES), name="currency_supported"),
         CheckConstraint(_in("status", ORDER_ITEM_STATUSES), name="status_known"),
@@ -574,6 +637,46 @@ class Ingredient(Base):
         CheckConstraint("unit_cost >= 0", name="unit_cost_not_negative"),
         CheckConstraint(_in("currency", SUPPORTED_CURRENCIES), name="currency_supported"),
         CheckConstraint("array_position(allergens, NULL) IS NULL", name="allergens_no_nulls"),
+    )
+
+
+class IngredientCostChange(Base):
+    """Append-only history of an ingredient's unit cost (SCRUM-42).
+
+    Written by ``app.recipes.change_ingredient_cost`` in the same transaction as the
+    new cost, so every price change says what it was, what it became, who and when.
+    The cost is in the ingredient's currency (the restaurant's menu currency).
+    """
+
+    __tablename__ = "ingredient_cost_changes"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    ingredient_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    old_unit_cost: Mapped[Decimal] = mapped_column(UNIT_COST)
+    new_unit_cost: Mapped[Decimal] = mapped_column(UNIT_COST)
+    # NULL when the change is not made by a signed-in staff member (seed, script).
+    changed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    changed_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (
+        # History belongs to the ingredient; an ingredient still used by a recipe
+        # cannot be deleted (recipe_components RESTRICT), so used history stays.
+        ForeignKeyConstraint(
+            ["restaurant_id", "ingredient_id"],
+            ["ingredients.restaurant_id", "ingredients.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(["changed_by"], ["staff_users.id"], ondelete="RESTRICT"),
+        CheckConstraint("old_unit_cost >= 0", name="old_unit_cost_not_negative"),
+        CheckConstraint("new_unit_cost >= 0", name="new_unit_cost_not_negative"),
+        CheckConstraint("old_unit_cost <> new_unit_cost", name="cost_changes"),
+        Index(
+            "ix_ingredient_cost_changes_ingredient_time",
+            "restaurant_id",
+            "ingredient_id",
+            "changed_at",
+        ),
     )
 
 

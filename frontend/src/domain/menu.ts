@@ -26,15 +26,53 @@ export interface CartLine {
   item: MenuItem
   quantity: number
   notes: string
+  /** Allergens the guest stated for this line (US-010a), shown to the kitchen. */
+  allergenRequirements: string[]
+  /**
+   * An allergy typed but not yet added. It is never dropped: `commitAllergyDrafts`
+   * adds it before the order is reviewed, so the kitchen always sees it.
+   */
+  allergyDraft: string
 }
 export const MAX_QUANTITY = 99
 export const MAX_ORDER_LINES = 50
 export const MAX_NOTES_LENGTH = 140
+export const MAX_ALLERGEN_LABEL_LENGTH = 50
+export const MAX_ALLERGEN_REQUIREMENTS = 14
 
 let lineCounter = 0
 const newLineKey = () => 'line-' + ++lineCounter
 const plainLine = (lines: CartLine[], itemId: string) =>
-  lines.find((line) => line.item.id === itemId && !line.notes.trim())
+  lines.find(
+    (line) =>
+      line.item.id === itemId &&
+      !line.notes.trim() &&
+      line.allergenRequirements.length === 0 &&
+      !allergenLabel(line.allergyDraft),
+  )
+
+// C0 controls, DEL and C1 controls: the server refuses them in allergen labels.
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/g
+
+// Half of an emoji (a lone UTF-16 surrogate) is not valid text for the server.
+const LONE_SURROGATES =
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g
+
+/** An allergen label as the server will store it: no control characters, trimmed. */
+export function allergenLabel(value: string): string {
+  return value
+    .replace(CONTROL_CHARACTERS, '')
+    .replace(LONE_SURROGATES, '')
+    .trim()
+}
+
+/**
+ * Repeats are compared by plain lower-casing, never the device's locale, as the
+ * server does, so "Sesame" and "sesame" are one allergy on both screens.
+ */
+const sameAllergen = (a: string, b: string) =>
+  a.toLowerCase() === b.toLowerCase()
 
 /** Categories in menu order, named in `language` where a translation exists. */
 export function menuCategories(
@@ -77,6 +115,25 @@ export function menuItems(
   })
 }
 
+/**
+ * Dishes in one category (`null` = all) whose name or description contains
+ * `query`. The original name also matches, so a guest can search either language.
+ */
+export function filterItems(
+  items: MenuItem[],
+  categoryId: string | null,
+  query: string,
+): MenuItem[] {
+  const needle = query.trim().toLowerCase()
+  return items.filter(
+    (item) =>
+      (categoryId === null || item.categoryId === categoryId) &&
+      (item.name + ' ' + item.originalName + ' ' + item.description)
+        .toLowerCase()
+        .includes(needle),
+  )
+}
+
 /** Whether `addItem` would change the order (available and under the limits). */
 export function canAdd(lines: CartLine[], item: MenuItem): boolean {
   if (!item.available) return false
@@ -84,12 +141,22 @@ export function canAdd(lines: CartLine[], item: MenuItem): boolean {
   return plain ? plain.quantity < MAX_QUANTITY : lines.length < MAX_ORDER_LINES
 }
 
-/** Adds one to the dish's line without a note, or starts a new line. */
+/** Adds one to the dish's line without a note or allergy, or starts a new line. */
 export function addItem(lines: CartLine[], item: MenuItem): CartLine[] {
   if (!canAdd(lines, item)) return lines
   const plain = plainLine(lines, item.id)
   if (!plain) {
-    return [...lines, { key: newLineKey(), item, quantity: 1, notes: '' }]
+    return [
+      ...lines,
+      {
+        key: newLineKey(),
+        item,
+        quantity: 1,
+        notes: '',
+        allergenRequirements: [],
+        allergyDraft: '',
+      },
+    ]
   }
   return lines.map((line) =>
     line === plain ? { ...line, quantity: line.quantity + 1 } : line,
@@ -119,6 +186,190 @@ export function setLineNotes(
       : line,
   )
 }
+/** Length as the server counts it: characters (code points), not UTF-16 units. */
+const characters = (value: string) => Array.from(value).length
+
+/**
+ * Adds a stated allergen to a line, or removes it when it is already there (ignoring
+ * case, as the server does). Blank, over-long and over-the-limit additions are
+ * ignored; a removal always works. Text typed for the same allergen is cleared, so
+ * a later "Review order" never re-adds an allergy the waiter just took off.
+ */
+export function toggleAllergenRequirement(
+  lines: CartLine[],
+  key: string,
+  allergen: string,
+): CartLine[] {
+  const label = allergenLabel(allergen)
+  if (!label) return lines
+  return lines.map((line) => {
+    if (line.key !== key) return line
+    const same = (other: string) => sameAllergen(other, label)
+    const allergyDraft = same(allergenLabel(line.allergyDraft))
+      ? ''
+      : line.allergyDraft
+    if (line.allergenRequirements.some(same)) {
+      return {
+        ...line,
+        allergyDraft,
+        allergenRequirements: line.allergenRequirements.filter(
+          (other) => !same(other),
+        ),
+      }
+    }
+    if (
+      characters(label) > MAX_ALLERGEN_LABEL_LENGTH ||
+      line.allergenRequirements.length >= MAX_ALLERGEN_REQUIREMENTS
+    ) {
+      return line
+    }
+    return {
+      ...line,
+      allergyDraft,
+      allergenRequirements: [...line.allergenRequirements, label],
+    }
+  })
+}
+
+/**
+ * Fits an edit of the "Other allergy" text into 50 characters the way `maxlength`
+ * does, but counting characters as the server does (code points, so an emoji is
+ * one and is never cut in half): only the newly inserted text is shortened, so
+ * what the waiter already typed is never silently cut. `caret` is where the
+ * cursor belongs afterwards (in UTF-16 units, for `setSelectionRange`).
+ */
+export function fitAllergyDraft(
+  previous: string,
+  next: string,
+  /** Cursor in `next` right after the edit (selectionStart), if known. */
+  cursor?: number,
+): { value: string; caret: number } {
+  const after = Array.from(next)
+  if (after.length <= MAX_ALLERGEN_LABEL_LENGTH) {
+    return { value: next, caret: -1 }
+  }
+  const before = Array.from(previous)
+  // The edit replaced before[start, endBefore) with after[start, endAfter).
+  // The cursor marks where the insert ended, so a space or letter repeated on
+  // either side of it is never mistaken for part of the insert.
+  let endAfter = after.length
+  let endBefore = before.length
+  const atCursor =
+    cursor === undefined ? -1 : Array.from(next.slice(0, cursor)).length
+  const tail = after.length - atCursor
+  if (
+    atCursor >= 0 &&
+    tail <= before.length &&
+    after.slice(atCursor).join('') ===
+      before.slice(before.length - tail).join('')
+  ) {
+    endAfter = atCursor
+    endBefore = before.length - tail
+  } else {
+    while (
+      endBefore > 0 &&
+      endAfter > 0 &&
+      before[endBefore - 1] === after[endAfter - 1]
+    ) {
+      endBefore--
+      endAfter--
+    }
+  }
+  let start = 0
+  while (
+    start < endBefore &&
+    start < endAfter &&
+    before[start] === after[start]
+  ) {
+    start++
+  }
+  const kept = before.length - (endBefore - start)
+  const room = Math.max(0, MAX_ALLERGEN_LABEL_LENGTH - kept)
+  const head = [
+    ...after.slice(0, start),
+    ...after.slice(start, endAfter).slice(0, room),
+  ].join('')
+  return { value: head + after.slice(endAfter).join(''), caret: head.length }
+}
+
+/** Keeps what is typed in "Other allergy" on the line until it is added. */
+export function setAllergyDraft(
+  lines: CartLine[],
+  key: string,
+  draft: string,
+): CartLine[] {
+  return lines.map((line) =>
+    line.key === key
+      ? {
+          ...line,
+          allergyDraft: fitAllergyDraft(line.allergyDraft, draft).value,
+        }
+      : line,
+  )
+}
+
+/**
+ * Adds every typed-but-not-added allergy to its line (`key` limits it to one line).
+ * A draft already on the line is simply cleared. A draft that cannot be added
+ * because the line is full stays, so `hasAllergyDrafts` can stop the review.
+ */
+export function commitAllergyDrafts(
+  lines: CartLine[],
+  key?: string,
+): CartLine[] {
+  return lines.map((line) => {
+    if (key !== undefined && line.key !== key) return line
+    const label = allergenLabel(line.allergyDraft)
+    if (!label) {
+      return line.allergyDraft ? { ...line, allergyDraft: '' } : line
+    }
+    if (line.allergenRequirements.some((other) => sameAllergen(other, label))) {
+      return { ...line, allergyDraft: '' }
+    }
+    if (line.allergenRequirements.length >= MAX_ALLERGEN_REQUIREMENTS) {
+      return line
+    }
+    return {
+      ...line,
+      allergenRequirements: [...line.allergenRequirements, label],
+      allergyDraft: '',
+    }
+  })
+}
+
+/** Whether any line still holds a typed allergy that is not on the order. */
+export function hasAllergyDrafts(lines: CartLine[]): boolean {
+  return lines.some((line) => allergenLabel(line.allergyDraft) !== '')
+}
+
+/** Whether some typed allergy could not be added because its line is full. */
+export function hasStuckAllergyDrafts(lines: CartLine[]): boolean {
+  return hasAllergyDrafts(commitAllergyDrafts(lines))
+}
+
+/** The line's allergies including one still being typed, for naming the line. */
+export function shownAllergies(line: CartLine): string[] {
+  const draft = allergenLabel(line.allergyDraft)
+  return draft &&
+    !line.allergenRequirements.some((other) => sameAllergen(other, draft))
+    ? [...line.allergenRequirements, draft]
+    : line.allergenRequirements
+}
+
+/** Every allergen label on the menu, sorted, to offer as one-touch choices. */
+export function menuAllergens(items: MenuItem[], language = 'en'): string[] {
+  const labels = new Map<string, string>()
+  for (const item of items) {
+    for (const label of item.allergens) {
+      const trimmed = allergenLabel(label)
+      if (trimmed && !labels.has(trimmed.toLowerCase())) {
+        labels.set(trimmed.toLowerCase(), trimmed)
+      }
+    }
+  }
+  return [...labels.values()].sort((a, b) => a.localeCompare(b, language))
+}
+
 export function removeLine(lines: CartLine[], key: string): CartLine[] {
   return lines.filter((line) => line.key !== key)
 }
@@ -183,10 +434,13 @@ export function orderBody(
   table: string,
 ): OrderBody {
   const shared = {
-    lines: lines.map(({ item, quantity, notes }) => ({
+    lines: lines.map(({ item, quantity, notes, allergenRequirements }) => ({
       menu_item_id: item.id,
       quantity,
       ...(notes.trim() ? { notes: notes.trim() } : {}),
+      ...(allergenRequirements.length
+        ? { allergen_requirements: allergenRequirements }
+        : {}),
     })),
   }
   return service === 'Dine in'

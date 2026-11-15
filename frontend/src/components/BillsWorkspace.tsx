@@ -1,3 +1,4 @@
+import { requireConnection } from '../connectivity'
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiFailure } from '../api/restaurant'
@@ -154,6 +155,14 @@ export function BillsWorkspace() {
     const chosen: Size | null =
       size ?? (customAmount.trim() ? { amount: customAmount.trim() } : null)
     if (!bill || saving || (!unconfirmed && (!reason || !chosen))) return
+    try {
+      requireConnection()
+    } catch (error) {
+      setError(
+        error instanceof Error ? error.message : t('bills.connectionFailed'),
+      )
+      return
+    }
     const order = bill.order_id
     const scope = discountScope(order)
     // Resumes an unconfirmed discount with its original body and key.

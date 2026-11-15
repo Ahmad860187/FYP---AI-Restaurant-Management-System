@@ -18,7 +18,8 @@
     "madeFor": "Made for",
     "hospitality": "hospitality.",
     "footerTagline": "SPACE TO SERVE BETTER.",
-    "footerNote": "Crafted with care. Built for your rhythm."
+    "footerNote": "Crafted with care. Built for your rhythm.",
+    "loading": "Loading…"
   },
   "nav": {
     "menu": "Menu",
@@ -97,6 +98,15 @@
     "quantity": "{{label}} quantity",
     "noteFor": "Kitchen note for {{name}}",
     "notePlaceholder": "Kitchen note for this line (optional)",
+    "allergyFor": "Guest allergies for {{name}}",
+    "allergyToggle": "Guest allergy",
+    "allergyChoices": "Allergens on the menu",
+    "allergyOther": "Other allergy",
+    "allergyAdd": "Add allergy",
+    "allergyRemove": "Remove {{allergen}} allergy",
+    "allergyLimit": "A line can have at most {{max}} allergies.",
+    "lineWithAllergy": "{{label}}, allergy: {{allergens}}",
+    "allergyNotAdded": "An allergy you typed is not on the order yet: the line is full. Remove an allergy or clear the text, then review again.",
     "remove": "Remove {{label}}",
     "items": "Items",
     "subtotal": "Subtotal",
@@ -127,6 +137,7 @@
     "title": "One last look.",
     "dineInTable": "Dine in · Table {{table}}",
     "estimatedSubtotal": "Estimated subtotal",
+    "allergy": "Allergy: {{allergens}}",
     "notice": "Confirming saves a real order in the synthetic development database. No payment is taken.",
     "notConfirmed": "Order not confirmed",
     "saving": "Saving order…",
@@ -163,6 +174,8 @@
     "takeaway": "Takeaway",
     "note": "Note: {{note}}",
     "allergens": "Allergens: {{allergens}}",
+    "allergyRequirement": "Allergy: {{allergens}}",
+    "allergyAlert": "Allergy",
     "queued": "Queued",
     "preparing": "Cooking",
     "ready": "Ready",
@@ -253,6 +266,11 @@
     "invalidTransition": "This item has changed. Refresh before trying again.",
     "permissionDenied": "You no longer have permission to update kitchen items."
   },
+  "guest": {
+    "title": "Our menu",
+    "intro": "Browse today’s dishes. To order, ask your server.",
+    "table": "Table {{table}}"
+  },
   "bills": {
     "label": "Bills",
     "connecting": "Loading bills…",
@@ -328,5 +346,17 @@
     "discard": "Discard it",
     "sent_one": "Saved order sent: #{{numbers}}",
     "sent_other": "Saved orders sent: #{{numbers}}"
+  },
+  "connection": {
+    "unavailable": "Cannot reach the server. Reconnect and try again.",
+    "title": "Connection status",
+    "offline": "Offline — server unavailable",
+    "elapsed": "Disconnected for {{seconds}} s",
+    "limit": "Server actions need a connection. Only orders you save on this device are sent automatically.",
+    "guestLimit": "The menu may be out of date until the connection returns. To order, ask your server.",
+    "required": "This action needs a connection. No request was sent; reconnect and try again.",
+    "uncertain": "Connection lost. This action is not confirmed and may have reached the server. Check its result before retrying.",
+    "orderRequired": "This order needs a connection. No request was sent. Reconnect and try again, or save it on this device to send automatically.",
+    "orderUncertain": "The order may have reached the server. Retry this unchanged order or save it on this device; the same order key prevents duplicates."
   }
 }

@@ -1078,6 +1078,11 @@ export interface components {
             quantity: number;
             /** Notes */
             notes?: string | null;
+            /**
+             * Allergen Requirements
+             * @description Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Labels are trimmed, must not contain control characters, and repeats (ignoring case) are dropped; they are not checked against the dish's own allergens.
+             */
+            allergen_requirements?: string[];
             unit_price: components["schemas"]["Money"];
             line_total: components["schemas"]["Money"];
             status: components["schemas"]["LineStatus"];
@@ -1099,6 +1104,11 @@ export interface components {
              * @description Free-text kitchen note, e.g. 'no onions'.
              */
             notes?: string | null;
+            /**
+             * Allergen Requirements
+             * @description Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Labels are trimmed, must not contain control characters, and repeats (ignoring case) are dropped; they are not checked against the dish's own allergens.
+             */
+            allergen_requirements?: string[];
         };
         /** PasswordChange */
         PasswordChange: {
@@ -1255,6 +1265,11 @@ export interface components {
              * @description Allergen labels captured when the order was placed, not live menu labels.
              */
             allergens?: string[];
+            /**
+             * Allergen Requirements
+             * @description Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Labels are trimmed, must not contain control characters, and repeats (ignoring case) are dropped; they are not checked against the dish's own allergens.
+             */
+            allergen_requirements?: string[];
             status: components["schemas"]["LineStatus"];
         };
         /** ValidationError */

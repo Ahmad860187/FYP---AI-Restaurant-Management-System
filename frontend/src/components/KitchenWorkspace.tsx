@@ -1,6 +1,11 @@
 import { formatList } from '../domain/menu'
 import { useTranslation } from 'react-i18next'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  ConnectionRequired,
+  getDisconnectedAt,
+  subscribeConnection,
+} from '../connectivity'
 import { ApiFailure } from '../api/restaurant'
 import { restoreSession, staffRequest, tenantPath } from '../api/staff'
 import type { StaffAccess } from '../api/staff'
@@ -46,7 +51,12 @@ export function KitchenWorkspace() {
   const [actionError, setActionError] = useState('')
   const [announcement, setAnnouncement] = useState('')
   const [fresh, setFresh] = useState(false)
-  const [online, setOnline] = useState(navigator.onLine)
+  const [browserOnline, setOnline] = useState(navigator.onLine)
+  const disconnectedAt = useSyncExternalStore(
+    subscribeConnection,
+    getDisconnectedAt,
+  )
+  const online = browserOnline && disconnectedAt === null
   const [live, setLive] = useState(false)
   const [pending, setPending] = useState<Set<string>>(new Set())
   const [reload, setReload] = useState(0)
@@ -227,11 +237,13 @@ export function KitchenWorkspace() {
     } catch (e) {
       if (selected.current === currentStation) {
         setActionError(
-          e instanceof ApiFailure && e.code === 'invalid_status_transition'
-            ? t('kitchenActions.invalidTransition')
-            : e instanceof ApiFailure && e.code === 'permission_denied'
-              ? t('kitchenActions.permissionDenied')
-              : t('kitchenActions.failed'),
+          e instanceof ConnectionRequired
+            ? e.message
+            : e instanceof ApiFailure && e.code === 'invalid_status_transition'
+              ? t('kitchenActions.invalidTransition')
+              : e instanceof ApiFailure && e.code === 'permission_denied'
+                ? t('kitchenActions.permissionDenied')
+                : t('kitchenActions.failed'),
         )
         setFresh(false)
       }
@@ -362,6 +374,13 @@ export function KitchenWorkspace() {
                       ? t('kitchenDisplay.table', { table: ticket.table_label })
                       : t('kitchenDisplay.takeaway')}
                   </strong>
+                  {ticket.lines.some(
+                    (line) => (line.allergen_requirements || []).length > 0,
+                  ) && (
+                    <span className="kitchen-allergy-badge">
+                      {t('kitchenDisplay.allergyAlert')}
+                    </span>
+                  )}
                   <time dateTime={ticket.placed_at}>
                     {new Date(ticket.placed_at).toLocaleTimeString(language, {
                       hour: '2-digit',
@@ -378,6 +397,16 @@ export function KitchenWorkspace() {
                       <h4>
                         {line.quantity} × {line.name}
                       </h4>
+                      {(line.allergen_requirements || []).length > 0 && (
+                        <p className="kitchen-allergy" role="note">
+                          {t('kitchenDisplay.allergyRequirement', {
+                            allergens: formatList(
+                              line.allergen_requirements || [],
+                              language,
+                            ),
+                          })}
+                        </p>
+                      )}
                       <span className="kitchen-state">
                         {t(statusLabel[line.status])}
                       </span>

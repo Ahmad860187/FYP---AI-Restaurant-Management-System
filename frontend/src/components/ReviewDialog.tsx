@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CartLine } from '../domain/menu'
-import { cents, formatCents, subtotalCents } from '../domain/menu'
+import { cents, formatCents, formatList, subtotalCents } from '../domain/menu'
 import { Icon } from './Icon'
+import { ConnectionStatus } from './ConnectionStatus'
 export function ReviewDialog({
   lines,
   service,
@@ -53,6 +54,7 @@ export function ReviewDialog({
         if (!submitting && event.target === event.currentTarget) onClose()
       }}
     >
+      <ConnectionStatus />
       <div className="dialog-heading">
         <span className="eyebrow">{t('review.eyebrow')}</span>
         <button
@@ -71,12 +73,19 @@ export function ReviewDialog({
           : t('order.takeaway')}
       </p>
       <ul className="review-lines">
-        {lines.map(({ key, item, quantity, notes }) => (
+        {lines.map(({ key, item, quantity, notes, allergenRequirements }) => (
           <li key={key}>
             <span>
               <b>{quantity} ×</b> {item.name}
               {notes.trim() && (
                 <small className="line-note">{notes.trim()}</small>
+              )}
+              {allergenRequirements.length > 0 && (
+                <small className="line-allergy">
+                  {t('review.allergy', {
+                    allergens: formatList(allergenRequirements, language),
+                  })}
+                </small>
               )}
             </span>
             <strong>
