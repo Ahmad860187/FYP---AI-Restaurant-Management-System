@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StrictInt, StringConstraints
+from pydantic_core import PydanticCustomError
 
 from app.schemas.common import Money, RequestModel, UtcDatetime
 
@@ -43,14 +44,29 @@ class LineStatus(StrEnum):
 # reversed reaches a ticket: every Unicode format character (category Cf: zero-width
 # spaces and joiners, bidi marks and overrides, the soft hyphen, invisible operators,
 # U+FEFF ...) and the blank fillers that are not Cf (combining grapheme joiner,
-# Hangul fillers, braille blank). The frontend's allergenLabel removes the same set.
-_BLANKS = frozenset("\u034f\u115f\u1160\u2800\u3164\uffa0")
+# Hangul fillers, braille blank, musical null notehead: letters or symbols to Unicode,
+# yet they draw nothing). The frontend's allergenLabel removes the same set.
+_BLANKS = frozenset("\u034f\u115f\u1160\u2800\u3164\uffa0\U0001d159")
 
 
 def _visible(value: object) -> object:
     if not isinstance(value, str):
         return value
     return "".join(ch for ch in value if ch not in _BLANKS and unicodedata.category(ch) != "Cf")
+
+
+def _readable(label: str) -> str:
+    """Refuses a label with no visible character left (e.g. only variation selectors).
+
+    Visible means a letter, number, punctuation mark or symbol (categories L, N, P, S).
+    A character this server's Unicode tables do not know yet (Cn) also counts: the
+    frontend may have newer tables, and must never send a label the server refuses.
+    """
+    for ch in label:
+        category = unicodedata.category(ch)
+        if category[0] in "LNPS" or category == "Cn":
+            return label
+    raise PydanticCustomError("string_too_short", "Label has no visible character.")
 
 
 def _distinct(labels: list[str]) -> list[str]:
@@ -87,6 +103,7 @@ AllergenRequirements = Annotated[
                 ),
             ],
             BeforeValidator(_visible),
+            AfterValidator(_readable),
         ]
     ],
     Field(max_length=MAX_ALLERGEN_REQUIREMENTS),
@@ -96,9 +113,10 @@ ALLERGEN_REQUIREMENTS_DESCRIPTION = (
     "Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen "
     "screens show them prominently until the line is served. Invisible characters "
     "(Unicode format characters such as zero-width and bidi controls, and blank fillers) "
-    "are removed and labels trimmed; labels must "
-    "not contain control characters, and repeats (ignoring case) are dropped. They are not "
-    "checked against the dish's own allergens."
+    "are removed and labels trimmed; labels must keep at least one visible letter, "
+    "number, punctuation mark or symbol, must not contain control characters, and "
+    "repeats (ignoring case) are dropped. They are not checked against the dish's own "
+    "allergens."
 )
 
 
