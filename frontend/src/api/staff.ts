@@ -1,4 +1,5 @@
 import { restaurantId, ApiFailure } from './restaurant'
+import { connectionFetch } from '../connectivity'
 import type { components } from './schema'
 
 type S = components['schemas']
@@ -16,13 +17,18 @@ export async function staffRequest<T>(
   method = 'GET',
   body?: unknown,
   signal?: AbortSignal,
+  headers: Record<string, string> = {},
 ): Promise<T> {
-  const response = await fetch(base + path, {
+  const response = await connectionFetch(base + path, {
     method,
     credentials: 'same-origin',
     cache: 'no-store',
     signal,
-    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRF-Token': csrf,
+      ...headers,
+    },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
   if (!response.ok) {

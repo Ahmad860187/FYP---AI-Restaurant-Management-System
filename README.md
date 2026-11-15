@@ -14,9 +14,9 @@ AI features are not implemented.
 
 - **Product direction:** [Working project brief](docs/PROJECT_BRIEF.md), derived from the September 2026 Product Vision and Market Analysis.
 - **Work tracking:** [Jira SCRUM project](https://fyp-ai-restaurant-manager.atlassian.net/jira/software/projects/SCRUM/boards/1), with existing backlog and four current workflow statuses.
-- **How we work (start here):** [team workflow](docs/collaboration/WORKFLOW.md) — the life of a ticket, what to say to your agent, summaries, Slack threads, merge rules, sprint planning.
+- **How we work (start here):** [team workflow](docs/collaboration/WORKFLOW.md) — ticket ownership, development, teammate review, summaries, Slack threads and merge rules.
 - **Agent rules:** [AGENTS.md](AGENTS.md), imported by [CLAUDE.md](CLAUDE.md).
-- **Setup for each teammate:** [tools and agent connections](docs/collaboration/SETUP.md); [contributing in short](CONTRIBUTING.md).
+- **Setup for each teammate:** [development tools and team access](docs/collaboration/SETUP.md); [contributing in short](CONTRIBUTING.md).
 - **Project context:** [canonical locations and common pitfalls](docs/collaboration/PROJECT_CONTEXT.md).
 - **Architecture research and decisions:** [decision protocol](docs/architecture/DECISION_PROTOCOL.md) and [ADR template](docs/architecture/ADR_TEMPLATE.md).
 - **Startup discovery:** [product validation process](docs/product/DISCOVERY_LOOP.md).
@@ -24,7 +24,7 @@ AI features are not implemented.
 
 ## Sprint planning and routine Jira progress
 
-Agents prepare a **PROPOSED** sprint plan with the [sprint planning protocol](docs/collaboration/SPRINT_PLANNING.md); the Product Owner decides the order and the team agrees on owners before anything changes in Jira. During the sprint, agents move tickets only as the [Jira rules](AGENTS.md#jira) allow; scope, priority and sprint changes stay human decisions.
+The team prepares a **PROPOSED** plan using the [sprint planning protocol](docs/collaboration/SPRINT_PLANNING.md). The Product Owner orders the backlog and the team agrees on scope, owners and reviewers before recording the plan in Jira. Ticket owners keep status current; teammates review code and approve changes on GitHub before merging. CI checks and Slack notifications support the process.
 
 ## First working slice
 
@@ -34,7 +34,8 @@ The first Jira foundation tasks (SCRUM-126 to SCRUM-132) cover architecture sele
 
 The frontend loads the synthetic restaurant menu from FastAPI. At `/#/menu` or
 `/#/orders/new`, add items, review the order and place it; the receipt is returned by
-the backend. `/#/kitchen` remains a placeholder, not a live kitchen screen. See the
+the backend. Staff can sign in at `/#/staff` and view station tickets at
+`/#/kitchen`. See the
 [Sprint 1 demo and verification guide](docs/collaboration/SPRINT1_DEMO.md) and the
 [original SCRUM-131 design record](docs/design/SCRUM-131/README.md).
 
@@ -146,6 +147,9 @@ See [kitchen acceptance and device checks](docs/collaboration/KITCHEN_WORKFLOW.m
 
 ## Verify changes
 
+Connection loss, elapsed-time indicators and action limits are documented in
+[Connection status (SCRUM-113)](docs/collaboration/OFFLINE_STATUS.md).
+
 Backend (the schema tests need PostgreSQL; they are **skipped** without `TEST_DATABASE_URL`
 locally and fail in CI, which provides its own PostgreSQL service):
 
@@ -204,4 +208,4 @@ python -m unittest discover -s tests -v
 
 ## Contribution
 
-Start from a specific Jira task, follow the common agent instructions, develop on a focused branch, submit a Jira-linked PR, and obtain an independent human review.
+Start from an assigned Jira task, follow the [team workflow](docs/collaboration/WORKFLOW.md), develop on a focused branch and submit a Jira-linked PR. A teammate reviews the code and acceptance criteria before approving; merge only after review conversations are resolved and CI passes. See [CONTRIBUTING.md](CONTRIBUTING.md) for the checklist.

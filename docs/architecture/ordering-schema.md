@@ -62,6 +62,12 @@ erDiagram
 | Kitchen endpoint and button for marking a dish unavailable | API contract (Ahmad) | Service and storage exist (SCRUM-38); the HTTP endpoint (`kitchen.update` permission) and kitchen screen need a contract addition. |
 | Overlapping price periods | Later, if needed | Only the "one open price" rule is enforced; full non-overlap needs an exclusion constraint (`btree_gist`). |
 
+## Discounts (SCRUM-24)
+
+- `discount_reasons` is the restaurant's short list of reasons. Reasons are retired with `active = false`, never deleted, because past discounts point at them.
+- `order_discounts` is append-only. Each row stores the reason (id and a label snapshot), `kind` (`percent` or `amount`), the `percent` when given, the `amount` actually taken off in the order's currency, who gave it (`applied_by`) and an `idempotency_key` + `request_hash` so a retried request applies once.
+- The server computes percentage amounts from the subtotal (round half up to the cent) and refuses a discount larger than what is still owed.
+
 ## Seed data
 
 `python -m scripts.seed` loads one synthetic restaurant (USD, Asia/Beirut): five stations, five

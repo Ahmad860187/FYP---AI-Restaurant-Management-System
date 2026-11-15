@@ -19,6 +19,9 @@ sub-recipe's cost flows into every dish that uses it.
 Modifiers (SCRUM-29): a modifier on a dish records what it adds to or removes from
 the dish's recipe, so its cost and allergen effect are computed by ``app.modifiers``.
 
+Discounts (SCRUM-24): a discount on an order always carries one of the restaurant's
+configured reasons, picked when it is given. Discounts are append-only, like orders.
+
 The Alembic migrations in ``alembic/versions`` are the source of truth for the
 database; ``tests/test_schema.py`` fails if these models drift from it.
 """
@@ -69,6 +72,9 @@ BASE_UNITS = ("g", "ml", "piece")
 RECIPE_UNITS = ("g", "kg", "ml", "l", "piece")
 # Modifier effects (SCRUM-29): a modifier adds to or removes from a dish's recipe.
 MODIFIER_ACTIONS = ("add", "remove")
+# Discounts (SCRUM-24): a percentage of the order subtotal or a fixed amount.
+DISCOUNT_KINDS = ("percent", "amount")
+MAX_DISCOUNT_REASON_LENGTH = 60
 
 DEFAULT_TIMEZONE = "Asia/Beirut"
 # The business day for display numbers rolls over at 04:00 restaurant-local time.
@@ -800,4 +806,83 @@ class ModifierEffect(Base):
         ),
         CheckConstraint(f"unit IS NULL OR {_in('unit', RECIPE_UNITS)}", name="unit_known"),
         Index("ix_modifier_effects_sub_recipe_id", "sub_recipe_id"),
+    )
+
+
+class DiscountReason(Base):
+    """One entry in a restaurant's short list of discount reasons (US-003).
+
+    Reasons are retired with ``active = false`` rather than deleted, because past
+    discounts point at them.
+    """
+
+    __tablename__ = "discount_reasons"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    label: Mapped[str] = mapped_column(String(MAX_DISCOUNT_REASON_LENGTH))
+    sort_order: Mapped[int] = _sort_order()
+    active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    created_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (
+        ForeignKeyConstraint(["restaurant_id"], ["restaurants.id"], ondelete="RESTRICT"),
+        UniqueConstraint("restaurant_id", "id"),
+        UniqueConstraint("restaurant_id", "label"),
+        CheckConstraint("btrim(label) <> ''", name="label_not_blank"),
+        CheckConstraint("sort_order >= 0", name="sort_order_not_negative"),
+    )
+
+
+class OrderDiscount(Base):
+    """A discount given on one order, with the reason recorded at that moment (US-003a).
+
+    ``amount`` is always the money taken off, in the order's currency, computed by the
+    server; ``percent`` is kept for percentage discounts so the receipt can show it.
+    The reason label is a snapshot, so renaming a reason does not rewrite history.
+    """
+
+    __tablename__ = "order_discounts"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    order_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    reason_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    reason_label: Mapped[str] = mapped_column(String(MAX_DISCOUNT_REASON_LENGTH))
+    kind: Mapped[str] = mapped_column(String(10))
+    percent: Mapped[Decimal | None] = mapped_column(Numeric(5, 2, asdecimal=True))
+    amount: Mapped[Decimal] = mapped_column(MONEY)
+    currency: Mapped[str] = mapped_column(String(3))
+    applied_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    # Client-generated per discount attempt; a retry with the same key must not duplicate.
+    idempotency_key: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    request_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (
+        # Also pins the discount's currency to the order's currency.
+        ForeignKeyConstraint(
+            ["restaurant_id", "order_id", "currency"],
+            ["orders.restaurant_id", "orders.id", "orders.currency"],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "reason_id"],
+            ["discount_reasons.restaurant_id", "discount_reasons.id"],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(["applied_by"], ["staff_users.id"], ondelete="RESTRICT"),
+        UniqueConstraint("restaurant_id", "id"),
+        UniqueConstraint("restaurant_id", "idempotency_key"),
+        CheckConstraint(_in("kind", DISCOUNT_KINDS), name="kind_known"),
+        CheckConstraint(
+            "(kind = 'percent' AND percent IS NOT NULL AND percent > 0 AND percent <= 100)"
+            " OR (kind = 'amount' AND percent IS NULL)",
+            name="percent_matches_kind",
+        ),
+        CheckConstraint("amount > 0", name="amount_positive"),
+        CheckConstraint(_in("currency", SUPPORTED_CURRENCIES), name="currency_supported"),
+        CheckConstraint("btrim(reason_label) <> ''", name="reason_label_not_blank"),
+        CheckConstraint("request_hash ~ '^[0-9a-f]{64}$'", name="request_hash_sha256_hex"),
+        Index("ix_order_discounts_order_id", "order_id"),
     )

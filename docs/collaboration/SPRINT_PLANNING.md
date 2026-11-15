@@ -1,12 +1,11 @@
-# AI-assisted sprint planning protocol
+# Team sprint planning protocol
 
 **Scope:** Planning future Jira SCRUM sprints for the FYP restaurant management product. This document is a proposed team operating policy until merged; it does not commit Sprint 2 or Sprint 3 to any particular features.
 
 ## Decision rights
 
-- **Human Product Owner:** The team explicitly designates one person to own backlog ordering, product priorities, stakeholder trade-offs and the sprint goal proposal. If no Product Owner has been named, ask the team; do not assume the repository owner fills this role.
-- **Whole human development team:** Determines achievable sprint scope from actual capacity, estimates, skills, dependencies, known defects, reviews and other university obligations. Agrees on the sprint goal, assignments and review owners.
-- **Claude / ChatGPT assistants:** Research, inspect Jira and GitHub evidence, detect dependencies, explain trade-offs, draft candidate sprint plans and record unknowns. They do not decide product value, create binding commitments or silently modify Jira.
+- **Product Owner:** The team explicitly designates one person to own backlog ordering, product priorities, stakeholder trade-offs and the sprint goal proposal. If no Product Owner has been named, ask the team; do not assume the repository owner fills this role.
+- **Development team:** Determines achievable sprint scope from actual capacity, estimates, skills, dependencies, known defects, reviews and other university obligations. Agrees on the sprint goal, assignments and review owners.
 - **Advisor / stakeholders:** Provide feedback and validate requirements where relevant; their feedback is evidence, not a substitute for a recorded team decision.
 
 ## Inputs and sources of truth
@@ -15,11 +14,11 @@ Read the current Jira SCRUM backlog (epics, stories, priority, status, estimates
 
 Distinguish **verified** evidence from hypotheses. Treat the Product Vision as a research baseline rather than a fully approved MVP. Reconcile feature-ID inconsistencies through [traceability](../TRACEABILITY.md), not by guessing. Respect Jira issue ownership and current team decisions.
 
-## End-of-sprint review (human-led, agent-prepared)
+## End-of-sprint review
 
 1. Gather actual completed and accepted work, unmerged PRs, observed test results, incidents, user/stakeholder feedback and unfinished tasks. Do not infer Done from a passing check or merged PR.
 2. Inspect unresolved blockers and risks, especially order correctness, tenant isolation, privacy, offline behavior, payments and menu/kitchen workflow constraints.
-3. Explain why items remain unfinished and whether to carry them over, split them or return them to the ordered backlog. A human decides Jira sprint changes.
+3. Explain why items remain unfinished and whether to carry them over, split them or return them to the ordered backlog. The team agrees on Jira sprint changes.
 4. Record a short retrospective: what worked, what slowed the team and which process improvements will be tried next sprint.
 
 ## Prepare the next sprint proposal
@@ -29,7 +28,7 @@ Distinguish **verified** evidence from hypotheses. Treat the Product Vision as a
 3. Explain each candidate using a consistent, transparent comparison: user/stakeholder value and urgency; risk reduction and learning value; dependencies/unblocking; effort/complexity; readiness of acceptance criteria; data/security and offline implications; confidence in each estimate. Do not fabricate customer demand, velocity, dates or story points.
 4. Compare at least two reasonable scoped plans (including a smaller/safer option). Surface uncertainty, blockers, a capacity buffer and work to defer. Do not optimize only for raw story-point totals.
 5. The **Product Owner orders** the backlog and confirms product scope and priority. The development team challenges feasibility, decomposes stories, agrees on estimates if used, identifies owners and independent reviewers and chooses a feasible sprint goal/scope. If they disagree, record the disagreement and seek a decision.
-6. **Only after explicit human approval**, an authorized team member (or an agent expressly instructed for that plan) may create the sprint or modify Jira ranking, sprint assignments, issue ownership, estimates or scope; log the approved plan and references. Do not automatically edit these fields merely because an AI recommendation exists.
+6. **After the Product Owner and team agree on the plan**, a designated team member records it in Jira: sprint goal, ranking, assignments, owners, estimates and scope. Log the approved plan and decision references. Keep unapproved proposals separate from the committed sprint.
 
 ## Required planning output
 
@@ -45,17 +44,19 @@ A reviewable proposal (Jira/linked doc or PR) must contain:
 
 ## During the sprint
 
-Agents follow the [Jira rules in AGENTS.md](../../AGENTS.md#jira): `start`, `open the PR`, fixing and — after a merge their human asked for — Done. Only humans change sprint commitment, scope, priority or estimates. A draft PR is not ready for review. Surface new risks early; propose a replan and request approval rather than reshuffling Jira.
+Ticket owners follow the [team workflow](WORKFLOW.md#1-the-life-of-one-ticket): In Progress while developing, In Review when ready for independent review, and Done after merge and acceptance. Agree changes to sprint commitment, scope, priority or estimates with the Product Owner and team. A draft PR is not ready for review. Surface new risks early; propose a replan and request approval rather than reshuffling Jira.
 
 ## Sprint summary (end of sprint)
 
-`sprint summary` produces two versions:
+The team prepares two versions of the sprint summary:
 
 - **Short** — posted top-level in #all-fyp-resto: goal met or not, tickets done / carried over, notable risks, next sprint's proposed goal.
 - **Detailed** — saved as `docs/sprints/sprint-N.md` in a small PR: every ticket with its PR and result, what slowed the team, retrospective notes, and the plan-vs-actual comparison.
 
-At the next sprint review, compare the observed outcome with the prior plan. Adjust future estimates and priorities based on evidence, not agent confidence.
+At the next sprint review, compare the observed outcome with the prior plan. Adjust future estimates and priorities based on evidence, not unsupported confidence.
 
 ## Scope boundaries
 
-AI assistants are **human-invoked collaborators**, not continuously running scrum masters. Slack/GitHub/Jira integration does not autonomously start them. Jira remains canonical for backlog and status; GitHub holds code, ADRs and PR reviews; Slack is a notification/discussion channel, not a replacement for decisions recorded in Jira/PRs.
+Team members own planning, delivery, review and Jira updates. CI and Slack notifications support that work; they do not make planning or acceptance decisions. Jira remains canonical for backlog and status; GitHub holds code, ADRs and PR reviews; Slack is a notification/discussion channel, not a replacement for decisions recorded in Jira/PRs.
+
+Assistants may draft proposed plans. They must not decide business value or silently change Jira; the Product Owner and team approve the plan first.

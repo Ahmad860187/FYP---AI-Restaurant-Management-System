@@ -1,49 +1,160 @@
 # How we work — team workflow
 
-This is the human guide. The rules every AI agent follows are in [AGENTS.md](../../AGENTS.md);
-this page explains them with examples.
-
-**The idea in one line:** each of us works through our own AI agent; the agents coordinate
-through Jira, GitHub PRs and one Slack thread per PR; people decide what to build and the
-reviewer's agent merges only when its human asks.
+Each developer owns a Jira ticket, builds on a focused branch and submits a pull
+request for an independent teammate to review. CI checks and the Slack bot support
+the process; team members make implementation, review and merge decisions.
 
 ## 1. The life of one ticket
 
-**1 — Start.** You tell your agent `start SCRUM-36`.
-The agent assigns the ticket to you, moves it to **In Progress** and creates the branch.
+1. **Start.** Read the Jira ticket, acceptance criteria and dependencies. Check open
+   PRs and branches for overlapping work. Start only a ticket assigned to you, or
+   claim an unassigned ticket agreed for the sprint. Do not reassign a teammate's
+   work without agreement. Move the ticket to **In Progress**.
+2. **Build.** Fetch the latest `main`, preserve any local work and create
+   `feature/SCRUM-N-short-name` (or `fix/…`, `docs/…`). Keep one owner and one branch
+   per ticket. Follow approved ADRs and the API contract. Do not push directly to
+   `main`, push to a teammate's branch or force-push a shared branch.
+3. **Open the PR.** Run the checks in [README.md](../../README.md#verify-changes),
+   fill in the PR template, target `main` and request an independent reviewer.
+   Use title `[SCRUM-N] …` and include the `Jira:` and `Jira URL:` lines. Move the
+   ticket to **In Review** and add the short summary to Jira. The Slack bot opens
+   the PR thread in #all-fyp-resto.
+4. **Address feedback.** Read failed CI logs and review comments, fix the issues,
+   rerun relevant checks and push the changes. Reply to the reviewer in GitHub and
+   summarize progress in the PR's Slack thread. Move Jira back to **In Progress**
+   while revising, then **In Review** when ready for another review.
+5. **Review.** The reviewer reads the ticket, diff, test evidence and CI results,
+   checks acceptance criteria and records an approval or actionable change requests
+   on GitHub. Authors cannot approve their own PRs. Passing CI does not replace review.
+6. **Merge.** The reviewer merges only when all merge rules below hold. Use a merge
+   commit, delete the branch and update Jira to **Done** once the ticket's acceptance
+   criteria are satisfied. A PR covering only part of a ticket does not complete it.
+   Record the result in Jira; the Slack bot reports the merge in the PR thread.
 
-**2 — Open the PR.** When the work is ready you say `open the PR`.
-The agent runs the checks, writes the short and detailed summary, opens the PR, picks a
-reviewer and moves Jira to **In Review**. The Slack bot starts a thread in #all-fyp-resto:
+Aim for PRs under roughly 400 handwritten lines, excluding generated files. Split
+larger changes where practical and explain why a larger PR is needed.
+
+## 2. Ownership and sources of truth
+
+- **Jira SCRUM:** backlog, ticket ownership, acceptance criteria, dependencies and status.
+  Keep work in Jira rather than opening a parallel GitHub Issues backlog.
+- **GitHub:** implementation, API contracts, ADRs, test evidence and PR reviews.
+- **Slack #all-fyp-resto:** discussion and notifications; record lasting decisions in
+  Jira, a PR or an ADR.
+- **Product baseline:** the September 2026 Product Vision, summarized in
+  [PROJECT_BRIEF.md](../PROJECT_BRIEF.md).
+
+If sources disagree, use approved ADRs, then the Jira ticket, then code and docs,
+then the Product Vision. Raise the discrepancy and record its resolution.
+
+Default areas help with planning; the Jira assignee owns the ticket:
+
+| Person | GitHub | Default area |
+|---|---|---|
+| Ahmad | `Ahmad860187` | API contract + frontend |
+| Sidra | `sidrasmadi` | Architecture + database |
+| Theana | `theanamansour` | Backend |
+| Sleiman | `koumaira` | Integration + testing |
+
+## 3. Two kinds of summary
+
+**Short summary — five lines.** Use the same summary in the PR and Jira comment.
+The Slack bot uses the PR summary for its notification.
 
 ```text
-🟡 PR #20 · SCRUM-36 · Kitchen screen shows only my station  (by @Ahmad)
-What: kitchen screen now filters orders by station
-Why: SCRUM-36 — cooks see only their own items
-Test: 18 tests pass · CI green
-Risk: none known
-Next: @Sleiman please review → Open PR #20
+What: <what changed, one line>
+Why:  <ticket + the reason>
+Test: <checks run and result>
+Risk: <known risks, or "none known">
+Next: <who must do what>
 ```
 
-**3 — A check fails.** The bot replies in the same thread and mentions the author:
+**Detailed summary — the rest of the PR.** Explain changes by area, decisions and
+evidence, exact test commands and results, risks, follow-up work and reviewer focus.
+Include two or three lines about what you learned so teammates can explain the
+change at the defence. Report skipped or unrun checks explicitly.
 
-```text
-🔴 @Ahmad frontend-checks failed in "Application foundation" on PR #20 → Open the log
-```
+## 4. Slack — one channel, kept clean
 
-You say `fix PR #20`; your agent reads the error, fixes it, pushes and replies in the thread.
-When the check passes again the bot replies `🟢 Application foundation is green again`.
+- Use **#all-fyp-resto**, with one thread per PR for its discussion and progress.
+- The Slack bot posts PR opening, failed/recovered checks, review results and
+  merge/closure notifications. It does not review code or approve changes.
+- Reply inside the PR thread. Use top-level messages for team questions, decisions,
+  sprint summaries and blockers that need everyone's attention.
+- Mention only the person who needs to act. Avoid duplicating bot notifications.
+- Keep secrets, tokens and real customer, employee or payment data out of messages,
+  source files, logs and test fixtures. Use synthetic data for development.
 
-**4 — Review.** Sleiman tells his agent `review PR #20` (or `review and merge PR #20`).
+## 5. Merge rules
 
-- Problems → his agent posts the review on GitHub; the bot replies
-  `🟠 @Ahmad changes requested by @Sleiman: …`. Go back to step 3.
-- Good → his agent approves (`👍 approved by @Sleiman`) and, if he asked, merges.
+The reviewer checks all of the following before merging:
 
-**5 — Merged.** The bot replies `✅ Merged by @Sleiman · SCRUM-36`; Sleiman's agent moves the
-ticket to **Done** and deletes the branch. One thread tells the whole story.
+1. All applicable CI checks pass, including `governance-tests`, `jira-pr-policy`,
+   `backend-checks`, `frontend-checks`, `compose-smoke` and `browser-e2e`.
+2. A teammate other than the author has reviewed and approved the current changes.
+3. Review conversations are resolved, the PR is not a draft and it has no conflicts
+   with `main`.
+4. The implementation matches the ticket's acceptance criteria, or the PR clearly
+   identifies the portion it covers and the remaining work.
 
-## 2. What to say to your agent
+Check the live GitHub ruleset when verifying enforcement. Required checks and
+repository settings do not replace the reviewer's responsibility to inspect the
+change. Do not bypass the review process.
+
+## 6. Sprint planning and Jira updates
+
+Before each sprint, the team reviews completed work, capacity, dependencies and
+feedback using [SPRINT_PLANNING.md](SPRINT_PLANNING.md). The Product Owner orders
+the backlog; the team agrees on scope, owners and reviewers before recording the
+plan in Jira. Designate a Product Owner if the role has not been assigned.
+
+During the sprint, ticket owners keep status and blockers current. Discuss changes
+to priority, scope, estimates, sprint contents or another person's assignment with
+the team before updating Jira. If you finish early, agree on the next unassigned,
+unblocked task. Prioritize work that unblocks teammates.
+
+End the sprint with a demo, acceptance review and short retrospective. Publish a
+short Slack summary and a detailed record in `docs/sprints/sprint-N.md`.
+
+## 7. Setup and repository administration
+
+Each teammate follows [SETUP.md](SETUP.md), signs in using their own accounts and
+adds their Slack member ID to [slack-users.json](../../.github/slack-users.json).
+
+The repository administrator maintains the `Protect main` ruleset: block branch
+deletion and force pushes, require a PR and at least one independent approval,
+dismiss stale approvals, require resolved conversations and require the agreed CI
+checks. Keep the bypass list empty. Check current configuration before making changes.
+
+For PR notifications, the administrator configures the FYP Bot with `chat:write`,
+invites it to #all-fyp-resto and sets the GitHub Actions secret `SLACK_BOT_TOKEN`
+and variable `SLACK_CHANNEL_ID` (`C0C9X7961TN`). Never commit the bot token. Without
+configuration the Slack workflow logs that Slack is not configured. Review existing
+GitHub/Jira channel subscriptions to avoid duplicate notifications.
+
+New technologies or architecture changes require a team-approved ADR under the
+[decision protocol](../architecture/DECISION_PROTOCOL.md). Obtain team approval
+before paid services, deployments, new integrations or repository-setting changes.
+Preserve teammates' work and discuss ownership conflicts before proceeding.
+
+## 8. Product constraints
+
+- Keep the kitchen workflow fast, with one-touch actions and clear station/allergen information.
+- Guests order without installing an app or creating an account.
+- Support USD/LBP and Arabic/English; state offline limits explicitly. Full offline
+  kitchen dispatch (H6b) remains deferred until its own approved ADR.
+- Compute money exactly on the server using `Decimal`. Scope restaurant-owned rows
+  by `restaurant_id`.
+- Product AI features must show evidence and require human approval for consequential
+  actions. Do not add employee ranking, unconsented guest profiles or automatic repricing.
+
+## Agent-assisted work
+
+[AGENTS.md](../../AGENTS.md) remains the authoritative agent rulebook and is imported by [CLAUDE.md](../../CLAUDE.md). Follow the agent connection instructions in [SETUP.md](SETUP.md).
+
+The author's agent never approves or merges its own PR. The reviewer's agent may merge only when its human asks and every merge rule above holds. Only humans change priority, scope, estimates, sprint contents or another person's assignment; agents follow [the Jira rules](../../AGENTS.md#jira). Sprint plans stay proposed until the team approves them.
+
+### What to say to your agent
 
 | You say | What happens |
 |---|---|
@@ -56,129 +167,3 @@ ticket to **Done** and deletes the branch. One thread tells the whole story.
 | `status` / `detailed status` | Where the sprint stands: done, in review, blocked, who is on what |
 | `prepare the sprint plan` | A PROPOSED plan for the planning meeting (changes nothing) |
 | `sprint summary` | End-of-sprint report: short for Slack, detailed for the repo |
-
-## 3. Two kinds of summary
-
-**Short summary — 5 lines.** Same text in the PR, the Jira comment and the Slack thread.
-
-```text
-What: <what changed, one line>
-Why:  <ticket + the reason>
-Test: <checks run and result>
-Risk: <known risks, or "none known">
-Next: <who must do what>
-```
-
-**Detailed summary — the rest of the PR.** What changed by area (frontend / backend /
-database / docs), decisions and why, exact test commands and results, risks and
-follow-ups, where the reviewer should look first, and "what I learned" — two or three lines
-so every teammate can explain the change at the defence.
-
-The same two levels exist for the whole project: `status` vs `detailed status`, and the
-sprint summary (short in Slack, detailed in `docs/sprints/sprint-N.md`).
-
-## 4. Slack — one channel, kept clean
-
-- **#all-fyp-resto** is the only channel. Every PR gets **one thread**; everything about that
-  PR goes inside it.
-- The **Slack bot** posts: PR opened (short summary + reviewer), checks failed (@author),
-  checks green again, review result, merged or closed.
-- **Agents** reply only inside the PR thread. Top-level messages are for people: questions,
-  decisions, sprint summaries, and blockers that need the whole team.
-- **Mentions** only for the person who must act.
-- The old GitHub and Jira app notifications are switched off so the channel stays readable
-  (see setup below).
-
-## 5. Merge rules
-
-The author's agent never approves or merges its own PR. The reviewer's agent merges only when
-its human asks **and** all of these are true:
-
-1. All CI checks are green (`governance-tests`, `jira-pr-policy`, `backend-checks`,
-   `frontend-checks`, `compose-smoke`).
-2. Approved by someone other than the author.
-3. No open review threads, not a draft, no conflicts with `main`.
-4. The change matches the ticket's acceptance criteria (or says clearly which part it covers).
-
-GitHub enforces 1–3 through the "Protect main" ruleset, so nobody can push straight to `main`
-or merge an unreviewed PR — not even by accident. The approval is posted from the reviewer's
-account, so the reviewer is still responsible: read at least the short summary before saying
-"merge".
-
-## 6. Choosing what to build and who starts
-
-**Before each sprint — one planning meeting (~30 min).**
-
-1. Someone says `prepare the sprint plan`. The agent proposes a sprint goal, tickets from the
-   Jira backlog in dependency order, suggested owners by area, and a size close to what we
-   finished last sprint. Nothing changes in Jira yet.
-2. The **Product Owner** (one of us; we choose who, fixed or rotating) decides the order.
-3. The team agrees on owners and swaps if needed.
-4. Only then the agent updates Jira: sprint goal, owners, sprint started.
-
-**Default areas** (from Sprint 1; rotate sometimes so everyone knows the whole system):
-
-| Person | Area |
-|---|---|
-| Ahmad | API contract + frontend |
-| Sidra | Architecture + database |
-| Theana | Backend |
-| Sleiman | Integration + testing |
-
-**During the sprint:**
-
-- You only start tickets assigned to you — the agent checks Jira and open PRs first, so two
-  people never build the same thing.
-- Tickets that others are waiting on go first; the agent warns when a ticket is blocked.
-- Finished early? Say `what's next?`.
-- Keep PRs small and merge often; do not save everything for the last night.
-
-**End of sprint:** `sprint summary`, a short demo where each person shows and explains what
-they merged, a 5-minute retrospective (what worked, what to change), then the next planning.
-
-## 7. One-time setup
-
-### Ahmad (repository admin)
-
-**A. Turn branch protection back on** — GitHub → repo **Settings → Rules → Rulesets →
-New ruleset → New branch ruleset**:
-
-- Name `Protect main`, Enforcement **Active**, Target branches → **Include default branch**.
-- ✅ Restrict deletions · ✅ Block force pushes.
-- ✅ Require a pull request before merging → Required approvals **1** → ✅ Dismiss stale
-  approvals when new commits are pushed → ✅ Require conversation resolution before merging.
-- ✅ Require status checks to pass → add `governance-tests`, `jira-pr-policy`,
-  `backend-checks`, `frontend-checks`, `compose-smoke`.
-- Leave the bypass list empty. Save.
-
-**B. Create the Slack bot** (lets GitHub post the PR threads):
-
-1. Go to <https://api.slack.com/apps> → **Create New App → From scratch** → name `FYP Bot`,
-   workspace **FYP--Resto**.
-2. **OAuth & Permissions → Bot Token Scopes** → add `chat:write`.
-3. **Install to Workspace → Allow**, then copy the **Bot User OAuth Token** (`xoxb-…`).
-   Never paste it into a chat, a file or a commit.
-4. In Slack, in #all-fyp-resto: `/invite @FYP Bot`.
-5. GitHub repo → **Settings → Secrets and variables → Actions**:
-   - **Secrets** → New → `SLACK_BOT_TOKEN` = the token.
-   - **Variables** → New → `SLACK_CHANNEL_ID` = `C0C9X7961TN`.
-
-Until these exist the Slack workflow does nothing (it logs "Slack is not configured").
-
-**C. Switch off the old noisy notifications** in #all-fyp-resto:
-
-- GitHub app: `/github unsubscribe Ahmad860187/FYP---AI-Restaurant-Management-System pulls reviews comments workflows`
-- Jira app: `/jira notify`, then remove (or narrow) the #all-fyp-resto subscription.
-
-### Everyone (once)
-
-1. Add your **Slack member ID** to [`.github/slack-users.json`](../../.github/slack-users.json)
-   (Slack → your profile → ⋮ → **Copy member ID**) so the bot can @mention you. Member IDs
-   are not secret. Until then the bot writes your name without a ping.
-2. Tools: Node.js 24, Python 3.13, Docker Desktop (WSL 2 on Windows), GitHub CLI signed in as
-   yourself. Details in [SETUP.md](SETUP.md).
-3. Connect your agent to GitHub, Jira (your own Atlassian account, site
-   `fyp-ai-restaurant-manager`) and Slack (workspace FYP--Resto).
-4. Claude Code loads AGENTS.md automatically. Codex reads AGENTS.md. In ChatGPT on the web,
-   start with: *"Read AGENTS.md and docs/collaboration/WORKFLOW.md from the main branch of
-   the FYP repo and follow them."*
