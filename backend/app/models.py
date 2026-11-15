@@ -582,6 +582,46 @@ class Ingredient(Base):
     )
 
 
+class IngredientCostChange(Base):
+    """Append-only history of an ingredient's unit cost (SCRUM-42).
+
+    Written by ``app.recipes.change_ingredient_cost`` in the same transaction as the
+    new cost, so every price change says what it was, what it became, who and when.
+    The cost is in the ingredient's currency (the restaurant's menu currency).
+    """
+
+    __tablename__ = "ingredient_cost_changes"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    ingredient_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    old_unit_cost: Mapped[Decimal] = mapped_column(UNIT_COST)
+    new_unit_cost: Mapped[Decimal] = mapped_column(UNIT_COST)
+    # NULL when the change is not made by a signed-in staff member (seed, script).
+    changed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    changed_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (
+        # History belongs to the ingredient; an ingredient still used by a recipe
+        # cannot be deleted (recipe_components RESTRICT), so used history stays.
+        ForeignKeyConstraint(
+            ["restaurant_id", "ingredient_id"],
+            ["ingredients.restaurant_id", "ingredients.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(["changed_by"], ["staff_users.id"], ondelete="RESTRICT"),
+        CheckConstraint("old_unit_cost >= 0", name="old_unit_cost_not_negative"),
+        CheckConstraint("new_unit_cost >= 0", name="new_unit_cost_not_negative"),
+        CheckConstraint("old_unit_cost <> new_unit_cost", name="cost_changes"),
+        Index(
+            "ix_ingredient_cost_changes_ingredient_time",
+            "restaurant_id",
+            "ingredient_id",
+            "changed_at",
+        ),
+    )
+
+
 class Recipe(Base):
     """A dish recipe (``menu_item_id`` set) or a sub-recipe such as a sauce.
 
