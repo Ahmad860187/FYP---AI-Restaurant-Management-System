@@ -62,8 +62,12 @@ def set_rate(
 
 
 def payment_hash(order_id: UUID, body: schemas.PaymentCreate) -> str:
+    payload = body.model_dump(mode="json")
+    # Preserve hashes of queued pre-tip payments and accept explicit zero identically.
+    if body.tip == 0:
+        payload.pop("tip", None)
     canonical = json.dumps(
-        {"order_id": str(order_id), **body.model_dump(mode="json")},
+        {"order_id": str(order_id), **payload},
         sort_keys=True,
         separators=(",", ":"),
     )
@@ -75,8 +79,9 @@ def _settle(
 ) -> tuple[Decimal, Decimal]:
     """Return (applied in the bill's currency, change in the tendered currency)."""
 
+    net = body.amount - body.tip
     if body.currency == order_currency:
-        converted = body.amount
+        converted = net
     elif rate is None:
         raise ApiError(
             409,
@@ -84,7 +89,9 @@ def _settle(
             f"Set today's exchange rate before taking {body.currency.value}.",
         )
     else:
-        converted = bills.convert(body.amount, body.currency, order_currency, rate)
+        converted = bills.convert(net, body.currency, order_currency, rate)
+    if net == 0 and body.tip > 0:
+        return Decimal("0"), Decimal("0")
     if converted <= 0:
         raise ApiError(422, "payment_too_small", "This payment is worth less than one cent.")
     if converted <= balance:
@@ -96,7 +103,7 @@ def _settle(
             f"A card payment cannot be more than the {balance} {order_currency} still owed.",
         )
     owed_in_tendered = bills.convert(balance, order_currency, body.currency, rate or Decimal(1))
-    return balance, max(body.amount - owed_in_tendered, Decimal("0"))
+    return balance, max(net - owed_in_tendered, Decimal("0"))
 
 
 def record_payment(
@@ -125,7 +132,7 @@ def record_payment(
                     )
                 return bills.get_bill(session, restaurant_id, order_id), False
             bill = bills.get_bill(session, restaurant_id, order_id)
-            if bill.status == schemas.BillStatus.CLOSED:
+            if bill.status == schemas.BillStatus.CLOSED and body.tip == 0:
                 raise ApiError(409, "bill_closed", "This bill is already settled.")
             rate = bills.current_rate(session, restaurant_id)
             lbp_per_usd = rate.lbp_per_usd if rate else None
@@ -138,6 +145,7 @@ def record_payment(
                     method=body.method.value,
                     currency=body.currency.value,
                     tendered=body.amount,
+                    tip=body.tip,
                     exchange_rate=lbp_per_usd if body.currency != order.currency else None,
                     applied=applied,
                     change_given=change,

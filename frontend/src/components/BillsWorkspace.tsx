@@ -335,6 +335,13 @@ export function BillsWorkspace() {
                     <td>
                       {t(`payments.${payment.method}`)} ·{' '}
                       {money(payment.tendered, language)}
+                      {payment.tip && payment.tip.amount !== '0.00' && (
+                        <small>
+                          {t('tips.inPayment', {
+                            amount: money(payment.tip, language),
+                          })}
+                        </small>
+                      )}
                       {payment.exchange_rate &&
                         ' · ' +
                           t('payments.rate', {
@@ -349,6 +356,12 @@ export function BillsWorkspace() {
                     <td>−{money(payment.applied, language)}</td>
                   </tr>
                 ))}
+                {bill.tip_total && bill.tip_total.amount !== '0.00' && (
+                  <tr className="bills-tip-total">
+                    <td>{t('tips.total')}</td>
+                    <td>{money(bill.tip_total, language)}</td>
+                  </tr>
+                )}
                 <tr className="bills-total">
                   <td>{t('bills.owed')}</td>
                   <td>
@@ -379,7 +392,7 @@ export function BillsWorkspace() {
               </button>
             </div>
             <Receipt bill={bill} />
-            {canPay && bill.status === 'open' && (
+            {canPay && (
               <PaymentPanel
                 key={bill.order_id}
                 bill={bill}

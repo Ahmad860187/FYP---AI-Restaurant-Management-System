@@ -31,7 +31,8 @@ export const giveDiscount = (
     undefined,
     { 'Idempotency-Key': idempotencyKey },
   )
-export type PaymentBody = S['PaymentCreate']
+// The server defaults omitted tips to zero (including legacy queued requests).
+export type PaymentBody = Omit<S['PaymentCreate'], 'tip'> & { tip?: string }
 export type ExchangeRate = S['ExchangeRateView']
 // One key per payment attempt, reused on retry, so a retry never charges twice.
 export const takePayment = (

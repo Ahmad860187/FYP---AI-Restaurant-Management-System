@@ -70,6 +70,11 @@ test('server failure is visible even when the browser reports online', async ({
   let failed = false
   await page.route('**/api/v1/**', async (route) => {
     if (failed) await route.abort('connectionrefused')
+    else if (route.request().url().includes('/staff/'))
+      await route.fulfill({
+        status: 401,
+        json: { code: 'authentication_required', message: 'Sign in.' },
+      })
     else await route.fulfill({ json: menu })
   })
   await page.goto('/#/menu')

@@ -31,6 +31,7 @@ export function PaymentPanel({ bill, onRecorded }: Props) {
     unconfirmed?.body.currency ?? bill.balance.currency,
   )
   const [amount, setAmount] = useState(unconfirmed?.body.amount ?? '')
+  const [tip, setTip] = useState(unconfirmed?.body.tip ?? '')
   // Still on the wire when the cashier comes back to the bill: wait for that request.
   // Looked up once, so an answer that lands before the effect below runs is not missed.
   const [inFlight] = useState(() => runningAttempt<Bill>(scope))
@@ -48,18 +49,21 @@ export function PaymentPanel({ bill, onRecorded }: Props) {
   /** Clear the draft and put the updated bill and its notice on screen. */
   function recorded(updated: Bill) {
     setAmount('')
+    setTip('')
     const last = updated.payments[updated.payments.length - 1]
     onRecorded(
       updated,
-      updated.status === 'closed'
-        ? last && last.change.amount !== '0.00'
-          ? t('payments.settledWithChange', {
-              change: money(last.change, language),
-            })
-          : t('payments.settled')
-        : t('payments.recorded', {
-            balance: money(updated.balance, language),
-          }),
+      bill.status === 'closed'
+        ? t('tips.recorded')
+        : updated.status === 'closed'
+          ? last && last.change.amount !== '0.00'
+            ? t('payments.settledWithChange', {
+                change: money(last.change, language),
+              })
+            : t('payments.settled')
+          : t('payments.recorded', {
+              balance: money(updated.balance, language),
+            }),
     )
   }
   function failed(e: unknown) {
@@ -112,7 +116,14 @@ export function PaymentPanel({ bill, onRecorded }: Props) {
       recorded(
         await sendAttempt<PaymentBody, Bill>(
           scope,
-          unconfirmed?.body ?? { method, currency, amount: amount.trim() },
+          unconfirmed?.body ?? {
+            method,
+            currency,
+            amount: amount.trim(),
+            ...(tip.trim() && !/^0*(\.0*)?$/.test(tip.trim())
+              ? { tip: tip.trim() }
+              : {}),
+          },
           (body, key) => takePayment(bill.order_id, body, key),
         ),
       )
@@ -125,7 +136,9 @@ export function PaymentPanel({ bill, onRecorded }: Props) {
 
   return (
     <fieldset className="bills-payment-panel" disabled={saving}>
-      <legend>{t('payments.take')}</legend>
+      <legend>
+        {t(bill.status === 'closed' ? 'tips.add' : 'payments.take')}
+      </legend>
       {unconfirmed && !saving && (
         <p className="bills-error" role="alert">
           {t('payments.unconfirmed')}
@@ -161,6 +174,7 @@ export function PaymentPanel({ bill, onRecorded }: Props) {
               onClick={() => {
                 setCurrency(value)
                 setAmount('')
+                setTip('')
               }}
             >
               {value}
@@ -184,23 +198,59 @@ export function PaymentPanel({ bill, onRecorded }: Props) {
               onChange={(event) => setAmount(event.target.value)}
             />
           </label>
-          {owed && (
-            <button onClick={() => setAmount(owed.amount)}>
+          {owed && bill.status === 'open' && (
+            <button
+              onClick={() => {
+                const value = tip.trim() || '0'
+                if (!/^\d+(\.\d{1,2})?$/.test(value)) {
+                  setError(t('tips.invalid'))
+                  return
+                }
+                const [whole, fraction = ''] = value.split('.')
+                const tipCents =
+                  BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0'))
+                const [owedWhole, owedFraction] = owed.amount.split('.')
+                const total =
+                  BigInt(owedWhole) * 100n + BigInt(owedFraction) + tipCents
+                setAmount(
+                  `${total / 100n}.${(total % 100n).toString().padStart(2, '0')}`,
+                )
+              }}
+            >
               {t('payments.exact', { amount: money(owed, language) })}
             </button>
           )}
         </div>
+        <label className="payment-tip-field">
+          {t('tips.amount', { currency })}
+          <input
+            inputMode="decimal"
+            value={tip}
+            placeholder="0.00"
+            onChange={(event) => {
+              const value = event.target.value
+              setTip(value)
+              if (bill.status === 'closed') setAmount(value)
+            }}
+          />
+        </label>
+        <p className="bills-hint">{t('tips.included')}</p>
       </fieldset>
       <button
         className="primary-button"
-        disabled={!unconfirmed && !amount.trim()}
+        disabled={
+          !unconfirmed &&
+          (!amount.trim() ||
+            (bill.status === 'closed' &&
+              (!tip.trim() || /^0*(\.0*)?$/.test(tip.trim()))))
+        }
         onClick={() => void record()}
       >
         {saving
           ? t('bills.saving')
           : unconfirmed
             ? t('payments.retry')
-            : t('payments.record')}
+            : t(bill.status === 'closed' ? 'tips.add' : 'payments.record')}
       </button>
       {error && (
         <p className="bills-error" role="alert">

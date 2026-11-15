@@ -7,6 +7,11 @@ import { Root } from './Root'
 import './i18n'
 import { getRoute, tableFromRoute } from './routing'
 import './styles.css'
+import './theme.css'
+import './workspace.css'
+import { initializeTheme } from './theme'
+
+initializeTheme()
 
 // A guest who scanned a table code needs the menu first (SCRUM-54).
 if (tableFromRoute(getRoute()) !== null) requestMenuEarly()

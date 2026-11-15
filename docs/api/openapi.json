@@ -2792,7 +2792,18 @@
           },
           "paid": {
             "$ref": "#/components/schemas/Money",
-            "description": "Sum of payments applied to the bill."
+            "description": "Sum of payments applied to the bill, excluding tips."
+          },
+          "tip_total": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tips in bill currency, converted at each payment snapshot rate. Excluded from bill total and balance."
           },
           "balance": {
             "$ref": "#/components/schemas/Money",
@@ -4003,7 +4014,18 @@
           },
           "tendered": {
             "$ref": "#/components/schemas/Money",
-            "description": "What the guest handed over."
+            "description": "What the guest handed over, including any tip."
+          },
+          "tip": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Explicit tip in the tendered currency; separate from sales."
           },
           "exchange_rate": {
             "anyOf": [
@@ -4070,7 +4092,17 @@
             "type": "string",
             "pattern": "^\\d{1,12}\\.\\d{2}$",
             "title": "Amount",
-            "description": "Amount handed over, in `currency`. Cash above the balance gets change.",
+            "description": "Total received or charged, including the explicit tip, in currency.",
+            "examples": [
+              "12.50"
+            ]
+          },
+          "tip": {
+            "type": "string",
+            "pattern": "^\\d{1,12}\\.\\d{2}$",
+            "title": "Tip",
+            "description": "Voluntary tip included in amount, in the tendered currency. Never inferred from overpayment.",
+            "default": "0.00",
             "examples": [
               "12.50"
             ]

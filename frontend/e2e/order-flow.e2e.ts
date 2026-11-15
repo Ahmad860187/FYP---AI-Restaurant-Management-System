@@ -58,11 +58,15 @@ test('a dine-in order placed from the menu reaches the kitchen stations', async 
 
   const order =
     await test.step('review shows both lines, then place the order', async () => {
-      const review = page.getByRole('dialog', { name: 'One last look.' })
+      const review = page.getByRole('dialog', {
+        name: 'Review order',
+        exact: true,
+      })
       const reviewLine = (name: string) =>
         review.getByRole('listitem').filter({ hasText: name })
-      await expect(review).toContainText(`Dine in · Table ${TABLE}`)
-      await expect(reviewLine(HUMMUS)).toContainText('1 ×')
+      await expect(review).toContainText('Dine in')
+      await expect(review).toContainText(`Table ${TABLE}`)
+      await expect(reviewLine(HUMMUS)).toContainText('1 \u00d7')
       await expect(reviewLine(CHICKEN)).toContainText(NOTE)
       const placed = page.waitForResponse(
         (response) =>
@@ -75,12 +79,12 @@ test('a dine-in order placed from the menu reaches the kitchen stations', async 
       return (await response.json()) as Order
     })
 
-  await test.step('the receipt shows the server’s number and total', async () => {
+  await test.step('the receipt shows the saved order number and total', async () => {
     // The test never computes money: it shows what the server returned.
     const receipt = page
       .getByRole('status')
       .filter({ hasText: `Order #${order.display_number} saved` })
-    await expect(receipt).toContainText('2 lines')
+    await expect(receipt).toContainText('2 items')
     await expect(receipt).toContainText(
       `${order.total.currency} ${order.total.amount}`,
     )

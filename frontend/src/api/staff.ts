@@ -52,9 +52,11 @@ export async function signIn(login: string, password: string) {
     password,
   })
   csrf = session.csrf_token
+  window.dispatchEvent(new Event('staff-session-changed'))
   return session
 }
 export async function signOut() {
   await staffRequest('/staff/session', 'DELETE')
   csrf = ''
+  window.dispatchEvent(new Event('staff-session-changed'))
 }

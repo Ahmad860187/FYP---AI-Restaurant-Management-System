@@ -100,6 +100,7 @@ def _payments(session: Session, restaurant_id: UUID, order_id: UUID) -> list[bil
             id=payment.id,
             method=payment.method,
             tendered=Money(amount=payment.tendered, currency=payment.currency),
+            tip=Money(amount=payment.tip, currency=payment.currency),
             exchange_rate=payment.exchange_rate,
             applied=Money(amount=payment.applied, currency=payment.order_currency),
             change=Money(amount=payment.change_given, currency=payment.currency),
@@ -135,6 +136,17 @@ def get_bill(session: Session, restaurant_id: UUID, order_id: UUID) -> bills.Bil
         total=Money(amount=order.total.amount - discount_total, currency=currency),
         payments=payments,
         paid=Money(amount=paid, currency=currency),
+        tip_total=Money(
+            amount=sum(
+                (
+                    convert(p.tip.amount, p.tip.currency, currency, p.exchange_rate or Decimal(1))
+                    for p in payments
+                    if p.tip is not None
+                ),
+                Decimal("0"),
+            ),
+            currency=currency,
+        ),
         balance=Money(amount=balance, currency=currency),
         status=_status(balance),
         exchange_rate=(

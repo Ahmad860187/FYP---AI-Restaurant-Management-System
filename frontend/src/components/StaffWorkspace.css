@@ -3,8 +3,8 @@
   gap: 24px;
 }
 .staff-card {
-  background: var(--surface, #fffefa);
-  border: 1px solid #dce2d2;
+  background: var(--surface, var(--tone-fffefa));
+  border: 1px solid var(--tone-dce2d2);
   border-radius: 16px;
   padding: 24px;
 }
@@ -23,9 +23,9 @@
 .staff-card input:not([type='checkbox']),
 .staff-card select {
   padding: 12px;
-  border: 1px solid #cbd4c4;
+  border: 1px solid var(--tone-cbd4c4);
   border-radius: 7px;
-  background: #fff;
+  background: var(--tone-fff);
   font: inherit;
   min-width: 0;
 }
@@ -34,7 +34,7 @@
   cursor: pointer;
   padding: 10px 16px;
   border-radius: 7px;
-  border: 1px solid #b8c5b1;
+  border: 1px solid var(--tone-b8c5b1);
   font: inherit;
 }
 .staff-card button:disabled {
@@ -53,7 +53,7 @@
   gap: 20px;
 }
 .staff-role-grid fieldset {
-  border: 1px solid #dce2d2;
+  border: 1px solid var(--tone-dce2d2);
   border-radius: 9px;
   padding: 18px;
 }
@@ -68,7 +68,7 @@
 }
 .staff-card .staff-member {
   padding: 16px 0;
-  border-bottom: 1px solid #dce2d2;
+  border-bottom: 1px solid var(--tone-dce2d2);
 }
 .staff-table-scroll {
   overflow-x: auto;
@@ -81,8 +81,8 @@
 .staff-card th,
 .staff-card td {
   padding: 12px;
-  border-bottom: 1px solid #dce2d2;
+  border-bottom: 1px solid var(--tone-dce2d2);
 }
 .staff-workspace [role='alert'] {
-  color: #9a3027;
+  color: var(--tone-9a3027);
 }

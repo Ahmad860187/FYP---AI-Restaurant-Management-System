@@ -47,6 +47,12 @@ export function Receipt({ bill }: { bill: Bill }) {
             <tr key={payment.id}>
               <td>
                 {t(`payments.${payment.method}`)} · {amount(payment.tendered)}
+                {payment.tip && payment.tip.amount !== '0.00' && (
+                  <>
+                    <br />
+                    {t('tips.inPayment', { amount: amount(payment.tip) })}
+                  </>
+                )}
                 {payment.exchange_rate && (
                   <>
                     <br />
@@ -65,6 +71,12 @@ export function Receipt({ bill }: { bill: Bill }) {
               <td>{amount(payment.applied)}</td>
             </tr>
           ))}
+          {bill.tip_total && bill.tip_total.amount !== '0.00' && (
+            <tr>
+              <td>{t('tips.total')}</td>
+              <td>{amount(bill.tip_total)}</td>
+            </tr>
+          )}
           <tr>
             <td>{t('receipt.balance')}</td>
             <td>{amount(bill.balance)}</td>

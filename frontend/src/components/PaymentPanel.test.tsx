@@ -239,3 +239,63 @@ test('a refused payment is settled, so a corrected one gets a new key', async ()
     'key-2',
   ])
 })
+
+test('explicit tip survives an uncertain retry with the original total and key', async () => {
+  const updated = { ...bill([cardPayment]), tip_total: usd('5.00') }
+  api.takePayment
+    .mockRejectedValueOnce(new TypeError('Network failed'))
+    .mockResolvedValueOnce(updated)
+  render(<PaymentPanel bill={bill()} onRecorded={vi.fn()} />)
+  fireEvent.change(screen.getByLabelText('Tip included (USD)'), {
+    target: { value: '5.00' },
+  })
+  fireEvent.change(screen.getByLabelText('Amount handed over (USD)'), {
+    target: { value: '25.00' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
+  await screen.findByRole('button', { name: 'Retry payment' })
+  fireEvent.click(screen.getByRole('button', { name: 'Retry payment' }))
+  await vi.waitFor(() => expect(api.takePayment).toHaveBeenCalledTimes(2))
+  expect(api.takePayment.mock.calls[0]).toEqual([
+    'order-9',
+    { method: 'cash', currency: 'USD', amount: '25.00', tip: '5.00' },
+    'key-1',
+  ])
+  expect(api.takePayment.mock.calls[1]).toEqual(api.takePayment.mock.calls[0])
+})
+
+test('a settled bill accepts an explicit tip without requiring a new bill payment', async () => {
+  const settled = bill([cardPayment, cashPayment])
+  api.takePayment.mockResolvedValue({ ...settled, tip_total: usd('3.00') })
+  const onRecorded = vi.fn()
+  render(<PaymentPanel bill={settled} onRecorded={onRecorded} />)
+  expect(screen.getByRole('button', { name: 'Record tip' })).toBeDisabled()
+  fireEvent.change(screen.getByLabelText('Tip included (USD)'), {
+    target: { value: '3.00' },
+  })
+  expect(screen.getByLabelText('Amount handed over (USD)')).toHaveValue('3.00')
+  fireEvent.click(screen.getByRole('button', { name: 'Record tip' }))
+  await vi.waitFor(() => expect(onRecorded).toHaveBeenCalledTimes(1))
+  expect(api.takePayment.mock.calls[0][1]).toEqual({
+    method: 'cash',
+    currency: 'USD',
+    amount: '3.00',
+    tip: '3.00',
+  })
+})
+
+test('exact payment includes the explicit tip using decimal-safe arithmetic', () => {
+  render(<PaymentPanel bill={bill()} onRecorded={vi.fn()} />)
+  fireEvent.change(screen.getByLabelText('Tip included (USD)'), {
+    target: { value: '2.35' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: /Exact/ }))
+  expect(screen.getByLabelText('Amount handed over (USD)')).toHaveValue('35.35')
+})
+
+test('receipt displays tips separately from the bill balance', () => {
+  const tipped = { ...cardPayment, tip: usd('2.00') }
+  render(<Receipt bill={{ ...bill([tipped]), tip_total: usd('2.00') }} />)
+  expect(screen.getByText('Tips (separate from bill)')).toBeInTheDocument()
+  expect(screen.getByText(/Includes tip:/)).toBeInTheDocument()
+})

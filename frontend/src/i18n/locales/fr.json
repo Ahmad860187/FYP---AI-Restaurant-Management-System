@@ -1,4 +1,12 @@
 {
+  "account": {
+    "checking": "Vérification",
+    "openStaff": "Connexion équipe",
+    "staff": "Équipe",
+    "unavailable": "Session indisponible",
+    "signedOut": "Non connecté",
+    "signedIn": "Connecté en tant que"
+  },
   "app": {
     "skipToWorkspace": "Aller à l’espace de travail",
     "home": "Accueil Mise",
@@ -30,17 +38,17 @@
   "status": {
     "unavailable": "Menu indisponible",
     "connecting": "Connexion…",
-    "connected": "Démo connectée",
+    "connected": "En ligne",
     "synthetic": "· Données fictives"
   },
   "heading": {
-    "notFound": "Un peu hors carte.",
-    "kitchen": "Une cuisine plus sereine.",
-    "newOrder": "Tout commence ici.",
-    "menu": "Bonne cuisine. Excellent service.",
+    "notFound": "Page introuvable",
+    "kitchen": "Écran cuisine",
+    "newOrder": "Nouvelle commande",
+    "menu": "Menu",
     "kitchenIntro": "Un espace dédié à chaque poste. Bientôt disponible.",
     "serviceIntro": "Choisissez dans le menu de démonstration et passez une commande dans la base de développement.",
-    "bills": "Chaque addition, réglée avec justesse.",
+    "bills": "Notes et paiements",
     "billsIntro": "Les additions du jour, les remises et ce que doit chaque table."
   },
   "notFound": {
@@ -60,10 +68,10 @@
     "explore": "Découvrir le menu"
   },
   "menu": {
-    "title": "Le menu",
+    "title": "Menu",
     "intro": "Une sélection fraîche du restaurant de démonstration.",
     "search": "Rechercher dans le menu",
-    "searchPlaceholder": "Trouver un plat…",
+    "searchPlaceholder": "Rechercher un plat…",
     "categories": "Catégories du menu",
     "otherCategory": "Autres",
     "allDishes": "Tous les plats",
@@ -72,7 +80,7 @@
     "retry": "Recharger le menu",
     "soldOut": "Épuisé",
     "contains": "Contient : {{list}}",
-    "noAllergens": "Aucun allergène indiqué dans la démo",
+    "noAllergens": "Aucun allergène indiqué",
     "add": "Ajouter {{name}}",
     "noResults": "Aucun plat trouvé",
     "noResultsHint": "Essayez un autre nom ou une autre catégorie.",
@@ -89,9 +97,9 @@
     "table": "Table",
     "takeawayOrder": "Commande à emporter",
     "demoService": "Service de démo",
-    "emptyTitle": "Un bon repas commence ici.",
-    "emptyLine1": "Choisissez quelque chose dans le menu.",
-    "emptyLine2": "Nous gardons tous les détails ensemble.",
+    "emptyTitle": "Aucun article",
+    "emptyLine1": "Sélectionnez des plats pour commencer.",
+    "emptyLine2": "",
     "each": "{{price}} l’unité",
     "decrease": "Diminuer {{label}}",
     "increase": "Augmenter {{label}}",
@@ -110,7 +118,7 @@
     "remove": "Retirer {{label}}",
     "items": "Articles",
     "subtotal": "Sous-total",
-    "estimate": "Estimé d’après le menu actuel · Le serveur confirme le total",
+    "estimate": "Total confirmé à la validation.",
     "review": "Vérifier la commande",
     "savedOnConfirm": "La commande n’est enregistrée qu’après confirmation, à l’étape suivante.",
     "viewOrder_one": "Voir la commande · {{count}} article",
@@ -123,9 +131,9 @@
     "needTable": "Indiquez une table avant de passer cette commande sur place.",
     "savedAnnouncement": "Commande {{number}} enregistrée.",
     "saved": "Commande n° {{number}} enregistrée",
-    "savedLines_one": "{{count}} ligne · {{total}} · enregistrée dans la base de démo",
+    "savedLines_one": "{{count}} article · {{total}}",
     "savedLines_many": "{{count}} lignes · {{total}} · enregistrée dans la base de démo",
-    "savedLines_other": "{{count}} lignes · {{total}} · enregistrée dans la base de démo",
+    "savedLines_other": "{{count}} articles · {{total}}",
     "dismiss": "Fermer",
     "partlyUnavailable": "Une partie de cette commande ne peut pas être préparée pour le moment.",
     "noLongerAvailable": "{{name}} n’est plus disponible.",
@@ -136,11 +144,11 @@
   "review": {
     "eyebrow": "VÉRIFIEZ VOTRE COMMANDE",
     "close": "Fermer la vérification",
-    "title": "Un dernier coup d’œil.",
+    "title": "Vérifier la commande",
     "dineInTable": "Sur place · Table {{table}}",
     "estimatedSubtotal": "Sous-total estimé",
     "allergy": "Allergie : {{allergens}}",
-    "notice": "Confirmer enregistre une vraie commande dans la base de développement fictive. Aucun paiement n’est demandé.",
+    "notice": "Envoyer cette commande en cuisine. Le paiement est séparé.",
     "notConfirmed": "Commande non confirmée",
     "saving": "Enregistrement…",
     "place": "Passer la commande",
@@ -187,7 +195,7 @@
   },
   "staff": {
     "nav": "Accès du personnel",
-    "heading": "Votre équipe, en harmonie.",
+    "heading": "Équipe et accès",
     "intro": "Gérez les accès du personnel de votre restaurant.",
     "signInHeading": "Connexion du personnel",
     "signInIntro": "Utilisez le compte fourni par le propriétaire du restaurant.",
@@ -360,5 +368,20 @@
     "uncertain": "Connexion perdue. Cette action n’est pas confirmée et peut avoir atteint le serveur. Vérifiez son résultat avant de réessayer.",
     "orderRequired": "Cette commande nécessite une connexion. Aucune requête envoyée. Réessayez après reconnexion ou enregistrez-la sur cet appareil pour un envoi automatique.",
     "orderUncertain": "La commande a peut-être atteint le serveur. Réessayez sans la modifier ou enregistrez-la sur cet appareil ; la même clé évite les doublons."
+  },
+  "theme": {
+    "label": "Apparence",
+    "light": "Clair",
+    "dark": "Sombre",
+    "system": "Système"
+  },
+  "tips": {
+    "add": "Enregistrer le pourboire",
+    "amount": "Pourboire inclus ({{currency}})",
+    "included": "Le montant reçu inclut le pourboire. Le surplus en espèces est rendu sauf si un pourboire est indiqué.",
+    "total": "Pourboires (hors addition)",
+    "inPayment": "Dont pourboire : {{amount}}",
+    "recorded": "Pourboire enregistré. L’addition reste réglée.",
+    "invalid": "Saisissez un pourboire avec deux décimales au maximum."
   }
 }
