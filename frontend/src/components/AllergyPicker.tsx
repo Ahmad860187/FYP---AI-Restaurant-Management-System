@@ -1,10 +1,6 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import {
-  allergenLabel,
-  MAX_ALLERGEN_LABEL_LENGTH,
-  MAX_ALLERGEN_REQUIREMENTS,
-} from '../domain/menu'
+import { allergenLabel, MAX_ALLERGEN_REQUIREMENTS } from '../domain/menu'
 import { Icon } from './Icon'
 
 interface Props {
@@ -40,7 +36,9 @@ export function AllergyPicker({
   onCommitDraft,
 }: Props) {
   const { t } = useTranslation()
-  const [open, setOpen] = useState(false)
+  // Mounting with typed text (e.g. back from another screen) really opens the panel,
+  // so clearing the text to retype it never collapses it mid-edit.
+  const [open, setOpen] = useState(() => allergenLabel(draft) !== '')
   const panel = useId()
   const isSelected = (allergen: string) =>
     selected.some((other) => other.toLowerCase() === allergen.toLowerCase())
@@ -76,8 +74,14 @@ export function AllergyPicker({
         aria-expanded={expanded}
         aria-controls={panel}
         onClick={() => {
-          if (expanded && pending) onCommitDraft()
-          setOpen(!expanded)
+          if (!expanded) {
+            setOpen(true)
+            return
+          }
+          // A typed allergy that cannot fit stays in view with the limit message.
+          if (stuck) return
+          if (pending) onCommitDraft()
+          setOpen(false)
         }}
       >
         <Icon name={expanded ? 'minus' : 'plus'} size={12} />
@@ -113,7 +117,6 @@ export function AllergyPicker({
             <input
               aria-label={t('order.allergyOther')}
               placeholder={t('order.allergyOther')}
-              maxLength={MAX_ALLERGEN_LABEL_LENGTH}
               value={draft}
               data-stuck={stuck || undefined}
               onChange={(event) => onDraftChange(event.target.value)}

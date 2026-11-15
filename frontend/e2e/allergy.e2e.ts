@@ -30,12 +30,29 @@ test('typed and tapped guest allergies reach the kitchen ticket in one tap each'
     await expect(chip).toHaveAttribute('aria-pressed', 'true')
   })
 
+  await test.step('a typed allergy survives leaving the screen and can be retyped', async () => {
+    await other.fill('Kiwi')
+    await page.evaluate(() => {
+      window.location.hash = '/kitchen'
+    })
+    await page.evaluate(() => {
+      window.location.hash = '/orders/new'
+    })
+    await expect(other).toHaveValue('Kiwi')
+    // Clear it key by key, as a waiter would, then type the right one.
+    await other.click()
+    await page.keyboard.press('ControlOrMeta+A')
+    await page.keyboard.press('Backspace')
+    await expect(other).toHaveValue('')
+    await page.keyboard.type('Mango')
+    await expect(other).toHaveValue('Mango')
+  })
+
   const placed =
     await test.step('an allergy typed but not added goes to review on the first tap', async () => {
-      await other.fill('Kiwi')
       await order.getByRole('button', { name: 'Review order' }).click()
       const review = page.getByRole('dialog', { name: 'One last look.' })
-      await expect(review).toContainText('Allergy: Sesame, Kiwi')
+      await expect(review).toContainText('Allergy: Sesame, Mango')
       const response = page.waitForResponse(
         (r) =>
           r.request().method() === 'POST' &&
@@ -47,7 +64,7 @@ test('typed and tapped guest allergies reach the kitchen ticket in one tap each'
       return (await saved.json()) as Order
     })
   expect(placed.lines.map((line) => line.allergen_requirements)).toEqual([
-    ['Sesame', 'Kiwi'],
+    ['Sesame', 'Mango'],
   ])
 
   await test.step('the station queue carries the stated allergies', async () => {
@@ -77,6 +94,6 @@ test('typed and tapped guest allergies reach the kitchen ticket in one tap each'
           stated.push(line.allergen_requirements ?? [])
       }
     }
-    expect(stated).toEqual([['Sesame', 'Kiwi']])
+    expect(stated).toEqual([['Sesame', 'Mango']])
   })
 })

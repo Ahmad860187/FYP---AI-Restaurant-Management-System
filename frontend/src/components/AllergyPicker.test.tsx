@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { useState } from 'react'
 import { afterEach, expect, test, vi } from 'vitest'
+import { allergenLabel } from '../domain/menu'
 import { AllergyPicker } from './AllergyPicker'
 
 afterEach(cleanup)
@@ -47,4 +49,72 @@ test('leaving the field never adds the typed allergy by itself', () => {
   const props = picker('Kiwi')
   fireEvent.blur(screen.getByLabelText('Other allergy'))
   expect(props.onCommitDraft).not.toHaveBeenCalled()
+})
+
+/** The picker with real state, as App wires it to the order line. */
+function Line({
+  initialDraft,
+  initialSelected = [],
+}: {
+  initialDraft: string
+  initialSelected?: string[]
+}) {
+  const [draft, setDraft] = useState(initialDraft)
+  const [selected, setSelected] = useState(initialSelected)
+  return (
+    <AllergyPicker
+      label="Hummus & warm pita"
+      selected={selected}
+      choices={['Milk', 'Sesame']}
+      draft={draft}
+      onToggle={(allergen) =>
+        setSelected((list) =>
+          list.includes(allergen)
+            ? list.filter((a) => a !== allergen)
+            : [...list, allergen],
+        )
+      }
+      onDraftChange={setDraft}
+      onCommitDraft={() => {
+        if (selected.length >= 14) return
+        setSelected((list) => [...list, allergenLabel(draft)])
+        setDraft('')
+      }}
+    />
+  )
+}
+
+test('back on the screen, clearing the typed allergy to retype it keeps the panel open', () => {
+  render(<Line initialDraft="Kiwi" />)
+  const field = screen.getByLabelText('Other allergy')
+  fireEvent.change(field, { target: { value: '' } })
+  expect(screen.getByLabelText('Other allergy')).toBe(field)
+  expect(screen.getByRole('button', { name: 'Guest allergy' })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  )
+  fireEvent.change(field, { target: { value: 'Mango' } })
+  fireEvent.submit(field)
+  // Adding keeps the panel and the field, ready for the next allergy.
+  expect(
+    screen.getByRole('button', { name: 'Remove Mango allergy' }),
+  ).toBeVisible()
+  expect(screen.getByLabelText('Other allergy')).toHaveValue('')
+})
+
+test('a typed allergy that cannot fit keeps its panel open', () => {
+  const full = Array.from({ length: 14 }, (_, i) => 'Allergen ' + i)
+  render(<Line initialDraft="Mustard" initialSelected={full} />)
+  const toggle = screen.getByRole('button', { name: 'Guest allergy' })
+  fireEvent.click(toggle)
+  expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  expect(screen.getByLabelText('Other allergy')).toHaveValue('Mustard')
+  expect(screen.getByRole('alert')).toHaveTextContent('at most 14 allergies')
+})
+
+test('the field takes a 30-emoji allergy, which the server counts as 30 characters', () => {
+  render(<Line initialDraft="" />)
+  fireEvent.click(screen.getByRole('button', { name: 'Guest allergy' }))
+  const field = screen.getByLabelText('Other allergy')
+  expect(field).not.toHaveAttribute('maxlength')
 })
