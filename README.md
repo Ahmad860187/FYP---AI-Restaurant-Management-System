@@ -159,7 +159,8 @@ Ordering from the phone is SCRUM-55; generating and printing the codes is not bu
 the whole system on one computer in the restaurant, so order capture and kitchen dispatch
 continue on the local network when the internet is down. Setup, device certificates and
 limits: [deploy/restaurant](deploy/restaurant/README.md). CI job `restaurant-offline` proves
-it with the internet cut. Printing and cash during an outage (SCRUM-112) are not covered.
+the server side with the internet cut; real staff devices are not tested yet. Staff devices
+only: guests' phones, and printing and cash during an outage (SCRUM-112), are not covered.
 
 ## Verify changes
 

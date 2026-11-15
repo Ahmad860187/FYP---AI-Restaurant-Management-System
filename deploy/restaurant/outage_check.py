@@ -156,7 +156,7 @@ def kitchen_receives(sockets: dict, order: dict, cookie: str) -> None:
                 )
                 if order["id"] not in {entry["order_id"] for entry in queue["tickets"]}:
                     fail("the station queue does not list the order")
-                print("PASS the station queue lists the order (REST, after reconnect)")
+                print("PASS the station queue lists the order (REST)")
                 return
     fail("no kitchen station received the order within 15 seconds")
 

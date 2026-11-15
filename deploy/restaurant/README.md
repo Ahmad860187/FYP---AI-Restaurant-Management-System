@@ -3,13 +3,20 @@
 SCRUM-111 · [ADR-0003](../../docs/architecture/ADR-0003-in-restaurant-server.md) (**Proposed**:
 do not install this in a real restaurant until the team accepts the ADR).
 
-One small computer in the restaurant runs the whole system: database, API and app. Tablets,
-phones and the kitchen screens open it over the restaurant's Wi-Fi. When the internet goes
-down, nothing they use needs it, so **taking orders and sending them to the kitchen carry on**.
+One small computer in the restaurant runs the whole system: database, API and app. Staff
+tablets, phones and the kitchen screens open it over the restaurant's Wi-Fi. When the
+internet goes down, nothing they use needs it, so **taking orders and sending them to the
+kitchen carry on**.
 
-What this does **not** cover yet: printing and cash during an outage (SCRUM-112), a copy of
-the data in the cloud, backups and remote access for the owner. Actions that need a single
-global state (card authorisation, loyalty) must be refused while offline (CF-10).
+What this does **not** cover yet:
+- **Guests' phones.** A guest cannot trust the restaurant's private certificate, and on
+  mobile data cannot reach a local address. The guest menu and guest ordering (SCRUM-54,
+  SCRUM-55) need an internet-facing site, not decided yet. During an outage guests order
+  through staff.
+- Printing and cash during an outage (SCRUM-112), a copy of the data in the cloud,
+  off-site backups and remote access for the owner.
+- Actions that need a single global state (card authorisation, loyalty) must be refused
+  while offline (CF-10).
 
 ## What you need
 
@@ -17,6 +24,13 @@ global state (card authorisation, loyalty) must be refused while offline (CF-10)
   wired to the restaurant's router. A small UPS keeps it running through short power cuts.
 - A fixed local address for it: reserve one in the router (DHCP reservation), e.g. `192.168.1.20`.
 - The internet once, to download the images during installation and for updates.
+- **A nightly backup, before the restaurant relies on it.** This computer holds the only copy
+  of orders and payments. Schedule a dump to a second disk or a USB drive with the host's
+  scheduler (cron, Task Scheduler), keep several days, and try a restore once:
+
+  ```bash
+  docker compose exec -T db pg_dump -U restaurant_app -d restaurant -Fc > /mnt/backup/restaurant-$(date +%F).dump
+  ```
 
 ## Install
 
@@ -56,17 +70,24 @@ Install `restaurant-root.crt` as a trusted **CA certificate** on every device:
 - **macOS:** add it to the System keychain in Keychain Access and set it to Always Trust.
 
 Then open `https://192.168.1.20` (your address) and add the app to the home screen.
+On Android, when the phone says the Wi-Fi has no internet, choose to stay connected;
+otherwise it may switch to mobile data and lose the restaurant's server.
 Keep the `caddy-data` volume: deleting it creates a new authority that every device must trust again.
 
 ## Check that an outage does not stop service
 
-CI runs `restaurant-offline` on every pull request. It starts this stack on a Docker network with
-no route to the internet (`compose.outage.yml`), proves the internet is unreachable, then signs
-in, opens every station screen over `wss://`, places an order and checks that the kitchen
-receives it live and lists it (`outage_check.py`).
+CI runs `restaurant-offline` on every pull request and proves the **server side**. It starts
+this stack on a Docker network with no route to the internet (`compose.outage.yml`), proves the
+internet is unreachable, then signs in, opens every station screen over `wss://`, places an
+order and checks that the kitchen receives it live and lists it (`outage_check.py`, a script,
+not a browser).
 
-In the restaurant: unplug the router's internet cable, place an order on a tablet and watch it
-appear on the station screen.
+The browser side is covered by unit tests and a browser test (`frontend/e2e/offline.e2e.ts`).
+When the browser reports offline but the server still answers, the banner clears and orders
+go through.
+
+Not tested yet on real phones. Before a real install, on each kind of staff device: unplug
+the router's internet cable, place an order and watch it appear on the station screen.
 
 ## Good to know
 
