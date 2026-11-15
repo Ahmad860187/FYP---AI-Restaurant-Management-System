@@ -1,4 +1,12 @@
 {
+  "account": {
+    "checking": "جارٍ التحقق",
+    "openStaff": "دخول الموظفين",
+    "staff": "موظف",
+    "unavailable": "الجلسة غير متاحة",
+    "signedOut": "لم تسجل الدخول",
+    "signedIn": "تم تسجيل الدخول باسم"
+  },
   "app": {
     "skipToWorkspace": "انتقل إلى مساحة العمل",
     "home": "الصفحة الرئيسية لـ Mise",

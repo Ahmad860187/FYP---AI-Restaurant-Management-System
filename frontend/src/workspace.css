@@ -1,4 +1,57 @@
 /* Operational workspace: warm light surfaces, restrained sage in dark mode. */
+.sidebar-account {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--paper);
+  text-decoration: none;
+}
+.sidebar-account:hover {
+  background: var(--tone-f0f3e9);
+}
+.sidebar-account-avatar {
+  display: grid;
+  place-items: center;
+  flex: 0 0 32px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--border);
+  color: var(--green);
+  font-size: 16px;
+  font-weight: 700;
+}
+.sidebar-account-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+.sidebar-account-copy small,
+.sidebar-account-copy > span {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.sidebar-account-copy strong {
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 850px) {
+  .sidebar {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .sidebar-account {
+    margin-top: 0;
+    margin-inline-start: auto;
+    padding: 8px 12px;
+  }
+}
 :root {
   --serif: 'Trebuchet MS', 'Segoe UI', Arial, sans-serif;
   --accent: #244e3e;
@@ -20,8 +73,8 @@ h3 {
   font-family: 'Trebuchet MS', 'Segoe UI', Arial, sans-serif;
 }
 .sidebar {
-  width: 178px;
-  padding: 26px 14px;
+  width: 230px;
+  padding: 26px 18px;
   background: var(--paper);
 }
 .brand {
@@ -278,7 +331,7 @@ h3 {
 }
 @media (max-width: 1100px) {
   .sidebar {
-    width: 154px;
+    width: 200px;
     padding-inline: 10px;
   }
   .service-layout {

@@ -1,4 +1,12 @@
 {
+  "account": {
+    "checking": "Vérification",
+    "openStaff": "Connexion équipe",
+    "staff": "Équipe",
+    "unavailable": "Session indisponible",
+    "signedOut": "Non connecté",
+    "signedIn": "Connecté en tant que"
+  },
   "app": {
     "skipToWorkspace": "Aller à l’espace de travail",
     "home": "Accueil Mise",

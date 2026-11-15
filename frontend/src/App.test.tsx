@@ -12,6 +12,9 @@ import { readOutbox } from './offline/outbox'
 import i18next from './i18n'
 import { connectionFetch, requireConnection } from './connectivity'
 
+// Ordering tests mock only menu/order HTTP; session behavior has its own suite.
+vi.mock('./components/SidebarAccount', () => ({ SidebarAccount: () => null }))
+
 const restaurantId = 'c8fc168c-b516-5055-8a32-7ab06d0332f6'
 const hummusId = '2f12f8e7-2abf-5d2e-94e3-0acc4706e513'
 const mezzeId = '962ccc88-39cb-52ff-957f-983fefa5fc35'

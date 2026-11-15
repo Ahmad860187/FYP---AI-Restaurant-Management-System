@@ -1,0 +1,81 @@
+import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { ApiFailure } from '../api/restaurant'
+import { restoreSession, staffRequest, tenantPath } from '../api/staff'
+import { Icon } from './Icon'
+
+export function SidebarAccount() {
+  const { t } = useTranslation()
+  const [account, setAccount] = useState<{
+    login: string
+    owner: boolean
+  } | null>(null)
+  const [status, setStatus] = useState<
+    'checking' | 'signedIn' | 'signedOut' | 'unavailable'
+  >('checking')
+  useEffect(() => {
+    let version = 0
+    async function refresh() {
+      const request = ++version
+      try {
+        const session = await restoreSession()
+        const access = await staffRequest<{ owner: boolean }>(
+          tenantPath + '/staff/access',
+        )
+        if (request !== version) return
+        setAccount({ login: session.login, owner: access.owner })
+        setStatus('signedIn')
+      } catch (error) {
+        if (request !== version) return
+        setAccount(null)
+        setStatus(
+          error instanceof ApiFailure && error.status === 401
+            ? 'signedOut'
+            : 'unavailable',
+        )
+      }
+    }
+    void refresh()
+    const update = () => {
+      void refresh()
+    }
+    window.addEventListener('staff-session-changed', update)
+    window.addEventListener('hashchange', update)
+    window.addEventListener('focus', update)
+    return () => {
+      version++
+      window.removeEventListener('staff-session-changed', update)
+      window.removeEventListener('hashchange', update)
+      window.removeEventListener('focus', update)
+    }
+  }, [])
+  return (
+    <a className="sidebar-account" href="#/staff">
+      <span className="sidebar-account-avatar" aria-hidden="true">
+        {account ? (
+          account.login.slice(0, 1).toUpperCase()
+        ) : (
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.6"
+          >
+            <circle cx="12" cy="8" r="3.5" />
+            <path d="M5 21v-2a7 7 0 0 1 14 0v2" />
+          </svg>
+        )}
+      </span>
+      <span className="sidebar-account-copy">
+        <small>{t(`account.${status}`)}</small>
+        <strong>{account?.login ?? t('account.openStaff')}</strong>
+        {account && (
+          <span>{account.owner ? t('staff.owner') : t('account.staff')}</span>
+        )}
+      </span>
+      <Icon name="chevron" size={14} />
+    </a>
+  )
+}

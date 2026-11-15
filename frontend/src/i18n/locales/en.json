@@ -1,4 +1,12 @@
 {
+  "account": {
+    "checking": "Checking session",
+    "openStaff": "Staff sign in",
+    "staff": "Staff",
+    "unavailable": "Session unavailable",
+    "signedOut": "Not signed in",
+    "signedIn": "Signed in as"
+  },
   "app": {
     "skipToWorkspace": "Skip to workspace",
     "home": "Mise home",

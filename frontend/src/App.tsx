@@ -1,4 +1,5 @@
 import { ThemePicker } from './components/ThemePicker'
+import { SidebarAccount } from './components/SidebarAccount'
 import {
   lazy,
   Suspense,
@@ -338,6 +339,7 @@ function App() {
             <span>{t('staff.nav')}</span>
           </a>
         </nav>
+        <SidebarAccount />
       </aside>
       <div className="main-shell">
         <header className="topbar">
