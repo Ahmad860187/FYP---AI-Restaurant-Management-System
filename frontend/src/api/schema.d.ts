@@ -399,10 +399,69 @@ export interface paths {
          *     - 422 `discount_reason_unknown`: not one of the restaurant's active reasons.
          *     - 422 `discount_too_small`: a percentage that rounds to 0.00 on this bill.
          *     - 409 `discount_exceeds_total`: more than the guest still owes.
+         *     - 409 `bill_closed`: the bill is already settled.
          *     - 409 `idempotency_key_reused`: same key, different body or order.
          *     - 404 `restaurant_not_found` or `order_not_found`.
          */
         post: operations["give_discount_api_v1_restaurants__restaurant_id__orders__order_id__discounts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/exchange-rate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the current LBP-per-USD rate
+         * @description 404 `restaurant_not_found` or `exchange_rate_not_set`.
+         */
+        get: operations["get_exchange_rate_api_v1_restaurants__restaurant_id__exchange_rate_get"];
+        /**
+         * Set the LBP-per-USD rate
+         * @description New payments use the new rate; past payments keep the rate stored on them.
+         *
+         *     Setting the current value again changes nothing. 404 `restaurant_not_found`.
+         */
+        put: operations["set_exchange_rate_api_v1_restaurants__restaurant_id__exchange_rate_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/orders/{order_id}/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take a payment in cash or card, in USD or LBP
+         * @description Returns the bill with its new balance; the bill closes only at zero.
+         *
+         *     A payment in the bill's other currency is converted at the current rate (half up to
+         *     the cent) and stores that rate. Cash above the balance settles the bill and records
+         *     the change in the tendered currency.
+         *
+         *     - 201: recorded. 200: replay of the same key and body.
+         *     - 409 `bill_closed`: nothing is owed.
+         *     - 409 `payment_exceeds_balance`: a card payment above the balance.
+         *     - 409 `exchange_rate_not_set`: other-currency payment before a rate is set.
+         *     - 409 `idempotency_key_reused`: same key, different body or order.
+         *     - 422 `payment_too_small`: worth less than one cent in the bill's currency.
+         *     - 404 `restaurant_not_found` or `order_not_found`.
+         */
+        post: operations["take_payment_api_v1_restaurants__restaurant_id__orders__order_id__payments_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -467,7 +526,7 @@ export interface components {
         };
         /**
          * Bill
-         * @description An order's lines, discounts and what the guest owes.
+         * @description An order's lines, discounts, payments and what the guest still owes.
          */
         Bill: {
             /**
@@ -493,6 +552,17 @@ export interface components {
             discount_total: components["schemas"]["Money"];
             /** @description Subtotal minus discounts: what the guest owes. */
             total: components["schemas"]["Money"];
+            /** Payments */
+            payments: components["schemas"]["Payment"][];
+            /** @description Sum of payments applied to the bill. */
+            paid: components["schemas"]["Money"];
+            /** @description Total minus paid: what is still owed. */
+            balance: components["schemas"]["Money"];
+            status: components["schemas"]["BillStatus"];
+            /** @description The restaurant's current rate, if one is set. */
+            exchange_rate?: components["schemas"]["ExchangeRateView"] | null;
+            /** @description The balance at the current rate in the other currency, for quoting. */
+            balance_in_other_currency?: components["schemas"]["Money"] | null;
             /**
              * Created At
              * Format: date-time
@@ -501,6 +571,12 @@ export interface components {
              */
             created_at: string;
         };
+        /**
+         * BillStatus
+         * @description `closed` only when nothing is owed: the bill closes at exactly zero.
+         * @enum {string}
+         */
+        BillStatus: "open" | "closed";
         /**
          * BillSummary
          * @description One of today's bills in the cashier's list.
@@ -521,6 +597,8 @@ export interface components {
             /** Table Label */
             table_label?: string | null;
             total: components["schemas"]["Money"];
+            balance: components["schemas"]["Money"];
+            status: components["schemas"]["BillStatus"];
             /**
              * Created At
              * Format: date-time
@@ -685,6 +763,31 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** ExchangeRateUpdate */
+        ExchangeRateUpdate: {
+            /**
+             * Lbp Per Usd
+             * @description Lebanese pounds for one US dollar, as an exact decimal string.
+             * @example 89500
+             */
+            lbp_per_usd: string;
+        };
+        /** ExchangeRateView */
+        ExchangeRateView: {
+            /**
+             * Lbp Per Usd
+             * @description Lebanese pounds for one US dollar, as an exact decimal string.
+             * @example 89500
+             */
+            lbp_per_usd: string;
+            /**
+             * Valid From
+             * Format: date-time
+             * @description RFC 3339 timestamp in UTC, always ending in Z.
+             * @example 2026-10-18T12:00:00Z
+             */
+            valid_from: string;
         };
         /** Grants */
         Grants: {
@@ -1014,6 +1117,58 @@ export interface components {
             /** New Password */
             new_password: string;
         };
+        /** Payment */
+        Payment: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            method: components["schemas"]["PaymentMethod"];
+            /** @description What the guest handed over. */
+            tendered: components["schemas"]["Money"];
+            /**
+             * Exchange Rate
+             * @description LBP per USD used for this payment; set when it was in the other currency.
+             */
+            exchange_rate?: string | null;
+            /** @description What the bill was credited, in the bill's currency. */
+            applied: components["schemas"]["Money"];
+            /** @description Cash handed back, in the tendered currency. */
+            change: components["schemas"]["Money"];
+            /**
+             * Recorded By
+             * @description Login of the staff member who took the payment.
+             */
+            recorded_by: string;
+            /**
+             * Created At
+             * Format: date-time
+             * @description RFC 3339 timestamp in UTC, always ending in Z.
+             * @example 2026-10-18T12:00:00Z
+             */
+            created_at: string;
+        };
+        /**
+         * PaymentCreate
+         * @description What the guest hands over. The server converts it and applies it to the bill.
+         */
+        PaymentCreate: {
+            method: components["schemas"]["PaymentMethod"];
+            /** @description Currency handed over; may differ from the bill's. */
+            currency: components["schemas"]["Currency"];
+            /**
+             * Amount
+             * @description Amount handed over, in `currency`. Cash above the balance gets change.
+             * @example 12.50
+             */
+            amount: string;
+        };
+        /**
+         * PaymentMethod
+         * @enum {string}
+         */
+        PaymentMethod: "cash" | "card";
         /** PriceChange */
         PriceChange: {
             /** Amount */
@@ -2856,6 +3011,237 @@ export interface operations {
         };
         responses: {
             /** @description Replay: this Idempotency-Key already gave this discount. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bill"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bill"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_exchange_rate_api_v1_restaurants__restaurant_id__exchange_rate_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeRateView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_exchange_rate_api_v1_restaurants__restaurant_id__exchange_rate_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExchangeRateUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExchangeRateView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    take_payment_api_v1_restaurants__restaurant_id__orders__order_id__payments_post: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated UUID, one per payment attempt, reused for every retry. The same key and body return the bill instead of charging twice. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                restaurant_id: string;
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentCreate"];
+            };
+        };
+        responses: {
+            /** @description Replay: this Idempotency-Key already recorded this payment. */
             200: {
                 headers: {
                     [name: string]: unknown;

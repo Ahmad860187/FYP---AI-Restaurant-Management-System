@@ -22,6 +22,9 @@ the dish's recipe, so its cost and allergen effect are computed by ``app.modifie
 Discounts (SCRUM-24): a discount on an order always carries one of the restaurant's
 configured reasons, picked when it is given. Discounts are append-only, like orders.
 
+Payments (SCRUM-22): a bill is settled by cash or card payments in USD or LBP. A
+payment in the other currency stores the LBP-per-USD rate it used. Append-only.
+
 The Alembic migrations in ``alembic/versions`` are the source of truth for the
 database; ``tests/test_schema.py`` fails if these models drift from it.
 """
@@ -79,6 +82,9 @@ STOCK_MOVEMENT_KINDS = ("sale", "delivery", "adjustment")
 # Discounts (SCRUM-24): a percentage of the order subtotal or a fixed amount.
 DISCOUNT_KINDS = ("percent", "amount")
 MAX_DISCOUNT_REASON_LENGTH = 60
+# Payments (SCRUM-22). Exchange rates are LBP per 1 USD, the way Lebanese tills quote them.
+PAYMENT_METHODS = ("cash", "card")
+EXCHANGE_RATE = Numeric(14, 4, asdecimal=True)
 
 DEFAULT_TIMEZONE = "Asia/Beirut"
 # The business day for display numbers rolls over at 04:00 restaurant-local time.
@@ -1014,4 +1020,91 @@ class OrderDiscount(Base):
         CheckConstraint("btrim(reason_label) <> ''", name="reason_label_not_blank"),
         CheckConstraint("request_hash ~ '^[0-9a-f]{64}$'", name="request_hash_sha256_hex"),
         Index("ix_order_discounts_order_id", "order_id"),
+    )
+
+
+class ExchangeRate(Base):
+    """The restaurant's LBP-per-USD rate. Rows are closed (``valid_to``), never updated in place,
+    so every payment's stored rate can be traced to when it was set and by whom."""
+
+    __tablename__ = "exchange_rates"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    lbp_per_usd: Mapped[Decimal] = mapped_column(EXCHANGE_RATE)
+    valid_from: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    valid_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # NULL only for seeded rates; staff changes always record who set the rate.
+    set_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    created_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (
+        ForeignKeyConstraint(["restaurant_id"], ["restaurants.id"], ondelete="RESTRICT"),
+        ForeignKeyConstraint(["set_by"], ["staff_users.id"], ondelete="RESTRICT"),
+        UniqueConstraint("restaurant_id", "id"),
+        CheckConstraint("lbp_per_usd > 0", name="rate_positive"),
+        CheckConstraint("valid_to IS NULL OR valid_to > valid_from", name="valid_range"),
+        # At most one current rate per restaurant.
+        Index(
+            "uq_exchange_rates_current",
+            "restaurant_id",
+            unique=True,
+            postgresql_where=text("valid_to IS NULL"),
+        ),
+    )
+
+
+class Payment(Base):
+    """One payment toward an order's bill (US-002a).
+
+    ``tendered`` is what the guest handed over, in ``currency``. ``applied`` is what the
+    bill was credited, in the order's currency. When the two currencies differ,
+    ``exchange_rate`` (LBP per USD) is the rate used, so the receipt can print it.
+    ``change_given`` is cash handed back, in ``currency``; card payments never overpay.
+    """
+
+    __tablename__ = "payments"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    order_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    order_currency: Mapped[str] = mapped_column(String(3))
+    method: Mapped[str] = mapped_column(String(10))
+    currency: Mapped[str] = mapped_column(String(3))
+    tendered: Mapped[Decimal] = mapped_column(MONEY)
+    exchange_rate: Mapped[Decimal | None] = mapped_column(EXCHANGE_RATE)
+    applied: Mapped[Decimal] = mapped_column(MONEY)
+    change_given: Mapped[Decimal] = mapped_column(MONEY, server_default=text("0"))
+    recorded_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    # Client-generated per payment attempt; a retry with the same key must not duplicate.
+    idempotency_key: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    request_hash: Mapped[str] = mapped_column(String(64))
+    created_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (
+        # Also pins order_currency to the order's real currency.
+        ForeignKeyConstraint(
+            ["restaurant_id", "order_id", "order_currency"],
+            ["orders.restaurant_id", "orders.id", "orders.currency"],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(["recorded_by"], ["staff_users.id"], ondelete="RESTRICT"),
+        UniqueConstraint("restaurant_id", "id"),
+        UniqueConstraint("restaurant_id", "idempotency_key"),
+        CheckConstraint(_in("method", PAYMENT_METHODS), name="method_known"),
+        CheckConstraint(_in("currency", SUPPORTED_CURRENCIES), name="currency_supported"),
+        CheckConstraint(
+            _in("order_currency", SUPPORTED_CURRENCIES), name="order_currency_supported"
+        ),
+        CheckConstraint("tendered > 0", name="tendered_positive"),
+        CheckConstraint("applied > 0", name="applied_positive"),
+        CheckConstraint("change_given >= 0", name="change_not_negative"),
+        CheckConstraint("method = 'cash' OR change_given = 0", name="change_only_for_cash"),
+        CheckConstraint(
+            "(currency = order_currency AND exchange_rate IS NULL)"
+            " OR (currency <> order_currency AND exchange_rate IS NOT NULL AND exchange_rate > 0)",
+            name="exchange_rate_matches_currency",
+        ),
+        CheckConstraint("request_hash ~ '^[0-9a-f]{64}$'", name="request_hash_sha256_hex"),
+        Index("ix_payments_order_id", "order_id"),
     )

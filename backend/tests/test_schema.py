@@ -31,6 +31,7 @@ from app.db import check_connection
 from app.models import (
     Base,
     DiscountReason,
+    ExchangeRate,
     KitchenStation,
     MenuCategory,
     MenuCategoryTranslation,
@@ -70,6 +71,8 @@ EXPECTED_TABLES = {
     "stock_processed_order_lines",
     "discount_reasons",
     "order_discounts",
+    "exchange_rates",
+    "payments",
 }
 R = seed_module.RESTAURANT_ID
 sid = seed_module.seed_id
@@ -193,6 +196,7 @@ def _counts(session: Session) -> dict[str, int]:
         OrderItem,
         OrderItemStatusEvent,
         DiscountReason,
+        ExchangeRate,
     ]
     return {m.__tablename__: session.scalar(select(func.count()).select_from(m)) for m in models}
 
@@ -215,6 +219,7 @@ def test_seed_loads_sample_data_and_is_idempotent(seeded: Session):
         "order_items": len(seed_module.SAMPLE_LINES),
         "order_item_status_events": sum(len(s) for *_, s in seed_module.SAMPLE_LINES),
         "discount_reasons": len(seed_module.DISCOUNT_REASONS),
+        "exchange_rates": 1,
     }
 
     seed_module.seed(seeded)

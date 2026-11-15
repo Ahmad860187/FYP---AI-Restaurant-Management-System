@@ -31,3 +31,22 @@ export const giveDiscount = (
     undefined,
     { 'Idempotency-Key': idempotencyKey },
   )
+export type PaymentBody = S['PaymentCreate']
+export type ExchangeRate = S['ExchangeRateView']
+// One key per payment attempt, reused on retry, so a retry never charges twice.
+export const takePayment = (
+  order: string,
+  body: PaymentBody,
+  idempotencyKey: string,
+) =>
+  staffRequest<Bill>(
+    tenantPath + `/orders/${order}/payments`,
+    'POST',
+    body,
+    undefined,
+    { 'Idempotency-Key': idempotencyKey },
+  )
+export const setExchangeRate = (lbpPerUsd: string) =>
+  staffRequest<ExchangeRate>(tenantPath + '/exchange-rate', 'PUT', {
+    lbp_per_usd: lbpPerUsd,
+  })
