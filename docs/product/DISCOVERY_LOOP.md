@@ -13,7 +13,7 @@ Find a defensible entry market and valuable first product, not build every possi
 5. Choose one narrow end-to-end pilot with a measurable outcome and explicit non-goals; obtain team/advisor signoff.
 6. Build a minimal vertical slice and test with realistic/synthetic data first, then authorized pilots.
 7. Measure task completion, operator time/effort, accuracy, reliability, retention/feedback, willingness to adopt/pay and total costs. Record negative findings.
-8. Iterate; modify scope through Jira and ADRs with human approval rather than agent-driven scope creep.
+8. Iterate; modify scope through Jira and ADRs with team approval; record scope changes and their supporting evidence.
 
 ## Evidence levels
 
@@ -24,7 +24,7 @@ Find a defensible entry market and valuable first product, not build every possi
 
 Use dated records and avoid attributing hypothetical outcomes to actual restaurants.
 
-## Safety / human authority
+## Product safeguards
 
 No autonomous repricing, employee scores, unconsented customer profiling, unapproved disputes or externally published promotions. Financial and service recommendations cite evidence and report uncertainty. Pilots require approval for personal data and external integrations.
 

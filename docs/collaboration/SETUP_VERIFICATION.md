@@ -1,5 +1,7 @@
 # Setup verification — October 17, 2026
 
+> Historical record, 17 Oct 2026. Verify current settings and access before relying on these observations.
+
 Task: [SCRUM-134](https://fyp-ai-restaurant-manager.atlassian.net/browse/SCRUM-134). These are dated observations from the repository owner's authorized setup session. Recheck live sources before relying on them. This record grants no additional permissions and does not approve architecture or workflow proposals.
 
 ## Repository and local setup

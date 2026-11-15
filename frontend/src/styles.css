@@ -1562,3 +1562,41 @@ html:lang(ar) body * {
     padding: 4px 8px;
   }
 }
+/* Offline outbox (SCRUM-114) */
+.secondary-button {
+  width: 100%;
+  margin-top: 10px;
+  padding: 12px 16px;
+  border: 1px solid #b8c5b1;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.outbox-status {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.outbox-status p {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #fbf3df;
+  border: 1px solid #ecd9a6;
+  color: #5e4a14;
+}
+.outbox-status p[role='alert'] {
+  background: #fbe9e5;
+  border-color: #efc3b8;
+  color: #7c2b1a;
+}
+.outbox-status button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}

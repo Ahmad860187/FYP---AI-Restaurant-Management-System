@@ -3,15 +3,17 @@
 Append-only ``stock_movements`` per ingredient, in its base unit; on-hand stock is
 the sum. A ``sale`` row records what one order line used (recipe components through
 sub-recipes, with the line's modifiers), written once per order line and ingredient
-by app/stock.py in the order's transaction. Written to match app/models.py;
-tests/test_schema.py checks they stay equal.
+by app/stock.py in the order's transaction. ``stock_processed_order_lines`` marks
+every order line whose deduction is done, including lines that used nothing, so a
+retry never deducts a past sale against a changed recipe. Written to match
+app/models.py; tests/test_schema.py checks they stay equal.
 
-Numbered 0009 because SCRUM-42 (0007) and SCRUM-38 (0008) are open at the same time;
-whichever merges later points its ``down_revision`` at the one merged before it.
+0011-0013 are open in other PRs and also revise main's head (0010); whichever merges
+later points its ``down_revision`` at the one merged before it.
 
-Revision ID: 0009
-Revises: 0006
-Create Date: 2026-11-11 14:00:00
+Revision ID: 0014
+Revises: 0010
+Create Date: 2026-11-15 12:00:00
 """
 
 from collections.abc import Sequence
@@ -20,8 +22,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "0009"
-down_revision: str | None = "0006"
+revision: str = "0014"
+down_revision: str | None = "0010"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -82,9 +84,30 @@ def upgrade() -> None:
         ["restaurant_id", "ingredient_id"],
         unique=False,
     )
+    op.create_table(
+        "stock_processed_order_lines",
+        sa.Column("restaurant_id", sa.UUID(), nullable=False),
+        sa.Column("order_item_id", sa.UUID(), nullable=False),
+        sa.Column(
+            "created_at",
+            sa.DateTime(timezone=True),
+            server_default=sa.text("now()"),
+            nullable=False,
+        ),
+        sa.ForeignKeyConstraint(
+            ["restaurant_id", "order_item_id"],
+            ["order_items.restaurant_id", "order_items.id"],
+            name=op.f("fk_stock_processed_order_lines_restaurant_id_order_items"),
+            ondelete="RESTRICT",
+        ),
+        sa.PrimaryKeyConstraint(
+            "restaurant_id", "order_item_id", name=op.f("pk_stock_processed_order_lines")
+        ),
+    )
 
 
 def downgrade() -> None:
+    op.drop_table("stock_processed_order_lines")
     op.drop_index("ix_stock_movements_ingredient", table_name="stock_movements")
     op.drop_index(
         "uq_stock_movements_sale",

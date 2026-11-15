@@ -64,7 +64,7 @@ recipe after changing an ingredient's allergens. Menu items without a recipe kee
 hand-entered labels; past orders keep their snapshot. Labels are matched exactly as entered
 (`Sesame` ≠ `sesame`) and never inferred by AI.
 
-## Stock depletion (SCRUM-44, migration `0009`)
+## Stock depletion (SCRUM-44, migration `0014`)
 
 `stock_movements` is an append-only ledger per ingredient in its base unit; on-hand stock is the
 sum (`app/stock.py: stock_on_hand`). Kinds: `sale` (negative, linked to an order line),
@@ -74,10 +74,14 @@ AC4 mapping: `create_order` calls `record_sale` inside the order's transaction. 
 line, one dish uses its recipe's components divided by the recipe's yield, through sub-recipes and
 their yields, times the line quantity; chosen modifiers drop a removed component of the dish's own
 recipe or add their per-dish quantity. One `sale` row per line and ingredient, rounded half up to
-0.001 of the base unit, with a unique index so a line is never deducted twice.
+0.001 of the base unit, with a unique index so a line is never deducted twice. Every processed
+line also gets a `stock_processed_order_lines` row (`restaurant_id`, `order_item_id`), even when it
+used nothing (no recipe, an empty or fully removed recipe, usage rounding to zero), so a retry
+skips it and never deducts a past sale against a recipe changed since.
 
 Stock never blocks a sale: levels may go negative, and a failed deduction is rolled back to a
-savepoint and logged while the order is still saved. A dish with no recipe deducts nothing. Order
+savepoint and logged (any error, including quantities too large to round) while the order is
+still saved. A dish with no recipe deducts nothing. Order
 lines do not record chosen modifiers yet (contract follow-up), so live orders pass none until
 then; `deplete_stock_for_order` already accepts them.
 

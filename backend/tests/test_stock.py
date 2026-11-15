@@ -16,12 +16,20 @@ import uuid
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import Connection, delete, insert, select
+from sqlalchemy import Connection, delete, func, insert, select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from app import stock
-from app.models import Ingredient, Modifier, Recipe, RecipeComponent, StockMovement
+from app.models import (
+    Ingredient,
+    Modifier,
+    OrderItem,
+    Recipe,
+    RecipeComponent,
+    StockMovement,
+    StockProcessedOrderLine,
+)
 from app.modifiers import add_modifier_effect
 from app.recipes import RecipeError, add_component
 from app.stock import deplete_stock_for_order, record_sale, record_stock_change, stock_on_hand
@@ -120,6 +128,44 @@ def test_an_order_is_deducted_only_once(session: Session, kitchen):
     assert len(_sales(session, CHICKEN_LINE)) == 4
 
 
+def _processed(session: Session) -> set[uuid.UUID]:
+    return set(session.scalars(select(StockProcessedOrderLine.order_item_id)))
+
+
+def test_every_line_is_marked_even_when_it_used_nothing(session: Session, kitchen):
+    used = deplete_stock_for_order(session, R, ORDER)
+
+    # Hummus and lemonade have no recipe: no sale rows, but still marked as processed.
+    assert set(used) == {CHICKEN_LINE}
+    assert LEMONADE_LINE in _processed(session)
+    assert len(_processed(session)) == 3
+
+
+@pytest.mark.parametrize("outcome", ["no recipe", "empty recipe", "rounds to zero"])
+def test_a_line_that_used_nothing_is_not_deducted_after_its_recipe_changes(
+    session: Session, outcome
+):
+    lemon = recipes._ingredient(session, "Lemon juice", "ml", "0.010000")
+    if outcome != "no recipe":
+        jug = recipes._recipe(session, "Lemonade jug", "10", "piece", menu_item_id=LEMONADE_ITEM)
+        if outcome == "rounds to zero":  # 0.001 ml / 10 glasses x 2 sold = 0.0002 -> 0.000
+            add_component(session, R, jug, ingredient_id=lemon, quantity=Decimal("0.001"),
+                          unit="ml")  # fmt: skip
+    deplete_stock_for_order(session, R, ORDER)
+    assert _sales(session, LEMONADE_LINE) == {}
+    assert LEMONADE_LINE in _processed(session)
+
+    # The recipe changes after the sale; a retry must not deduct the old sale with it.
+    session.execute(delete(RecipeComponent).where(RecipeComponent.ingredient_id == lemon))
+    session.execute(delete(Recipe).where(Recipe.menu_item_id == LEMONADE_ITEM))
+    jug = recipes._recipe(session, "New jug", "1", "piece", menu_item_id=LEMONADE_ITEM)
+    add_component(session, R, jug, ingredient_id=lemon, quantity=Decimal(100), unit="ml")
+    session.expire_all()
+
+    assert deplete_stock_for_order(session, R, ORDER) == {}
+    assert _sales(session, LEMONADE_LINE) == {}
+
+
 @pytest.mark.parametrize("problem", ["other dish", "not in recipe", "unknown"])
 def test_wrong_modifiers_are_refused_and_nothing_is_deducted(session: Session, kitchen, problem):
     if problem == "other dish":
@@ -150,6 +196,7 @@ def test_failed_deduction_never_fails_the_sale(session: Session, kitchen, monkey
         record_sale(session, R, ORDER)
 
     assert _sales(session, CHICKEN_LINE) == {}
+    assert _processed(session) == set()  # a retry may still deduct it
     assert "Stock was not deducted" in caplog.text
     # The surrounding transaction is still usable.
     assert session.get(Recipe, kitchen["plate"]) is not None
@@ -263,3 +310,55 @@ def test_order_is_saved_even_when_stock_cannot_be_deducted(api, hummus_recipe, m
 
     assert ordering_api.post(client).status_code == 201
     assert _chickpeas_used(engine, chickpeas) is None
+
+
+@pytest.fixture
+def overflowing_recipe(api):
+    """A dish whose stock usage is ~1e87 g: too large to round, so the deduction fails."""
+    _, engine = api
+    huge, tiny = Decimal("999999999.999"), Decimal("0.001")
+    with Session(engine) as session, session.begin():
+        chickpeas = Ingredient(
+            restaurant_id=R, name="Chickpeas", base_unit="g", unit_cost=Decimal("0.004"),
+            currency="USD",
+        )  # fmt: skip
+        session.add(chickpeas)
+        session.flush()
+        recipe_ids = []
+        part = {"ingredient_id": chickpeas.id}
+        for level in range(8):  # seven sub-recipe edges below the dish
+            dish = level == 7
+            recipe = Recipe(
+                restaurant_id=R, name="Hummus" if dish else f"Base {level}",
+                yield_quantity=Decimal(1) if dish else tiny, yield_unit="piece" if dish else "g",
+                menu_item_id=HUMMUS_ITEM if dish else None,
+            )  # fmt: skip
+            session.add(recipe)
+            session.flush()
+            add_component(session, R, recipe.id, quantity=huge, unit="g", **part)
+            recipe_ids.append(recipe.id)
+            part = {"sub_recipe_id": recipe.id}
+        chickpeas_id = chickpeas.id
+    yield chickpeas_id
+    with Session(engine) as session, session.begin():  # leave no committed rows behind
+        for recipe_id in reversed(recipe_ids):
+            session.execute(delete(RecipeComponent).where(RecipeComponent.recipe_id == recipe_id))
+            session.execute(delete(Recipe).where(Recipe.id == recipe_id))
+        session.execute(delete(Ingredient).where(Ingredient.id == chickpeas_id))
+
+
+def test_order_is_saved_even_when_usage_is_too_large_to_round(api, overflowing_recipe, caplog):
+    client, engine = api
+
+    with caplog.at_level(logging.WARNING, logger="app.stock"):
+        response = ordering_api.post(client)
+
+    assert response.status_code == 201
+    assert "Stock was not deducted" in caplog.text
+    with Session(engine) as session:
+        order_id = uuid.UUID(response.json()["id"])
+        line_ids = list(session.scalars(select(OrderItem.id).where(OrderItem.order_id == order_id)))
+        assert line_ids  # the order and its lines were committed
+        for model in (StockMovement, StockProcessedOrderLine):
+            rows = select(func.count()).select_from(model).where(model.order_item_id.in_(line_ids))
+            assert session.scalar(rows) == 0

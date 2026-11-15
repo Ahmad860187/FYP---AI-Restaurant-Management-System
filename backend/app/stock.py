@@ -13,7 +13,10 @@ Rules:
   deduction itself fails, ``record_sale`` undoes only the stock rows and logs it;
   the order is still saved.
 * A dish with no recipe deducts nothing: what it uses is not known.
-* Each order line is deducted once (a unique index), so a retry cannot double count.
+* Each order line is deducted once: a ``stock_processed_order_lines`` marker is written
+  for every processed line, even one that used nothing (no recipe, an empty or fully
+  removed recipe, usage rounding to zero), so a retry cannot double count or deduct a
+  past sale against a recipe changed since. A unique index also guards the sale rows.
 * Quantities are exact ``Decimal``, rounded half up to a thousandth of a base unit
   (0.001 g) per line and ingredient.
 
@@ -28,7 +31,6 @@ from collections.abc import Iterable, Mapping
 from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import func, select
-from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -38,6 +40,7 @@ from app.models import (
     OrderItem,
     Recipe,
     StockMovement,
+    StockProcessedOrderLine,
 )
 from app.recipes import RecipeCycleError, RecipeError, _Costing, convert
 
@@ -52,13 +55,14 @@ def record_sale(session: Session, restaurant_id: uuid.UUID, order_id: uuid.UUID)
     """Deduct a newly saved order from stock without ever failing the order.
 
     Runs in a savepoint inside the order's transaction: if the deduction fails (for
-    example a broken recipe), only the stock rows are undone and a warning is logged.
+    example a broken recipe, or quantities too large to round), only the stock rows are
+    undone and a warning is logged. Any error is caught: stock must never fail a sale.
     """
 
     try:
         with session.begin_nested():
             deplete_stock_for_order(session, restaurant_id, order_id)
-    except (RecipeError, SQLAlchemyError):
+    except Exception:
         logger.warning(
             "Stock was not deducted for order %s; the order is saved", order_id, exc_info=True
         )
@@ -72,8 +76,9 @@ def deplete_stock_for_order(
 ) -> dict[uuid.UUID, Usage]:
     """Write the ``sale`` movements for every line of an order; return them per line.
 
-    ``modifiers`` maps an order line id to the modifier ids chosen for it. Lines that
-    were already deducted are skipped, so calling this twice changes nothing.
+    ``modifiers`` maps an order line id to the modifier ids chosen for it. Every line
+    processed gets a ``stock_processed_order_lines`` marker, even when it used nothing;
+    marked lines are skipped, so calling this twice changes nothing.
     """
 
     modifiers = modifiers or {}
@@ -86,9 +91,9 @@ def deplete_stock_for_order(
     )
     done = set(
         session.scalars(
-            select(StockMovement.order_item_id).where(
-                StockMovement.restaurant_id == restaurant_id,
-                StockMovement.order_item_id.in_([line.id for line in lines]),
+            select(StockProcessedOrderLine.order_item_id).where(
+                StockProcessedOrderLine.restaurant_id == restaurant_id,
+                StockProcessedOrderLine.order_item_id.in_([line.id for line in lines]),
             )
         )
     )
@@ -100,6 +105,7 @@ def deplete_stock_for_order(
             continue
         effects = _effects(session, restaurant_id, line.menu_item_id, modifiers.get(line.id, ()))
         recipe = dish_recipes.get(line.menu_item_id)
+        session.add(StockProcessedOrderLine(restaurant_id=restaurant_id, order_item_id=line.id))
         if recipe is None:
             continue
         usage = {
