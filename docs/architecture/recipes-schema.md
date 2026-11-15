@@ -81,7 +81,7 @@ recipe after changing an ingredient's allergens. Menu items without a recipe kee
 hand-entered labels; past orders keep their snapshot. Labels are matched exactly as entered
 (`Sesame` ≠ `sesame`) and never inferred by AI.
 
-## Stock depletion (SCRUM-44, migration `0014`)
+## Stock depletion (SCRUM-44, migration `0016`)
 
 `stock_movements` is an append-only ledger per ingredient in its base unit; on-hand stock is the
 sum (`app/stock.py: stock_on_hand`). Kinds: `sale` (negative, linked to an order line),
