@@ -9,6 +9,7 @@ Follows [ADR-0001](ADR-0001-application-stack.md) and the tenant rules of the
 ```mermaid
 erDiagram
     restaurants ||--o{ ingredients : buys
+    ingredients ||--o{ ingredient_cost_changes : "price history"
     ingredients ||--o{ stock_movements : "stock ledger"
     order_items ||--o{ stock_movements : "sold, used"
     restaurants ||--o{ recipes : has
@@ -46,6 +47,22 @@ recipe cost    = sum of component costs; per-unit cost = batch cost / yield quan
 Exact `Decimal` arithmetic throughout. Only the reported per-unit cost is rounded half up to
 cents; the unrounded batch cost is returned with it. A worked example with hand-checked numbers is
 at the top of `backend/tests/test_recipes.py`.
+
+## Price changes (SCRUM-42, migration `0012`)
+
+`change_ingredient_cost` (`app/recipes.py`) is the one way to change an ingredient's
+`unit_cost`. In the caller's transaction it locks the ingredient row, writes the new cost and an
+append-only `ingredient_cost_changes` row (old cost, new cost, `changed_by` staff user or NULL,
+`changed_at`), and returns every **dish** that uses the ingredient, directly or through
+sub-recipes, with its cost before and after (`DishCostChange`, sorted by name).
+
+AC2 mapping: costs are computed on read, so recording the new cost is the recalculation; the
+before/after list is the evidence a chef or owner sees. Menu prices are **never** changed (no
+automatic repricing). Setting the same cost again records nothing; a negative cost, a float, a
+cost of 100,000,000 or more, or more than 6 decimals is rejected before anything is written. The
+row lock also refreshes an ingredient the session already holds, so a price another user
+committed meanwhile is the recorded old cost. History is deleted with its
+ingredient, which can only happen once no recipe uses it.
 
 ## Derived allergens (SCRUM-43)
 
@@ -122,13 +139,15 @@ kitchen are follow-ups (they change the API contract).
 | Modifier effects: tenant FKs, known action and unit, quantity only on `add`, one ingredient or sub-recipe | FKs and CHECK constraints (database) |
 | A removal names a component of the dish's own recipe; an addition has the right unit and never contains the dish | `add_modifier_effect` (service) |
 | Derived allergens replace typed ones only for complete recipes, and only for affected dishes | `sync_dish_allergens` (service) |
+| Cost history: same-restaurant ingredient, costs not negative, old ≠ new | Composite FK and CHECK constraints (database) |
+| Every price change is recorded with who and when; exact `Decimal` with at most 6 decimals | `change_ingredient_cost` (service) |
 
 ## Not in this change
 
 | Question | State |
 |---|---|
 | HTTP endpoints and frontend screens for editing recipes | Follow-up; needs an API contract addition (Ahmad's area) |
-| Ingredient price history and recalculation on price change | SCRUM-42 (costs are already recomputed on read) |
+| HTTP endpoint and screen for changing an ingredient price | Follow-up; needs an API contract addition (Ahmad's area) |
 | Modifiers on order lines, modifier prices, guest and kitchen display | Follow-up; needs an API contract addition |
 | Recording chosen modifiers on order lines (so live sales deduct them) | Follow-up; needs an API contract addition |
 | Screens for deliveries, stock counts and stock levels | Follow-up; `record_stock_change` and `stock_on_hand` exist |

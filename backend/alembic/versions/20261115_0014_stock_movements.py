@@ -8,11 +8,12 @@ every order line whose deduction is done, including lines that used nothing, so 
 retry never deducts a past sale against a changed recipe. Written to match
 app/models.py; tests/test_schema.py checks they stay equal.
 
-0011-0013 are open in other PRs and also revise main's head (0010); whichever merges
+Follows 0012 (ingredient cost changes, SCRUM-42), the head of main when this was last
+updated. 0013 (SCRUM-38) is open in another PR and also revises 0012; whichever merges
 later points its ``down_revision`` at the one merged before it.
 
 Revision ID: 0014
-Revises: 0010
+Revises: 0012
 Create Date: 2026-11-15 12:00:00
 """
 
@@ -23,7 +24,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0014"
-down_revision: str | None = "0010"
+down_revision: str | None = "0012"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

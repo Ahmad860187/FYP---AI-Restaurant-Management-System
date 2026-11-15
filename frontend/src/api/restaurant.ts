@@ -59,6 +59,23 @@ export async function getMenu(signal?: AbortSignal): Promise<ApiMenu> {
   )
 }
 
+// A guest's phone starts the menu request before React's first render, so it
+// overlaps start-up on a slow connection (SCRUM-54). It is taken once; later
+// loads and retries fetch afresh.
+let earlyMenu: Promise<ApiMenu> | null = null
+
+export function requestMenuEarly() {
+  earlyMenu = getMenu()
+  // Handled where it is taken; this only stops an "unhandled rejection" warning.
+  earlyMenu.catch(() => {})
+}
+
+export function takeEarlyMenu(): Promise<ApiMenu> | null {
+  const menu = earlyMenu
+  earlyMenu = null
+  return menu
+}
+
 export async function postOrder(
   body: OrderBody,
   idempotencyKey: string,
