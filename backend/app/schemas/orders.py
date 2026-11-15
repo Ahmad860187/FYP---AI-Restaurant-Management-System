@@ -1,6 +1,6 @@
 """Order placement and retrieval (US-001)."""
 
-import re
+import unicodedata
 from enum import StrEnum
 from typing import Annotated, Literal
 from uuid import UUID
@@ -39,15 +39,18 @@ class LineStatus(StrEnum):
     SERVED = "served"
 
 
-# Zero-width characters (U+200B-U+200D, U+2060, U+FEFF) and bidi marks and overrides
-# (U+061C, U+200E-U+200F, U+202A-U+202E, U+2066-U+2069): invisible on a ticket, so a
-# label made of them would show an empty ALLERGY banner, and an override can display
-# a word reversed. They are removed before the label is checked.
-_INVISIBLE = re.compile("[\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]")
+# Invisible characters are removed before a label is checked, so nothing blank or
+# reversed reaches a ticket: every Unicode format character (category Cf: zero-width
+# spaces and joiners, bidi marks and overrides, the soft hyphen, invisible operators,
+# U+FEFF ...) and the blank fillers that are not Cf (combining grapheme joiner,
+# Hangul fillers, braille blank). The frontend's allergenLabel removes the same set.
+_BLANKS = frozenset("\u034f\u115f\u1160\u2800\u3164\uffa0")
 
 
 def _visible(value: object) -> object:
-    return _INVISIBLE.sub("", value) if isinstance(value, str) else value
+    if not isinstance(value, str):
+        return value
+    return "".join(ch for ch in value if ch not in _BLANKS and unicodedata.category(ch) != "Cf")
 
 
 def _distinct(labels: list[str]) -> list[str]:
@@ -91,8 +94,9 @@ AllergenRequirements = Annotated[
 ]
 ALLERGEN_REQUIREMENTS_DESCRIPTION = (
     "Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen "
-    "screens show them prominently until the line is served. Invisible formatting "
-    "characters (zero-width and bidi controls) are removed and labels trimmed; labels must "
+    "screens show them prominently until the line is served. Invisible characters "
+    "(Unicode format characters such as zero-width and bidi controls, and blank fillers) "
+    "are removed and labels trimmed; labels must "
     "not contain control characters, and repeats (ignoring case) are dropped. They are not "
     "checked against the dish's own allergens."
 )
