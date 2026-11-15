@@ -65,6 +65,9 @@ The conventions below are the merged interface. Changes follow the review proces
 | 429 | `login_throttled` | Ten failed logins per account, or five failed current-password checks per user, in a fifteen-minute window. Login success clears the login counter; no shared host bucket is used. |
 | 503 | `audit_unavailable` | Required audit persistence failed; the action is refused. |
 | 409 | `price_missing` | No current price exists for the requested menu item. |
+| 422 | `discount_reason_unknown` | The discount's `reason_id` is not one of the restaurant's active reasons (US-003a). Located at `["body", "reason_id"]`. |
+| 422 | `discount_too_small` | A percentage discount rounds to `0.00` on this bill. |
+| 409 | `discount_exceeds_total` | The discount is more than the guest still owes. |
 
 Domain checks (`menu_item_*`) run only after the schema passes, and report **every** failing line so a waiter can fix the whole order at once (US-001: four items in under 45 s). The SCRUM-130 adapter retains request order in details, including repeated items. For mixed failures it uses the first failing line's top-level code; inspect each detail for the full set of reasons. A known item without an open price in the restaurant's menu currency is unavailable for ordering and omitted from the priced menu. The existing database's non-blank dine-in table-label constraint is reported through `validation_error` before writing.
 
@@ -91,6 +94,10 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `GET /api/v1/restaurants/{restaurant_id}/staff/access-events` | Owner-visible restaurant audit events; paginated with `offset`. | US-014 |
 | `PUT /api/v1/restaurants/{restaurant_id}/menu-items/{item_id}/price` | Change future price; `menu.prices.update`, CSRF/Origin. | US-014 |
 | `GET /api/v1/restaurants/{restaurant_id}/reports/order-count` | Factual order count; `reports.read`. | US-014 |
+| `GET /api/v1/restaurants/{restaurant_id}/bills` | Today's bills (current business day), newest first, with what each owes; `orders.read`. | US-002 |
+| `GET /api/v1/restaurants/{restaurant_id}/orders/{order_id}/bill` | One bill: lines, subtotal, discounts and what is owed; `orders.read`. | US-002 |
+| `GET /api/v1/restaurants/{restaurant_id}/discount-reasons` | The restaurant's active discount reasons; `discounts.apply`. | US-003a |
+| `POST /api/v1/restaurants/{restaurant_id}/orders/{order_id}/discounts` | Give a discount (`percent` or `amount`) with a mandatory reason; `discounts.apply`, CSRF/Origin and `Idempotency-Key`. The server computes the amount. | US-003a |
 
 ### Placing an order
 
@@ -154,4 +161,4 @@ local development. The station display is delivered separately in SCRUM-36.
 
 ## Not covered yet
 
-Arabic menu content (UI translation is frontend i18n) · modifiers and modifier groups · tax, service charge, discounts · LBP rounding and exchange rates · payments · pickup and delivery · order cancellation and voids · offline kitchen dispatch (H6b, deferred) · general business-endpoint pagination and rate limits. Staff sessions and permissions are covered by ADR-0002; financial permission keys exist, while their business workflows remain future work.
+Arabic menu content (UI translation is frontend i18n) · modifiers and modifier groups · tax, service charge · voids, refunds and above-limit authorisation (US-003b–d) · LBP rounding and exchange rates · payments · pickup and delivery · order cancellation and voids · offline kitchen dispatch (H6b, deferred) · general business-endpoint pagination and rate limits. Staff sessions and permissions are covered by ADR-0002; financial permission keys exist, while their business workflows remain future work.

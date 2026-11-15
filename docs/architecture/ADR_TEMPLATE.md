@@ -33,7 +33,7 @@ Which option is recommended and why? Explicit confidence and remaining questions
 ## Security, privacy and product consequences
 Tenant separation, operational failure, user experience, data-handling, rollback and vendor lock-in.
 
-## Human approval
+## Team approval
 Who approved, when, and link to discussion/PR. Do not mark Accepted on an AI recommendation alone.
 
 ## Revisit triggers
