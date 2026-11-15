@@ -3,6 +3,7 @@ import {
   addItem,
   allergenLabel,
   commitAllergyDrafts,
+  fitAllergyDraft,
   hasAllergyDrafts,
   hasStuckAllergyDrafts,
   setAllergyDraft,
@@ -302,5 +303,46 @@ describe('API-backed order calculations', () => {
     expect(hasStuckAllergyDrafts(lines)).toBe(true)
     lines = toggleAllergenRequirement(lines, lines[0].key, 'Allergen 0')
     expect(hasStuckAllergyDrafts(lines)).toBe(false)
+  })
+
+  it('fits an edit into 50 characters like maxlength, never cutting typed text', () => {
+    const typed = 'Peanuts - severe, carries EpiPen; also no sesame' // 48
+    // A paste at the start keeps everything already typed; only the paste is cut.
+    expect(fitAllergyDraft(typed, 'Shellfish, ' + typed)).toEqual({
+      value: 'Sh' + typed,
+      caret: 2,
+    })
+    // In the middle too, and the cursor stays right after what was inserted.
+    const middle = typed.slice(0, 7) + ' ABC' + typed.slice(7)
+    expect(fitAllergyDraft(typed, middle, 11)).toEqual({
+      value: typed.slice(0, 7) + ' A' + typed.slice(7),
+      caret: 9,
+    })
+    // Without the cursor, a shared space is still never taken from typed text.
+    expect(Array.from(fitAllergyDraft(typed, middle).value)).toHaveLength(50)
+    expect(fitAllergyDraft(typed, middle).value).toContain('- severe')
+    // A full field refuses another character wherever it is typed.
+    const full = 'a'.repeat(50)
+    expect(fitAllergyDraft(full, 'aaaaQ' + 'a'.repeat(46)).value).toBe(full)
+    // Select-all and paste replaces the text, cut to 50 like maxlength.
+    const pasted =
+      'Shellfish and crustaceans, anaphylaxis, EpiPen in bag at bar'
+    expect(fitAllergyDraft(full, pasted).value).toBe(pasted.slice(0, 50))
+    expect(fitAllergyDraft('', pasted).value).toBe(pasted.slice(0, 50))
+    expect(fitAllergyDraft('Peanut', 'Peanut' + pasted).value).toBe(
+      'Peanut' + pasted.slice(0, 44),
+    )
+    // Edits that fit are left alone.
+    expect(fitAllergyDraft('Pea', 'Peanut')).toEqual({
+      value: 'Peanut',
+      caret: -1,
+    })
+    // Emoji count as one character and are never cut in half; the cursor is in
+    // UTF-16 units for setSelectionRange.
+    const nuts = '🥜'.repeat(30)
+    const fitted = fitAllergyDraft(nuts, nuts + '🥚'.repeat(30))
+    expect(Array.from(fitted.value)).toHaveLength(50)
+    expect(fitted.value).toBe(nuts + '🥚'.repeat(20))
+    expect(fitted.caret).toBe(fitted.value.length)
   })
 })

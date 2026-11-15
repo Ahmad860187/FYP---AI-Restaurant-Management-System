@@ -110,6 +110,7 @@ test('a typed allergy that cannot fit keeps its panel open', () => {
   expect(screen.getByRole('alert')).toHaveTextContent('at most 14 allergies')
   fireEvent.click(toggle)
   expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  expect(field).toHaveValue('Mustard')
   // The toggle did not close it, so freeing a place and retyping keeps the field.
   fireEvent.click(
     screen.getByRole('button', { name: 'Remove Allergen 0 allergy' }),
@@ -124,4 +125,21 @@ test('the field takes a 30-emoji allergy, which the server counts as 30 characte
   fireEvent.click(screen.getByRole('button', { name: 'Guest allergy' }))
   const field = screen.getByLabelText('Other allergy')
   expect(field).not.toHaveAttribute('maxlength')
+})
+
+test('an insert that does not fit keeps the typed text and the cursor after it', async () => {
+  const typed = 'Peanuts - severe, carries EpiPen; also no sesame'
+  render(<Line initialDraft={typed} />)
+  const field = screen.getByLabelText<HTMLInputElement>('Other allergy')
+  // A paste at the start leaves the cursor right after the pasted text.
+  fireEvent.change(field, {
+    target: {
+      value: 'Shellfish, ' + typed,
+      selectionStart: 11,
+      selectionEnd: 11,
+    },
+  })
+  expect(field).toHaveValue('Sh' + typed)
+  await new Promise((resolve) => requestAnimationFrame(resolve))
+  expect(field.selectionStart).toBe(2)
 })

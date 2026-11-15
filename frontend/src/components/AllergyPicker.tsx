@@ -1,6 +1,10 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { allergenLabel, MAX_ALLERGEN_REQUIREMENTS } from '../domain/menu'
+import {
+  allergenLabel,
+  fitAllergyDraft,
+  MAX_ALLERGEN_REQUIREMENTS,
+} from '../domain/menu'
 import { Icon } from './Icon'
 
 interface Props {
@@ -119,7 +123,21 @@ export function AllergyPicker({
               placeholder={t('order.allergyOther')}
               value={draft}
               data-stuck={stuck || undefined}
-              onChange={(event) => onDraftChange(event.target.value)}
+              onChange={(event) => {
+                const input = event.target
+                const { value, caret } = fitAllergyDraft(
+                  draft,
+                  input.value,
+                  input.selectionStart ?? undefined,
+                )
+                onDraftChange(value)
+                // Like maxlength: keep the cursor right after what was inserted.
+                if (caret >= 0) {
+                  requestAnimationFrame(() =>
+                    input.setSelectionRange(caret, caret),
+                  )
+                }
+              }}
             />
             <button type="submit" disabled={full || !pending}>
               {t('order.allergyAdd')}

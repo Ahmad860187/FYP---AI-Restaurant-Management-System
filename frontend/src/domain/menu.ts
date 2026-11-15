@@ -232,18 +232,64 @@ export function toggleAllergenRequirement(
 }
 
 /**
- * At most 50 characters, counted as the server counts them. When the text is
- * already full, a further keystroke is refused (as maxlength would) rather than
- * silently cutting the end of the allergy; longer pasted text is cut on whole
- * characters, never through an emoji.
+ * Fits an edit of the "Other allergy" text into 50 characters the way `maxlength`
+ * does, but counting characters as the server does (code points, so an emoji is
+ * one and is never cut in half): only the newly inserted text is shortened, so
+ * what the waiter already typed is never silently cut. `caret` is where the
+ * cursor belongs afterwards (in UTF-16 units, for `setSelectionRange`).
  */
-function limitDraft(line: CartLine, draft: string): string {
-  const typed = Array.from(draft)
-  if (typed.length <= MAX_ALLERGEN_LABEL_LENGTH) return draft
-  if (characters(line.allergyDraft) >= MAX_ALLERGEN_LABEL_LENGTH) {
-    return line.allergyDraft
+export function fitAllergyDraft(
+  previous: string,
+  next: string,
+  /** Cursor in `next` right after the edit (selectionStart), if known. */
+  cursor?: number,
+): { value: string; caret: number } {
+  const after = Array.from(next)
+  if (after.length <= MAX_ALLERGEN_LABEL_LENGTH) {
+    return { value: next, caret: -1 }
   }
-  return typed.slice(0, MAX_ALLERGEN_LABEL_LENGTH).join('')
+  const before = Array.from(previous)
+  // The edit replaced before[start, endBefore) with after[start, endAfter).
+  // The cursor marks where the insert ended, so a space or letter repeated on
+  // either side of it is never mistaken for part of the insert.
+  let endAfter = after.length
+  let endBefore = before.length
+  const atCursor =
+    cursor === undefined ? -1 : Array.from(next.slice(0, cursor)).length
+  const tail = after.length - atCursor
+  if (
+    atCursor >= 0 &&
+    tail <= before.length &&
+    after.slice(atCursor).join('') ===
+      before.slice(before.length - tail).join('')
+  ) {
+    endAfter = atCursor
+    endBefore = before.length - tail
+  } else {
+    while (
+      endBefore > 0 &&
+      endAfter > 0 &&
+      before[endBefore - 1] === after[endAfter - 1]
+    ) {
+      endBefore--
+      endAfter--
+    }
+  }
+  let start = 0
+  while (
+    start < endBefore &&
+    start < endAfter &&
+    before[start] === after[start]
+  ) {
+    start++
+  }
+  const kept = before.length - (endBefore - start)
+  const room = Math.max(0, MAX_ALLERGEN_LABEL_LENGTH - kept)
+  const head = [
+    ...after.slice(0, start),
+    ...after.slice(start, endAfter).slice(0, room),
+  ].join('')
+  return { value: head + after.slice(endAfter).join(''), caret: head.length }
 }
 
 /** Keeps what is typed in "Other allergy" on the line until it is added. */
@@ -254,7 +300,10 @@ export function setAllergyDraft(
 ): CartLine[] {
   return lines.map((line) =>
     line.key === key
-      ? { ...line, allergyDraft: limitDraft(line, draft) }
+      ? {
+          ...line,
+          allergyDraft: fitAllergyDraft(line.allergyDraft, draft).value,
+        }
       : line,
   )
 }
