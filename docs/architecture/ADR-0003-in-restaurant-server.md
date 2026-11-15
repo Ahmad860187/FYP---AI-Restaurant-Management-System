@@ -172,7 +172,7 @@ device checks above are done.
 |---|---|---|---|
 | Ahmad Karnib | Proposed (decision owner) | 2026-11-15 | SCRUM-111 pull request |
 | Sidra Smadi | Pending | | |
-| Sleiman Koumaira | Pending | | |
+| Sleiman Koumaira | Approved | 2026-11-15 | PR #41 review |
 | Theana Mansour | Approved | 2026-11-15 | PR#41 |
 
 ## Revisit triggers
