@@ -18,7 +18,8 @@
     "madeFor": "Made for",
     "hospitality": "hospitality.",
     "footerTagline": "SPACE TO SERVE BETTER.",
-    "footerNote": "Crafted with care. Built for your rhythm."
+    "footerNote": "Crafted with care. Built for your rhythm.",
+    "loading": "Loading…"
   },
   "nav": {
     "menu": "Menu",
@@ -253,6 +254,11 @@
     "invalidTransition": "This item has changed. Refresh before trying again.",
     "permissionDenied": "You no longer have permission to update kitchen items."
   },
+  "guest": {
+    "title": "Our menu",
+    "intro": "Browse today’s dishes. To order, ask your server.",
+    "table": "Table {{table}}"
+  },
   "bills": {
     "label": "Bills",
     "connecting": "Loading bills…",
@@ -300,6 +306,7 @@
     "offline": "Offline — server unavailable",
     "elapsed": "Disconnected for {{seconds}} s",
     "limit": "Server actions need a connection. Only orders you save on this device are sent automatically.",
+    "guestLimit": "The menu may be out of date until the connection returns. To order, ask your server.",
     "required": "This action needs a connection. No request was sent; reconnect and try again.",
     "uncertain": "Connection lost. This action is not confirmed and may have reached the server. Check its result before retrying.",
     "orderRequired": "This order needs a connection. No request was sent. Reconnect and try again, or save it on this device to send automatically.",
