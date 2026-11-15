@@ -59,10 +59,18 @@ const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/g
 const LONE_SURROGATES =
   /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g
 
-/** An allergen label as the server will store it: no control characters, trimmed. */
+// Zero-width characters and bidi marks and overrides, removed exactly as the server
+// does: invisible on a ticket, so they could leave an empty or reversed allergy.
+const INVISIBLE = /[\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g
+
+/**
+ * An allergen label as the server will store it: no control or invisible
+ * characters, trimmed.
+ */
 export function allergenLabel(value: string): string {
   return value
     .replace(CONTROL_CHARACTERS, '')
+    .replace(INVISIBLE, '')
     .replace(LONE_SURROGATES, '')
     .trim()
 }

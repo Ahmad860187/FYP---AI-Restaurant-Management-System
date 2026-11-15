@@ -152,6 +152,17 @@ def test_allergen_requirements_default_to_none_and_are_trimmed_and_deduplicated(
         "Sesame",
         "Peanuts",
     ]
+    # Invisible characters are removed, so nothing blank or reversed reaches a ticket.
+    hidden = takeaway(
+        lines=[line(allergen_requirements=["\u202epeanut", "Pea\u200bnuts", "\ufeffMilk "])]
+    )
+    assert order_adapter.validate_python(hidden).lines[0].allergen_requirements == [
+        "peanut",
+        "Peanuts",
+        "Milk",
+    ]
+    marked = takeaway(lines=[line(allergen_requirements=["\u2066Sesame\u2069", "sesame"])])
+    assert order_adapter.validate_python(marked).lines[0].allergen_requirements == ["Sesame"]
     # Repeats are found by plain lower-casing, exactly like the frontend's toLowerCase().
     german = takeaway(lines=[line(allergen_requirements=["Weiß", "WEISS", "weiß"])])
     assert order_adapter.validate_python(german).lines[0].allergen_requirements == [
@@ -180,6 +191,9 @@ def test_allergen_limits_match_the_database_checks() -> None:
         (["Sesame\u0000"], "string_pattern_mismatch"),
         (["Pea\tnuts"], "string_pattern_mismatch"),
         (["Milk\u0085s"], "string_pattern_mismatch"),
+        # Nothing readable once invisible characters are removed.
+        (["\u200b"], "string_too_short"),
+        (["\u202a\u200f\u202c"], "string_too_short"),
     ],
 )
 def test_allergen_requirements_are_limited(requirements: Any, error: str) -> None:
