@@ -115,6 +115,12 @@ Preferable only if the team decides restaurants will not accept on-site hardware
 - **In-repo constraints:** kitchen notifications are delivered in process
   (`app/kitchen_live.py`), so the server runs one backend process. Staff cookies outside
   development are `__Host-` and Secure (`app/staff_auth.py`), which also needs HTTPS.
+- **Browser offline flag (review fix):** a device's browser may report offline when
+  only the internet is gone. Before this change, that flag alone paused the kitchen
+  display and blocked actions even though the local server still answered. Now a server
+  answer outranks the flag (`connectivity.ts`, `KitchenWorkspace.tsx`), shown by unit
+  tests and a browser test (`e2e/offline.e2e.ts`) that reports offline while the
+  server keeps answering.
 - **Not measured yet:** load on low-end hardware, behaviour on real Android and iOS
   devices with the installed certificate, and recovery after a hard power cut. These are the
   first checks after acceptance.

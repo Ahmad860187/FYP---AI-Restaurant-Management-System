@@ -163,6 +163,27 @@ test('only an explicitly queued sender can send while an outage is recorded', as
   expect(getDisconnectedAt()).toBeNull()
 })
 
+test('a server answer outranks the browser offline hint until the server fails', async () => {
+  // Internet down, restaurant network up (ADR-0003): the browser says offline.
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  expect(requireConnection).toThrow()
+  expect(getDisconnectedAt()).not.toBeNull()
+  await connectionFetch('/api/test') // the in-restaurant server answered
+  expect(getDisconnectedAt()).toBeNull()
+  expect(requireConnection).not.toThrow()
+  fetchMock.mockClear()
+  await connectionFetch('/api/orders', { method: 'POST' })
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+  // The local network itself drops: taps are blocked again without a request.
+  fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
+  await expect(connectionFetch('/api/test')).rejects.toThrow()
+  fetchMock.mockClear()
+  await expect(
+    connectionFetch('/api/pay', { method: 'POST' }),
+  ).rejects.toMatchObject({ reason: 'required' })
+  expect(fetchMock).not.toHaveBeenCalled()
+})
+
 test('menu loads without AbortSignal.any and releases the caller listener', async () => {
   vi.spyOn(AbortSignal, 'any').mockImplementation(() => {
     throw new Error('unsupported')
