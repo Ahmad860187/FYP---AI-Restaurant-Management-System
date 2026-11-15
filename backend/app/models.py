@@ -76,6 +76,9 @@ BASE_UNITS = ("g", "ml", "piece")
 RECIPE_UNITS = ("g", "kg", "ml", "l", "piece")
 # Modifier effects (SCRUM-29): a modifier adds to or removes from a dish's recipe.
 MODIFIER_ACTIONS = ("add", "remove")
+# Stock ledger (SCRUM-44): why an ingredient's stock moved. Sales are written by
+# app.stock when an order is saved; deliveries and counted adjustments by staff.
+STOCK_MOVEMENT_KINDS = ("sale", "delivery", "adjustment")
 # Discounts (SCRUM-24): a percentage of the order subtotal or a fixed amount.
 DISCOUNT_KINDS = ("percent", "amount")
 MAX_DISCOUNT_REASON_LENGTH = 60
@@ -96,6 +99,8 @@ MONEY = Numeric(14, 2, asdecimal=True)
 # Cost of one gram or millilitre is often below a cent, so unit costs keep 6 decimals.
 UNIT_COST = Numeric(14, 6, asdecimal=True)
 RECIPE_QUANTITY = Numeric(12, 3, asdecimal=True)
+# Stock is counted in the ingredient's base unit (g, ml, piece) to a thousandth.
+STOCK_QUANTITY = Numeric(14, 3, asdecimal=True)
 ALLERGENS = ARRAY(String(MAX_ALLERGEN_LABEL_LENGTH))
 
 
@@ -863,6 +868,79 @@ class ModifierEffect(Base):
         ),
         CheckConstraint(f"unit IS NULL OR {_in('unit', RECIPE_UNITS)}", name="unit_known"),
         Index("ix_modifier_effects_sub_recipe_id", "sub_recipe_id"),
+    )
+
+
+class StockMovement(Base):
+    """Append-only stock ledger for one ingredient (SCRUM-44); on-hand stock is the sum.
+
+    ``quantity`` is in the ingredient's ``base_unit``: negative when stock is used,
+    positive when it arrives. A ``sale`` row is what one order line used, written once
+    per (order line, ingredient) by ``app.stock`` in the order's transaction.
+    """
+
+    __tablename__ = "stock_movements"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    ingredient_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    kind: Mapped[str] = mapped_column(String(20))
+    quantity: Mapped[Decimal] = mapped_column(STOCK_QUANTITY)
+    order_item_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    created_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["restaurant_id", "ingredient_id"],
+            ["ingredients.restaurant_id", "ingredients.id"],
+            ondelete="RESTRICT",
+        ),
+        # Sales are financial history, like the order lines they come from.
+        ForeignKeyConstraint(
+            ["restaurant_id", "order_item_id"],
+            ["order_items.restaurant_id", "order_items.id"],
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(_in("kind", STOCK_MOVEMENT_KINDS), name="kind_known"),
+        CheckConstraint("quantity <> 0", name="quantity_not_zero"),
+        CheckConstraint(
+            "(kind = 'sale' AND order_item_id IS NOT NULL AND quantity < 0)"
+            " OR (kind <> 'sale' AND order_item_id IS NULL)",
+            name="sale_matches_order_item",
+        ),
+        CheckConstraint("kind <> 'delivery' OR quantity > 0", name="delivery_adds_stock"),
+        # One sale row per order line and ingredient: a retried deduction cannot double count.
+        Index(
+            "uq_stock_movements_sale",
+            "order_item_id",
+            "ingredient_id",
+            unique=True,
+            postgresql_where=text("order_item_id IS NOT NULL"),
+        ),
+        Index("ix_stock_movements_ingredient", "restaurant_id", "ingredient_id"),
+    )
+
+
+class StockProcessedOrderLine(Base):
+    """Marks an order line whose stock deduction is done (SCRUM-44), even if it used nothing.
+
+    Written with the line's ``sale`` rows, also when there are none (no recipe, an empty
+    or fully removed recipe, or usage that rounds to zero), so a later retry never
+    deducts a past sale against a recipe that changed since.
+    """
+
+    __tablename__ = "stock_processed_order_lines"
+
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    order_item_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    created_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["restaurant_id", "order_item_id"],
+            ["order_items.restaurant_id", "order_items.id"],
+            ondelete="RESTRICT",
+        ),
     )
 
 
