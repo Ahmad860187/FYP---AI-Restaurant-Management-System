@@ -4,8 +4,11 @@ A payment in the bill's other currency stores the LBP-per-USD rate it used, so t
 receipt prints it. Exchange rates keep their history like menu prices. Written to
 match app/models.py; tests/test_schema.py checks they stay equal.
 
+0011 was reserved for this PR while 0012-0015 merged first, so it now follows 0015
+(main's head when this was last updated) to keep a single head.
+
 Revision ID: 0011
-Revises: 0010
+Revises: 0015
 Create Date: 2026-11-14 19:00:00
 """
 
@@ -16,7 +19,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0011"
-down_revision: str | None = "0010"
+down_revision: str | None = "0015"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
