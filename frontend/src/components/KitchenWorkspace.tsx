@@ -374,6 +374,13 @@ export function KitchenWorkspace() {
                       ? t('kitchenDisplay.table', { table: ticket.table_label })
                       : t('kitchenDisplay.takeaway')}
                   </strong>
+                  {ticket.lines.some(
+                    (line) => (line.allergen_requirements || []).length > 0,
+                  ) && (
+                    <span className="kitchen-allergy-badge">
+                      {t('kitchenDisplay.allergyAlert')}
+                    </span>
+                  )}
                   <time dateTime={ticket.placed_at}>
                     {new Date(ticket.placed_at).toLocaleTimeString(language, {
                       hour: '2-digit',
@@ -390,6 +397,16 @@ export function KitchenWorkspace() {
                       <h4>
                         {line.quantity} × {line.name}
                       </h4>
+                      {(line.allergen_requirements || []).length > 0 && (
+                        <p className="kitchen-allergy" role="note">
+                          {t('kitchenDisplay.allergyRequirement', {
+                            allergens: formatList(
+                              line.allergen_requirements || [],
+                              language,
+                            ),
+                          })}
+                        </p>
+                      )}
                       <span className="kitchen-state">
                         {t(statusLabel[line.status])}
                       </span>
