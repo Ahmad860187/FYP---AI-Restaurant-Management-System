@@ -1,4 +1,4 @@
-# In-restaurant server (SCRUM-111, ADR-0003, Proposed).
+# In-restaurant server (SCRUM-111, ADR-0003).
 # Every device in the restaurant uses this computer over the local network, so taking
 # orders and sending them to the kitchen keep working when the internet is down.
 # Setup and limits: deploy/restaurant/README.md. Run from this folder:

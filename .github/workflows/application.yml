@@ -100,7 +100,7 @@ jobs:
         if: always()
         run: docker compose down --volumes
 
-  # SCRUM-111 / ADR-0003 (Proposed): the in-restaurant server keeps order capture and
+  # SCRUM-111 / ADR-0003: the in-restaurant server keeps order capture and
   # kitchen dispatch working on the local network while the internet is cut.
   restaurant-offline:
     name: restaurant-offline

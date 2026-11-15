@@ -23,7 +23,8 @@ Jira and GitHub — check them live; never copy them here.
   the FYP ones are **FYP--Resto** and **fyp-ai-restaurant-manager**.
 - The full Product Vision PDF is not in the repo; ask a teammate for it when a task depends
   on its details, and never invent its contents.
-- Offline kitchen dispatch, printing and cash ("H6b") are **deferred** by ADR-0001 until
-  their own ADR. Sprint 1 offline scope is queued order capture only.
+- Offline order capture and kitchen dispatch on staff devices run on the in-restaurant
+  server of ADR-0003 (accepted 2026-11-16). Offline printing and cash (the rest of "H6b",
+  SCRUM-112) are still **deferred**.
 - Private conversations are not a shared project record; anything the team needs must be written in Jira, a PR,
   an ADR or these docs.

@@ -1,4 +1,4 @@
-# Builds the app once and serves it with Caddy to staff devices (ADR-0003, Proposed).
+# Builds the app once and serves it with Caddy to staff devices (ADR-0003).
 # Build context: frontend/ (see deploy/restaurant/compose.yml).
 FROM node:24.22.0-alpine AS build
 

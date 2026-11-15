@@ -99,7 +99,7 @@ Then: merge with a merge commit, delete the branch, move Jira to Done, reply ✅
 
 - Fast, one-touch kitchen workflow with clear station and allergen information.
 - Guests order without installing an app or creating an account.
-- Lebanon: unreliable internet (offline scope must be explicit — full offline kitchen dispatch, "H6b", is deferred until its own ADR), USD/LBP, Arabic and English.
+- Lebanon: unreliable internet (offline scope must be explicit — order capture and kitchen dispatch on staff devices run on the in-restaurant server of ADR-0003; offline printing and cash (rest of "H6b", SCRUM-112) stay deferred), USD/LBP, Arabic and English.
 - Money is exact (`Decimal`) and computed on the server. Every restaurant-owned row is scoped by `restaurant_id`.
 - AI features show their evidence; humans approve consequential actions; no employee ranking, unconsented guest profiles or automatic repricing.
 - Keep the restaurant product's runtime AI separate from the AI assistants that help the team build it.

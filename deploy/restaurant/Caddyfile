@@ -1,4 +1,4 @@
-# In-restaurant server front door (ADR-0003, Proposed).
+# In-restaurant server front door (ADR-0003).
 # One HTTPS address for the app, the API and the kitchen WebSocket. HTTPS is required:
 # browsers give service workers and crypto.randomUUID (our Idempotency-Keys) only to
 # secure pages.

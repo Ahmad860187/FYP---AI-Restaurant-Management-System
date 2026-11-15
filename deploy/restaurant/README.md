@@ -1,7 +1,8 @@
 # In-restaurant server
 
-SCRUM-111 · [ADR-0003](../../docs/architecture/ADR-0003-in-restaurant-server.md) (**Proposed**:
-do not install this in a real restaurant until the team accepts the ADR).
+SCRUM-111 · [ADR-0003](../../docs/architecture/ADR-0003-in-restaurant-server.md) (accepted
+2026-11-16). Before a real restaurant relies on it: check each kind of staff device with
+the internet unplugged, and set up and test the nightly backup (below).
 
 One small computer in the restaurant runs the whole system: database, API and app. Staff
 tablets, phones and the kitchen screens open it over the restaurant's Wi-Fi. When the

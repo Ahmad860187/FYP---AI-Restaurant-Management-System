@@ -1,6 +1,7 @@
 # ADR-0003: In-restaurant server for order capture and kitchen dispatch during an outage
 
-Status: Proposed. Not accepted until the team records its decision below.
+Status: Accepted on 2026-11-16 by the full team (approval table below). Real staff
+device checks and a tested local backup remain preconditions for any real install.
 Date: 2026-11-15
 Decision owner: Ahmad Karnib
 Jira: [SCRUM-111](https://fyp-ai-restaurant-manager.atlassian.net/browse/SCRUM-111) (US-047a)
@@ -170,7 +171,7 @@ device checks above are done.
 
 | Person | Decision | Date | Where |
 |---|---|---|---|
-| Ahmad Karnib | Proposed (decision owner) | 2026-11-15 | SCRUM-111 pull request |
+| Ahmad Karnib | Accepted (decision owner) | 2026-11-16 | PR #41 |
 | Sidra Smadi | Approved | 2026-11-15 | PR #41 review |
 | Sleiman Koumaira | Approved | 2026-11-15 | PR #41 review |
 | Theana Mansour | Approved | 2026-11-15 | PR#41 |
