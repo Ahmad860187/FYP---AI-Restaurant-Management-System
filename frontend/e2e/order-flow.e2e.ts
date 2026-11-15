@@ -58,7 +58,10 @@ test('a dine-in order placed from the menu reaches the kitchen stations', async 
 
   const order =
     await test.step('review shows both lines, then place the order', async () => {
-      const review = page.getByRole('dialog', { name: 'Review order', exact: true })
+      const review = page.getByRole('dialog', {
+        name: 'Review order',
+        exact: true,
+      })
       const reviewLine = (name: string) =>
         review.getByRole('listitem').filter({ hasText: name })
       await expect(review).toContainText(`Dine in � Table ${TABLE}`)

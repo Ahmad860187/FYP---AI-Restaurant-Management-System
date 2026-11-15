@@ -51,7 +51,10 @@ test('typed and tapped guest allergies reach the kitchen ticket in one tap each'
   const placed =
     await test.step('an allergy typed but not added goes to review on the first tap', async () => {
       await order.getByRole('button', { name: 'Review order' }).click()
-      const review = page.getByRole('dialog', { name: 'Review order', exact: true })
+      const review = page.getByRole('dialog', {
+        name: 'Review order',
+        exact: true,
+      })
       await expect(review).toContainText('Allergy: Sesame, Mango')
       const response = page.waitForResponse(
         (r) =>
