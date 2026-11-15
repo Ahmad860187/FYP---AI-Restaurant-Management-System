@@ -44,6 +44,7 @@ from app.models import (
 
 CENT = Decimal("0.01")
 UNIT_COST_STEP = Decimal("0.000001")  # ingredients.unit_cost is NUMERIC(14, 6)
+UNIT_COST_LIMIT = Decimal(100_000_000)  # NUMERIC(14, 6) holds 8 digits before the point
 
 # unit -> (dimension, factor to that dimension's base unit)
 _UNITS: dict[str, tuple[str, Decimal]] = {
@@ -222,13 +223,20 @@ def change_ingredient_cost(
         not isinstance(new_unit_cost, Decimal)
         or not new_unit_cost.is_finite()
         or new_unit_cost < 0
+        or new_unit_cost >= UNIT_COST_LIMIT
         or new_unit_cost != new_unit_cost.quantize(UNIT_COST_STEP)
     ):
-        raise RecipeError("a unit cost is a non-negative Decimal with at most 6 decimals")
+        raise RecipeError(
+            "a unit cost is a non-negative Decimal below 100,000,000 with at most 6 decimals"
+        )
+    # populate_existing: the row lock must also refresh an Ingredient this Session
+    # already holds, or a price committed by someone else since would be missed (the
+    # history would record a stale old cost, or a real change would look like a no-op).
     ingredient = session.scalar(
         select(Ingredient)
         .where(Ingredient.restaurant_id == restaurant_id, Ingredient.id == ingredient_id)
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
     if ingredient is None:
         raise IngredientNotFoundError(f"ingredient {ingredient_id} not found")

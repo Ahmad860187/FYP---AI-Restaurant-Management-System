@@ -46,7 +46,7 @@ Exact `Decimal` arithmetic throughout. Only the reported per-unit cost is rounde
 cents; the unrounded batch cost is returned with it. A worked example with hand-checked numbers is
 at the top of `backend/tests/test_recipes.py`.
 
-## Price changes (SCRUM-42, migration `0007`)
+## Price changes (SCRUM-42, migration `0012`)
 
 `change_ingredient_cost` (`app/recipes.py`) is the one way to change an ingredient's
 `unit_cost`. In the caller's transaction it locks the ingredient row, writes the new cost and an
@@ -56,8 +56,10 @@ sub-recipes, with its cost before and after (`DishCostChange`, sorted by name).
 
 AC2 mapping: costs are computed on read, so recording the new cost is the recalculation; the
 before/after list is the evidence a chef or owner sees. Menu prices are **never** changed (no
-automatic repricing). Setting the same cost again records nothing; a negative cost, a float, or
-more than 6 decimals is rejected before anything is written. History is deleted with its
+automatic repricing). Setting the same cost again records nothing; a negative cost, a float, a
+cost of 100,000,000 or more, or more than 6 decimals is rejected before anything is written. The
+row lock also refreshes an ingredient the session already holds, so a price another user
+committed meanwhile is the recorded old cost. History is deleted with its
 ingredient, which can only happen once no recipe uses it.
 
 ## Derived allergens (SCRUM-43)

@@ -19,7 +19,7 @@ import uuid
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import Connection, delete, func, insert, select, update
+from sqlalchemy import Connection, Engine, delete, func, insert, select, text, update
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
@@ -490,7 +490,10 @@ def test_same_price_records_nothing(session: Session, menu):
     assert session.scalar(select(func.count()).select_from(IngredientCostChange)) == 0
 
 
-@pytest.mark.parametrize("cost", [Decimal("-0.01"), Decimal("0.0000001"), Decimal("NaN"), 0.02])
+@pytest.mark.parametrize(
+    "cost",
+    [Decimal("-0.01"), Decimal("0.0000001"), Decimal("NaN"), 0.02, Decimal(100_000_000)],
+)
 def test_invalid_price_is_rejected_and_nothing_changes(session: Session, menu, cost):
     with pytest.raises(RecipeError):
         change_ingredient_cost(session, R, menu["garlic"], cost)
@@ -522,3 +525,66 @@ def test_cost_history_constraints(session: Session, menu, connection):
     assert _rejected_by(connection, foreign) == (
         "fk_ingredient_cost_changes_restaurant_id_ingredients"
     )
+
+
+# --- a price committed by someone else meanwhile (two sessions, committed data) ----------
+
+
+@pytest.fixture
+def committed_menu(migrated_engine: Engine):
+    """Garlic sauce and the Hummus plate committed, so two sessions can see them."""
+
+    def clear() -> None:
+        with migrated_engine.begin() as connection:
+            connection.execute(
+                text("TRUNCATE restaurants, staff_users, staff_login_limits CASCADE")
+            )
+
+    clear()
+    with Session(migrated_engine) as session:
+        seed_module.seed(session)
+        garlic = _ingredient(session, "Garlic", "g", "0.010000")
+        oil = _ingredient(session, "Sunflower oil", "ml", "0.004000")
+        sauce = _recipe(session, "Garlic sauce", "500", "g")
+        hummus = _recipe(session, "Hummus plate", "1", "piece", menu_item_id=HUMMUS_ITEM)
+        add_component(session, R, sauce, ingredient_id=garlic, quantity=Decimal(50), unit="g",
+                      yield_percent=Decimal(80))  # fmt: skip
+        add_component(session, R, sauce, ingredient_id=oil, quantity=Decimal(400), unit="ml")
+        add_component(session, R, hummus, sub_recipe_id=sauce, quantity=Decimal(100), unit="g")
+        session.commit()
+    try:
+        yield garlic
+    finally:
+        clear()
+
+
+def _set_cost_elsewhere(engine: Engine, ingredient_id: uuid.UUID, cost: str) -> None:
+    with Session(engine) as other:
+        other.get(Ingredient, ingredient_id).unit_cost = Decimal(cost)
+        other.commit()
+
+
+@pytest.mark.parametrize(
+    ("requested", "after_batch"),
+    [("0.03", Decimal("0.695")), ("0.01", Decimal("0.445"))],  # 0.01 was A's stale price
+)
+def test_price_change_sees_a_price_committed_since_the_session_loaded_it(
+    migrated_engine: Engine, committed_menu, requested, after_batch
+):
+    garlic = committed_menu
+    with Session(migrated_engine) as session_a:
+        held = session_a.get(Ingredient, garlic)  # A keeps the instance at 0.01
+        assert held.unit_cost == Decimal("0.010000")
+
+        _set_cost_elsewhere(migrated_engine, garlic, "0.02")
+        update_ = change_ingredient_cost(session_a, R, garlic, Decimal(requested))
+
+        assert update_.change is not None  # never a no-op against a stale price
+        assert (update_.change.old_unit_cost, update_.change.new_unit_cost) == (
+            Decimal("0.020000"), Decimal(requested)
+        )  # fmt: skip
+        # Hummus plate = 100 g of sauce; sauce batch = 62.5 g garlic + 1.60 of oil per 500 g.
+        [hummus] = update_.dishes
+        assert hummus.before.batch_cost == Decimal("0.57")  # costed at 0.02, not 0.01
+        assert hummus.after.batch_cost == after_batch
+        session_a.commit()

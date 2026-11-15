@@ -6,8 +6,11 @@ cost is what recalculates them; app/recipes.py reports each affected dish's cost
 before and after. Written to match app/models.py; tests/test_schema.py checks they
 stay equal.
 
-Revision ID: 0007
-Revises: 0006
+0011 is open in another PR and also revises main's head (0010); whichever merges
+later points its ``down_revision`` at the one merged before it.
+
+Revision ID: 0012
+Revises: 0010
 Create Date: 2026-11-11 12:00:00
 """
 
@@ -17,8 +20,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "0007"
-down_revision: str | None = "0006"
+revision: str = "0012"
+down_revision: str | None = "0010"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
