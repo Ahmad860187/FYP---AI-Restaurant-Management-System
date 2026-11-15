@@ -55,6 +55,8 @@ SUPPORTED_CURRENCIES = ("USD", "LBP")
 # Interface languages (US-049); menu text may be translated into any of them.
 MENU_LANGUAGES = ("en", "ar", "fr")
 ORDER_CHANNELS = ("dine_in", "takeaway")
+# Why the kitchen took a dish off (SCRUM-38). `sold_out` periods are run-outs.
+UNAVAILABILITY_REASONS = ("sold_out", "missing_ingredient", "equipment", "other")
 # Contract LineStatus. `cancelled` returns only with a reviewed void/cancel flow (US-071).
 ORDER_ITEM_STATUSES = ("queued", "preparing", "ready", "served")
 
@@ -304,6 +306,56 @@ class MenuItemPrice(Base):
             "currency",
             unique=True,
             postgresql_where=text("valid_to IS NULL"),
+        ),
+    )
+
+
+class MenuItemUnavailability(Base):
+    """One period during which a dish could not be sold (SCRUM-38, US-009).
+
+    Opened when the kitchen marks the item unavailable (``menu_items.is_available``
+    becomes false) and closed when it is restored. Written only by
+    ``app.availability`` together with the flag. Run-out periods are the input the
+    Prep and Waste Assistant reads; nothing here is inferred by AI.
+    """
+
+    __tablename__ = "menu_item_unavailability"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    menu_item_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    reason: Mapped[str] = mapped_column(String(30))
+    note: Mapped[str | None] = mapped_column(String(MAX_NOTES_LENGTH))
+    started_at: Mapped[datetime] = _created_at()
+    # NULL when not done by a signed-in staff member (seed, script).
+    started_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["restaurant_id", "menu_item_id"],
+            ["menu_items.restaurant_id", "menu_items.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(["started_by"], ["staff_users.id"], ondelete="RESTRICT"),
+        ForeignKeyConstraint(["ended_by"], ["staff_users.id"], ondelete="RESTRICT"),
+        CheckConstraint(_in("reason", UNAVAILABILITY_REASONS), name="reason_known"),
+        CheckConstraint("note IS NULL OR btrim(note) <> ''", name="note_not_blank"),
+        CheckConstraint("ended_at IS NULL OR ended_at >= started_at", name="ends_after_start"),
+        CheckConstraint(
+            "ended_by IS NULL OR ended_at IS NOT NULL", name="ended_by_only_when_ended"
+        ),
+        # At most one open period per dish.
+        Index(
+            "uq_menu_item_unavailability_open",
+            "restaurant_id",
+            "menu_item_id",
+            unique=True,
+            postgresql_where=text("ended_at IS NULL"),
+        ),
+        Index(
+            "ix_menu_item_unavailability_item_time", "restaurant_id", "menu_item_id", "started_at"
         ),
     )
 
