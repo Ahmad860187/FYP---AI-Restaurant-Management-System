@@ -66,7 +66,7 @@ test('a dine-in order placed from the menu reaches the kitchen stations', async 
         review.getByRole('listitem').filter({ hasText: name })
       await expect(review).toContainText('Dine in')
       await expect(review).toContainText(`Table ${TABLE}`)
-      await expect(reviewLine(HUMMUS)).toContainText('1 x')
+      await expect(reviewLine(HUMMUS)).toContainText('1 \u00d7')
       await expect(reviewLine(CHICKEN)).toContainText(NOTE)
       const placed = page.waitForResponse(
         (response) =>
