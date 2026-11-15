@@ -1072,6 +1072,7 @@ class Payment(Base):
     method: Mapped[str] = mapped_column(String(10))
     currency: Mapped[str] = mapped_column(String(3))
     tendered: Mapped[Decimal] = mapped_column(MONEY)
+    tip: Mapped[Decimal] = mapped_column(MONEY, server_default=text("0"))
     exchange_rate: Mapped[Decimal | None] = mapped_column(EXCHANGE_RATE)
     applied: Mapped[Decimal] = mapped_column(MONEY)
     change_given: Mapped[Decimal] = mapped_column(MONEY, server_default=text("0"))
@@ -1097,7 +1098,11 @@ class Payment(Base):
             _in("order_currency", SUPPORTED_CURRENCIES), name="order_currency_supported"
         ),
         CheckConstraint("tendered > 0", name="tendered_positive"),
-        CheckConstraint("applied > 0", name="applied_positive"),
+        CheckConstraint("applied >= 0 AND (applied > 0 OR tip > 0)", name="applied_positive"),
+        CheckConstraint(
+            "tip >= 0 AND tip <= tendered AND tip + change_given <= tendered",
+            name="tip_within_tendered",
+        ),
         CheckConstraint("change_given >= 0", name="change_not_negative"),
         CheckConstraint("method = 'cash' OR change_given = 0", name="change_only_for_cash"),
         CheckConstraint(

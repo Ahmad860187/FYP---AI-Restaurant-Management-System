@@ -235,7 +235,7 @@ describe('menu and order workspace', () => {
       table_label: 'T12',
       lines: [{ menu_item_id: hummusId, quantity: 2 }],
     })
-    expect(order.getByText('A good meal starts here.')).toBeInTheDocument()
+    expect(order.getByText('No items yet')).toBeInTheDocument()
   })
 
   it('reuses the idempotency key after an uncertain failed request', async () => {
@@ -650,7 +650,7 @@ describe('menu and order workspace', () => {
       screen.getByRole('complementary', { name: /current order/i }),
     )
     await vi.waitFor(() =>
-      expect(order.getByText('A good meal starts here.')).toBeInTheDocument(),
+      expect(order.getByText('No items yet')).toBeInTheDocument(),
     )
   })
 
@@ -661,7 +661,7 @@ describe('menu and order workspace', () => {
 
     fireEvent.change(language, { target: { value: 'ar' } })
     expect(
-      await screen.findByRole('heading', { name: 'طعام طيب. خدمة رائعة.' }),
+      await screen.findByRole('heading', { name: 'طلب جديد' }),
     ).toBeInTheDocument()
     expect(document.documentElement).toHaveAttribute('dir', 'rtl')
     // Dish names have no translation yet, so the original text is shown (US-049 AC2).

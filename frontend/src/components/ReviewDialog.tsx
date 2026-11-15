@@ -56,7 +56,7 @@ export function ReviewDialog({
     >
       <ConnectionStatus />
       <div className="dialog-heading">
-        <span className="eyebrow">{t('review.eyebrow')}</span>
+        <h2 id="review-title">{t('review.title')}</h2>
         <button
           className="icon-button"
           aria-label={t('review.close')}
@@ -66,7 +66,6 @@ export function ReviewDialog({
           <Icon name="close" />
         </button>
       </div>
-      <h2 id="review-title">{t('review.title')}</h2>
       <p className="muted">
         {service === 'Dine in'
           ? t('review.dineInTable', { table })
@@ -102,9 +101,7 @@ export function ReviewDialog({
         <span>{t('review.estimatedSubtotal')}</span>
         <strong>{formatCents(subtotalCents(lines), currency, language)}</strong>
       </div>
-      <p className="preview-notice">
-        <Icon name="leaf" /> {t('review.notice')}
-      </p>
+      <p className="preview-notice">{t('review.notice')}</p>
       {errors.length > 0 && (
         <div className="submit-error" role="alert">
           <strong>{t('review.notConfirmed')}</strong>

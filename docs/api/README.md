@@ -170,3 +170,23 @@ local development. The station display is delivered separately in SCRUM-36.
 ## Not covered yet
 
 Arabic menu content (UI translation is frontend i18n) · modifiers and modifier groups · tax, service charge · voids, refunds and above-limit authorisation (US-003b–d) · split bills (US-002b) · refunds · pickup and delivery · order cancellation and voids · offline kitchen dispatch (H6b, deferred) · general business-endpoint pagination and rate limits. Staff sessions and permissions are covered by ADR-0002; financial permission keys exist, while their business workflows remain future work.
+
+
+## Explicit staff-recorded tips (SCRUM-150)
+
+`POST /orders/{id}/payments` accepts optional `tip` (default `0.00`) in the tendered currency.
+`amount` includes the tip. The server reserves `tip` before applying the remaining amount to
+sales and computing cash change: 40 USD received, 5 USD tip, 30 USD owed gives 5 USD change.
+Unspecified cash surplus remains change. Card overpayment excluding the tip is rejected.
+
+A positive tip may be recorded on a settled bill, without reopening it. An ordinary zero-tip
+payment on a settled bill remains rejected. The payment row stores the tip, actor, method,
+currency and exchange-rate snapshot. `Payment.tip` and `Bill.tip_total` expose tips separately;
+`paid`, `total`, discounts and balance exclude them. `tip_total` converts each tip at its recorded
+rate, not today's rate. The payment and any tip share one idempotency key; zero-tip hashes remain
+compatible with old queued requests. The existing `orders.create` grant and CSRF controls apply.
+
+Migration 0018 adds tips to payments and permits zero bill credit only for a positive tip.
+Downgrade refuses when recorded tips exist rather than discarding their financial history.
+Staff distribution, guest-phone tipping (SCRUM-58), refunds and aggregate tip reporting are outside
+this implementation. Card entries record a payment; they do not authorize a bank card.

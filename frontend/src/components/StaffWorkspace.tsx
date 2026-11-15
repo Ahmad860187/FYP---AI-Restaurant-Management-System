@@ -195,18 +195,25 @@ export function StaffWorkspace() {
       </div>
       {error && <p role="alert">{error}</p>}
       {message && <p role="status">{message}</p>}
-      <section className="staff-card">
-        <h2>{t('staff.access')}</h2>
-        <p>
-          {access?.permissions.map((p) => labels[p] || p).join(' · ') ||
-            t('staff.noGrants')}
-        </p>
-        <button
-          disabled={busy}
-          onClick={() => void act(() => load(session), t('staff.refreshed'))}
-        >
-          {t('staff.refresh')}
-        </button>
+      <section className="staff-card staff-access-card">
+        <div className="staff-access-heading">
+          <h2>{t('staff.access')}</h2>
+          <button
+            disabled={busy}
+            onClick={() => void act(() => load(session), t('staff.refreshed'))}
+          >
+            {t('staff.refresh')}
+          </button>
+        </div>
+        {access?.permissions.length ? (
+          <ul className="staff-permission-list" aria-label={t('staff.access')}>
+            {access.permissions.map((permission) => (
+              <li key={permission}>{labels[permission] || permission}</li>
+            ))}
+          </ul>
+        ) : (
+          <p>{t('staff.noGrants')}</p>
+        )}
       </section>
       {access?.owner && (
         <>

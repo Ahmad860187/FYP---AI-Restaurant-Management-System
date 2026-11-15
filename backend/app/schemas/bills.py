@@ -110,14 +110,30 @@ class PaymentCreate(RequestModel):
     method: PaymentMethod
     currency: Currency = Field(description="Currency handed over; may differ from the bill's.")
     amount: PositiveMoneyAmount = Field(
-        description="Amount handed over, in `currency`. Cash above the balance gets change."
+        description="Total received or charged, including the explicit tip, in currency."
     )
+    tip: MoneyAmount = Field(
+        default=Decimal("0.00"),
+        description=(
+            "Voluntary tip included in amount, in the tendered currency. "
+            "Never inferred from overpayment."
+        ),
+    )
+
+    @model_validator(mode="after")
+    def tip_within_received(self) -> Self:
+        if self.tip > self.amount:
+            raise ValueError("Tip cannot exceed the amount received.")
+        return self
 
 
 class Payment(BaseModel):
     id: UUID
     method: PaymentMethod
-    tendered: Money = Field(description="What the guest handed over.")
+    tendered: Money = Field(description="What the guest handed over, including any tip.")
+    tip: Money | None = Field(
+        default=None, description="Explicit tip in the tendered currency; separate from sales."
+    )
     exchange_rate: Rate | None = Field(
         default=None,
         description="LBP per USD used for this payment; set when it was in the other currency.",
@@ -141,7 +157,14 @@ class Bill(BaseModel):
     discount_total: Money
     total: Money = Field(description="Subtotal minus discounts: what the guest owes.")
     payments: list[Payment]
-    paid: Money = Field(description="Sum of payments applied to the bill.")
+    paid: Money = Field(description="Sum of payments applied to the bill, excluding tips.")
+    tip_total: Money | None = Field(
+        default=None,
+        description=(
+            "Tips in bill currency, converted at each payment snapshot rate. "
+            "Excluded from bill total and balance."
+        ),
+    )
     balance: Money = Field(description="Total minus paid: what is still owed.")
     status: BillStatus
     exchange_rate: ExchangeRateView | None = Field(
