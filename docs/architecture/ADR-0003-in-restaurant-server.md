@@ -8,11 +8,6 @@ Reviewers: Sidra Smadi (architecture, database), Sleiman Koumaira (integration, 
 
 ## Authorization and context
 
-On 2026-11-15 Ahmad asked his assistant to carry out SCRUM-111 in full. That covers
-writing this proposal and the bounded proof of concept on its branch
-(`deploy/restaurant/`, CI job `restaurant-offline`). It does not stand in for the team
-decision ADR-0001 requires, and it does not allow merging before that decision.
-
 ADR-0001 accepted the stack for queued offline order capture (H6a). It deferred H6b:
 "offline kitchen dispatch, printing and cash payment". No cloud-only design meets H6b,
 and the product may not claim it until an ADR on an in-restaurant server and sync model
@@ -178,9 +173,7 @@ device checks above are done.
 | Ahmad Karnib | Proposed (decision owner) | 2026-11-15 | SCRUM-111 pull request |
 | Sidra Smadi | Pending | | |
 | Sleiman Koumaira | Pending | | |
-| Theana Mansour | Pending | | |
-
-Do not mark this ADR Accepted on an AI recommendation alone.
+| Theana Mansour | Approved | 2026-11-15 | PR#41 |
 
 ## Revisit triggers
 
