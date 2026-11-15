@@ -977,7 +977,7 @@ export interface components {
             notes?: string | null;
             /**
              * Allergen Requirements
-             * @description Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Labels are trimmed and repeats (ignoring case) dropped; they are not checked against the dish's own allergens.
+             * @description Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Labels are trimmed, must not contain control characters, and repeats (ignoring case) are dropped; they are not checked against the dish's own allergens.
              */
             allergen_requirements?: string[];
             unit_price: components["schemas"]["Money"];
@@ -1003,7 +1003,7 @@ export interface components {
             notes?: string | null;
             /**
              * Allergen Requirements
-             * @description Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Labels are trimmed and repeats (ignoring case) dropped; they are not checked against the dish's own allergens.
+             * @description Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Labels are trimmed, must not contain control characters, and repeats (ignoring case) are dropped; they are not checked against the dish's own allergens.
              */
             allergen_requirements?: string[];
         };
@@ -1112,7 +1112,7 @@ export interface components {
             allergens?: string[];
             /**
              * Allergen Requirements
-             * @description Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Labels are trimmed and repeats (ignoring case) dropped; they are not checked against the dish's own allergens.
+             * @description Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Labels are trimmed, must not contain control characters, and repeats (ignoring case) are dropped; they are not checked against the dish's own allergens.
              */
             allergen_requirements?: string[];
             status: components["schemas"]["LineStatus"];

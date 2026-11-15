@@ -152,6 +152,20 @@ def test_allergen_requirements_default_to_none_and_are_trimmed_and_deduplicated(
         "Sesame",
         "Peanuts",
     ]
+    # Repeats are found by plain lower-casing, exactly like the frontend's toLowerCase().
+    german = takeaway(lines=[line(allergen_requirements=["Weiß", "WEISS", "weiß"])])
+    assert order_adapter.validate_python(german).lines[0].allergen_requirements == [
+        "Weiß",
+        "WEISS",
+    ]
+
+
+def test_allergen_limits_match_the_database_checks() -> None:
+    from app import models
+    from app.schemas import orders
+
+    assert models.MAX_ALLERGEN_REQUIREMENTS == orders.MAX_ALLERGEN_REQUIREMENTS == 14
+    assert models.MAX_ALLERGEN_LABEL_LENGTH == orders.MAX_ALLERGEN_LABEL_LENGTH == 50
 
 
 @pytest.mark.parametrize(
@@ -163,6 +177,9 @@ def test_allergen_requirements_default_to_none_and_are_trimmed_and_deduplicated(
         ([f"Allergen {n}" for n in range(15)], "too_long"),
         ("Sesame", "list_type"),
         ([None], "string_type"),
+        (["Sesame\u0000"], "string_pattern_mismatch"),
+        (["Pea\tnuts"], "string_pattern_mismatch"),
+        (["Milk\u0085s"], "string_pattern_mismatch"),
     ],
 )
 def test_allergen_requirements_are_limited(requirements: Any, error: str) -> None:

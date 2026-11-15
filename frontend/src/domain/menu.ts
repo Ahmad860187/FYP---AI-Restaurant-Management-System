@@ -28,6 +28,11 @@ export interface CartLine {
   notes: string
   /** Allergens the guest stated for this line (US-010a), shown to the kitchen. */
   allergenRequirements: string[]
+  /**
+   * An allergy typed but not yet added. It is never dropped: `commitAllergyDrafts`
+   * adds it before the order is reviewed, so the kitchen always sees it.
+   */
+  allergyDraft: string
 }
 export const MAX_QUANTITY = 99
 export const MAX_ORDER_LINES = 50
@@ -42,8 +47,25 @@ const plainLine = (lines: CartLine[], itemId: string) =>
     (line) =>
       line.item.id === itemId &&
       !line.notes.trim() &&
-      line.allergenRequirements.length === 0,
+      line.allergenRequirements.length === 0 &&
+      !allergenLabel(line.allergyDraft),
   )
+
+// C0 controls, DEL and C1 controls: the server refuses them in allergen labels.
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/g
+
+/** An allergen label as the server will store it: no control characters, trimmed. */
+export function allergenLabel(value: string): string {
+  return value.replace(CONTROL_CHARACTERS, '').trim()
+}
+
+/**
+ * Repeats are compared by plain lower-casing, never the device's locale, exactly as
+ * the server does, so "Sesame" and "sesame" are one allergy on both screens.
+ */
+const sameAllergen = (a: string, b: string) =>
+  a.toLowerCase() === b.toLowerCase()
 
 /** Categories in menu order, named in `language` where a translation exists. */
 export function menuCategories(
@@ -125,6 +147,7 @@ export function addItem(lines: CartLine[], item: MenuItem): CartLine[] {
         quantity: 1,
         notes: '',
         allergenRequirements: [],
+        allergyDraft: '',
       },
     ]
   }
@@ -165,12 +188,11 @@ export function toggleAllergenRequirement(
   key: string,
   allergen: string,
 ): CartLine[] {
-  const label = allergen.trim()
+  const label = allergenLabel(allergen)
   if (!label || label.length > MAX_ALLERGEN_LABEL_LENGTH) return lines
   return lines.map((line) => {
     if (line.key !== key) return line
-    const same = (other: string) =>
-      other.toLocaleLowerCase() === label.toLocaleLowerCase()
+    const same = (other: string) => sameAllergen(other, label)
     if (line.allergenRequirements.some(same)) {
       return {
         ...line,
@@ -189,14 +211,61 @@ export function toggleAllergenRequirement(
   })
 }
 
+/** Keeps what is typed in "Other allergy" on the line until it is added. */
+export function setAllergyDraft(
+  lines: CartLine[],
+  key: string,
+  draft: string,
+): CartLine[] {
+  return lines.map((line) =>
+    line.key === key
+      ? { ...line, allergyDraft: draft.slice(0, MAX_ALLERGEN_LABEL_LENGTH) }
+      : line,
+  )
+}
+
+/**
+ * Adds every typed-but-not-added allergy to its line (`key` limits it to one line).
+ * A draft already on the line is simply cleared. A draft that cannot be added
+ * because the line is full stays, so `hasAllergyDrafts` can stop the review.
+ */
+export function commitAllergyDrafts(
+  lines: CartLine[],
+  key?: string,
+): CartLine[] {
+  return lines.map((line) => {
+    if (key !== undefined && line.key !== key) return line
+    const label = allergenLabel(line.allergyDraft)
+    if (!label) {
+      return line.allergyDraft ? { ...line, allergyDraft: '' } : line
+    }
+    if (line.allergenRequirements.some((other) => sameAllergen(other, label))) {
+      return { ...line, allergyDraft: '' }
+    }
+    if (line.allergenRequirements.length >= MAX_ALLERGEN_REQUIREMENTS) {
+      return line
+    }
+    return {
+      ...line,
+      allergenRequirements: [...line.allergenRequirements, label],
+      allergyDraft: '',
+    }
+  })
+}
+
+/** Whether any line still holds a typed allergy that is not on the order. */
+export function hasAllergyDrafts(lines: CartLine[]): boolean {
+  return lines.some((line) => allergenLabel(line.allergyDraft) !== '')
+}
+
 /** Every allergen label on the menu, sorted, to offer as one-touch choices. */
 export function menuAllergens(items: MenuItem[], language = 'en'): string[] {
   const labels = new Map<string, string>()
   for (const item of items) {
     for (const label of item.allergens) {
-      const trimmed = label.trim()
-      if (trimmed && !labels.has(trimmed.toLocaleLowerCase())) {
-        labels.set(trimmed.toLocaleLowerCase(), trimmed)
+      const trimmed = allergenLabel(label)
+      if (trimmed && !labels.has(trimmed.toLowerCase())) {
+        labels.set(trimmed.toLowerCase(), trimmed)
       }
     }
   }

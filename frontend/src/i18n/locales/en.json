@@ -105,6 +105,8 @@
     "allergyAdd": "Add allergy",
     "allergyRemove": "Remove {{allergen}} allergy",
     "allergyLimit": "A line can have at most {{max}} allergies.",
+    "lineWithAllergy": "{{label}}, allergy: {{allergens}}",
+    "allergyNotAdded": "An allergy you typed is not on the order yet: the line is full. Remove an allergy or clear the text, then review again.",
     "remove": "Remove {{label}}",
     "items": "Items",
     "subtotal": "Subtotal",

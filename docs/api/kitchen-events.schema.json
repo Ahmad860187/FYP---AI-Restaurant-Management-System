@@ -217,7 +217,7 @@
           "type": "array"
         },
         "allergen_requirements": {
-          "description": "Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Labels are trimmed and repeats (ignoring case) dropped; they are not checked against the dish's own allergens.",
+          "description": "Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Labels are trimmed, must not contain control characters, and repeats (ignoring case) are dropped; they are not checked against the dish's own allergens.",
           "items": {
             "type": "string"
           },

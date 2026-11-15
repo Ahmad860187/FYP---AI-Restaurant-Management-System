@@ -22,8 +22,11 @@ import {
   canAdd,
   cents,
   changeQuantity,
+  commitAllergyDrafts,
   filterItems,
   formatCents,
+  formatList,
+  hasAllergyDrafts,
   MAX_NOTES_LENGTH,
   MAX_ORDER_LINES,
   MAX_QUANTITY,
@@ -34,6 +37,7 @@ import {
   orderBody,
   quantityOf,
   removeLine,
+  setAllergyDraft,
   setLineNotes,
   subtotalCents,
   toggleAllergenRequirement,
@@ -66,9 +70,19 @@ const KitchenWorkspace = lazy(() =>
   })),
 )
 
-function lineLabel(line: CartLine): string {
+/**
+ * How screen readers name a line. The stated allergies are part of it, so a plain
+ * portion and an allergy portion of the same dish never sound alike.
+ */
+function lineLabel(
+  line: CartLine,
+  withAllergies: (label: string, allergens: string[]) => string,
+): string {
   const notes = line.notes.trim()
-  return line.item.name + (notes ? ' (' + notes + ')' : '')
+  const label = line.item.name + (notes ? ' (' + notes + ')' : '')
+  return line.allergenRequirements.length > 0
+    ? withAllergies(label, line.allergenRequirements)
+    : label
 }
 
 function App() {
@@ -619,7 +633,12 @@ function App() {
                   <ul className="cart-lines">
                     {shownLines.map((line) => {
                       const { item, quantity: count } = line
-                      const label = lineLabel(line)
+                      const label = lineLabel(line, (base, allergens) =>
+                        t('order.lineWithAllergy', {
+                          label: base,
+                          allergens: formatList(allergens, language),
+                        }),
+                      )
                       return (
                         <li key={line.key}>
                           <div className={'cart-art ' + item.accent}>
@@ -681,9 +700,10 @@ function App() {
                               }
                             />
                             <AllergyPicker
-                              name={item.name}
+                              label={label}
                               selected={line.allergenRequirements}
                               choices={allergenChoices}
+                              draft={line.allergyDraft}
                               onToggle={(allergen) =>
                                 setLines((previous) =>
                                   toggleAllergenRequirement(
@@ -691,6 +711,16 @@ function App() {
                                     line.key,
                                     allergen,
                                   ),
+                                )
+                              }
+                              onDraftChange={(draft) =>
+                                setLines((previous) =>
+                                  setAllergyDraft(previous, line.key, draft),
+                                )
+                              }
+                              onCommitDraft={() =>
+                                setLines((previous) =>
+                                  commitAllergyDrafts(previous, line.key),
                                 )
                               }
                             />
@@ -735,7 +765,16 @@ function App() {
                   <button
                     className="primary-button"
                     disabled={lines.length === 0 || !menu || !!menuError}
-                    onClick={() => setReviewing(true)}
+                    onClick={() => {
+                      // A typed allergy is added before review, never dropped.
+                      const committed = commitAllergyDrafts(lines)
+                      setLines(committed)
+                      if (hasAllergyDrafts(committed)) {
+                        setAnnouncement(t('order.allergyNotAdded'))
+                        return
+                      }
+                      setReviewing(true)
+                    }}
                   >
                     {t('order.review')} <Icon name="arrow" size={18} />
                   </button>

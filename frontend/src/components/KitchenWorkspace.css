@@ -134,6 +134,12 @@
   color: #ffffff;
   font-weight: 800;
   text-transform: uppercase;
+  /* A long typed label ("peanuts,treenuts,sesame,mustard") must wrap, never be cut. */
+  overflow-wrap: anywhere;
+}
+/* Lets a line's text column shrink, so nothing pushes the ticket wider than its column. */
+.kitchen-line > div {
+  min-width: 0;
 }
 .kitchen-allergy-badge {
   padding: 4px 10px;

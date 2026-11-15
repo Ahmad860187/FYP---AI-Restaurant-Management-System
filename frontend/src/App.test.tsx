@@ -425,6 +425,131 @@ describe('menu and order workspace', () => {
     ])
   })
 
+  it('never drops an allergy that was typed but not added', async () => {
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Hummus & warm pita' })
+    const order = within(
+      screen.getByRole('complementary', { name: /current order/i }),
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add Hummus & warm pita' }),
+    )
+    fireEvent.click(order.getByRole('button', { name: 'Guest allergy' }))
+    fireEvent.change(order.getByLabelText('Other allergy'), {
+      target: { value: 'Peanuts' },
+    })
+    // The waiter goes straight to review without tapping "Add allergy".
+    fireEvent.click(order.getByRole('button', { name: /review order/i }))
+    expect(
+      within(screen.getByRole('dialog')).getByText('Allergy: Peanuts'),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Place order' }))
+    expect(await screen.findByText(/Order #1 saved/)).toBeInTheDocument()
+    const [, request] = fetchMock.mock.calls.find(
+      ([, init]) => init?.method === 'POST',
+    )!
+    expect(JSON.parse(request.body).lines).toEqual([
+      {
+        menu_item_id: hummusId,
+        quantity: 1,
+        allergen_requirements: ['Peanuts'],
+      },
+    ])
+  })
+
+  it('adds a typed allergy when the waiter leaves the field or closes the panel', async () => {
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Hummus & warm pita' })
+    const order = within(
+      screen.getByRole('complementary', { name: /current order/i }),
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add Hummus & warm pita' }),
+    )
+    fireEvent.click(order.getByRole('button', { name: 'Guest allergy' }))
+    fireEvent.change(order.getByLabelText('Other allergy'), {
+      target: { value: 'Kiwi' },
+    })
+    fireEvent.blur(order.getByLabelText('Other allergy'))
+    expect(
+      order.getByRole('button', { name: 'Remove Kiwi allergy' }),
+    ).toBeVisible()
+    fireEvent.change(order.getByLabelText('Other allergy'), {
+      target: { value: 'Mustard' },
+    })
+    fireEvent.click(order.getByRole('button', { name: 'Guest allergy' }))
+    expect(order.queryByLabelText('Other allergy')).not.toBeInTheDocument()
+    expect(
+      order.getByRole('button', { name: 'Remove Mustard allergy' }),
+    ).toBeVisible()
+  })
+
+  it('names a plain portion and an allergy portion of the same dish differently', async () => {
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Hummus & warm pita' })
+    const order = within(
+      screen.getByRole('complementary', { name: /current order/i }),
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add Hummus & warm pita' }),
+    )
+    fireEvent.click(order.getByRole('button', { name: 'Guest allergy' }))
+    fireEvent.click(order.getByRole('button', { name: 'Sesame' }))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add Hummus & warm pita' }),
+    )
+    expect(
+      order.getByRole('button', {
+        name: 'Remove Hummus & warm pita, allergy: Sesame',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      order.getByRole('button', { name: 'Remove Hummus & warm pita' }),
+    ).toBeInTheDocument()
+    expect(
+      order.getByRole('group', {
+        name: 'Guest allergies for Hummus & warm pita, allergy: Sesame',
+      }),
+    ).toBeInTheDocument()
+  })
+
+  it('stops the review when a typed allergy cannot fit on a full line', async () => {
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Hummus & warm pita' })
+    const order = within(
+      screen.getByRole('complementary', { name: /current order/i }),
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add Hummus & warm pita' }),
+    )
+    fireEvent.click(order.getByRole('button', { name: 'Guest allergy' }))
+    for (let i = 0; i < 14; i++) {
+      fireEvent.change(order.getByLabelText('Other allergy'), {
+        target: { value: 'Allergen ' + i },
+      })
+      fireEvent.click(order.getByRole('button', { name: 'Add allergy' }))
+    }
+    fireEvent.change(order.getByLabelText('Other allergy'), {
+      target: { value: 'Mustard' },
+    })
+    expect(order.getByRole('button', { name: 'Add allergy' })).toBeDisabled()
+    fireEvent.click(order.getByRole('button', { name: /review order/i }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(order.getByLabelText('Other allergy')).toHaveValue('Mustard')
+    expect(order.getByRole('alert')).toHaveTextContent(
+      'A line can have at most 14 allergies.',
+    )
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'An allergy you typed is not on the order yet',
+    )
+    // Clearing the text lets the order go to review.
+    fireEvent.change(order.getByLabelText('Other allergy'), {
+      target: { value: '' },
+    })
+    fireEvent.click(order.getByRole('button', { name: /review order/i }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+  })
+
   it('names a dish the server reports unavailable and refreshes the menu', async () => {
     let menuCalls = 0
     fetchMock.mockImplementation(

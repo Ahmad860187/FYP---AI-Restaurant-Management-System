@@ -105,6 +105,8 @@
     "allergyAdd": "Ajouter l’allergie",
     "allergyRemove": "Retirer l’allergie {{allergen}}",
     "allergyLimit": "Une ligne peut avoir au plus {{max}} allergies.",
+    "lineWithAllergy": "{{label}}, allergie : {{allergens}}",
+    "allergyNotAdded": "Une allergie saisie n’est pas encore dans la commande : la ligne est pleine. Retirez une allergie ou effacez le texte, puis vérifiez à nouveau.",
     "remove": "Retirer {{label}}",
     "items": "Articles",
     "subtotal": "Sous-total",

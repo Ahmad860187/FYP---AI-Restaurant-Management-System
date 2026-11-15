@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   addItem,
+  allergenLabel,
+  commitAllergyDrafts,
+  hasAllergyDrafts,
+  setAllergyDraft,
   canAdd,
   cents,
   changeQuantity,
@@ -43,6 +47,7 @@ const line = (item: MenuItem, quantity: number, notes = ''): CartLine => ({
   quantity,
   notes,
   allergenRequirements: [],
+  allergyDraft: '',
 })
 
 describe('API-backed order calculations', () => {
@@ -179,5 +184,64 @@ describe('API-backed order calculations', () => {
         { ...hummus, allergens: ['sesame ', 'Milk', ''] },
       ]),
     ).toEqual(['Milk', 'Sesame', 'Wheat'])
+  })
+
+  it('adds a typed allergy before review instead of dropping it', () => {
+    let lines = addItem([], hummus)
+    lines = setAllergyDraft(lines, lines[0].key, '  Peanuts ')
+    // A line with a typed allergy is not a plain portion either.
+    lines = addItem(lines, hummus)
+    expect(lines).toHaveLength(2)
+    expect(hasAllergyDrafts(lines)).toBe(true)
+    lines = commitAllergyDrafts(lines)
+    expect(lines[0].allergenRequirements).toEqual(['Peanuts'])
+    expect(lines[0].allergyDraft).toBe('')
+    expect(hasAllergyDrafts(lines)).toBe(false)
+    // A repeat in another case is just cleared; blank text is cleared too.
+    lines = setAllergyDraft(lines, lines[0].key, 'PEANUTS')
+    lines = setAllergyDraft(lines, lines[1].key, '   ')
+    lines = commitAllergyDrafts(lines)
+    expect(lines.map((l) => [l.allergenRequirements, l.allergyDraft])).toEqual([
+      [['Peanuts'], ''],
+      [[], ''],
+    ])
+    expect(
+      setAllergyDraft(lines, lines[0].key, 'x'.repeat(80))[0].allergyDraft,
+    ).toHaveLength(50)
+  })
+
+  it('keeps a typed allergy that cannot fit, so the review can be stopped', () => {
+    let lines = addItem([], hummus)
+    for (let i = 0; i < MAX_ALLERGEN_REQUIREMENTS; i++) {
+      lines = toggleAllergenRequirement(lines, lines[0].key, 'Allergen ' + i)
+    }
+    lines = setAllergyDraft(lines, lines[0].key, 'Mustard')
+    lines = commitAllergyDrafts(lines)
+    expect(lines[0].allergenRequirements).toHaveLength(
+      MAX_ALLERGEN_REQUIREMENTS,
+    )
+    expect(lines[0].allergyDraft).toBe('Mustard')
+    expect(hasAllergyDrafts(lines)).toBe(true)
+    // Only the named line is committed when a key is given.
+    const other = addItem(lines, { ...hummus, id: 'other' })
+    const typed = setAllergyDraft(other, other[1].key, 'Milk')
+    expect(
+      commitAllergyDrafts(typed, other[1].key).map((l) => l.allergyDraft),
+    ).toEqual(['Mustard', ''])
+  })
+
+  it('cleans and compares labels exactly as the server does', () => {
+    expect(allergenLabel(' Pea\u0000nuts\u0085 ')).toBe('Peanuts')
+    expect(allergenLabel('\u0085\t')).toBe('')
+    let lines = addItem([], hummus)
+    lines = toggleAllergenRequirement(lines, lines[0].key, 'Weiß')
+    // Plain lower-casing ("weiß" vs "weiss") keeps both, like the server.
+    lines = toggleAllergenRequirement(lines, lines[0].key, 'WEISS')
+    expect(lines[0].allergenRequirements).toEqual(['Weiß', 'WEISS'])
+    lines = toggleAllergenRequirement(lines, lines[0].key, 'weiß')
+    expect(lines[0].allergenRequirements).toEqual(['WEISS'])
+    expect(toggleAllergenRequirement(lines, lines[0].key, '\u0000\u0007')).toBe(
+      lines,
+    )
   })
 })

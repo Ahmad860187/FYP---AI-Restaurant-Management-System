@@ -39,12 +39,16 @@ class LineStatus(StrEnum):
 
 
 def _distinct(labels: list[str]) -> list[str]:
-    """Drops repeats of a label, ignoring case, so "Sesame" and "sesame" show once."""
+    """Drops repeats of a label, ignoring case, so "Sesame" and "sesame" show once.
+
+    Plain lower-casing, not ``casefold``: the frontend compares with ``toLowerCase()``, so
+    the waiter's screen and the kitchen ticket always agree on what is a repeat.
+    """
     seen: set[str] = set()
     kept = []
     for label in labels:
-        if label.casefold() not in seen:
-            seen.add(label.casefold())
+        if label.lower() not in seen:
+            seen.add(label.lower())
             kept.append(label)
     return kept
 
@@ -54,7 +58,11 @@ AllergenRequirements = Annotated[
         Annotated[
             str,
             StringConstraints(
-                strip_whitespace=True, min_length=1, max_length=MAX_ALLERGEN_LABEL_LENGTH
+                strip_whitespace=True,
+                min_length=1,
+                max_length=MAX_ALLERGEN_LABEL_LENGTH,
+                # No control characters: PostgreSQL cannot store NUL, and none belong on a ticket.
+                pattern=r"^[^\x00-\x1f\x7f-\x9f]*$",
             ),
         ]
     ],
@@ -63,8 +71,9 @@ AllergenRequirements = Annotated[
 ]
 ALLERGEN_REQUIREMENTS_DESCRIPTION = (
     "Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen "
-    "screens show them prominently until the line is served. Labels are trimmed and "
-    "repeats (ignoring case) dropped; they are not checked against the dish's own allergens."
+    "screens show them prominently until the line is served. Labels are trimmed, must not "
+    "contain control characters, and repeats (ignoring case) are dropped; they are not "
+    "checked against the dish's own allergens."
 )
 
 

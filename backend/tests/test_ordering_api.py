@@ -474,6 +474,25 @@ def test_allergen_requirements_reach_the_station_and_stay_until_served(api):
     assert shown() is None
 
 
+def test_the_most_allergen_requirements_a_line_allows_are_saved_and_shown(api):
+    client, _ = api
+    stated = ["x" * 50] + [f"Allergen {n}" for n in range(13)]
+    payload = body("hummus")
+    payload["lines"][0]["allergen_requirements"] = stated
+    response = post(client, payload)
+    assert response.status_code == 201, response.text
+    assert response.json()["lines"][0]["allergen_requirements"] == stated
+    line_id = response.json()["lines"][0]["id"]
+    queue = client.get(f"{BASE}/stations/{seed_id('station:cold')}/queue").json()
+    shown = [
+        line["allergen_requirements"]
+        for ticket in queue["tickets"]
+        for line in ticket["lines"]
+        if line["order_line_id"] == line_id
+    ]
+    assert shown == [stated]
+
+
 def test_allergen_requirements_are_part_of_the_idempotent_request(api):
     client, _ = api
     key = uuid4()

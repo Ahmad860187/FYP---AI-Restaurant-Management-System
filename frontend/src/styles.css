@@ -1542,7 +1542,10 @@ p {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 4px 2px 8px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding-block: 2px;
+  padding-inline: 8px 4px;
   border-radius: 999px;
   background: #b3261e;
   color: #ffffff;
@@ -1622,6 +1625,21 @@ p {
   font-size: 11px;
   color: #b3261e;
   font-weight: 700;
+  overflow-wrap: anywhere;
+}
+/* Touch targets match the other cart controls on phones (32 px). */
+@media (max-width: 700px) {
+  .allergy-selected button,
+  .allergy-toggle,
+  .allergy-choices button,
+  .allergy-other button,
+  .allergy-other input {
+    min-height: 32px;
+  }
+  .allergy-selected button {
+    min-width: 32px;
+    justify-content: center;
+  }
 }
 
 /* Languages (SCRUM-116). Layout above uses logical start/end properties, so it
