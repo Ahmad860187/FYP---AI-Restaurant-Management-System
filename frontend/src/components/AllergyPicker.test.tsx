@@ -186,3 +186,21 @@ test('a key refused in a full field leaves the text and puts the cursor back', a
   expect(field).toHaveValue(full)
   expect(field.selectionStart).toBe(10)
 })
+
+test('a later re-render never moves the cursor back to an old fitted spot', () => {
+  const typed = 'Peanuts - severe, carries EpiPen; also no sesame'
+  render(<Line initialDraft={typed} />)
+  const field = screen.getByLabelText<HTMLInputElement>('Other allergy')
+  fireEvent.change(field, {
+    target: {
+      value: 'Peanuts nuts' + typed.slice(7),
+      selectionStart: 12,
+      selectionEnd: 12,
+    },
+  })
+  expect(field.selectionStart).toBe(9)
+  // The waiter moves the cursor, then something unrelated re-renders the line.
+  field.setSelectionRange(6, 6)
+  fireEvent.click(screen.getByRole('button', { name: 'Milk' }))
+  expect(field.selectionStart).toBe(6)
+})
