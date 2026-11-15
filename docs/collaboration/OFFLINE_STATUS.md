@@ -16,7 +16,10 @@ The server's answer outranks the browser's offline flag: with an in-restaurant
 server ([ADR-0003](../architecture/ADR-0003-in-restaurant-server.md), Proposed) the
 local network can work while the internet is down, so a device whose browser reports
 offline resumes ordering and the kitchen display once a check reaches the server. It
-pauses again only on a new offline event or a failed request.
+pauses again only on a new offline event or a failed request. Trade-off: if such a device
+then really loses the Wi-Fi, no new offline event fires, so the first tap before the next
+ten-second check is sent and ends as "not confirmed" rather than "No request was sent".
+Its Idempotency-Key keeps a retry safe.
 Background detection can take up to eighteen seconds, and browser timer throttling
 may delay checks in inactive tabs. The displayed time starts at detection.
 
