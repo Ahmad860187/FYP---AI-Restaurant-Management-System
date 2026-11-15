@@ -113,13 +113,27 @@ def open_station_sockets(cookie: str) -> dict:
         url = BASE.replace("https://", "wss://", 1) + (
             f"/ws/v1/restaurants/{RESTAURANT}/stations/{station['id']}"
         )
-        sockets[station["id"]] = connect(
-            url,
-            origin=BASE,
-            additional_headers={"Cookie": cookie},
-            open_timeout=10,
-            **{tls: TLS},
-        )
+        # A real station screen reconnects on its own; give each one second try too, and
+        # report slow handshakes instead of hiding them.
+        for attempt in (1, 2):
+            started = time.monotonic()
+            try:
+                sockets[station["id"]] = connect(
+                    url,
+                    origin=BASE,
+                    additional_headers={"Cookie": cookie},
+                    open_timeout=20,
+                    **{tls: TLS},
+                )
+            except TimeoutError:
+                print(f"WARN station {station['id']} handshake timed out (try {attempt})")
+                if attempt == 2:
+                    fail(f"station {station['id']} could not connect over wss://")
+                continue
+            elapsed = time.monotonic() - started
+            if elapsed > 2:
+                print(f"WARN station {station['id']} took {elapsed:.1f} s to connect")
+            break
     print(f"PASS {len(sockets)} kitchen station screens connected over wss://")
     return sockets
 
