@@ -63,6 +63,7 @@ ORDER_ITEM_STATUSES = ("queued", "preparing", "ready", "served")
 # Contract limits (backend/app/schemas/orders.py).
 MAX_LINE_QUANTITY = 99
 MAX_NOTES_LENGTH = 140
+MAX_ALLERGEN_REQUIREMENTS = 14
 MAX_TABLE_LABEL_LENGTH = 20
 MAX_ALLERGEN_LABEL_LENGTH = 50
 
@@ -435,6 +436,8 @@ class OrderItem(Base):
     quantity: Mapped[int] = mapped_column(Integer)
     notes: Mapped[str | None] = mapped_column(String(MAX_NOTES_LENGTH))
     allergens: Mapped[list[str]] = _allergens()
+    # Allergens the guest stated for this line (SCRUM-39); shown until the line is served.
+    allergen_requirements: Mapped[list[str]] = _allergens()
     unit_price: Mapped[Decimal] = mapped_column(MONEY)
     currency: Mapped[str] = mapped_column(String(3))
     status: Mapped[str] = mapped_column(String(20), server_default=text("'queued'"))
@@ -466,6 +469,14 @@ class OrderItem(Base):
             name="notes_length",
         ),
         CheckConstraint("array_position(allergens, NULL) IS NULL", name="allergens_no_nulls"),
+        CheckConstraint(
+            "array_position(allergen_requirements, NULL) IS NULL",
+            name="allergen_requirements_no_nulls",
+        ),
+        CheckConstraint(
+            f"cardinality(allergen_requirements) <= {MAX_ALLERGEN_REQUIREMENTS}",
+            name="allergen_requirements_count",
+        ),
         CheckConstraint("unit_price >= 0", name="unit_price_not_negative"),
         CheckConstraint(_in("currency", SUPPORTED_CURRENCIES), name="currency_supported"),
         CheckConstraint(_in("status", ORDER_ITEM_STATUSES), name="status_known"),

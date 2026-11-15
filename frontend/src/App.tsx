@@ -9,6 +9,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { ApiFailure, getMenu, postOrder } from './api/restaurant'
 import type { ApiMenu, ApiOrder } from './api/restaurant'
+import { AllergyPicker } from './components/AllergyPicker'
 import { DishCard } from './components/DishCard'
 import { FoodArt } from './components/FoodArt'
 import { Icon } from './components/Icon'
@@ -21,19 +22,27 @@ import {
   canAdd,
   cents,
   changeQuantity,
+  commitAllergyDrafts,
   filterItems,
   formatCents,
+  formatList,
+  hasAllergyDrafts,
+  hasStuckAllergyDrafts,
   MAX_NOTES_LENGTH,
   MAX_ORDER_LINES,
   MAX_QUANTITY,
+  menuAllergens,
   menuCategories,
   menuItems,
   money,
   orderBody,
   quantityOf,
   removeLine,
+  setAllergyDraft,
   setLineNotes,
+  shownAllergies,
   subtotalCents,
+  toggleAllergenRequirement,
 } from './domain/menu'
 import type { CartLine, MenuItem } from './domain/menu'
 import {
@@ -63,9 +72,18 @@ const KitchenWorkspace = lazy(() =>
   })),
 )
 
-function lineLabel(line: CartLine): string {
+/**
+ * How screen readers name a line. The stated allergies are part of it, so a plain
+ * portion and an allergy portion of the same dish never sound alike.
+ */
+function lineLabel(
+  line: CartLine,
+  withAllergies: (label: string, allergens: string[]) => string,
+): string {
   const notes = line.notes.trim()
-  return line.item.name + (notes ? ' (' + notes + ')' : '')
+  const label = line.item.name + (notes ? ' (' + notes + ')' : '')
+  const allergens = shownAllergies(line)
+  return allergens.length > 0 ? withAllergies(label, allergens) : label
 }
 
 function App() {
@@ -94,6 +112,11 @@ function App() {
   const [confirmed, setConfirmed] = useState<ApiOrder | null>(null)
   const attempt = useRef<{ body: string; key: string } | null>(null)
   const [announcement, setAnnouncement] = useState('')
+  // Counts blocked review taps, so each one shows (and announces) the message again.
+  const [allergyBlocked, setAllergyBlocked] = useState(0)
+  const allergyStuck = hasStuckAllergyDrafts(lines)
+  // Once nothing is stuck, a later draft must not bring back an old message.
+  if (!allergyStuck && allergyBlocked !== 0) setAllergyBlocked(0)
   useEffect(() => {
     const controller = new AbortController()
     getMenu(controller.signal)
@@ -136,6 +159,7 @@ function App() {
   const quantity = lines.reduce((total, line) => total + line.quantity, 0)
   const items = menu ? menuItems(menu, language, t('menu.otherCategory')) : []
   const itemsById = new Map(items.map((item) => [item.id, item]))
+  const allergenChoices = menuAllergens(items, language)
   // Lines keep the dish they were added with; show it in the current language.
   const shownLines = lines.map((line) => ({
     ...line,
@@ -615,7 +639,19 @@ function App() {
                   <ul className="cart-lines">
                     {shownLines.map((line) => {
                       const { item, quantity: count } = line
-                      const label = lineLabel(line)
+                      const withAllergies = (
+                        base: string,
+                        allergens: string[],
+                      ) =>
+                        t('order.lineWithAllergy', {
+                          label: base,
+                          allergens: formatList(allergens, language),
+                        })
+                      const label = lineLabel(line, withAllergies)
+                      const noteName =
+                        shownAllergies(line).length > 0
+                          ? withAllergies(item.name, shownAllergies(line))
+                          : item.name
                       return (
                         <li key={line.key}>
                           <div className={'cart-art ' + item.accent}>
@@ -661,7 +697,7 @@ function App() {
                             <input
                               className="line-note-input"
                               aria-label={t('order.noteFor', {
-                                name: item.name,
+                                name: noteName,
                               })}
                               placeholder={t('order.notePlaceholder')}
                               maxLength={MAX_NOTES_LENGTH}
@@ -673,6 +709,31 @@ function App() {
                                     line.key,
                                     event.target.value,
                                   ),
+                                )
+                              }
+                            />
+                            <AllergyPicker
+                              label={label}
+                              selected={line.allergenRequirements}
+                              choices={allergenChoices}
+                              draft={line.allergyDraft}
+                              onToggle={(allergen) =>
+                                setLines((previous) =>
+                                  toggleAllergenRequirement(
+                                    previous,
+                                    line.key,
+                                    allergen,
+                                  ),
+                                )
+                              }
+                              onDraftChange={(draft) =>
+                                setLines((previous) =>
+                                  setAllergyDraft(previous, line.key, draft),
+                                )
+                              }
+                              onCommitDraft={() =>
+                                setLines((previous) =>
+                                  commitAllergyDrafts(previous, line.key),
                                 )
                               }
                             />
@@ -714,10 +775,35 @@ function App() {
                     <strong>{draftTotal}</strong>
                   </div>
                   <p>{t('order.estimate')}</p>
+                  {allergyBlocked > 0 && allergyStuck && (
+                    <p
+                      className="order-allergy-alert"
+                      role="alert"
+                      key={allergyBlocked}
+                    >
+                      {t('order.allergyNotAdded')}
+                    </p>
+                  )}
                   <button
                     className="primary-button"
                     disabled={lines.length === 0 || !menu || !!menuError}
-                    onClick={() => setReviewing(true)}
+                    onClick={() => {
+                      // A typed allergy is added before review, never dropped.
+                      const committed = commitAllergyDrafts(lines)
+                      setLines(committed)
+                      if (hasAllergyDrafts(committed)) {
+                        // It cannot fit: say so here and take the waiter to it.
+                        setAllergyBlocked((count) => count + 1)
+                        document
+                          .querySelector<HTMLInputElement>(
+                            'input[data-stuck="true"]',
+                          )
+                          ?.focus()
+                        return
+                      }
+                      setAllergyBlocked(0)
+                      setReviewing(true)
+                    }}
                   >
                     {t('order.review')} <Icon name="arrow" size={18} />
                   </button>

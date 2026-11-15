@@ -6,7 +6,12 @@ from uuid import UUID
 from pydantic import BaseModel, Field, TypeAdapter
 
 from app.schemas.common import RequestModel, UtcDatetime
-from app.schemas.orders import DISPLAY_NUMBER_DESCRIPTION, LineStatus, OrderChannel
+from app.schemas.orders import (
+    ALLERGEN_REQUIREMENTS_DESCRIPTION,
+    DISPLAY_NUMBER_DESCRIPTION,
+    LineStatus,
+    OrderChannel,
+)
 
 
 class Station(BaseModel):
@@ -22,6 +27,9 @@ class TicketLine(BaseModel):
     allergens: list[str] = Field(
         default_factory=list,
         description="Allergen labels captured when the order was placed, not live menu labels.",
+    )
+    allergen_requirements: list[str] = Field(
+        default_factory=list, description=ALLERGEN_REQUIREMENTS_DESCRIPTION
     )
     status: LineStatus
 

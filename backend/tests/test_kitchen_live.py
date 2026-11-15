@@ -53,7 +53,11 @@ def test_dispatch_routes_only_station_lines_after_commit(staff_api):
             "table_label": "LIVE",
             "lines": [
                 {"menu_item_id": str(seed_id("menu:hummus")), "quantity": 2, "notes": "No garlic"},
-                {"menu_item_id": str(seed_id("menu:chicken")), "quantity": 1},
+                {
+                    "menu_item_id": str(seed_id("menu:chicken")),
+                    "quantity": 1,
+                    "allergen_requirements": ["Peanuts"],
+                },
             ],
         }
         start = monotonic()
@@ -65,6 +69,8 @@ def test_dispatch_routes_only_station_lines_after_commit(staff_api):
         assert [line.name for line in cold_event.ticket.lines] == ["Hummus & warm pita"]
         assert [line.name for line in grill_event.ticket.lines] == ["Lemon herb chicken"]
         assert cold_event.ticket.lines[0].allergens == ["Sesame", "Wheat"]
+        assert cold_event.ticket.lines[0].allergen_requirements == []
+        assert grill_event.ticket.lines[0].allergen_requirements == ["Peanuts"]
         # A separate session sees the committed order before notification delivery.
         from app.models import Order
 

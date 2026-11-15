@@ -12,7 +12,17 @@ import pytest
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from sqlalchemy import Connection, create_engine, delete, func, insert, inspect, select, update
+from sqlalchemy import (
+    Connection,
+    create_engine,
+    delete,
+    func,
+    insert,
+    inspect,
+    select,
+    text,
+    update,
+)
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
@@ -435,6 +445,14 @@ def test_restaurant_cannot_switch_currency_once_it_has_orders(seeded: Session, c
         ({"quantity": 100}, "ck_order_items_quantity_range"),
         ({"notes": ""}, "ck_order_items_notes_length"),
         ({"allergens": ["Milk", None]}, "ck_order_items_allergens_no_nulls"),
+        (
+            {"allergen_requirements": ["Sesame", None]},
+            "ck_order_items_allergen_requirements_no_nulls",
+        ),
+        (
+            {"allergen_requirements": [f"Allergen {n}" for n in range(15)]},
+            "ck_order_items_allergen_requirements_count",
+        ),
         ({"unit_price": Decimal("-0.01")}, "ck_order_items_unit_price_not_negative"),
         ({"currency": "EUR"}, "ck_order_items_currency_supported"),
         ({"currency": "LBP"}, "fk_order_items_restaurant_id_orders"),
@@ -445,6 +463,8 @@ def test_restaurant_cannot_switch_currency_once_it_has_orders(seeded: Session, c
         "quantity-over-99",
         "empty-note",
         "null-allergen",
+        "null-allergen-requirement",
+        "over-14-allergen-requirements",
         "negative-price",
         "unsupported-currency",
         "currency-differs-from-order",
@@ -454,6 +474,25 @@ def test_restaurant_cannot_switch_currency_once_it_has_orders(seeded: Session, c
 def test_order_item_constraints(seeded: Session, connection, overrides, expected):
     _, name = _rejected_by(connection, insert(OrderItem).values(_order_item_row(**overrides)))
     assert name == expected
+
+
+def test_allergen_requirement_limits_in_the_database_match_the_api(connection):
+    from app.schemas.orders import MAX_ALLERGEN_LABEL_LENGTH, MAX_ALLERGEN_REQUIREMENTS
+
+    check = connection.scalar(
+        text(
+            "SELECT pg_get_constraintdef(oid) FROM pg_constraint "
+            "WHERE conname = 'ck_order_items_allergen_requirements_count'"
+        )
+    )
+    assert check == f"CHECK ((cardinality(allergen_requirements) <= {MAX_ALLERGEN_REQUIREMENTS}))"
+    length = connection.scalar(
+        text(
+            "SELECT atttypmod - 4 FROM pg_attribute "
+            "WHERE attrelid = 'order_items'::regclass AND attname = 'allergen_requirements'"
+        )
+    )
+    assert length == MAX_ALLERGEN_LABEL_LENGTH
 
 
 def test_order_item_note_longer_than_140_characters_is_rejected(seeded: Session, connection):
