@@ -1,10 +1,11 @@
 """Order placement and retrieval (US-001)."""
 
+import re
 from enum import StrEnum
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, Field, StrictInt, StringConstraints
+from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StrictInt, StringConstraints
 
 from app.schemas.common import Money, RequestModel, UtcDatetime
 
@@ -38,6 +39,17 @@ class LineStatus(StrEnum):
     SERVED = "served"
 
 
+# Zero-width characters (U+200B-U+200D, U+2060, U+FEFF) and bidi marks and overrides
+# (U+061C, U+200E-U+200F, U+202A-U+202E, U+2066-U+2069): invisible on a ticket, so a
+# label made of them would show an empty ALLERGY banner, and an override can display
+# a word reversed. They are removed before the label is checked.
+_INVISIBLE = re.compile("[\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]")
+
+
+def _visible(value: object) -> object:
+    return _INVISIBLE.sub("", value) if isinstance(value, str) else value
+
+
 def _distinct(labels: list[str]) -> list[str]:
     """Drops repeats of a label, ignoring case, so "Sesame" and "sesame" show once.
 
@@ -57,14 +69,21 @@ def _distinct(labels: list[str]) -> list[str]:
 AllergenRequirements = Annotated[
     list[
         Annotated[
-            str,
-            StringConstraints(
-                strip_whitespace=True,
-                min_length=1,
-                max_length=MAX_ALLERGEN_LABEL_LENGTH,
-                # No control characters: PostgreSQL cannot store NUL, and none belong on a ticket.
-                pattern=r"^[^\x00-\x1f\x7f-\x9f]*$",
-            ),
+            # The string rules stay on the inner type so they run natively (trim, then
+            # length and pattern with their usual error codes); invisible characters are
+            # removed before them.
+            Annotated[
+                str,
+                StringConstraints(
+                    strip_whitespace=True,
+                    min_length=1,
+                    max_length=MAX_ALLERGEN_LABEL_LENGTH,
+                    # No control characters: PostgreSQL cannot store NUL, and none belong
+                    # on a ticket.
+                    pattern=r"^[^\x00-\x1f\x7f-\x9f]*$",
+                ),
+            ],
+            BeforeValidator(_visible),
         ]
     ],
     Field(max_length=MAX_ALLERGEN_REQUIREMENTS),
@@ -72,8 +91,9 @@ AllergenRequirements = Annotated[
 ]
 ALLERGEN_REQUIREMENTS_DESCRIPTION = (
     "Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen "
-    "screens show them prominently until the line is served. Labels are trimmed, must not "
-    "contain control characters, and repeats (ignoring case) are dropped; they are not "
+    "screens show them prominently until the line is served. Invisible formatting "
+    "characters (zero-width and bidi controls) are removed and labels trimmed; labels must "
+    "not contain control characters, and repeats (ignoring case) are dropped. They are not "
     "checked against the dish's own allergens."
 )
 

@@ -247,6 +247,11 @@ describe('API-backed order calculations', () => {
   it('cleans and compares labels exactly as the server does', () => {
     expect(allergenLabel(' Pea\u0000nuts\u0085 ')).toBe('Peanuts')
     expect(allergenLabel('\u0085\t')).toBe('')
+    // Invisible formatting characters never reach a ticket.
+    expect(allergenLabel('\u200b')).toBe('')
+    expect(allergenLabel('\u202epeanut')).toBe('peanut')
+    expect(allergenLabel(' Pea\u200bnuts\ufeff ')).toBe('Peanuts')
+    expect(allergenLabel('\u2066Sesame\u2069')).toBe('Sesame')
     let lines = addItem([], hummus)
     lines = toggleAllergenRequirement(lines, lines[0].key, 'Weiß')
     // Plain lower-casing ("weiß" vs "weiss") keeps both, like the server.
