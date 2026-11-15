@@ -106,10 +106,17 @@ test('a typed allergy that cannot fit keeps its panel open', () => {
   const full = Array.from({ length: 14 }, (_, i) => 'Allergen ' + i)
   render(<Line initialDraft="Mustard" initialSelected={full} />)
   const toggle = screen.getByRole('button', { name: 'Guest allergy' })
+  const field = screen.getByLabelText('Other allergy')
+  expect(screen.getByRole('alert')).toHaveTextContent('at most 14 allergies')
   fireEvent.click(toggle)
   expect(toggle).toHaveAttribute('aria-expanded', 'true')
-  expect(screen.getByLabelText('Other allergy')).toHaveValue('Mustard')
-  expect(screen.getByRole('alert')).toHaveTextContent('at most 14 allergies')
+  // The toggle did not close it, so freeing a place and retyping keeps the field.
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Remove Allergen 0 allergy' }),
+  )
+  fireEvent.change(field, { target: { value: '' } })
+  expect(screen.getByLabelText('Other allergy')).toBe(field)
+  expect(toggle).toHaveAttribute('aria-expanded', 'true')
 })
 
 test('the field takes a 30-emoji allergy, which the server counts as 30 characters', () => {

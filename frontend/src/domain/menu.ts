@@ -231,6 +231,21 @@ export function toggleAllergenRequirement(
   })
 }
 
+/**
+ * At most 50 characters, counted as the server counts them. When the text is
+ * already full, a further keystroke is refused (as maxlength would) rather than
+ * silently cutting the end of the allergy; longer pasted text is cut on whole
+ * characters, never through an emoji.
+ */
+function limitDraft(line: CartLine, draft: string): string {
+  const typed = Array.from(draft)
+  if (typed.length <= MAX_ALLERGEN_LABEL_LENGTH) return draft
+  if (characters(line.allergyDraft) >= MAX_ALLERGEN_LABEL_LENGTH) {
+    return line.allergyDraft
+  }
+  return typed.slice(0, MAX_ALLERGEN_LABEL_LENGTH).join('')
+}
+
 /** Keeps what is typed in "Other allergy" on the line until it is added. */
 export function setAllergyDraft(
   lines: CartLine[],
@@ -239,13 +254,7 @@ export function setAllergyDraft(
 ): CartLine[] {
   return lines.map((line) =>
     line.key === key
-      ? {
-          ...line,
-          // Cut on whole characters, never through an emoji.
-          allergyDraft: Array.from(draft)
-            .slice(0, MAX_ALLERGEN_LABEL_LENGTH)
-            .join(''),
-        }
+      ? { ...line, allergyDraft: limitDraft(line, draft) }
       : line,
   )
 }
