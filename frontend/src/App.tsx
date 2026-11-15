@@ -111,6 +111,8 @@ function App() {
   const [confirmed, setConfirmed] = useState<ApiOrder | null>(null)
   const attempt = useRef<{ body: string; key: string } | null>(null)
   const [announcement, setAnnouncement] = useState('')
+  // Counts blocked review taps, so each one shows (and announces) the message again.
+  const [allergyBlocked, setAllergyBlocked] = useState(0)
   useEffect(() => {
     const controller = new AbortController()
     getMenu(controller.signal)
@@ -633,12 +635,19 @@ function App() {
                   <ul className="cart-lines">
                     {shownLines.map((line) => {
                       const { item, quantity: count } = line
-                      const label = lineLabel(line, (base, allergens) =>
+                      const withAllergies = (
+                        base: string,
+                        allergens: string[],
+                      ) =>
                         t('order.lineWithAllergy', {
                           label: base,
                           allergens: formatList(allergens, language),
-                        }),
-                      )
+                        })
+                      const label = lineLabel(line, withAllergies)
+                      const noteName =
+                        line.allergenRequirements.length > 0
+                          ? withAllergies(item.name, line.allergenRequirements)
+                          : item.name
                       return (
                         <li key={line.key}>
                           <div className={'cart-art ' + item.accent}>
@@ -684,7 +693,7 @@ function App() {
                             <input
                               className="line-note-input"
                               aria-label={t('order.noteFor', {
-                                name: item.name,
+                                name: noteName,
                               })}
                               placeholder={t('order.notePlaceholder')}
                               maxLength={MAX_NOTES_LENGTH}
@@ -762,6 +771,15 @@ function App() {
                     <strong>{draftTotal}</strong>
                   </div>
                   <p>{t('order.estimate')}</p>
+                  {allergyBlocked > 0 && hasAllergyDrafts(lines) && (
+                    <p
+                      className="order-allergy-alert"
+                      role="alert"
+                      key={allergyBlocked}
+                    >
+                      {t('order.allergyNotAdded')}
+                    </p>
+                  )}
                   <button
                     className="primary-button"
                     disabled={lines.length === 0 || !menu || !!menuError}
@@ -770,9 +788,16 @@ function App() {
                       const committed = commitAllergyDrafts(lines)
                       setLines(committed)
                       if (hasAllergyDrafts(committed)) {
-                        setAnnouncement(t('order.allergyNotAdded'))
+                        // It cannot fit: say so here and take the waiter to it.
+                        setAllergyBlocked((count) => count + 1)
+                        document
+                          .querySelector<HTMLInputElement>(
+                            'input[data-stuck="true"]',
+                          )
+                          ?.focus()
                         return
                       }
+                      setAllergyBlocked(0)
                       setReviewing(true)
                     }}
                   >

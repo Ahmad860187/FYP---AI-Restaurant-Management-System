@@ -457,7 +457,7 @@ describe('menu and order workspace', () => {
     ])
   })
 
-  it('adds a typed allergy when the waiter leaves the field or closes the panel', async () => {
+  it('keeps a typed allergy through other taps and adds it when the panel closes', async () => {
     render(<App />)
     await screen.findByRole('heading', { name: 'Hummus & warm pita' })
     const order = within(
@@ -468,20 +468,52 @@ describe('menu and order workspace', () => {
     )
     fireEvent.click(order.getByRole('button', { name: 'Guest allergy' }))
     fireEvent.change(order.getByLabelText('Other allergy'), {
-      target: { value: 'Kiwi' },
-    })
-    fireEvent.blur(order.getByLabelText('Other allergy'))
-    expect(
-      order.getByRole('button', { name: 'Remove Kiwi allergy' }),
-    ).toBeVisible()
-    fireEvent.change(order.getByLabelText('Other allergy'), {
       target: { value: 'Mustard' },
     })
+    // Leaving the field changes nothing on screen, so no tap lands elsewhere.
+    fireEvent.blur(order.getByLabelText('Other allergy'))
+    expect(
+      order.queryByRole('button', { name: 'Remove Mustard allergy' }),
+    ).toBeNull()
+    expect(order.getByLabelText('Other allergy')).toHaveValue('Mustard')
     fireEvent.click(order.getByRole('button', { name: 'Guest allergy' }))
     expect(order.queryByLabelText('Other allergy')).not.toBeInTheDocument()
     expect(
       order.getByRole('button', { name: 'Remove Mustard allergy' }),
     ).toBeVisible()
+  })
+
+  it('does not undo an allergy typed and then tapped as a menu chip', async () => {
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Hummus & warm pita' })
+    const order = within(
+      screen.getByRole('complementary', { name: /current order/i }),
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add Hummus & warm pita' }),
+    )
+    fireEvent.click(order.getByRole('button', { name: 'Guest allergy' }))
+    fireEvent.change(order.getByLabelText('Other allergy'), {
+      target: { value: 'sesame' },
+    })
+    fireEvent.blur(order.getByLabelText('Other allergy'))
+    fireEvent.click(order.getByRole('button', { name: 'Sesame' }))
+    expect(order.getByRole('button', { name: 'Sesame' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    )
+    fireEvent.click(order.getByRole('button', { name: /review order/i }))
+    expect(
+      within(screen.getByRole('dialog')).getByText('Allergy: Sesame'),
+    ).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Place order' }))
+    expect(await screen.findByText(/Order #1 saved/)).toBeInTheDocument()
+    const [, request] = fetchMock.mock.calls.find(
+      ([, init]) => init?.method === 'POST',
+    )!
+    expect(JSON.parse(request.body).lines[0].allergen_requirements).toEqual([
+      'Sesame',
+    ])
   })
 
   it('names a plain portion and an allergy portion of the same dish differently', async () => {
@@ -511,6 +543,14 @@ describe('menu and order workspace', () => {
         name: 'Guest allergies for Hummus & warm pita, allergy: Sesame',
       }),
     ).toBeInTheDocument()
+    expect(
+      order.getByLabelText(
+        'Kitchen note for Hummus & warm pita, allergy: Sesame',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      order.getByLabelText('Kitchen note for Hummus & warm pita'),
+    ).toBeInTheDocument()
   })
 
   it('stops the review when a typed allergy cannot fit on a full line', async () => {
@@ -536,12 +576,14 @@ describe('menu and order workspace', () => {
     fireEvent.click(order.getByRole('button', { name: /review order/i }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(order.getByLabelText('Other allergy')).toHaveValue('Mustard')
-    expect(order.getByRole('alert')).toHaveTextContent(
+    // Visible next to the button and on the line, and focus moves to the text.
+    expect(
+      order.getAllByRole('alert').map((alert) => alert.textContent),
+    ).toEqual([
       'A line can have at most 14 allergies.',
-    )
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'An allergy you typed is not on the order yet',
-    )
+      expect.stringContaining('An allergy you typed is not on the order yet'),
+    ])
+    expect(order.getByLabelText('Other allergy')).toHaveFocus()
     // Clearing the text lets the order go to review.
     fireEvent.change(order.getByLabelText('Other allergy'), {
       target: { value: '' },

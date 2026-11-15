@@ -17,7 +17,7 @@ interface Props {
   draft: string
   onToggle: (allergen: string) => void
   onDraftChange: (draft: string) => void
-  /** Adds the typed allergy to the line (on Add, Enter, leaving the field or closing). */
+  /** Adds the typed allergy to the line (on Add, Enter or closing the panel). */
   onCommitDraft: () => void
 }
 
@@ -25,7 +25,10 @@ interface Props {
  * The guest's stated allergies for one order line (SCRUM-39). Chosen allergies stay
  * visible on the line; the menu's own labels are one tap away, and any other allergy
  * can be typed, so the kitchen never has to rely on someone remembering to tell it.
- * Typed text is added as soon as the waiter moves on, never silently dropped.
+ * Typed text stays on the order line until it is added (Add, Enter, closing the
+ * panel, or "Review order"), so it is never silently dropped. It is deliberately not
+ * added on blur: that would change the layout under the finger mid-tap and race a
+ * chip toggle for the same allergen.
  */
 export function AllergyPicker({
   label,
@@ -112,10 +115,8 @@ export function AllergyPicker({
               placeholder={t('order.allergyOther')}
               maxLength={MAX_ALLERGEN_LABEL_LENGTH}
               value={draft}
+              data-stuck={stuck || undefined}
               onChange={(event) => onDraftChange(event.target.value)}
-              onBlur={() => {
-                if (pending) onCommitDraft()
-              }}
             />
             <button type="submit" disabled={full || !pending}>
               {t('order.allergyAdd')}

@@ -42,7 +42,8 @@ def _distinct(labels: list[str]) -> list[str]:
     """Drops repeats of a label, ignoring case, so "Sesame" and "sesame" show once.
 
     Plain lower-casing, not ``casefold``: the frontend compares with ``toLowerCase()``, so
-    the waiter's screen and the kitchen ticket always agree on what is a repeat.
+    the waiter's screen and the kitchen ticket agree on what is a repeat (barring
+    characters newer than the server's Unicode version).
     """
     seen: set[str] = set()
     kept = []

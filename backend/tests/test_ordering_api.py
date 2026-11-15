@@ -476,7 +476,11 @@ def test_allergen_requirements_reach_the_station_and_stay_until_served(api):
 
 def test_the_most_allergen_requirements_a_line_allows_are_saved_and_shown(api):
     client, _ = api
-    stated = ["x" * 50] + [f"Allergen {n}" for n in range(13)]
+    from app.schemas.orders import MAX_ALLERGEN_LABEL_LENGTH, MAX_ALLERGEN_REQUIREMENTS
+
+    stated = ["x" * MAX_ALLERGEN_LABEL_LENGTH] + [
+        f"Allergen {n}" for n in range(MAX_ALLERGEN_REQUIREMENTS - 1)
+    ]
     payload = body("hummus")
     payload["lines"][0]["allergen_requirements"] = stated
     response = post(client, payload)

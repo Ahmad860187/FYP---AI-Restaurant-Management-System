@@ -55,14 +55,21 @@ const plainLine = (lines: CartLine[], itemId: string) =>
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/g
 
+// Half of an emoji (a lone UTF-16 surrogate) is not valid text for the server.
+const LONE_SURROGATES =
+  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g
+
 /** An allergen label as the server will store it: no control characters, trimmed. */
 export function allergenLabel(value: string): string {
-  return value.replace(CONTROL_CHARACTERS, '').trim()
+  return value
+    .replace(CONTROL_CHARACTERS, '')
+    .replace(LONE_SURROGATES, '')
+    .trim()
 }
 
 /**
- * Repeats are compared by plain lower-casing, never the device's locale, exactly as
- * the server does, so "Sesame" and "sesame" are one allergy on both screens.
+ * Repeats are compared by plain lower-casing, never the device's locale, as the
+ * server does, so "Sesame" and "sesame" are one allergy on both screens.
  */
 const sameAllergen = (a: string, b: string) =>
   a.toLowerCase() === b.toLowerCase()
@@ -219,7 +226,13 @@ export function setAllergyDraft(
 ): CartLine[] {
   return lines.map((line) =>
     line.key === key
-      ? { ...line, allergyDraft: draft.slice(0, MAX_ALLERGEN_LABEL_LENGTH) }
+      ? {
+          ...line,
+          // Cut on whole characters, never through an emoji.
+          allergyDraft: Array.from(draft)
+            .slice(0, MAX_ALLERGEN_LABEL_LENGTH)
+            .join(''),
+        }
       : line,
   )
 }

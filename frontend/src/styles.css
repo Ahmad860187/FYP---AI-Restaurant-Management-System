@@ -1553,6 +1553,10 @@ p {
 }
 .allergy-selected button {
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
   border: 0;
   padding: 2px;
   background: transparent;
@@ -1563,6 +1567,7 @@ p {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-height: 26px;
   border: 1px solid #e4c9c6;
   border-radius: 6px;
   padding: 4px 8px;
@@ -1580,6 +1585,7 @@ p {
   gap: 4px;
 }
 .allergy-choices button {
+  min-height: 26px;
   border: 1px solid #e4e8dd;
   border-radius: 999px;
   padding: 3px 8px;
@@ -1606,12 +1612,14 @@ p {
 .allergy-other input {
   flex: 1;
   min-width: 0;
+  min-height: 26px;
   border: 1px solid #e4e8dd;
   border-radius: 6px;
   padding: 4px 8px;
   font-size: 11px;
 }
 .allergy-other button {
+  min-height: 26px;
   border: 1px solid #b3261e;
   border-radius: 6px;
   padding: 4px 8px;
@@ -1619,6 +1627,12 @@ p {
   color: #8a1f17;
   font-size: 11px;
   cursor: pointer;
+}
+.order-allergy-alert {
+  margin: 0 0 8px;
+  color: #b3261e;
+  font-size: 12px;
+  font-weight: 700;
 }
 .line-allergy {
   display: block;
@@ -1638,7 +1652,6 @@ p {
   }
   .allergy-selected button {
     min-width: 32px;
-    justify-content: center;
   }
 }
 

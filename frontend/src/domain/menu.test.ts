@@ -208,6 +208,11 @@ describe('API-backed order calculations', () => {
     expect(
       setAllergyDraft(lines, lines[0].key, 'x'.repeat(80))[0].allergyDraft,
     ).toHaveLength(50)
+    // Cut on whole characters: 50 emoji stay 50 whole emoji, never half of one.
+    const emoji = setAllergyDraft(lines, lines[0].key, '🥜'.repeat(60))[0]
+      .allergyDraft
+    expect(Array.from(emoji)).toHaveLength(50)
+    expect(allergenLabel('a\uD83E')).toBe('a')
   })
 
   it('keeps a typed allergy that cannot fit, so the review can be stopped', () => {
