@@ -444,3 +444,129 @@ test('offline discount sends nothing and leaves the panel editable for recovery'
     await connectionFetch('/api/test')
   }
 })
+
+test('a payment answered before the returning panel subscribes still unlocks it', async () => {
+  twoBills()
+  signedIn(['orders.read', 'orders.create'])
+  let finish: (value: unknown) => void = () => undefined
+  api.takePayment.mockImplementationOnce(
+    () => new Promise((resolve) => (finish = resolve)),
+  )
+  render(<BillsWorkspace />)
+  await cell('2 × Hummus')
+  fireEvent.change(screen.getByLabelText('Amount handed over (USD)'), {
+    target: { value: '5.00' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
+  fireEvent.click(screen.getByRole('button', { name: /Order 8/ }))
+  await cell('1 × Chicken')
+
+  // The answer lands as soon as order 7's panel is back in the page: after React's
+  // commit, before the panel's effects run.
+  const observer = new MutationObserver(() => {
+    if (
+      document.querySelector('.bills-payment-panel') &&
+      screen.queryByRole('cell', { name: '2 × Hummus' })
+    ) {
+      observer.disconnect()
+      finish(paidBill())
+    }
+  })
+  observer.observe(document.body, { childList: true, subtree: true })
+  fireEvent.click(screen.getByRole('button', { name: /Order 7/ }))
+  await cell('2 × Hummus')
+
+  expect(
+    await screen.findByRole('button', { name: 'Record payment' }),
+  ).toBeDisabled()
+  expect(screen.getByLabelText('Amount handed over (USD)')).toHaveValue('')
+  expect(screen.getByLabelText('Amount handed over (USD)')).toBeEnabled()
+  expect(api.takePayment).toHaveBeenCalledTimes(1)
+})
+
+test('a payment that lands after the cashier left Bills and came back shows on the new screen', async () => {
+  signedIn(['orders.read', 'orders.create'])
+  let finish: (value: unknown) => void = () => undefined
+  api.takePayment.mockImplementationOnce(
+    () => new Promise((resolve) => (finish = resolve)),
+  )
+  const first = render(<BillsWorkspace />)
+  await cell('2 × Hummus')
+  fireEvent.change(screen.getByLabelText('Amount handed over (USD)'), {
+    target: { value: '5.00' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
+
+  // The cashier opens Kitchen or New order: the whole Bills screen goes away. They come
+  // back before the server commits, so the bill still loads as 13.00 owed.
+  first.unmount()
+  render(<BillsWorkspace />)
+  await cell('2 × Hummus')
+  expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled()
+
+  finish(paidBill())
+  expect(
+    await screen.findByText('Payment recorded. Still owed: USD 8.00'),
+  ).toBeVisible()
+  expect(screen.getByRole('button', { name: /Order 7/ })).toHaveTextContent(
+    '8.00',
+  )
+  // The payment row is on the bill and on its receipt.
+  expect(screen.getAllByText('Cash · USD 5.00')).toHaveLength(2)
+  expect(screen.getByLabelText('Amount handed over (USD)')).toHaveValue('')
+  expect(api.takePayment).toHaveBeenCalledExactlyOnceWith(
+    'order-7',
+    { method: 'cash', currency: 'USD', amount: '5.00' },
+    'key-1',
+  )
+})
+
+test('an offline payment sends and stores nothing, and the panel stays editable', async () => {
+  signedIn(['orders.read', 'orders.create'])
+  api.takePayment.mockResolvedValue(paidBill())
+  render(<BillsWorkspace />)
+  await cell('2 × Hummus')
+  fireEvent.change(screen.getByLabelText('Amount handed over (USD)'), {
+    target: { value: '5.00' },
+  })
+  const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  try {
+    fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
+    expect(await screen.findByText(/No request was sent/)).toBeVisible()
+    expect(api.takePayment).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Retry payment' })).toBeNull()
+    expect(screen.getByLabelText('Amount handed over (USD)')).toBeEnabled()
+    expect(screen.getByLabelText('Amount handed over (USD)')).toHaveValue(
+      '5.00',
+    )
+    online.mockReturnValue(true)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}')),
+    )
+    await connectionFetch('/api/test')
+    fireEvent.click(screen.getByRole('button', { name: 'Record payment' }))
+    await screen.findByText('Payment recorded. Still owed: USD 8.00')
+    expect(api.takePayment).toHaveBeenCalledExactlyOnceWith(
+      'order-7',
+      { method: 'cash', currency: 'USD', amount: '5.00' },
+      'key-1',
+    )
+  } finally {
+    online.mockRestore()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}')),
+    )
+    await connectionFetch('/api/test')
+  }
+})
+
+test('with no rate set, the rate field shows no made-up rate', async () => {
+  signedIn(['orders.read', 'menu.prices.update'])
+  render(<BillsWorkspace />)
+  await cell('2 × Hummus')
+  expect(screen.getByLabelText('LBP for 1 USD')).not.toHaveAttribute(
+    'placeholder',
+  )
+})

@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { takePayment } from '../api/bills'
 import type { Bill, PaymentBody } from '../api/bills'
+import { requireConnection } from '../connectivity'
 import {
   isRefusal,
   pendingAttempt,
@@ -30,8 +31,10 @@ export function PaymentPanel({ bill, onRecorded }: Props) {
     unconfirmed?.body.currency ?? bill.balance.currency,
   )
   const [amount, setAmount] = useState(unconfirmed?.body.amount ?? '')
-  // Still on the wire when the cashier comes back to the bill: wait for it.
-  const [saving, setSaving] = useState(() => !!runningAttempt(scope))
+  // Still on the wire when the cashier comes back to the bill: wait for that request.
+  // Looked up once, so an answer that lands before the effect below runs is not missed.
+  const [inFlight] = useState(() => runningAttempt<Bill>(scope))
+  const [saving, setSaving] = useState(() => !!inFlight)
   const [error, setError] = useState('')
   const other = bill.balance_in_other_currency
   // What is owed in the chosen currency, as computed by the server.
@@ -42,19 +45,47 @@ export function PaymentPanel({ bill, onRecorded }: Props) {
         ? other
         : null
 
-  // A payment sent from this bill before the panel was last unmounted: follow that
-  // request instead of offering to send it again, then clear the draft it restored.
+  /** Clear the draft and put the updated bill and its notice on screen. */
+  function recorded(updated: Bill) {
+    setAmount('')
+    const last = updated.payments[updated.payments.length - 1]
+    onRecorded(
+      updated,
+      updated.status === 'closed'
+        ? last && last.change.amount !== '0.00'
+          ? t('payments.settledWithChange', {
+              change: money(last.change, language),
+            })
+          : t('payments.settled')
+        : t('payments.recorded', {
+            balance: money(updated.balance, language),
+          }),
+    )
+  }
+  function failed(e: unknown) {
+    // A refusal means nothing was recorded; anything else may have been.
+    setError(isRefusal(e) ? e.message : t('payments.connectionFailed'))
+  }
+  // The latest handlers for a request that answers after a later render, so following
+  // it never resubscribes (and never handles the same answer twice).
+  const handlers = useRef({ recorded, failed })
   useEffect(() => {
-    const sent = runningAttempt<Bill>(scope)
-    if (!sent) return
+    handlers.current = { recorded, failed }
+  })
+
+  // A payment sent from this bill before the panel was last unmounted, possibly from a
+  // Bills screen the cashier has since left: follow that request instead of offering to
+  // send it again. Its result reaches the screen from here, since the panel that sent it
+  // is gone.
+  useEffect(() => {
+    if (!inFlight) return
     let active = true
-    sent
-      .then(() => {
-        if (active) setAmount('')
+    inFlight
+      .then((updated) => {
+        if (active) handlers.current.recorded(updated)
       })
       .catch((e: unknown) => {
-        if (active)
-          setError(isRefusal(e) ? e.message : t('payments.connectionFailed'))
+        if (active) handlers.current.failed(e)
       })
       .finally(() => {
         if (active) setSaving(false)
@@ -62,36 +93,31 @@ export function PaymentPanel({ bill, onRecorded }: Props) {
     return () => {
       active = false
     }
-  }, [scope, t])
+  }, [inFlight])
 
   async function record() {
     if (saving || (!unconfirmed && !amount.trim())) return
+    // Offline: send nothing and store nothing, so the panel stays editable instead of
+    // locking on a payment that never left the device.
+    try {
+      requireConnection()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : t('payments.connectionFailed'))
+      return
+    }
     setSaving(true)
     setError('')
     try {
       // Resumes an unconfirmed payment exactly as it was sent, with the same key.
-      const updated = await sendAttempt<PaymentBody, Bill>(
-        scope,
-        unconfirmed?.body ?? { method, currency, amount: amount.trim() },
-        (body, key) => takePayment(bill.order_id, body, key),
-      )
-      setAmount('')
-      const last = updated.payments[updated.payments.length - 1]
-      onRecorded(
-        updated,
-        updated.status === 'closed'
-          ? last && last.change.amount !== '0.00'
-            ? t('payments.settledWithChange', {
-                change: money(last.change, language),
-              })
-            : t('payments.settled')
-          : t('payments.recorded', {
-              balance: money(updated.balance, language),
-            }),
+      recorded(
+        await sendAttempt<PaymentBody, Bill>(
+          scope,
+          unconfirmed?.body ?? { method, currency, amount: amount.trim() },
+          (body, key) => takePayment(bill.order_id, body, key),
+        ),
       )
     } catch (e) {
-      // A refusal means nothing was recorded; anything else may have been.
-      setError(isRefusal(e) ? e.message : t('payments.connectionFailed'))
+      failed(e)
     } finally {
       setSaving(false)
     }

@@ -246,7 +246,8 @@ export function BillsWorkspace() {
               <input
                 inputMode="decimal"
                 value={rateDraft}
-                placeholder={bill?.exchange_rate?.lbp_per_usd ?? '89500'}
+                // Empty until a rate is set, so no made-up number looks like a real rate.
+                placeholder={bill?.exchange_rate?.lbp_per_usd}
                 onChange={(event) => setRateDraft(event.target.value)}
               />
             </label>
