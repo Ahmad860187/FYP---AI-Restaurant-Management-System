@@ -9,7 +9,11 @@ Waste Assistant.
 
 Both functions run in the caller's transaction and lock the dish row, so two kitchen
 devices tapping at once cannot open two periods. Tapping "unavailable" again on an
-unavailable dish keeps the first period (its start time and reason).
+unavailable dish keeps the first period (its start time and reason). The locked row is
+re-read from the database, never taken from the session's cache, and period times use
+``clock_timestamp()`` (the moment of the write, after the lock) rather than ``now()``
+(when the transaction began), so a period never ends before it starts and periods from
+two devices never overlap.
 """
 
 import uuid
@@ -54,6 +58,7 @@ def mark_unavailable(
             menu_item_id=menu_item_id,
             reason=reason,
             note=note,
+            started_at=func.clock_timestamp(),
             started_by=by,
         )
         session.add(period)
@@ -74,7 +79,7 @@ def restore(
     item.is_available = True
     period = _open_period(session, restaurant_id, menu_item_id)
     if period is not None:
-        period.ended_at = func.now()
+        period.ended_at = func.clock_timestamp()
         period.ended_by = by
     session.flush()
     return period
@@ -85,6 +90,7 @@ def _locked_item(session: Session, restaurant_id: uuid.UUID, menu_item_id: uuid.
         select(MenuItem)
         .where(MenuItem.restaurant_id == restaurant_id, MenuItem.id == menu_item_id)
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
     if item is None:
         raise MenuItemNotFoundError(f"menu item {menu_item_id} not found")

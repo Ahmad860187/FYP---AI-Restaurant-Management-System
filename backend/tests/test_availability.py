@@ -9,7 +9,7 @@ import uuid
 from datetime import datetime
 
 import pytest
-from sqlalchemy import Connection, delete, func, insert, select
+from sqlalchemy import Connection, Engine, delete, func, insert, select, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
@@ -45,6 +45,20 @@ def chef(session: Session) -> uuid.UUID:
     session.add(user)
     session.flush()
     return user.id
+
+
+@pytest.fixture
+def committed(migrated_engine: Engine):
+    """Seeded data committed for real, for tests that need two connections at once."""
+
+    def reset() -> None:
+        with migrated_engine.begin() as connection:
+            connection.execute(text("TRUNCATE restaurants, staff_users RESTART IDENTITY CASCADE"))
+        seed_module.run(migrated_engine)
+
+    reset()
+    yield migrated_engine
+    reset()
 
 
 def _periods(session: Session, item_id: uuid.UUID) -> list[MenuItemUnavailability]:
@@ -118,6 +132,28 @@ def test_seeded_unavailable_dish_has_an_open_period(session: Session):
     assert restore(session, R, CAKE) is period
 
 
+def test_reseeding_keeps_a_restored_dish_restored(session: Session):
+    # Upgrade: the migration gives an already-unavailable dish an open "other" period.
+    session.execute(
+        delete(MenuItemUnavailability).where(MenuItemUnavailability.menu_item_id == CAKE)
+    )
+    session.add(MenuItemUnavailability(restaurant_id=R, menu_item_id=CAKE, reason="other"))
+    session.flush()
+
+    restore(session, R, CAKE)
+    seed_module.seed(session)
+    session.flush()
+
+    assert session.get(MenuItem, CAKE).is_available is True
+    assert [(p.reason, p.ended_at is None) for p in _periods(session, CAKE)] == [("other", False)]
+
+
+def test_reseeding_does_not_open_a_second_period(session: Session):
+    seed_module.seed(session)
+    session.flush()
+    assert [p.ended_at is None for p in _periods(session, CAKE)] == [True]
+
+
 @pytest.mark.parametrize(
     ("reason", "note"), [("broken", None), ("", None), ("sold_out", "x" * 141)]
 )
@@ -179,6 +215,59 @@ def test_ended_by_needs_an_end_time(session: Session, connection, chef):
     assert _rejected_by(connection, statement) == (
         "ck_menu_item_unavailability_ended_by_only_when_ended"
     )
+
+
+# --- two devices at once (committed transactions) ---------------------------------------
+
+
+def test_restore_that_began_before_the_period_still_ends_after_it(committed: Engine):
+    with Session(committed) as late, late.begin():
+        late.execute(text("SELECT 1"))  # this transaction's now() is fixed from here
+
+        with Session(committed) as early, early.begin():
+            mark_unavailable(early, R, HUMMUS, reason="sold_out")
+
+        period_id = restore(late, R, HUMMUS).id
+
+    with Session(committed) as session:
+        [stored] = _periods(session, HUMMUS)
+        assert stored.id == period_id
+        assert stored.ended_at >= stored.started_at
+        assert session.get(MenuItem, HUMMUS).is_available is True
+
+
+def _flip_elsewhere(engine: Engine, item: uuid.UUID, to_available: bool) -> None:
+    with Session(engine) as other, other.begin():  # another kitchen device
+        if to_available:
+            restore(other, R, item)
+        else:
+            mark_unavailable(other, R, item, reason="sold_out")
+
+
+def _state(engine: Engine, item: uuid.UUID) -> tuple[bool, int]:
+    with Session(engine) as session:
+        open_periods = [p for p in _periods(session, item) if p.ended_at is None]
+        return session.get(MenuItem, item).is_available, len(open_periods)
+
+
+def test_restore_rereads_a_dish_the_session_already_holds(committed: Engine):
+    with Session(committed) as stale, stale.begin():
+        cached = stale.get(MenuItem, HUMMUS)  # held, so the session keeps it as "on"
+        assert cached.is_available is True
+        _flip_elsewhere(committed, HUMMUS, to_available=False)
+        restore(stale, R, HUMMUS)
+
+    assert _state(committed, HUMMUS) == (True, 0)
+
+
+def test_mark_unavailable_rereads_a_dish_the_session_already_holds(committed: Engine):
+    with Session(committed) as stale, stale.begin():
+        cached = stale.get(MenuItem, CAKE)  # held, so the session keeps it as "off"
+        assert cached.is_available is False
+        _flip_elsewhere(committed, CAKE, to_available=True)
+        mark_unavailable(stale, R, CAKE, reason="equipment")
+
+    assert _state(committed, CAKE) == (False, 1)
 
 
 # --- every channel, through the real HTTP API (AC1) -------------------------------------
