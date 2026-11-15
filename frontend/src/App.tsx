@@ -27,6 +27,7 @@ import {
   formatCents,
   formatList,
   hasAllergyDrafts,
+  hasStuckAllergyDrafts,
   MAX_NOTES_LENGTH,
   MAX_ORDER_LINES,
   MAX_QUANTITY,
@@ -39,6 +40,7 @@ import {
   removeLine,
   setAllergyDraft,
   setLineNotes,
+  shownAllergies,
   subtotalCents,
   toggleAllergenRequirement,
 } from './domain/menu'
@@ -80,9 +82,8 @@ function lineLabel(
 ): string {
   const notes = line.notes.trim()
   const label = line.item.name + (notes ? ' (' + notes + ')' : '')
-  return line.allergenRequirements.length > 0
-    ? withAllergies(label, line.allergenRequirements)
-    : label
+  const allergens = shownAllergies(line)
+  return allergens.length > 0 ? withAllergies(label, allergens) : label
 }
 
 function App() {
@@ -113,6 +114,9 @@ function App() {
   const [announcement, setAnnouncement] = useState('')
   // Counts blocked review taps, so each one shows (and announces) the message again.
   const [allergyBlocked, setAllergyBlocked] = useState(0)
+  const allergyStuck = hasStuckAllergyDrafts(lines)
+  // Once nothing is stuck, a later draft must not bring back an old message.
+  if (!allergyStuck && allergyBlocked !== 0) setAllergyBlocked(0)
   useEffect(() => {
     const controller = new AbortController()
     getMenu(controller.signal)
@@ -645,8 +649,8 @@ function App() {
                         })
                       const label = lineLabel(line, withAllergies)
                       const noteName =
-                        line.allergenRequirements.length > 0
-                          ? withAllergies(item.name, line.allergenRequirements)
+                        shownAllergies(line).length > 0
+                          ? withAllergies(item.name, shownAllergies(line))
                           : item.name
                       return (
                         <li key={line.key}>
@@ -771,7 +775,7 @@ function App() {
                     <strong>{draftTotal}</strong>
                   </div>
                   <p>{t('order.estimate')}</p>
-                  {allergyBlocked > 0 && hasAllergyDrafts(lines) && (
+                  {allergyBlocked > 0 && allergyStuck && (
                     <p
                       className="order-allergy-alert"
                       role="alert"

@@ -584,7 +584,18 @@ describe('menu and order workspace', () => {
       expect.stringContaining('An allergy you typed is not on the order yet'),
     ])
     expect(order.getByLabelText('Other allergy')).toHaveFocus()
-    // Clearing the text lets the order go to review.
+    // Clearing the text hides the message; typing again does not bring it back
+    // until review is tapped again.
+    fireEvent.change(order.getByLabelText('Other allergy'), {
+      target: { value: '' },
+    })
+    expect(order.queryByText(/not on the order yet/)).toBeNull()
+    fireEvent.change(order.getByLabelText('Other allergy'), {
+      target: { value: 'Kiwi' },
+    })
+    expect(order.queryByText(/not on the order yet/)).toBeNull()
+    fireEvent.click(order.getByRole('button', { name: /review order/i }))
+    expect(order.getByText(/not on the order yet/)).toBeVisible()
     fireEvent.change(order.getByLabelText('Other allergy'), {
       target: { value: '' },
     })

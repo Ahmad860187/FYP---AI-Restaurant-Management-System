@@ -46,10 +46,10 @@ export function AllergyPicker({
     selected.some((other) => other.toLowerCase() === allergen.toLowerCase())
   const full = selected.length >= MAX_ALLERGEN_REQUIREMENTS
   const pending = allergenLabel(draft) !== ''
-  // A typed allergy that cannot be added (the line is full) keeps the panel open, so
-  // the waiter sees it and the limit message instead of losing it.
   const stuck = pending && full && !isSelected(allergenLabel(draft))
-  const expanded = open || stuck
+  // Typed text keeps the panel open (also after leaving the screen and coming back),
+  // so an allergy that will be sent is never hidden from the waiter.
+  const expanded = open || pending
   return (
     <div
       className="allergy-picker"

@@ -4,7 +4,9 @@ import {
   allergenLabel,
   commitAllergyDrafts,
   hasAllergyDrafts,
+  hasStuckAllergyDrafts,
   setAllergyDraft,
+  shownAllergies,
   canAdd,
   cents,
   changeQuantity,
@@ -149,9 +151,9 @@ describe('API-backed order calculations', () => {
     lines = toggleAllergenRequirement(lines, lines[0].key, 'sesame')
     expect(lines[0].allergenRequirements).toEqual(['Peanuts'])
     expect(toggleAllergenRequirement(lines, lines[0].key, '  ')).toBe(lines)
-    expect(toggleAllergenRequirement(lines, lines[0].key, 'x'.repeat(51))).toBe(
-      lines,
-    )
+    expect(
+      toggleAllergenRequirement(lines, lines[0].key, 'x'.repeat(51)),
+    ).toEqual(lines)
     expect(orderBody(lines, 'Takeaway', '').lines).toEqual([
       {
         menu_item_id: hummus.id,
@@ -248,5 +250,51 @@ describe('API-backed order calculations', () => {
     expect(toggleAllergenRequirement(lines, lines[0].key, '\u0000\u0007')).toBe(
       lines,
     )
+  })
+
+  it('measures labels in characters and can always remove one', () => {
+    let lines = addItem([], hummus)
+    // 30 emoji are 30 characters for the server but 60 UTF-16 units.
+    const emoji = '🥜'.repeat(30)
+    lines = toggleAllergenRequirement(lines, lines[0].key, emoji)
+    expect(lines[0].allergenRequirements).toEqual([emoji])
+    lines = toggleAllergenRequirement(lines, lines[0].key, emoji)
+    expect(lines[0].allergenRequirements).toEqual([])
+    // A typed label over the limit that reached the line is still removable.
+    const long = { ...lines[0], allergenRequirements: ['y'.repeat(60)] }
+    expect(
+      toggleAllergenRequirement([long], long.key, 'y'.repeat(60))[0]
+        .allergenRequirements,
+    ).toEqual([])
+  })
+
+  it('clears typed text for the allergy a chip just added or removed', () => {
+    let lines = addItem([], hummus)
+    lines = setAllergyDraft(lines, lines[0].key, 'sesame')
+    lines = toggleAllergenRequirement(lines, lines[0].key, 'Sesame')
+    expect([lines[0].allergenRequirements, lines[0].allergyDraft]).toEqual([
+      ['Sesame'],
+      '',
+    ])
+    lines = setAllergyDraft(lines, lines[0].key, 'SESAME')
+    lines = toggleAllergenRequirement(lines, lines[0].key, 'Sesame')
+    expect(commitAllergyDrafts(lines)[0].allergenRequirements).toEqual([])
+    // Text for a different allergy stays.
+    lines = setAllergyDraft(lines, lines[0].key, 'Kiwi')
+    lines = toggleAllergenRequirement(lines, lines[0].key, 'Milk')
+    expect(lines[0].allergyDraft).toBe('Kiwi')
+  })
+
+  it('knows which typed allergies are stuck and names lines with them', () => {
+    let lines = addItem([], hummus)
+    lines = setAllergyDraft(lines, lines[0].key, 'Kiwi')
+    expect(hasStuckAllergyDrafts(lines)).toBe(false)
+    expect(shownAllergies(lines[0])).toEqual(['Kiwi'])
+    for (let i = 0; i < MAX_ALLERGEN_REQUIREMENTS; i++) {
+      lines = toggleAllergenRequirement(lines, lines[0].key, 'Allergen ' + i)
+    }
+    expect(hasStuckAllergyDrafts(lines)).toBe(true)
+    lines = toggleAllergenRequirement(lines, lines[0].key, 'Allergen 0')
+    expect(hasStuckAllergyDrafts(lines)).toBe(false)
   })
 })

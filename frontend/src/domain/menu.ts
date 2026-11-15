@@ -186,9 +186,14 @@ export function setLineNotes(
       : line,
   )
 }
+/** Length as the server counts it: characters (code points), not UTF-16 units. */
+const characters = (value: string) => Array.from(value).length
+
 /**
  * Adds a stated allergen to a line, or removes it when it is already there (ignoring
- * case, as the server does). Blank, over-long and over-the-limit labels are ignored.
+ * case, as the server does). Blank, over-long and over-the-limit additions are
+ * ignored; a removal always works. Text typed for the same allergen is cleared, so
+ * a later "Review order" never re-adds an allergy the waiter just took off.
  */
 export function toggleAllergenRequirement(
   lines: CartLine[],
@@ -196,23 +201,31 @@ export function toggleAllergenRequirement(
   allergen: string,
 ): CartLine[] {
   const label = allergenLabel(allergen)
-  if (!label || label.length > MAX_ALLERGEN_LABEL_LENGTH) return lines
+  if (!label) return lines
   return lines.map((line) => {
     if (line.key !== key) return line
     const same = (other: string) => sameAllergen(other, label)
+    const allergyDraft = same(allergenLabel(line.allergyDraft))
+      ? ''
+      : line.allergyDraft
     if (line.allergenRequirements.some(same)) {
       return {
         ...line,
+        allergyDraft,
         allergenRequirements: line.allergenRequirements.filter(
           (other) => !same(other),
         ),
       }
     }
-    if (line.allergenRequirements.length >= MAX_ALLERGEN_REQUIREMENTS) {
+    if (
+      characters(label) > MAX_ALLERGEN_LABEL_LENGTH ||
+      line.allergenRequirements.length >= MAX_ALLERGEN_REQUIREMENTS
+    ) {
       return line
     }
     return {
       ...line,
+      allergyDraft,
       allergenRequirements: [...line.allergenRequirements, label],
     }
   })
@@ -269,6 +282,20 @@ export function commitAllergyDrafts(
 /** Whether any line still holds a typed allergy that is not on the order. */
 export function hasAllergyDrafts(lines: CartLine[]): boolean {
   return lines.some((line) => allergenLabel(line.allergyDraft) !== '')
+}
+
+/** Whether some typed allergy could not be added because its line is full. */
+export function hasStuckAllergyDrafts(lines: CartLine[]): boolean {
+  return hasAllergyDrafts(commitAllergyDrafts(lines))
+}
+
+/** The line's allergies including one still being typed, for naming the line. */
+export function shownAllergies(line: CartLine): string[] {
+  const draft = allergenLabel(line.allergyDraft)
+  return draft &&
+    !line.allergenRequirements.some((other) => sameAllergen(other, draft))
+    ? [...line.allergenRequirements, draft]
+    : line.allergenRequirements
 }
 
 /** Every allergen label on the menu, sorted, to offer as one-touch choices. */
