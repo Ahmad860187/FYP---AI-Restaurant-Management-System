@@ -7,11 +7,11 @@ writes both together. Existing unavailable dishes get an open period with reason
 ``other`` so the flag and the history agree from the start. Written to match
 app/models.py; tests/test_schema.py checks they stay equal.
 
-0011 and 0012 are open in other PRs and also revise 0010; whichever merges later
-points its ``down_revision`` at the one merged before it.
+Follows 0012 (ingredient cost changes, SCRUM-42), the head of main when this merged.
+Migrations still open in other PRs point their ``down_revision`` at the head they find.
 
 Revision ID: 0013
-Revises: 0010
+Revises: 0012
 Create Date: 2026-11-15 12:00:00
 """
 
@@ -22,7 +22,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0013"
-down_revision: str | None = "0010"
+down_revision: str | None = "0012"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
