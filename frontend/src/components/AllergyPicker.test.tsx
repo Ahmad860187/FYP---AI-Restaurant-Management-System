@@ -140,6 +140,49 @@ test('an insert that does not fit keeps the typed text and the cursor after it',
     },
   })
   expect(field).toHaveValue('Sh' + typed)
-  await new Promise((resolve) => requestAnimationFrame(resolve))
+  // Set as part of the update, before the browser can handle another key.
   expect(field.selectionStart).toBe(2)
+})
+
+test('the cursor tells where an insert ended when its text repeats nearby', () => {
+  const typed = 'Peanuts - severe, carries EpiPen; also no sesame'
+  render(<Line initialDraft={typed} />)
+  const field = screen.getByLabelText<HTMLInputElement>('Other allergy')
+  // ' nuts' pasted after 'Peanuts' ends with the same letters as the text before it.
+  fireEvent.change(field, {
+    target: {
+      value: 'Peanuts nuts' + typed.slice(7),
+      selectionStart: 12,
+      selectionEnd: 12,
+    },
+  })
+  expect(field).toHaveValue('Peanuts n' + typed.slice(7))
+  expect(field.selectionStart).toBe(9)
+})
+
+test('an edit within the limit leaves the cursor where the waiter put it', async () => {
+  render(<Line initialDraft="Peanuts" />)
+  const field = screen.getByLabelText<HTMLInputElement>('Other allergy')
+  fireEvent.change(field, {
+    target: { value: 'Peaxnuts', selectionStart: 4, selectionEnd: 4 },
+  })
+  await Promise.resolve()
+  expect(field).toHaveValue('Peaxnuts')
+  expect(field.selectionStart).toBe(4)
+})
+
+test('a key refused in a full field leaves the text and puts the cursor back', async () => {
+  const full = 'x'.repeat(50)
+  render(<Line initialDraft={full} />)
+  const field = screen.getByLabelText<HTMLInputElement>('Other allergy')
+  fireEvent.change(field, {
+    target: {
+      value: full.slice(0, 10) + 'Q' + full.slice(10),
+      selectionStart: 11,
+      selectionEnd: 11,
+    },
+  })
+  await Promise.resolve()
+  expect(field).toHaveValue(full)
+  expect(field.selectionStart).toBe(10)
 })

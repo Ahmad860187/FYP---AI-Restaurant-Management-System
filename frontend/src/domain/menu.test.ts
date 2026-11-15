@@ -318,6 +318,13 @@ describe('API-backed order calculations', () => {
       value: typed.slice(0, 7) + ' A' + typed.slice(7),
       caret: 9,
     })
+    // The cursor settles inserts whose text repeats around them.
+    expect(fitAllergyDraft(typed, 'Peanuts nuts' + typed.slice(7), 12)).toEqual(
+      {
+        value: 'Peanuts n' + typed.slice(7),
+        caret: 9,
+      },
+    )
     // Without the cursor, a shared space is still never taken from typed text.
     expect(Array.from(fitAllergyDraft(typed, middle).value)).toHaveLength(50)
     expect(fitAllergyDraft(typed, middle).value).toContain('- severe')

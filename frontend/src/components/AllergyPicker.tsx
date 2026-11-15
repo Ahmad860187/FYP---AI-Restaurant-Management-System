@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   allergenLabel,
@@ -44,6 +44,17 @@ export function AllergyPicker({
   // so clearing the text to retype it never collapses it mid-edit.
   const [open, setOpen] = useState(() => allergenLabel(draft) !== '')
   const panel = useId()
+  const field = useRef<HTMLInputElement>(null)
+  // Where the cursor belongs after an edit that had to be fitted (-1: leave it).
+  // It is set before the browser handles the next key, so fast typing never races it.
+  const pendingCaret = useRef(-1)
+  const placeCaret = () => {
+    const caret = pendingCaret.current
+    pendingCaret.current = -1
+    if (caret >= 0) field.current?.setSelectionRange(caret, caret)
+  }
+  // After React writes the fitted text (which moves the cursor to the end)...
+  useLayoutEffect(placeCaret)
   const isSelected = (allergen: string) =>
     selected.some((other) => other.toLowerCase() === allergen.toLowerCase())
   const full = selected.length >= MAX_ALLERGEN_REQUIREMENTS
@@ -123,6 +134,7 @@ export function AllergyPicker({
               placeholder={t('order.allergyOther')}
               value={draft}
               data-stuck={stuck || undefined}
+              ref={field}
               onChange={(event) => {
                 const input = event.target
                 const { value, caret } = fitAllergyDraft(
@@ -130,13 +142,12 @@ export function AllergyPicker({
                   input.value,
                   input.selectionStart ?? undefined,
                 )
-                onDraftChange(value)
                 // Like maxlength: keep the cursor right after what was inserted.
-                if (caret >= 0) {
-                  requestAnimationFrame(() =>
-                    input.setSelectionRange(caret, caret),
-                  )
-                }
+                pendingCaret.current = caret
+                onDraftChange(value)
+                // ...or, when a refused key leaves the text unchanged and nothing
+                // re-renders, right after React restores the controlled value.
+                if (caret >= 0) queueMicrotask(placeCaret)
               }}
             />
             <button type="submit" disabled={full || !pending}>
