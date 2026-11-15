@@ -252,6 +252,19 @@ describe('API-backed order calculations', () => {
     expect(allergenLabel('\u202epeanut')).toBe('peanut')
     expect(allergenLabel(' Pea\u200bnuts\ufeff ')).toBe('Peanuts')
     expect(allergenLabel('\u2066Sesame\u2069')).toBe('Sesame')
+    // Every format character and the blank fillers, as on the server.
+    for (const blank of [
+      '\u00ad',
+      '\u034f',
+      '\u180e',
+      '\u2061\u2062\u2063\u2064',
+      '\u2800',
+      '\u3164',
+      '\u115f\u1160\uffa0',
+    ]) {
+      expect(allergenLabel(blank)).toBe('')
+    }
+    expect(allergenLabel('Pea\u00adnuts\u2800')).toBe('Peanuts')
     let lines = addItem([], hummus)
     lines = toggleAllergenRequirement(lines, lines[0].key, 'Weiß')
     // Plain lower-casing ("weiß" vs "weiss") keeps both, like the server.
