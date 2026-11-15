@@ -73,7 +73,7 @@ creation still requires a fresh unpredictable Idempotency-Key for every attempt.
   request client with an ephemeral owner. CI generates/masks that test password.
 
 Run the repository's backend, frontend, root governance and browser checks listed
-in AGENTS.md. Database tests must use an isolated *_test database. Record actual
+in [README.md](../../../README.md#verify-changes). Database tests must use an isolated *_test database. Record actual
 results in the PR. Do not mark financial workflows complete or merge this author PR.
 
 ## Review and operations

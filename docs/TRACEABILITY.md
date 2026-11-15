@@ -7,6 +7,6 @@ Examples that require reconciliation:
 - Original PDF uses DF-01 for Guest Experience Recovery and DF-04 for Migration Copilot. Jira's "EP-09 — Migration Copilot" currently labels its feature DF-01; this does not match the original PDF.
 - The PDF describes candidate differentiators, while Jira has a larger working backlog. Neither automatically establishes the approved MVP or completed functionality.
 
-Resolution procedure: create a traceability table in an approved task/ADR, link exact source sections and Jira issues, propose corrections, obtain a human decision, and then update source-of-truth documents together. Preserve historic references.
+Resolution procedure: create a traceability table in an approved task/ADR, link exact source sections and Jira issues, propose corrections, agree on a team decision, and then update source-of-truth documents together. Preserve historic references.
 
 For SCRUM-126 onward, record exact ticket keys and acceptance criteria; do not infer implementation from "To Do" stories.

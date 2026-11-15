@@ -86,7 +86,7 @@ def main() -> int:
         print("ERROR:", error)
     if errors:
         return 1
-    print("PR metadata valid. This does not substitute for human review or branch protection.")
+    print("PR metadata valid. This does not substitute for teammate review or branch protection.")
     return 0
 
 
