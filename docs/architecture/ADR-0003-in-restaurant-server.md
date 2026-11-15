@@ -171,7 +171,7 @@ device checks above are done.
 | Person | Decision | Date | Where |
 |---|---|---|---|
 | Ahmad Karnib | Proposed (decision owner) | 2026-11-15 | SCRUM-111 pull request |
-| Sidra Smadi | Pending | | |
+| Sidra Smadi | Approved | 2026-11-15 | PR #41 review |
 | Sleiman Koumaira | Approved | 2026-11-15 | PR #41 review |
 | Theana Mansour | Approved | 2026-11-15 | PR#41 |
 
