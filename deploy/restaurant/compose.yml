@@ -1,0 +1,104 @@
+# In-restaurant server (SCRUM-111, ADR-0003).
+# Every device in the restaurant uses this computer over the local network, so taking
+# orders and sending them to the kitchen keep working when the internet is down.
+# Setup and limits: deploy/restaurant/README.md. Run from this folder:
+#   docker compose up -d --build
+name: mise-restaurant
+
+services:
+  db:
+    image: postgres:18.6
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-restaurant}
+      POSTGRES_USER: ${POSTGRES_USER:-restaurant_app}
+      # No default: each restaurant sets its own in deploy/restaurant/.env.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/restaurant/.env}
+    # No published port: only the backend, on this machine's private network, reaches it.
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  # Applies database migrations, then exits. The backend starts only after it succeeds.
+  migrate:
+    image: mise-restaurant/backend:local
+    pull_policy: never
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: &database_url postgresql+psycopg://${POSTGRES_USER:-restaurant_app}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/restaurant/.env}@db:5432/${POSTGRES_DB:-restaurant}
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+
+  backend:
+    image: mise-restaurant/backend:local
+    build:
+      context: ../../backend
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      # Not "development": staff cookies become __Host- and Secure, and origins must be listed.
+      APP_ENV: restaurant
+      STAFF_ALLOWED_ORIGINS: ${STAFF_ALLOWED_ORIGINS:?Set STAFF_ALLOWED_ORIGINS in deploy/restaurant/.env}
+      DATABASE_URL: *database_url
+    # One process: kitchen notifications are delivered in memory (app/kitchen_live.py).
+    # The backend publishes no port, so only Caddy can reach it and its forwarded
+    # client address can be trusted.
+    command:
+      [
+        "uvicorn",
+        "app.main:app",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+        "--proxy-headers",
+        "--forwarded-allow-ips",
+        "*",
+      ]
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)",
+        ]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  # Serves the app and the API on one HTTPS address. Certificates come from Caddy's own
+  # local authority, so they are issued and renewed without the internet.
+  web:
+    build:
+      context: ../../frontend
+      dockerfile: ../deploy/restaurant/web.Dockerfile
+      args:
+        VITE_RESTAURANT_ID: ${VITE_RESTAURANT_ID:-c8fc168c-b516-5055-8a32-7ab06d0332f6}
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      RESTAURANT_ADDRESSES: ${RESTAURANT_ADDRESSES:?Set RESTAURANT_ADDRESSES in deploy/restaurant/.env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Holds the restaurant's root certificate: keep it, or every device must trust a new one.
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  db-data:
+  caddy-data:
+  caddy-config:

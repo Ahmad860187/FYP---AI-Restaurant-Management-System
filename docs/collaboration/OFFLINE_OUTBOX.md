@@ -40,8 +40,9 @@ server, so they can join this queue later without server changes.
 ## Limits
 
 - Only orders are queued. Card payments are never queued offline (ADR-0001), and
-  offline kitchen dispatch, printing and cash (H6b, SCRUM-111/112) still need the
-  in-restaurant server ADR. A queued order reaches the kitchen only once sent.
+  with a cloud-hosted server a queued order reaches the kitchen only once sent. With the
+  in-restaurant server (ADR-0003) the kitchen keeps receiving orders during an internet
+  outage; offline printing and cash (SCRUM-112) are still deferred.
 - The server numbers and timestamps a queued order when it arrives, not when it
   was captured.
 - `localStorage` was chosen over IndexedDB for synchronous writes and no new

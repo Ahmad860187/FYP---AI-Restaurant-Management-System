@@ -17,6 +17,10 @@ function savedDisconnection(): number | null {
 }
 
 let disconnectedAt = savedDisconnection()
+// The server answered while the browser reported no network. With an in-restaurant
+// server (ADR-0003) the local network can work during an internet outage, so the
+// server's answer outranks the browser's hint until the connection changes again.
+let serverOutranksHint = false
 export const getDisconnectedAt = () => disconnectedAt
 export function subscribeConnection(listener: () => void) {
   listeners.add(listener)
@@ -26,6 +30,7 @@ export function subscribeConnection(listener: () => void) {
 }
 
 function recordConnection(connected: boolean) {
+  serverOutranksHint = connected && !navigator.onLine
   const next = connected ? null : (disconnectedAt ?? Date.now())
   if (!connected || next !== disconnectedAt) revision++
   try {
@@ -51,7 +56,7 @@ export class ConnectionRequired extends Error {
 /** Guard for connection-dependent operations, including future card/loyalty APIs. */
 export function requireConnection() {
   if (disconnectedAt !== null) throw new ConnectionRequired()
-  if (!navigator.onLine) {
+  if (!navigator.onLine && !serverOutranksHint) {
     recordConnection(false)
     throw new ConnectionRequired()
   }
@@ -77,8 +82,9 @@ export async function connectionFetch(
   const timer = setTimeout(() => controller.abort(), CONNECTION_TIMEOUT_MS)
   try {
     const response = await fetch(url, { ...init, signal })
-    // Ignore a response from before a later connection change.
-    if (started === revision && navigator.onLine) {
+    // Ignore a response from before a later connection change. A response is proof
+    // the server is reachable, even if the browser reports no network.
+    if (started === revision) {
       if (response.status >= 500) recordConnection(false)
       else recordConnection(true)
     }
@@ -91,6 +97,11 @@ export async function connectionFetch(
     clearTimeout(timer)
     init.signal?.removeEventListener('abort', cancel)
   }
+}
+
+/** The browser lost its network: pause until a fresh API response says otherwise. */
+export function reportBrowserOffline() {
+  recordConnection(false)
 }
 
 /** Browser events are hints; only a fresh API response clears an outage. */
@@ -108,7 +119,7 @@ export function monitorConnection(probe: () => Promise<unknown>) {
       running = false
     }
   }
-  const offline = () => recordConnection(false)
+  const offline = reportBrowserOffline
   const online = () => {
     void check()
   }

@@ -9,6 +9,7 @@ import {
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import i18n from '../i18n'
 import { ApiFailure } from '../api/restaurant'
+import { connectionFetch } from '../connectivity'
 import {
   KitchenWorkspace,
   QUEUE_FRESHNESS_MS,
@@ -82,6 +83,13 @@ afterEach(async () => {
   cleanup()
   vi.useRealTimers()
   vi.restoreAllMocks()
+  // A fresh API response clears any outage a test recorded in the shared state.
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('{}')),
+  )
+  await connectionFetch('/api/test')
+  vi.unstubAllGlobals()
   await i18n.changeLanguage('en')
 })
 test('station switching hides the previous station and retains notes and allergens', async () => {
@@ -151,6 +159,27 @@ test('going offline pauses status actions', async () => {
   )
   expect(screen.getByText('Offline · Actions paused')).toBeVisible()
   expect(api.advanceLine).not.toHaveBeenCalled()
+})
+
+test('an in-restaurant server keeps the station live while the browser reports offline', async () => {
+  // Internet down, restaurant network up (ADR-0003): the browser's flag is only a hint.
+  const browser = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response('{}')),
+  )
+  await act(async () => {
+    await connectionFetch('/api/test') // the local server answered
+  })
+  render(<KitchenWorkspace />)
+  expect(
+    await screen.findByRole('button', { name: 'Start cooking' }),
+  ).toBeEnabled()
+  expect(api.stationSocket).toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Start cooking' }))
+  expect(api.advanceLine).toHaveBeenCalledExactlyOnceWith('cold', 'preparing')
+  browser.mockRestore()
+  vi.unstubAllGlobals()
 })
 
 test.each([
