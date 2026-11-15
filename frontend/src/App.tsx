@@ -1,14 +1,20 @@
-import { BillsWorkspace } from './components/BillsWorkspace'
-import { KitchenWorkspace } from './components/KitchenWorkspace'
-import { OutboxStatus } from './components/OutboxStatus'
-import { StaffWorkspace } from './components/StaffWorkspace'
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiFailure, getMenu, postOrder } from './api/restaurant'
 import type { ApiMenu, ApiOrder } from './api/restaurant'
 import { AllergyPicker } from './components/AllergyPicker'
+import { DishCard } from './components/DishCard'
 import { FoodArt } from './components/FoodArt'
 import { Icon } from './components/Icon'
+import { LanguagePicker } from './components/LanguagePicker'
+import { OutboxStatus } from './components/OutboxStatus'
 import { ReviewDialog } from './components/ReviewDialog'
 import { enqueue } from './offline/outbox'
 import {
@@ -16,8 +22,8 @@ import {
   canAdd,
   cents,
   changeQuantity,
+  filterItems,
   formatCents,
-  formatList,
   MAX_NOTES_LENGTH,
   MAX_ORDER_LINES,
   MAX_QUANTITY,
@@ -33,20 +39,32 @@ import {
   toggleAllergenRequirement,
 } from './domain/menu'
 import type { CartLine, MenuItem } from './domain/menu'
-import i18next, { chooseLanguage, LANGUAGES } from './i18n'
-import type { Language } from './i18n'
 import {
   ConnectionRequired,
   getDisconnectedAt,
   subscribeConnection,
 } from './connectivity'
+import i18next from './i18n'
+import { getRoute, subscribeRoute } from './routing'
 
-const subscribeRoute = (callback: () => void) => {
-  window.addEventListener('hashchange', callback)
-  return () => window.removeEventListener('hashchange', callback)
-}
-const getRoute = () => window.location.hash.slice(1) || '/menu'
 const UNAVAILABLE_CODES = ['menu_item_unavailable', 'menu_item_not_found']
+// Staff, bills and kitchen screens load on first visit, so guests and waiters
+// download less.
+const BillsWorkspace = lazy(() =>
+  import('./components/BillsWorkspace').then((module) => ({
+    default: module.BillsWorkspace,
+  })),
+)
+const StaffWorkspace = lazy(() =>
+  import('./components/StaffWorkspace').then((module) => ({
+    default: module.StaffWorkspace,
+  })),
+)
+const KitchenWorkspace = lazy(() =>
+  import('./components/KitchenWorkspace').then((module) => ({
+    default: module.KitchenWorkspace,
+  })),
+)
 
 function lineLabel(line: CartLine): string {
   const notes = line.notes.trim()
@@ -132,14 +150,7 @@ function App() {
   const draftTotal = formatCents(subtotalCents(lines), currency, language)
   const serviceLabel = (name: 'Dine in' | 'Takeaway') =>
     name === 'Dine in' ? t('order.dineIn') : t('order.takeaway')
-  const filtered = items.filter(
-    (item) =>
-      (category === null || item.categoryId === category) &&
-      // Guests can also search by the restaurant's original dish name.
-      (item.name + ' ' + item.originalName + ' ' + item.description)
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  )
+  const filtered = filterItems(items, category, query)
 
   function add(item: MenuItem) {
     if (!canAdd(lines, item)) {
@@ -360,21 +371,7 @@ function App() {
             </strong>
           </div>
           <div className="topbar-actions">
-            <label className="language-picker">
-              <span className="sr-only">{t('app.language')}</span>
-              <select
-                value={language}
-                onChange={(event) =>
-                  void chooseLanguage(event.target.value as Language)
-                }
-              >
-                {LANGUAGES.map(({ code, label }) => (
-                  <option key={code} value={code} lang={code}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <LanguagePicker />
             <div className="preview-pill">
               <span />{' '}
               {disconnectedAt !== null
@@ -427,9 +424,13 @@ function App() {
             </div>
           </div>
           {staff ? (
-            <StaffWorkspace />
+            <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
+              <StaffWorkspace />
+            </Suspense>
           ) : billsRoute ? (
-            <BillsWorkspace />
+            <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
+              <BillsWorkspace />
+            </Suspense>
           ) : !knownRoute ? (
             <section className="empty-route">
               <h2>{t('notFound.title')}</h2>
@@ -438,7 +439,9 @@ function App() {
               </a>
             </section>
           ) : kitchen ? (
-            <KitchenWorkspace />
+            <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
+              <KitchenWorkspace />
+            </Suspense>
           ) : (
             <div className="service-layout">
               <section className="menu-section" aria-labelledby="menu-heading">
@@ -509,51 +512,23 @@ function App() {
                   {filtered.map((item) => {
                     const inCart = quantityOf(lines, item.id)
                     return (
-                      <article
+                      <DishCard
                         key={item.id}
-                        className={
-                          'menu-card' + (!item.available ? ' unavailable' : '')
+                        item={item}
+                        action={
+                          <button
+                            className={
+                              'add-button' + (inCart ? ' has-items' : '')
+                            }
+                            aria-label={t('menu.add', { name: item.name })}
+                            disabled={!canAdd(lines, item)}
+                            onClick={() => add(item)}
+                          >
+                            {inCart > 0 && <span>{inCart}</span>}
+                            <Icon name="plus" size={18} />
+                          </button>
                         }
-                      >
-                        <div className={'dish-art ' + item.accent}>
-                          {item.art ? (
-                            <FoodArt kind={item.art} />
-                          ) : (
-                            <Icon name="menu" size={38} />
-                          )}
-                          {!item.available && (
-                            <span className="sold-out">
-                              {t('menu.soldOut')}
-                            </span>
-                          )}
-                        </div>
-                        <div className="dish-content">
-                          <span className="dish-category">{item.category}</span>
-                          <h3>{item.name}</h3>
-                          <p>{item.description}</p>
-                          <span className="allergen-line">
-                            {item.allergens.length
-                              ? t('menu.contains', {
-                                  list: formatList(item.allergens, language),
-                                })
-                              : t('menu.noAllergens')}
-                          </span>
-                          <div className="dish-footer">
-                            <strong>{money(item.price, language)}</strong>
-                            <button
-                              className={
-                                'add-button' + (inCart ? ' has-items' : '')
-                              }
-                              aria-label={t('menu.add', { name: item.name })}
-                              disabled={!canAdd(lines, item)}
-                              onClick={() => add(item)}
-                            >
-                              {inCart > 0 && <span>{inCart}</span>}
-                              <Icon name="plus" size={18} />
-                            </button>
-                          </div>
-                        </div>
-                      </article>
+                      />
                     )
                   })}
                 </div>

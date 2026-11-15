@@ -86,6 +86,25 @@ export function menuItems(
   })
 }
 
+/**
+ * Dishes in one category (`null` = all) whose name or description contains
+ * `query`. The original name also matches, so a guest can search either language.
+ */
+export function filterItems(
+  items: MenuItem[],
+  categoryId: string | null,
+  query: string,
+): MenuItem[] {
+  const needle = query.trim().toLowerCase()
+  return items.filter(
+    (item) =>
+      (categoryId === null || item.categoryId === categoryId) &&
+      (item.name + ' ' + item.originalName + ' ' + item.description)
+        .toLowerCase()
+        .includes(needle),
+  )
+}
+
 /** Whether `addItem` would change the order (available and under the limits). */
 export function canAdd(lines: CartLine[], item: MenuItem): boolean {
   if (!item.available) return false

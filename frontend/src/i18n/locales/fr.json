@@ -18,7 +18,8 @@
     "madeFor": "Fait pour",
     "hospitality": "l’hospitalité.",
     "footerTagline": "DE L’ESPACE POUR MIEUX SERVIR.",
-    "footerNote": "Conçu avec soin. À votre rythme."
+    "footerNote": "Conçu avec soin. À votre rythme.",
+    "loading": "Chargement…"
   },
   "nav": {
     "menu": "Menu",
@@ -265,6 +266,11 @@
     "invalidTransition": "Le statut de cet article a changé. Actualisez avant de réessayer.",
     "permissionDenied": "Vous n’avez plus l’autorisation de modifier les articles en cuisine."
   },
+  "guest": {
+    "title": "Notre menu",
+    "intro": "Découvrez les plats du jour. Pour commander, demandez à votre serveur.",
+    "table": "Table {{table}}"
+  },
   "bills": {
     "label": "Additions",
     "connecting": "Chargement des additions…",
@@ -312,6 +318,7 @@
     "offline": "Hors ligne — serveur inaccessible",
     "elapsed": "Déconnecté depuis {{seconds}} s",
     "limit": "Les actions serveur nécessitent une connexion. Seules les commandes enregistrées sur cet appareil sont envoyées automatiquement.",
+    "guestLimit": "Le menu peut ne pas être à jour tant que la connexion n'est pas revenue. Pour commander, demandez à votre serveur.",
     "required": "Cette action nécessite une connexion. Aucune requête envoyée ; reconnectez-vous puis réessayez.",
     "uncertain": "Connexion perdue. Cette action n’est pas confirmée et peut avoir atteint le serveur. Vérifiez son résultat avant de réessayer.",
     "orderRequired": "Cette commande nécessite une connexion. Aucune requête envoyée. Réessayez après reconnexion ou enregistrez-la sur cet appareil pour un envoi automatique.",
