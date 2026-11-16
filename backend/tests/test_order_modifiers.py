@@ -174,7 +174,9 @@ def test_modifiers_are_saved_and_the_kitchen_sees_the_recomputed_allergens(api):
     assert read_back.status_code == 200
     assert read_back.json()["lines"][0] == line
 
-    ticket = client.get(f"{BASE}/stations/{GRILL}/queue").json()["tickets"][0]
+    # The seeded sample order also has a chicken on the grill; find this order's ticket.
+    queue = client.get(f"{BASE}/stations/{GRILL}/queue").json()["tickets"]
+    ticket = next(t for t in queue if t["order_id"] == response.json()["id"])
     assert ticket["lines"][0]["modifiers"] == chosen
     assert ticket["lines"][0]["allergens"] == ["gluten", "milk"]
     assert ticket["lines"][0]["allergen_requirements"] == ["Peanuts"]
