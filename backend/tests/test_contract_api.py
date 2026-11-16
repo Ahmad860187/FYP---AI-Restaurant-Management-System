@@ -166,6 +166,13 @@ def test_allergen_requirements_default_to_none_and_are_trimmed_and_deduplicated(
         "Peanuts",
         "Milk",
     ]
+    # A mark on a visible character is fine; so is a character newer than the
+    # server's Unicode tables (U+1FAE9 is Unicode 16), which the app may send.
+    visible = takeaway(lines=[line(allergen_requirements=["Pea\ufe0fnuts", "\U0001fae9"])])
+    assert order_adapter.validate_python(visible).lines[0].allergen_requirements == [
+        "Pea\ufe0fnuts",
+        "\U0001fae9",
+    ]
     marked = takeaway(lines=[line(allergen_requirements=["\u2066Sesame\u2069", "sesame"])])
     assert order_adapter.validate_python(marked).lines[0].allergen_requirements == ["Sesame"]
     # Repeats are found by plain lower-casing, exactly like the frontend's toLowerCase().
@@ -207,6 +214,13 @@ def test_allergen_limits_match_the_database_checks() -> None:
         (["\u2800"], "string_too_short"),
         (["\u3164"], "string_too_short"),
         (["\u115f\u1160\uffa0"], "string_too_short"),
+        # Sidra's review on #43: nothing visible left (marks and separators alone).
+        (["\ufe0f"], "string_too_short"),
+        (["\U000e0100"], "string_too_short"),
+        (["\u180b\u180c\u180d\u180f"], "string_too_short"),
+        (["\u17b4\u17b5"], "string_too_short"),
+        (["\U00016fe4"], "string_too_short"),
+        (["\U0001d159"], "string_too_short"),
     ],
 )
 def test_allergen_requirements_are_limited(requirements: Any, error: str) -> None:
