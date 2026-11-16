@@ -15,7 +15,7 @@ from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session
 
 from app import models as db
-from app.db import get_session
+from app.db import get_engine, get_session
 from app.main import app
 from app.modifiers import add_modifier_effect
 from app.recipes import add_component, mark_recipe_complete
@@ -45,11 +45,14 @@ def api(migrated_engine):
     for dependency in access:
         app.dependency_overrides[dependency] = lambda: None
     app.dependency_overrides[get_session] = sessions
+    # The receipt guard audits through its own engine: point it at the test database.
+    app.dependency_overrides[get_engine] = lambda: migrated_engine
     try:
         with TestClient(app) as client:
             yield client, migrated_engine
     finally:
         app.dependency_overrides.pop(get_session, None)
+        app.dependency_overrides.pop(get_engine, None)
         for dependency in access:
             app.dependency_overrides.pop(dependency, None)
 
@@ -146,7 +149,10 @@ def test_menu_lists_each_dishs_modifiers(api):
 def test_modifiers_are_saved_and_the_kitchen_sees_the_recomputed_allergens(api):
     client, engine = api
     ids = build_kitchen(engine, finished=True)
-    response = post(client, order(ids["no_sauce"], ids["extra_halloumi"], requirements=["Peanuts"]))
+    key = uuid4()
+    response = post(
+        client, order(ids["no_sauce"], ids["extra_halloumi"], requirements=["Peanuts"]), key
+    )
     assert response.status_code == 201
     line = response.json()["lines"][0]
     chosen = [
@@ -161,7 +167,12 @@ def test_modifiers_are_saved_and_the_kitchen_sees_the_recomputed_allergens(api):
         assert saved.allergens == ["gluten", "milk"]
         # The guest's stated allergy stays separate from what the dish contains.
         assert saved.allergen_requirements == ["Peanuts"]
-    assert client.get(f"{BASE}/orders/{response.json()['id']}").json()["lines"][0] == line
+    # Read back the way the till does: with the order's own receipt key.
+    read_back = client.get(
+        f"{BASE}/orders/{response.json()['id']}", headers={"Order-Receipt-Key": str(key)}
+    )
+    assert read_back.status_code == 200
+    assert read_back.json()["lines"][0] == line
 
     ticket = client.get(f"{BASE}/stations/{GRILL}/queue").json()["tickets"][0]
     assert ticket["lines"][0]["modifiers"] == chosen
