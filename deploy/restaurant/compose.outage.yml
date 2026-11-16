@@ -1,0 +1,6 @@
+# Test override: the internet is cut. An internal Docker network has no route outside
+# this machine, so every container can reach the others but nothing on the internet.
+# Used by the restaurant-offline CI job with outage_check.py.
+networks:
+  default:
+    internal: true

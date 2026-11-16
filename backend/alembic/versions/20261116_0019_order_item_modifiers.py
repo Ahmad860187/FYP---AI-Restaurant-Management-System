@@ -5,12 +5,12 @@ they were chosen in. The line's allergen snapshot is computed with them applied,
 stock deduction (SCRUM-44) reads them. Written to match app/models.py;
 tests/test_schema.py checks they stay equal.
 
-Follows 0017 (payments, SCRUM-22), main's head when this was written; whichever PR
+Follows 0018 (payment tips, SCRUM-150), main's head when this was last updated; whichever PR
 merges later points its ``down_revision`` at the head merged before it.
 
-Revision ID: 0018
-Revises: 0017
-Create Date: 2026-11-15 19:00:00
+Revision ID: 0019
+Revises: 0018
+Create Date: 2026-11-16 02:00:00
 """
 
 from collections.abc import Sequence
@@ -19,8 +19,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "0018"
-down_revision: str | None = "0017"
+revision: str = "0019"
+down_revision: str | None = "0018"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

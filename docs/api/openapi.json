@@ -2792,7 +2792,18 @@
           },
           "paid": {
             "$ref": "#/components/schemas/Money",
-            "description": "Sum of payments applied to the bill."
+            "description": "Sum of payments applied to the bill, excluding tips."
+          },
+          "tip_total": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Tips in bill currency, converted at each payment snapshot rate. Excluded from bill total and balance."
           },
           "balance": {
             "$ref": "#/components/schemas/Money",
@@ -3942,7 +3953,7 @@
             },
             "type": "array",
             "title": "Allergen Requirements",
-            "description": "Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Invisible formatting characters (zero-width and bidi controls) are removed and labels trimmed; labels must not contain control characters, and repeats (ignoring case) are dropped. They are not checked against the dish's own allergens."
+            "description": "Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Invisible characters (Unicode format characters such as zero-width and bidi controls, and blank fillers) are removed and labels trimmed; labels must not contain control characters, and repeats (ignoring case) are dropped. They are not checked against the dish's own allergens."
           },
           "modifiers": {
             "items": {
@@ -4011,7 +4022,7 @@
             "type": "array",
             "maxItems": 14,
             "title": "Allergen Requirements",
-            "description": "Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Invisible formatting characters (zero-width and bidi controls) are removed and labels trimmed; labels must not contain control characters, and repeats (ignoring case) are dropped. They are not checked against the dish's own allergens."
+            "description": "Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Invisible characters (Unicode format characters such as zero-width and bidi controls, and blank fillers) are removed and labels trimmed; labels must not contain control characters, and repeats (ignoring case) are dropped. They are not checked against the dish's own allergens."
           },
           "modifier_ids": {
             "items": {
@@ -4068,7 +4079,18 @@
           },
           "tendered": {
             "$ref": "#/components/schemas/Money",
-            "description": "What the guest handed over."
+            "description": "What the guest handed over, including any tip."
+          },
+          "tip": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Explicit tip in the tendered currency; separate from sales."
           },
           "exchange_rate": {
             "anyOf": [
@@ -4135,7 +4157,17 @@
             "type": "string",
             "pattern": "^\\d{1,12}\\.\\d{2}$",
             "title": "Amount",
-            "description": "Amount handed over, in `currency`. Cash above the balance gets change.",
+            "description": "Total received or charged, including the explicit tip, in currency.",
+            "examples": [
+              "12.50"
+            ]
+          },
+          "tip": {
+            "type": "string",
+            "pattern": "^\\d{1,12}\\.\\d{2}$",
+            "title": "Tip",
+            "description": "Voluntary tip included in amount, in the tendered currency. Never inferred from overpayment.",
+            "default": "0.00",
             "examples": [
               "12.50"
             ]
@@ -4357,7 +4389,7 @@
             },
             "type": "array",
             "title": "Allergen Requirements",
-            "description": "Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Invisible formatting characters (zero-width and bidi controls) are removed and labels trimmed; labels must not contain control characters, and repeats (ignoring case) are dropped. They are not checked against the dish's own allergens."
+            "description": "Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Invisible characters (Unicode format characters such as zero-width and bidi controls, and blank fillers) are removed and labels trimmed; labels must not contain control characters, and repeats (ignoring case) are dropped. They are not checked against the dish's own allergens."
           },
           "modifiers": {
             "items": {

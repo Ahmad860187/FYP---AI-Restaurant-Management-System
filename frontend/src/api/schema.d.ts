@@ -554,8 +554,10 @@ export interface components {
             total: components["schemas"]["Money"];
             /** Payments */
             payments: components["schemas"]["Payment"][];
-            /** @description Sum of payments applied to the bill. */
+            /** @description Sum of payments applied to the bill, excluding tips. */
             paid: components["schemas"]["Money"];
+            /** @description Tips in bill currency, converted at each payment snapshot rate. Excluded from bill total and balance. */
+            tip_total?: components["schemas"]["Money"] | null;
             /** @description Total minus paid: what is still owed. */
             balance: components["schemas"]["Money"];
             status: components["schemas"]["BillStatus"];
@@ -1109,7 +1111,7 @@ export interface components {
             notes?: string | null;
             /**
              * Allergen Requirements
-             * @description Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Invisible formatting characters (zero-width and bidi controls) are removed and labels trimmed; labels must not contain control characters, and repeats (ignoring case) are dropped. They are not checked against the dish's own allergens.
+             * @description Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Invisible characters (Unicode format characters such as zero-width and bidi controls, and blank fillers) are removed and labels trimmed; labels must not contain control characters, and repeats (ignoring case) are dropped. They are not checked against the dish's own allergens.
              */
             allergen_requirements?: string[];
             /**
@@ -1140,7 +1142,7 @@ export interface components {
             notes?: string | null;
             /**
              * Allergen Requirements
-             * @description Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Invisible formatting characters (zero-width and bidi controls) are removed and labels trimmed; labels must not contain control characters, and repeats (ignoring case) are dropped. They are not checked against the dish's own allergens.
+             * @description Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Invisible characters (Unicode format characters such as zero-width and bidi controls, and blank fillers) are removed and labels trimmed; labels must not contain control characters, and repeats (ignoring case) are dropped. They are not checked against the dish's own allergens.
              */
             allergen_requirements?: string[];
             /**
@@ -1164,8 +1166,10 @@ export interface components {
              */
             id: string;
             method: components["schemas"]["PaymentMethod"];
-            /** @description What the guest handed over. */
+            /** @description What the guest handed over, including any tip. */
             tendered: components["schemas"]["Money"];
+            /** @description Explicit tip in the tendered currency; separate from sales. */
+            tip?: components["schemas"]["Money"] | null;
             /**
              * Exchange Rate
              * @description LBP per USD used for this payment; set when it was in the other currency.
@@ -1198,10 +1202,17 @@ export interface components {
             currency: components["schemas"]["Currency"];
             /**
              * Amount
-             * @description Amount handed over, in `currency`. Cash above the balance gets change.
+             * @description Total received or charged, including the explicit tip, in currency.
              * @example 12.50
              */
             amount: string;
+            /**
+             * Tip
+             * @description Voluntary tip included in amount, in the tendered currency. Never inferred from overpayment.
+             * @default 0.00
+             * @example 12.50
+             */
+            tip: string;
         };
         /**
          * PaymentMethod
@@ -1306,7 +1317,7 @@ export interface components {
             allergens?: string[];
             /**
              * Allergen Requirements
-             * @description Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Invisible formatting characters (zero-width and bidi controls) are removed and labels trimmed; labels must not contain control characters, and repeats (ignoring case) are dropped. They are not checked against the dish's own allergens.
+             * @description Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Invisible characters (Unicode format characters such as zero-width and bidi controls, and blank fillers) are removed and labels trimmed; labels must not contain control characters, and repeats (ignoring case) are dropped. They are not checked against the dish's own allergens.
              */
             allergen_requirements?: string[];
             /**

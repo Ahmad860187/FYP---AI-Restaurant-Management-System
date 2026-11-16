@@ -12,6 +12,9 @@ import { readOutbox } from './offline/outbox'
 import i18next from './i18n'
 import { connectionFetch, requireConnection } from './connectivity'
 
+// Ordering tests mock only menu/order HTTP; session behavior has its own suite.
+vi.mock('./components/SidebarAccount', () => ({ SidebarAccount: () => null }))
+
 const restaurantId = 'c8fc168c-b516-5055-8a32-7ab06d0332f6'
 const hummusId = '2f12f8e7-2abf-5d2e-94e3-0acc4706e513'
 const mezzeId = '962ccc88-39cb-52ff-957f-983fefa5fc35'
@@ -239,7 +242,7 @@ describe('menu and order workspace', () => {
       table_label: 'T12',
       lines: [{ menu_item_id: hummusId, quantity: 2 }],
     })
-    expect(order.getByText('A good meal starts here.')).toBeInTheDocument()
+    expect(order.getByText('No items yet')).toBeInTheDocument()
   })
 
   it('reuses the idempotency key after an uncertain failed request', async () => {
@@ -690,7 +693,7 @@ describe('menu and order workspace', () => {
       screen.getByRole('complementary', { name: /current order/i }),
     )
     await vi.waitFor(() =>
-      expect(order.getByText('A good meal starts here.')).toBeInTheDocument(),
+      expect(order.getByText('No items yet')).toBeInTheDocument(),
     )
   })
 
@@ -701,7 +704,7 @@ describe('menu and order workspace', () => {
 
     fireEvent.change(language, { target: { value: 'ar' } })
     expect(
-      await screen.findByRole('heading', { name: 'طعام طيب. خدمة رائعة.' }),
+      await screen.findByRole('heading', { name: 'طلب جديد' }),
     ).toBeInTheDocument()
     expect(document.documentElement).toHaveAttribute('dir', 'rtl')
     // Dish names have no translation yet, so the original text is shown (US-049 AC2).

@@ -3,9 +3,9 @@
   top: 0;
   z-index: 6;
   padding: 12px 18px;
-  background: #fff1cf;
-  border-block-end: 2px solid #a66b18;
-  color: #563b12;
+  background: var(--tone-fff1cf);
+  border-block-end: 2px solid var(--tone-a66b18);
+  color: var(--tone-563b12);
   font-size: 14px;
   overflow-wrap: anywhere;
 }

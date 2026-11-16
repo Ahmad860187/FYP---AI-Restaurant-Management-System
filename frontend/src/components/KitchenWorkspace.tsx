@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import {
   ConnectionRequired,
   getDisconnectedAt,
+  reportBrowserOffline,
   subscribeConnection,
 } from '../connectivity'
 import { ApiFailure } from '../api/restaurant'
@@ -51,12 +52,13 @@ export function KitchenWorkspace() {
   const [actionError, setActionError] = useState('')
   const [announcement, setAnnouncement] = useState('')
   const [fresh, setFresh] = useState(false)
-  const [browserOnline, setOnline] = useState(navigator.onLine)
   const disconnectedAt = useSyncExternalStore(
     subscribeConnection,
     getDisconnectedAt,
   )
-  const online = browserOnline && disconnectedAt === null
+  // The browser's online flag is only a hint (connectivity.ts): with an in-restaurant
+  // server the kitchen keeps working while the internet is down (ADR-0003).
+  const online = disconnectedAt === null
   const [live, setLive] = useState(false)
   const [pending, setPending] = useState<Set<string>>(new Set())
   const [reload, setReload] = useState(0)
@@ -67,17 +69,13 @@ export function KitchenWorkspace() {
   }, [station])
 
   useEffect(() => {
-    const on = () => setOnline(true),
-      off = () => {
-        setOnline(false)
-        setFresh(false)
-      }
-    window.addEventListener('online', on)
-    window.addEventListener('offline', off)
-    return () => {
-      window.removeEventListener('online', on)
-      window.removeEventListener('offline', off)
+    // Pause at once; the next API response resumes the screen if the server answers.
+    const off = () => {
+      reportBrowserOffline()
+      setFresh(false)
     }
+    window.addEventListener('offline', off)
+    return () => window.removeEventListener('offline', off)
   }, [])
   useEffect(() => {
     let active = true

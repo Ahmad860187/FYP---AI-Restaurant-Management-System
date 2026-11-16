@@ -90,7 +90,8 @@ change at the defence. Report skipped or unrun checks explicitly.
 The reviewer checks all of the following before merging:
 
 1. All applicable CI checks pass, including `governance-tests`, `jira-pr-policy`,
-   `backend-checks`, `frontend-checks`, `compose-smoke` and `browser-e2e`.
+   `backend-checks`, `frontend-checks`, `compose-smoke`, `restaurant-offline` and
+   `browser-e2e`.
 2. A teammate other than the author has reviewed and approved the current changes.
 3. Review conversations are resolved, the PR is not a draft and it has no conflicts
    with `main`.

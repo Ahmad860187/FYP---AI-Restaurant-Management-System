@@ -1,3 +1,4 @@
+import { ThemePicker } from './ThemePicker'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getMenu, takeEarlyMenu } from '../api/restaurant'
@@ -59,6 +60,7 @@ export function GuestMenu({ table }: { table: string }) {
           <strong>{t('app.restaurant')}</strong>
           {table && <span>{t('guest.table', { table })}</span>}
         </div>
+        <ThemePicker />
         <LanguagePicker />
       </header>
       <main id="workspace" className="guest-menu">

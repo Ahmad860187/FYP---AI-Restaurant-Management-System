@@ -1,3 +1,5 @@
+import { ThemePicker } from './components/ThemePicker'
+import { SidebarAccount } from './components/SidebarAccount'
 import {
   lazy,
   Suspense,
@@ -301,29 +303,13 @@ function App() {
           </span>
           mise<span className="brand-dot">.</span>
         </a>
-        <p className="sidebar-caption">{t('app.caption')}</p>
-        <div className="workspace-selector">
-          <span className="restaurant-avatar">M</span>
-          <div>
-            <strong>{t('app.restaurant')}</strong>
-            <small>{t('app.restaurantNote')}</small>
-          </div>
-          <Icon name="chevron" size={15} />
-        </div>
-        <p className="nav-label">{t('app.workspace')}</p>
         <nav aria-label={t('app.mainNavigation')}>
-          <a
-            href="#/menu"
-            aria-label={t('nav.menu')}
-            aria-current={route === '/menu' ? 'page' : undefined}
-          >
-            <Icon name="menu" />
-            <span>{t('nav.menu')}</span>
-          </a>
           <a
             href="#/orders/new"
             aria-label={t('nav.newOrder')}
-            aria-current={route === '/orders/new' ? 'page' : undefined}
+            aria-current={
+              route === '/orders/new' || route === '/menu' ? 'page' : undefined
+            }
           >
             <Icon name="order" />
             <span>{t('nav.newOrder')}</span>
@@ -336,7 +322,6 @@ function App() {
           >
             <Icon name="kitchen" />
             <span>{t('nav.kitchen')}</span>
-            <span className="soon-dot" />
           </a>
           <a
             href="#/bills"
@@ -355,25 +340,7 @@ function App() {
             <span>{t('staff.nav')}</span>
           </a>
         </nav>
-        <div className="sidebar-bottom">
-          <div className="slow-note">
-            <Icon name="leaf" size={27} />
-            <p>
-              {t('app.lessFriction')}
-              <br />
-              <em>{t('app.moreHospitality')}</em>
-            </p>
-            <span>{t('app.madeForTeam')}</span>
-          </div>
-          <div className="profile">
-            <span className="profile-avatar">DS</span>
-            <div>
-              <strong>{t('app.staffName')}</strong>
-              <small>{t('app.staffNote')}</small>
-            </div>
-            <span className="profile-status" />
-          </div>
-        </div>
+        <SidebarAccount />
       </aside>
       <div className="main-shell">
         <header className="topbar">
@@ -388,10 +355,11 @@ function App() {
                     ? t('nav.kitchen')
                     : route === '/orders/new'
                       ? t('nav.newOrder')
-                      : t('nav.menu')}
+                      : t('nav.newOrder')}
             </strong>
           </div>
           <div className="topbar-actions">
+            <ThemePicker />
             <LanguagePicker />
             <div className="preview-pill">
               <span />{' '}
@@ -402,16 +370,26 @@ function App() {
                   : menuLoading
                     ? t('status.connecting')
                     : t('status.connected')}{' '}
-              <span className="preview-pill-detail">
-                {t('status.synthetic')}
-              </span>
             </div>
           </div>
         </header>
         <main id="workspace" tabIndex={-1} className="workspace">
           <div className="page-heading">
+            <span className="page-heading-icon" aria-hidden="true">
+              <Icon
+                name={
+                  kitchen
+                    ? 'kitchen'
+                    : billsRoute
+                      ? 'order'
+                      : staff
+                        ? 'menu'
+                        : 'plus'
+                }
+                size={24}
+              />
+            </span>
             <div>
-              <p className="eyebrow">{t('app.eyebrow')}</p>
               <h1>
                 {staff
                   ? t('staff.heading')
@@ -423,25 +401,8 @@ function App() {
                         ? t('heading.kitchen')
                         : route === '/orders/new'
                           ? t('heading.newOrder')
-                          : t('heading.menu')}
+                          : t('heading.newOrder')}
               </h1>
-              <p>
-                {staff
-                  ? t('staff.intro')
-                  : billsRoute
-                    ? t('heading.billsIntro')
-                    : kitchen
-                      ? t('kitchenDisplay.intro')
-                      : t('heading.serviceIntro')}
-              </p>
-            </div>
-            <div className="heading-stamp">
-              <Icon name="leaf" size={25} />
-              <span>
-                {t('app.madeFor')}
-                <br />
-                <strong>{t('app.hospitality')}</strong>
-              </span>
             </div>
           </div>
           {staff ? (
@@ -488,7 +449,6 @@ function App() {
                     <h2 id="menu-heading">
                       {t('menu.title')} <span>{items.length}</span>
                     </h2>
-                    <p>{t('menu.intro')}</p>
                   </div>
                   <label className="search-field">
                     <Icon name="search" size={18} />
@@ -499,7 +459,6 @@ function App() {
                       value={query}
                       onChange={(event) => setQuery(event.target.value)}
                     />
-                    <span className="search-hint">âŒ•</span>
                   </label>
                 </div>
                 <div className="categories" aria-label={t('menu.categories')}>
@@ -569,10 +528,6 @@ function App() {
                     </button>
                   </div>
                 )}
-                <div className="menu-footnote">
-                  <Icon name="leaf" size={16} />
-                  <span>{t('menu.footnote')}</span>
-                </div>
               </section>
               <aside
                 id="current-order"
@@ -581,7 +536,6 @@ function App() {
               >
                 <div className="order-heading">
                   <div>
-                    <p className="eyebrow">{t('order.eyebrow')}</p>
                     <h2 id="order-title">
                       {t('order.title')} <span>{quantity}</span>
                     </h2>
@@ -620,7 +574,6 @@ function App() {
                       <Icon name="bag" size={16} /> {t('order.takeawayOrder')}
                     </span>
                   )}
-                  <span className="small muted">{t('order.demoService')}</span>
                 </div>
                 {lines.length === 0 ? (
                   <div className="empty-order">
@@ -634,7 +587,9 @@ function App() {
                       <br />
                       {t('order.emptyLine2')}
                     </p>
-                    <span className="empty-order-arrow">â†–</span>
+                    <span className="empty-order-arrow" aria-hidden="true">
+                      &#8598;
+                    </span>
                   </div>
                 ) : (
                   <ul className="cart-lines">
@@ -845,15 +800,6 @@ function App() {
               </aside>
             </div>
           )}
-          <footer className="workspace-footer">
-            <span>
-              <bdi dir="ltr">
-                mise<span className="brand-dot">.</span>
-              </bdi>{' '}
-              <span>{t('app.footerTagline')}</span>
-            </span>
-            <span>{t('app.footerNote')}</span>
-          </footer>
         </main>
       </div>
       {!staff && !kitchen && knownRoute && quantity > 0 && (

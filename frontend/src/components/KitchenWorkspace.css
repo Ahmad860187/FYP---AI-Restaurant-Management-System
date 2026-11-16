@@ -1,7 +1,7 @@
 .kitchen-workspace {
   display: grid;
   gap: 22px;
-  color: #183c31;
+  color: var(--tone-183c31);
 }
 .kitchen-controls {
   display: flex;
@@ -20,14 +20,14 @@
   min-height: max(52px, 12mm);
   padding: 12px 18px;
   font: inherit;
-  border: 1px solid #9bad9b;
+  border: 1px solid var(--tone-9bad9b);
   border-radius: 8px;
-  background: #fffefa;
+  background: var(--tone-fffefa);
 }
 .kitchen-connection {
   padding: 14px;
   border-radius: 8px;
-  background: #e4ecdf;
+  background: var(--tone-e4ecdf);
 }
 .kitchen-queue-heading {
   display: flex;
@@ -46,8 +46,8 @@
   align-items: start;
 }
 .kitchen-ticket {
-  background: #fffefa;
-  border: 2px solid #b5c4af;
+  background: var(--tone-fffefa);
+  border: 2px solid var(--tone-b5c4af);
   border-radius: 12px;
   overflow: hidden;
 }
@@ -56,7 +56,7 @@
   gap: 16px;
   align-items: center;
   padding: 18px;
-  background: #e7ecdf;
+  background: var(--tone-e7ecdf);
   flex-wrap: wrap;
 }
 .kitchen-ticket h3 {
@@ -71,7 +71,7 @@
 }
 .kitchen-line {
   padding: 22px;
-  border-top: 1px solid #d5dfce;
+  border-top: 1px solid var(--tone-d5dfce);
   display: grid;
   gap: 18px;
 }
@@ -89,8 +89,8 @@
   min-height: 64px;
   min-width: 12mm;
   padding: 16px;
-  background: #224e3c;
-  color: #fff;
+  background: var(--tone-224e3c);
+  color: var(--tone-fff);
   border: 0;
   border-radius: 8px;
   font-family: inherit;
@@ -103,10 +103,10 @@
   cursor: not-allowed;
 }
 .kitchen-line.state-ready {
-  border-left: 7px solid #718144;
+  border-left: 7px solid var(--tone-718144);
 }
 .kitchen-line.state-preparing {
-  border-left: 7px solid #ad6e2e;
+  border-left: 7px solid var(--tone-ad6e2e);
 }
 .kitchen-notes,
 .kitchen-allergens {
@@ -115,8 +115,8 @@
   margin: 12px 0 0;
 }
 .kitchen-allergens {
-  background: #fff0cf;
-  color: #5e3900;
+  background: var(--tone-fff0cf);
+  color: var(--tone-5e3900);
   padding: 10px;
   border-radius: 5px;
   font-weight: 700;
@@ -129,9 +129,9 @@
   margin: 10px 0;
   padding: 10px 12px;
   border-radius: 5px;
-  border: 3px solid #7a0c0c;
-  background: #b3261e;
-  color: #ffffff;
+  border: 3px solid var(--tone-7a0c0c);
+  background: var(--tone-b3261e);
+  color: var(--tone-ffffff);
   font-weight: 800;
   text-transform: uppercase;
   /* A long typed label ("peanuts,treenuts,sesame,mustard") must wrap, never be cut. */
@@ -144,20 +144,20 @@
 .kitchen-allergy-badge {
   padding: 4px 10px;
   border-radius: 999px;
-  background: #b3261e;
-  color: #ffffff;
+  background: var(--tone-b3261e);
+  color: var(--tone-ffffff);
   font-weight: 800;
   text-transform: uppercase;
 }
 .kitchen-notice {
-  background: #fffefa;
+  background: var(--tone-fffefa);
   padding: 30px;
-  border: 1px solid #ccd6c5;
+  border: 1px solid var(--tone-ccd6c5);
   border-radius: 12px;
 }
 .kitchen-error {
-  background: #fbe8e3;
-  color: #7a261d;
+  background: var(--tone-fbe8e3);
+  color: var(--tone-7a261d);
   padding: 18px;
   font-size: 20px;
   border-radius: 8px;

@@ -161,6 +161,11 @@ def test_allergen_requirements_default_to_none_and_are_trimmed_and_deduplicated(
         "Peanuts",
         "Milk",
     ]
+    blank = takeaway(lines=[line(allergen_requirements=["Pea\u00adnuts\u2800", "\u3164Milk"])])
+    assert order_adapter.validate_python(blank).lines[0].allergen_requirements == [
+        "Peanuts",
+        "Milk",
+    ]
     marked = takeaway(lines=[line(allergen_requirements=["\u2066Sesame\u2069", "sesame"])])
     assert order_adapter.validate_python(marked).lines[0].allergen_requirements == ["Sesame"]
     # Repeats are found by plain lower-casing, exactly like the frontend's toLowerCase().
@@ -194,6 +199,14 @@ def test_allergen_limits_match_the_database_checks() -> None:
         # Nothing readable once invisible characters are removed.
         (["\u200b"], "string_too_short"),
         (["\u202a\u200f\u202c"], "string_too_short"),
+        # Sidra's review on #42: other format characters and blank fillers.
+        (["\u00ad"], "string_too_short"),
+        (["\u034f"], "string_too_short"),
+        (["\u180e"], "string_too_short"),
+        (["\u2061\u2062\u2063\u2064"], "string_too_short"),
+        (["\u2800"], "string_too_short"),
+        (["\u3164"], "string_too_short"),
+        (["\u115f\u1160\uffa0"], "string_too_short"),
     ],
 )
 def test_allergen_requirements_are_limited(requirements: Any, error: str) -> None:

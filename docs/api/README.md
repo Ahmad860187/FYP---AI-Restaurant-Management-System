@@ -28,7 +28,7 @@ Status: **HTTP contract merged in PR #12**. SCRUM-130 implements the original si
 | Dine-in vs takeaway body (Theana, PR #12 review) | `POST /orders` takes two body variants discriminated by `channel`: `dine_in` (requires `table_label`) and `takeaway` (rejects it), so generated clients know the rule. | Ahmad, 2026-10-18 |
 | Menu translations (SCRUM-116, US-049) | Every category and item carries `translations`: a map from interface language (`en`, `ar`, `fr`) to its translated `name` (and item `description`). **Only translated languages appear**; for any other language, and for a translation whose `description` is null, clients show the original text. The whole map comes with the menu so switching language needs no network. Order lines and kitchen tickets keep the original name. Stored in `menu_category_translations` / `menu_item_translations`. | Ahmad, 2026-10-31 |
 | Staff identity and permissions | PostgreSQL server-side sessions in an HttpOnly cookie; session-bound `X-CSRF-Token` plus allowed `Origin` on mutations. Grants are checked live for the restaurant. See [ADR-0002](../architecture/ADR-0002-staff-access.md). | Full team approval confirmed by Theana, 2026-10-31 |
-| Guest's stated allergens (SCRUM-39, US-010a) | Each order line may carry `allergen_requirements`: up to **14** labels of 1–50 characters, trimmed after removing invisible formatting characters (zero-width and bidi controls), with no control characters (422 `string_pattern_mismatch`); repeats are dropped by plain lower-casing, the same comparison the frontend uses. Optional, default `[]`; a line without them is hashed exactly as before, so orders queued offline earlier still replay. Kitchen tickets show them until the line is `served`. They are kept apart from the dish's own `allergens` and are **not** checked against them yet; blocking an unsafe dish is SCRUM-40. | Ahmad, 2026-11-15 |
+| Guest's stated allergens (SCRUM-39, US-010a) | Each order line may carry `allergen_requirements`: up to **14** labels of 1–50 characters, trimmed after removing invisible characters (every Unicode format character, such as zero-width and bidi controls, and the blank fillers U+034F, U+115F, U+1160, U+2800, U+3164, U+FFA0), with no control characters (422 `string_pattern_mismatch`); repeats are dropped by plain lower-casing, the same comparison the frontend uses. Optional, default `[]`; a line without them is hashed exactly as before, so orders queued offline earlier still replay. Kitchen tickets show them until the line is `served`. They are kept apart from the dish's own `allergens` and are **not** checked against them yet; blocking an unsafe dish is SCRUM-40. | Ahmad, 2026-11-15 |
 | Modifiers on order lines (SCRUM-39, US-010a AC2) | The menu lists each dish's `modifiers` (`id`, `name`). An order line may send up to **10** `modifier_ids` (repeats dropped); each must be set up for that line's dish, otherwise 422 `modifier_not_found` at `["body","lines",i,"modifier_ids",j]`. The server saves them with a name snapshot and recomputes the line's `allergens` from the recipe: additions add their allergens; a removal drops one only when the dish and every sub-recipe involved are complete (SCRUM-43), so a half-entered recipe never hides an allergen. The guest's `allergen_requirements` stay separate. Modifiers **do not change the price** (no modifier price exists yet). Optional, default `[]`, hashed as before when empty. Stock deduction (SCRUM-44) uses the saved modifiers. | Ahmad, 2026-11-15 |
 | Guest order receipt | Read an order using its original unpredictable `Idempotency-Key` in `Order-Receipt-Key`, or a staff session with `orders.read`. Never put receipt keys in URLs/logs. | SCRUM-48, 2026-10-31 |
 
@@ -171,3 +171,23 @@ local development. The station display is delivered separately in SCRUM-36.
 ## Not covered yet
 
 Arabic menu content (UI translation is frontend i18n) · modifier groups, modifier prices and modifier set-up endpoints · tax, service charge · voids, refunds and above-limit authorisation (US-003b–d) · split bills (US-002b) · refunds · pickup and delivery · order cancellation and voids · offline kitchen dispatch (H6b, deferred) · general business-endpoint pagination and rate limits. Staff sessions and permissions are covered by ADR-0002; financial permission keys exist, while their business workflows remain future work.
+
+
+## Explicit staff-recorded tips (SCRUM-150)
+
+`POST /orders/{id}/payments` accepts optional `tip` (default `0.00`) in the tendered currency.
+`amount` includes the tip. The server reserves `tip` before applying the remaining amount to
+sales and computing cash change: 40 USD received, 5 USD tip, 30 USD owed gives 5 USD change.
+Unspecified cash surplus remains change. Card overpayment excluding the tip is rejected.
+
+A positive tip may be recorded on a settled bill, without reopening it. An ordinary zero-tip
+payment on a settled bill remains rejected. The payment row stores the tip, actor, method,
+currency and exchange-rate snapshot. `Payment.tip` and `Bill.tip_total` expose tips separately;
+`paid`, `total`, discounts and balance exclude them. `tip_total` converts each tip at its recorded
+rate, not today's rate. The payment and any tip share one idempotency key; zero-tip hashes remain
+compatible with old queued requests. The existing `orders.create` grant and CSRF controls apply.
+
+Migration 0018 adds tips to payments and permits zero bill credit only for a positive tip.
+Downgrade refuses when recorded tips exist rather than discarding their financial history.
+Staff distribution, guest-phone tipping (SCRUM-58), refunds and aggregate tip reporting are outside
+this implementation. Card entries record a payment; they do not authorize a bank card.
