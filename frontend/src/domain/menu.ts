@@ -70,6 +70,10 @@ const plainLine = (lines: CartLine[], itemId: string) =>
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/g
 
+// A label must keep a letter, number, punctuation mark or symbol. The server also
+// accepts characters newer than its Unicode tables, so it never refuses one of these.
+const VISIBLE = /[\p{L}\p{N}\p{P}\p{S}]/u
+
 // Half of an emoji (a lone UTF-16 surrogate) is not valid text for the server.
 const LONE_SURROGATES =
   /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g
@@ -77,19 +81,23 @@ const LONE_SURROGATES =
 // Invisible characters, removed exactly as the server does, since they could leave
 // an empty or reversed allergy on a ticket: every Unicode format character (Cf:
 // zero-width, bidi controls, soft hyphen, invisible operators ...) and the blank
-// fillers that are not Cf (combining grapheme joiner, Hangul fillers, braille blank).
-const INVISIBLE = /[\p{Cf}\u034f\u115f\u1160\u2800\u3164\uffa0]/gu
+// fillers that are not Cf (combining grapheme joiner, Hangul fillers, braille blank,
+// musical null notehead).
+const INVISIBLE = /[\p{Cf}\u034f\u115f\u1160\u2800\u3164\uffa0\u{1d159}]/gu
 
 /**
  * An allergen label as the server will store it: no control or invisible
  * characters, trimmed.
  */
 export function allergenLabel(value: string): string {
-  return value
+  const label = value
     .replace(CONTROL_CHARACTERS, '')
     .replace(INVISIBLE, '')
     .replace(LONE_SURROGATES, '')
     .trim()
+  // Nothing visible left (e.g. only variation selectors): treated as blank, as the
+  // server refuses it.
+  return VISIBLE.test(label) ? label : ''
 }
 
 /**

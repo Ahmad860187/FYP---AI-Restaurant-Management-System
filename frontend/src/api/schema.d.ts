@@ -1111,7 +1111,7 @@ export interface components {
             notes?: string | null;
             /**
              * Allergen Requirements
-             * @description Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Invisible characters (Unicode format characters such as zero-width and bidi controls, and blank fillers) are removed and labels trimmed; labels must not contain control characters, and repeats (ignoring case) are dropped. They are not checked against the dish's own allergens.
+             * @description Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Invisible characters (Unicode format characters such as zero-width and bidi controls, and blank fillers) are removed and labels trimmed; labels must keep at least one visible letter, number, punctuation mark or symbol, must not contain control characters, and repeats (ignoring case) are dropped. They are not checked against the dish's own allergens.
              */
             allergen_requirements?: string[];
             /**
@@ -1142,7 +1142,7 @@ export interface components {
             notes?: string | null;
             /**
              * Allergen Requirements
-             * @description Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Invisible characters (Unicode format characters such as zero-width and bidi controls, and blank fillers) are removed and labels trimmed; labels must not contain control characters, and repeats (ignoring case) are dropped. They are not checked against the dish's own allergens.
+             * @description Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Invisible characters (Unicode format characters such as zero-width and bidi controls, and blank fillers) are removed and labels trimmed; labels must keep at least one visible letter, number, punctuation mark or symbol, must not contain control characters, and repeats (ignoring case) are dropped. They are not checked against the dish's own allergens.
              */
             allergen_requirements?: string[];
             /**
@@ -1317,7 +1317,7 @@ export interface components {
             allergens?: string[];
             /**
              * Allergen Requirements
-             * @description Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Invisible characters (Unicode format characters such as zero-width and bidi controls, and blank fillers) are removed and labels trimmed; labels must not contain control characters, and repeats (ignoring case) are dropped. They are not checked against the dish's own allergens.
+             * @description Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Invisible characters (Unicode format characters such as zero-width and bidi controls, and blank fillers) are removed and labels trimmed; labels must keep at least one visible letter, number, punctuation mark or symbol, must not contain control characters, and repeats (ignoring case) are dropped. They are not checked against the dish's own allergens.
              */
             allergen_requirements?: string[];
             /**
