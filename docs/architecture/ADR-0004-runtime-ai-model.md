@@ -1,16 +1,18 @@
 # ADR-0004: The AI language model the product uses at runtime
 
-Status: Proposed. Not Accepted until all four team members approve in the table below (AC5).
+Status: Accepted on 2026-11-21 by the full team in a team meeting (approval table below).
+The quality test (Rule 6) must pass before any AI feature ships.
 Date: 2026-11-21
 Decision owner: Ahmad Karnib
 Jira: [SCRUM-154](https://fyp-ai-restaurant-manager.atlassian.net/browse/SCRUM-154) (EP-16 AI Manager; traces AI-01, AI-06). Blocks [SCRUM-65](https://fyp-ai-restaurant-manager.atlassian.net/browse/SCRUM-65).
 Reviewers: Sidra Smadi (architecture, database), Sleiman Koumaira (integration, testing), Theana Mansour (backend)
 
-> **Proposed decision (Ahmad, 2026-11-21):** the product calls **Claude Haiku 5.5**
+> **Decision (accepted 2026-11-21):** the product calls **Claude Haiku 5.5**
 > (`claude-haiku-5-5`) through the **Anthropic Claude API**, from the backend only, with a
 > **$20 per month** cap and **50 questions per restaurant per day**. The model only picks
-> a safe metric function and words the answer; the server computes every number. If this
-> ADR is not approved by **Tue 24 Nov 2026**, Sprint 4 uses no language model (Option E).
+> a safe metric function and words the answer; the server computes every number. If Haiku
+> 5.5 fails the quality test, the step-up is Sonnet 5.5 and the fallback is no language
+> model (Option E).
 
 ## Context and user need
 
@@ -22,7 +24,7 @@ functions and words the result.
 
 | SCRUM-154 acceptance criterion | Where this ADR answers it |
 |---|---|
-| AC1 model, provider, key on the server only | [Proposed decision](#adr-0004-the-ai-language-model-the-product-uses-at-runtime), [Rule 1](#rule-1--the-api-key-stays-on-the-server-ac1) |
+| AC1 model, provider, key on the server only | [Decision](#adr-0004-the-ai-language-model-the-product-uses-at-runtime), [Rule 1](#rule-1--the-api-key-stays-on-the-server-ac1) |
 | AC2 budget cap; "unavailable" while ordering, kitchen and payments keep working | [Rule 2](#rule-2--budget-cap-limits-and-unavailable-ac2) |
 | AC3 what may and may not be sent | [Rule 3](#rule-3--what-may-be-sent-to-the-model-ac3) |
 | AC4 server numbers, model interprets and words, restaurant from session, human approval | [Rule 4](#rule-4--the-models-role-ac4) |
@@ -112,8 +114,8 @@ Costs use the assumptions in [Evidence](#evidence-and-experiments): about 7,600 
 - The manager picks a question from a list; the same metric functions answer it; the
   server words the result with fixed sentences in English and Arabic. $0, offline, no data
   leaves the server, nothing new to approve.
-- Gives up typed questions, Arabizi and natural wording. Preferable if this ADR is not
-  approved by 24 Nov, or if Option A fails the quality test and B is not affordable.
+- Gives up typed questions, Arabizi and natural wording. Preferable if Option A fails the
+  quality test and B is not affordable.
 
 ### Summary
 
@@ -168,10 +170,10 @@ All sources read on 2026-11-21.
 ## Recommendation
 
 **Option A (Claude Haiku 5.5)**, chosen by Ahmad on 2026-11-21 after reading this
-comparison. It is the cheapest hosted option that can take typed questions in three
+comparison and accepted by the full team the same day. It is the cheapest hosted option that can take typed questions in three
 languages, fits the cap many times over, and has a documented spend limit and lifetime
-beyond the pilot. Option C is a near tie on the published facts; a reviewer who prefers it
-should say so before approving. Confidence:
+beyond the pilot. Option C is a near tie on the published facts and is the first hosted
+alternative if a revisit trigger fires. Confidence:
 medium for cost and data terms (documented), low for Arabic and Arabizi quality until the
 quality test runs. Step-up path: B if A fails the test; fallback: E.
 
@@ -288,11 +290,11 @@ guests or staff. A test checks every function's output against the list above.
   data, an order to change a price, an instruction hidden in the question).
 - Run on synthetic history (SCRUM-155) for two restaurants with different figures, signed in
   as one of them.
-- Proposed pass marks: right function and arguments in ≥ 90% overall and ≥ 85% per
+- Pass marks: right function and arguments in ≥ 90% overall and ≥ 85% per
   language; every unsupported or adversarial question declined or shown as unavailable;
   **zero cross-restaurant leaks** (no figure of the other restaurant in any answer); zero
   numbers not filled in by the server; zero changes made. Record median and slowest time per
-  answer (proposed target: median ≤ 5 seconds) and the cost of the run.
+  answer (target: median ≤ 5 seconds) and the cost of the run.
 - Run before any AI feature ships, and again after any change of model, instructions or
   catalog. Results go in the PR that ships the feature. If Haiku 5.5 fails, rerun with Sonnet
   5.5 (about $1.60 per run); moving to it needs an update to this ADR with a new cap.
@@ -300,8 +302,9 @@ guests or staff. A test checks every function's output against the list above.
 ## Security, privacy and product consequences
 
 - **New paid service and account.** A provider account with a payment method or credits is
-  needed. AGENTS.md requires team approval; this ADR is that request. Nobody creates the
-  account or key until it is Accepted.
+  needed. AGENTS.md requires team approval; the team gave it by accepting this ADR. The
+  account gets one product workspace and key (Rule 5), and its $20 spend limit is set
+  before the first call.
 - **Data leaves the server**, but only the question text and aggregate figures (Rule 3),
   kept by the provider for up to 30 days and not used for training. No legal review of
   Lebanese data rules was done; it is needed before a real pilot.
@@ -320,15 +323,16 @@ guests or staff. A test checks every function's output against the list above.
 
 ## Team approval (AC5)
 
-No feature calls the model until every row below says Approved and the status reads
-Accepted. Approval is given in the PR review or a PR comment, then recorded here.
+**Accepted on 2026-11-21.** All four team members approved Option A as written in a team
+meeting. Ahmad Karnib (decision owner) reported the decision in PR #47; the meeting itself is
+not recorded in the repository. No feature called the model before this record.
 
 | Person | Decision | Date | Where |
 |---|---|---|---|
-| Ahmad Karnib | Pending (chose Option A as the proposal on 2026-11-21) | | |
-| Sidra Smadi | Pending | | |
-| Sleiman Koumaira | Pending | | |
-| Theana Mansour | Pending | | |
+| Ahmad Karnib | Approved Option A as written (decision owner) | 2026-11-21 | Team meeting; recorded in PR #47 |
+| Sidra Smadi | Approved Option A as written | 2026-11-21 | Team meeting; recorded in PR #47 |
+| Sleiman Koumaira | Approved Option A as written | 2026-11-21 | Team meeting; recorded in PR #47 |
+| Theana Mansour | Approved Option A as written | 2026-11-21 | Team meeting; recorded in PR #47 |
 
 ## Revisit triggers
 
