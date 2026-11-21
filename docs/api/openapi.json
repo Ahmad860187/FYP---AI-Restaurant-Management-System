@@ -2946,6 +2946,25 @@
         ],
         "title": "CategoryTranslation"
       },
+      "ChosenModifier": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "ChosenModifier"
+      },
       "Currency": {
         "type": "string",
         "enum": [
@@ -3756,6 +3775,14 @@
             "type": "object",
             "title": "Translations",
             "description": "Text per interface language (US-049). Only translated languages are present; for any other language, show the original text."
+          },
+          "modifiers": {
+            "items": {
+              "$ref": "#/components/schemas/MenuModifier"
+            },
+            "type": "array",
+            "title": "Modifiers",
+            "description": "Modifiers staff can choose for this dish (US-010a), in display order. Send their ids as an order line's `modifier_ids`."
           }
         },
         "type": "object",
@@ -3768,6 +3795,26 @@
           "available"
         ],
         "title": "MenuItem"
+      },
+      "MenuModifier": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "MenuModifier",
+        "description": "A choice on one dish, such as \"No tahini\" (SCRUM-29). Not priced: it changes the\nrecipe, so the kitchen ticket's allergens, but not what the guest pays."
       },
       "Money": {
         "properties": {
@@ -3908,6 +3955,14 @@
             "title": "Allergen Requirements",
             "description": "Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Invisible characters (Unicode format characters such as zero-width and bidi controls, and blank fillers) are removed and labels trimmed; labels must keep at least one visible letter, number, punctuation mark or symbol, must not contain control characters, and repeats (ignoring case) are dropped. They are not checked against the dish's own allergens."
           },
+          "modifiers": {
+            "items": {
+              "$ref": "#/components/schemas/ChosenModifier"
+            },
+            "type": "array",
+            "title": "Modifiers",
+            "description": "Modifiers chosen for this line, in the order chosen; names are captured when the order was placed."
+          },
           "unit_price": {
             "$ref": "#/components/schemas/Money"
           },
@@ -3968,6 +4023,16 @@
             "maxItems": 14,
             "title": "Allergen Requirements",
             "description": "Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Invisible characters (Unicode format characters such as zero-width and bidi controls, and blank fillers) are removed and labels trimmed; labels must keep at least one visible letter, number, punctuation mark or symbol, must not contain control characters, and repeats (ignoring case) are dropped. They are not checked against the dish's own allergens."
+          },
+          "modifier_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Modifier Ids",
+            "description": "Modifiers chosen for this line (US-010a), from the dish's `modifiers` on the menu, e.g. \"No tahini\". The server recomputes the line's allergens from the recipe with them applied. They do not change the price. Repeats are dropped."
           }
         },
         "additionalProperties": false,
@@ -4316,7 +4381,7 @@
             },
             "type": "array",
             "title": "Allergens",
-            "description": "Allergen labels captured when the order was placed, not live menu labels."
+            "description": "Allergen labels captured when the order was placed, not live menu labels. Computed from the recipe with the line's modifiers applied (US-010a)."
           },
           "allergen_requirements": {
             "items": {
@@ -4325,6 +4390,14 @@
             "type": "array",
             "title": "Allergen Requirements",
             "description": "Allergens the guest stated for this line (US-010), e.g. a sesame allergy. Kitchen screens show them prominently until the line is served. Invisible characters (Unicode format characters such as zero-width and bidi controls, and blank fillers) are removed and labels trimmed; labels must keep at least one visible letter, number, punctuation mark or symbol, must not contain control characters, and repeats (ignoring case) are dropped. They are not checked against the dish's own allergens."
+          },
+          "modifiers": {
+            "items": {
+              "$ref": "#/components/schemas/ChosenModifier"
+            },
+            "type": "array",
+            "title": "Modifiers",
+            "description": "Modifiers chosen for this line, in the order chosen; names are captured when the order was placed."
           },
           "status": {
             "$ref": "#/components/schemas/LineStatus"

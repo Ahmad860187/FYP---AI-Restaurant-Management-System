@@ -9,6 +9,8 @@ from app.schemas.common import RequestModel, UtcDatetime
 from app.schemas.orders import (
     ALLERGEN_REQUIREMENTS_DESCRIPTION,
     DISPLAY_NUMBER_DESCRIPTION,
+    MODIFIERS_DESCRIPTION,
+    ChosenModifier,
     LineStatus,
     OrderChannel,
 )
@@ -26,11 +28,15 @@ class TicketLine(BaseModel):
     notes: str | None = None
     allergens: list[str] = Field(
         default_factory=list,
-        description="Allergen labels captured when the order was placed, not live menu labels.",
+        description=(
+            "Allergen labels captured when the order was placed, not live menu labels. "
+            "Computed from the recipe with the line's modifiers applied (US-010a)."
+        ),
     )
     allergen_requirements: list[str] = Field(
         default_factory=list, description=ALLERGEN_REQUIREMENTS_DESCRIPTION
     )
+    modifiers: list[ChosenModifier] = Field(default_factory=list, description=MODIFIERS_DESCRIPTION)
     status: LineStatus
 
 

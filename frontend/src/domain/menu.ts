@@ -2,6 +2,12 @@ import type { ApiMenu, ApiMoney, OrderBody } from '../api/restaurant'
 import { menuArt } from '../data/menuArt'
 import type { ArtKind } from '../data/menuArt'
 
+/** A choice on one dish, such as "No tahini" (US-010a). It changes the recipe, not the price. */
+export interface MenuModifier {
+  id: string
+  name: string
+}
+
 export interface MenuItem {
   id: string
   /** In the interface language when translated, else the original (US-049 AC2). */
@@ -13,6 +19,8 @@ export interface MenuItem {
   category: string
   price: ApiMoney
   allergens: string[]
+  /** Modifiers staff can choose for this dish, in display order. */
+  modifiers: MenuModifier[]
   available: boolean
   art?: ArtKind
   accent: string
@@ -33,12 +41,18 @@ export interface CartLine {
    * adds it before the order is reviewed, so the kitchen always sees it.
    */
   allergyDraft: string
+  /**
+   * Modifiers chosen for this line, in the order chosen. The server recomputes the
+   * line's allergens from the recipe with them applied (US-010a AC2).
+   */
+  modifierIds: string[]
 }
 export const MAX_QUANTITY = 99
 export const MAX_ORDER_LINES = 50
 export const MAX_NOTES_LENGTH = 140
 export const MAX_ALLERGEN_LABEL_LENGTH = 50
 export const MAX_ALLERGEN_REQUIREMENTS = 14
+export const MAX_LINE_MODIFIERS = 10
 
 let lineCounter = 0
 const newLineKey = () => 'line-' + ++lineCounter
@@ -48,6 +62,7 @@ const plainLine = (lines: CartLine[], itemId: string) =>
       line.item.id === itemId &&
       !line.notes.trim() &&
       line.allergenRequirements.length === 0 &&
+      line.modifierIds.length === 0 &&
       !allergenLabel(line.allergyDraft),
   )
 
@@ -126,6 +141,7 @@ export function menuItems(
       category: categoryNames.get(item.category_id) || otherCategory,
       price: item.price,
       allergens: item.allergens ?? [],
+      modifiers: (item.modifiers ?? []).map(({ id, name }) => ({ id, name })),
       available: item.available,
       art: menuArt[item.name]?.art,
       accent: menuArt[item.name]?.accent || 'sage',
@@ -173,6 +189,7 @@ export function addItem(lines: CartLine[], item: MenuItem): CartLine[] {
         notes: '',
         allergenRequirements: [],
         allergyDraft: '',
+        modifierIds: [],
       },
     ]
   }
@@ -206,6 +223,41 @@ export function setLineNotes(
 }
 /** Length as the server counts it: characters (code points), not UTF-16 units. */
 const characters = (value: string) => Array.from(value).length
+
+/**
+ * Chooses a modifier on a line, or takes it off when it is already chosen. Only the
+ * dish's own modifiers are accepted, at most ten per line, as the server allows.
+ */
+export function toggleModifier(
+  lines: CartLine[],
+  key: string,
+  modifierId: string,
+): CartLine[] {
+  return lines.map((line) => {
+    if (line.key !== key) return line
+    if (line.modifierIds.includes(modifierId)) {
+      return {
+        ...line,
+        modifierIds: line.modifierIds.filter((id) => id !== modifierId),
+      }
+    }
+    if (
+      !line.item.modifiers.some(({ id }) => id === modifierId) ||
+      line.modifierIds.length >= MAX_LINE_MODIFIERS
+    ) {
+      return line
+    }
+    return { ...line, modifierIds: [...line.modifierIds, modifierId] }
+  })
+}
+
+/** The names of a line's chosen modifiers, in the order they were chosen. */
+export function chosenModifierNames(line: CartLine): string[] {
+  return line.modifierIds.flatMap(
+    (id) =>
+      line.item.modifiers.find((modifier) => modifier.id === id)?.name ?? [],
+  )
+}
 
 /**
  * Adds a stated allergen to a line, or removes it when it is already there (ignoring
@@ -452,14 +504,17 @@ export function orderBody(
   table: string,
 ): OrderBody {
   const shared = {
-    lines: lines.map(({ item, quantity, notes, allergenRequirements }) => ({
-      menu_item_id: item.id,
-      quantity,
-      ...(notes.trim() ? { notes: notes.trim() } : {}),
-      ...(allergenRequirements.length
-        ? { allergen_requirements: allergenRequirements }
-        : {}),
-    })),
+    lines: lines.map(
+      ({ item, quantity, notes, allergenRequirements, modifierIds }) => ({
+        menu_item_id: item.id,
+        quantity,
+        ...(notes.trim() ? { notes: notes.trim() } : {}),
+        ...(allergenRequirements.length
+          ? { allergen_requirements: allergenRequirements }
+          : {}),
+        ...(modifierIds.length ? { modifier_ids: modifierIds } : {}),
+      }),
+    ),
   }
   return service === 'Dine in'
     ? { channel: 'dine_in', table_label: table.trim(), ...shared }

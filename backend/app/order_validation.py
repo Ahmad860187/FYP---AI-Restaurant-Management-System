@@ -13,7 +13,11 @@ from app.errors import ApiError, ErrorDetail
 from app.schemas.orders import OrderCreate
 
 
-def validate_order(order: OrderCreate, available_menu: Mapping[UUID, bool]) -> None:
+def validate_order(
+    order: OrderCreate,
+    available_menu: Mapping[UUID, bool],
+    modifier_dishes: Mapping[UUID, UUID] | None = None,
+) -> None:
     """Report every unknown or unavailable line in the agreed error envelope.
 
     Pass a schema-validated order: the shared models enforce UUIDs, channel/table
@@ -22,6 +26,8 @@ def validate_order(order: OrderCreate, available_menu: Mapping[UUID, bool]) -> N
 
     Details are ordered by request line. If failure kinds are mixed, the envelope
     code is the first failing line's code; each detail keeps its specific code.
+    ``modifier_dishes`` maps each chosen modifier found in this restaurant to its dish; a
+    modifier missing from it, or set up for another dish, is reported at its position.
     No order, menu entry or idempotency key is mutated/consumed by this check.
     A successful snapshot check neither locks inventory nor guarantees later
     availability; revalidation and transaction handling belong to integration.
@@ -38,6 +44,7 @@ def validate_order(order: OrderCreate, available_menu: Mapping[UUID, bool]) -> N
                 message="Table label must not be blank.",
             )
         )
+    modifier_dishes = modifier_dishes or {}
     for index, line in enumerate(order.lines):
         if line.menu_item_id not in available_menu:
             code = "menu_item_not_found"
@@ -46,15 +53,24 @@ def validate_order(order: OrderCreate, available_menu: Mapping[UUID, bool]) -> N
             code = "menu_item_unavailable"
             message = "Menu item is unavailable."
         else:
-            continue
-
-        details.append(
-            ErrorDetail(
-                location=["body", "lines", index, "menu_item_id"],
-                code=code,
-                message=message,
+            code = None
+        if code is not None:
+            details.append(
+                ErrorDetail(
+                    location=["body", "lines", index, "menu_item_id"],
+                    code=code,
+                    message=message,
+                )
             )
-        )
+        for position, modifier_id in enumerate(line.modifier_ids):
+            if modifier_dishes.get(modifier_id) != line.menu_item_id:
+                details.append(
+                    ErrorDetail(
+                        location=["body", "lines", index, "modifier_ids", position],
+                        code="modifier_not_found",
+                        message="Modifier was not found for this dish.",
+                    )
+                )
 
     if details:
         raise ApiError(

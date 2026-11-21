@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+from collections import defaultdict
 from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID
@@ -11,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import models as db
-from app import order_numbers, stock
+from app import modifiers, order_numbers, stock
 from app.errors import ApiError
 from app.order_validation import validate_order
 from app.schemas import kitchen, menu, orders
@@ -79,6 +80,13 @@ def get_menu(session: Session, restaurant_id: UUID) -> menu.Menu:
         .order_by(db.MenuCategory.sort_order, db.MenuCategory.id)
     ).all()
     prices = _prices(session, restaurant)
+    choices: dict[UUID, list[menu.MenuModifier]] = defaultdict(list)
+    for modifier in session.scalars(
+        select(db.Modifier)
+        .where(db.Modifier.restaurant_id == restaurant_id)
+        .order_by(db.Modifier.menu_item_id, db.Modifier.sort_order, db.Modifier.name)
+    ):
+        choices[modifier.menu_item_id].append(menu.MenuModifier(id=modifier.id, name=modifier.name))
     items = session.scalars(
         select(db.MenuItem)
         .join(
@@ -115,6 +123,7 @@ def get_menu(session: Session, restaurant_id: UUID) -> menu.Menu:
                 available=item.is_available,
                 allergens=item.allergens,
                 translations=item_translations.get(item.id, {}),
+                modifiers=choices.get(item.id, []),
             )
             for item in items
             if item.id in prices
@@ -143,7 +152,28 @@ def _lines(session: Session, restaurant_id: UUID, order_id: UUID) -> list[db.Ord
     )
 
 
+def _chosen_modifiers(
+    session: Session, restaurant_id: UUID, line_ids: list[UUID]
+) -> dict[UUID, list[orders.ChosenModifier]]:
+    """The modifiers saved on each order line, in the order they were chosen."""
+    chosen: dict[UUID, list[orders.ChosenModifier]] = defaultdict(list)
+    if not line_ids:
+        return chosen
+    for row in session.scalars(
+        select(db.OrderItemModifier)
+        .where(
+            db.OrderItemModifier.restaurant_id == restaurant_id,
+            db.OrderItemModifier.order_item_id.in_(line_ids),
+        )
+        .order_by(db.OrderItemModifier.order_item_id, db.OrderItemModifier.position)
+    ):
+        chosen[row.order_item_id].append(orders.ChosenModifier(id=row.modifier_id, name=row.name))
+    return chosen
+
+
 def _order_view(session: Session, order: db.Order) -> orders.Order:
+    saved = _lines(session, order.restaurant_id, order.id)
+    chosen = _chosen_modifiers(session, order.restaurant_id, [line.id for line in saved])
     lines = [
         orders.OrderLine(
             id=line.id,
@@ -152,11 +182,12 @@ def _order_view(session: Session, order: db.Order) -> orders.Order:
             quantity=line.quantity,
             notes=line.notes,
             allergen_requirements=line.allergen_requirements,
+            modifiers=chosen.get(line.id, []),
             unit_price=Money(amount=line.unit_price, currency=line.currency),
             line_total=Money(amount=line.unit_price * line.quantity, currency=line.currency),
             status=line.status,
         )
-        for line in _lines(session, order.restaurant_id, order.id)
+        for line in saved
     ]
     return orders.Order(
         id=order.id,
@@ -189,13 +220,15 @@ def get_order(session: Session, restaurant_id: UUID, order_id: UUID) -> orders.O
 def request_hash(order: orders.OrderCreate) -> str:
     """Hash normalized schema values, including explicit defaults (e.g. notes=None).
 
-    A line without allergen requirements hashes as it did before SCRUM-39 added them, so
-    an order queued offline before that change still replays as the same order.
+    A line without allergen requirements or modifiers hashes as it did before SCRUM-39
+    added them, so an order queued offline before that change still replays as the same
+    order.
     """
     normalized = order.model_dump(mode="json")
     for line in normalized["lines"]:
-        if not line["allergen_requirements"]:
-            del line["allergen_requirements"]
+        for added in ("allergen_requirements", "modifier_ids"):
+            if not line[added]:
+                del line[added]
     canonical = json.dumps(normalized, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
@@ -242,9 +275,29 @@ def create_order(
                 )
             }
             prices = _prices(session, restaurant, lock=True)
-            validate_order(
-                body, {item.id: item.is_available and item.id in prices for item in items.values()}
+            requested_modifiers = {
+                modifier_id for line in body.lines for modifier_id in line.modifier_ids
+            }
+            chosen = (
+                {
+                    modifier.id: modifier
+                    for modifier in session.scalars(
+                        select(db.Modifier).where(
+                            db.Modifier.restaurant_id == restaurant_id,
+                            db.Modifier.id.in_(requested_modifiers),
+                        )
+                    )
+                }
+                if requested_modifiers
+                else {}
             )
+            validate_order(
+                body,
+                {item.id: item.is_available and item.id in prices for item in items.values()},
+                {modifier.id: modifier.menu_item_id for modifier in chosen.values()},
+            )
+            # Loaded once, only when a line has modifiers (SCRUM-39 AC2).
+            book = modifiers.recipe_book(session, restaurant_id) if chosen else None
             business_date, number = order_numbers.allocate_display_number(session, restaurant_id)
             order = db.Order(
                 restaurant_id=restaurant_id,
@@ -268,7 +321,11 @@ def create_order(
                     item_name=item.name,
                     quantity=line.quantity,
                     notes=line.notes,
-                    allergens=list(item.allergens),
+                    # With modifiers, recomputed from the recipe; the guest's stated
+                    # allergies stay separate in allergen_requirements.
+                    allergens=modifiers.allergens_with_modifiers(
+                        session, restaurant_id, item, line.modifier_ids, book
+                    ),
                     allergen_requirements=list(line.allergen_requirements),
                     unit_price=prices[item.id],
                     currency=restaurant.menu_currency,
@@ -276,6 +333,16 @@ def create_order(
                 )
                 session.add(saved)
                 session.flush()
+                for position, modifier_id in enumerate(line.modifier_ids):
+                    session.add(
+                        db.OrderItemModifier(
+                            restaurant_id=restaurant_id,
+                            order_item_id=saved.id,
+                            modifier_id=modifier_id,
+                            position=position,
+                            name=chosen[modifier_id].name,
+                        )
+                    )
                 session.add(
                     db.OrderItemStatusEvent(
                         restaurant_id=restaurant_id,
@@ -351,7 +418,8 @@ def get_station_queue(
     )
     if order_id is not None:
         statement = statement.where(db.Order.id == order_id)
-    rows = session.execute(statement)
+    rows = session.execute(statement).all()
+    chosen = _chosen_modifiers(session, restaurant_id, [line.id for _, line in rows])
     tickets: dict[UUID, kitchen.KitchenTicket] = {}
     for order, line in rows:
         if order.id not in tickets:
@@ -371,6 +439,7 @@ def get_station_queue(
                 notes=line.notes,
                 allergens=line.allergens,
                 allergen_requirements=line.allergen_requirements,
+                modifiers=chosen.get(line.id, []),
                 status=line.status,
             )
         )

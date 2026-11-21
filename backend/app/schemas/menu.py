@@ -36,6 +36,14 @@ class MenuCategory(BaseModel):
     )
 
 
+class MenuModifier(BaseModel):
+    """A choice on one dish, such as "No tahini" (SCRUM-29). Not priced: it changes the
+    recipe, so the kitchen ticket's allergens, but not what the guest pays."""
+
+    id: UUID
+    name: str
+
+
 class MenuItem(BaseModel):
     id: UUID
     category_id: UUID
@@ -55,6 +63,13 @@ class MenuItem(BaseModel):
     )
     translations: dict[MenuLanguage, ItemTranslation] = Field(
         default_factory=dict, description=TRANSLATIONS_DESCRIPTION
+    )
+    modifiers: list[MenuModifier] = Field(
+        default_factory=list,
+        description=(
+            "Modifiers staff can choose for this dish (US-010a), in display order. Send "
+            "their ids as an order line's `modifier_ids`."
+        ),
     )
 
 

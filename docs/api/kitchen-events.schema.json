@@ -2,6 +2,25 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "KitchenEvent",
   "$defs": {
+    "ChosenModifier": {
+      "properties": {
+        "id": {
+          "format": "uuid",
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "ChosenModifier",
+      "type": "object"
+    },
     "KitchenTicket": {
       "description": "The lines of one order that are routed to one station.",
       "properties": {
@@ -209,7 +228,7 @@
           "title": "Notes"
         },
         "allergens": {
-          "description": "Allergen labels captured when the order was placed, not live menu labels.",
+          "description": "Allergen labels captured when the order was placed, not live menu labels. Computed from the recipe with the line's modifiers applied (US-010a).",
           "items": {
             "type": "string"
           },
@@ -222,6 +241,14 @@
             "type": "string"
           },
           "title": "Allergen Requirements",
+          "type": "array"
+        },
+        "modifiers": {
+          "description": "Modifiers chosen for this line, in the order chosen; names are captured when the order was placed.",
+          "items": {
+            "$ref": "#/$defs/ChosenModifier"
+          },
+          "title": "Modifiers",
           "type": "array"
         },
         "status": {

@@ -137,7 +137,8 @@
     "noLongerAvailable": "{{name}} is no longer available.",
     "anItem": "An item",
     "removedRetry": "It has been removed from your order. Review the order and place it again.",
-    "connectionFailed": "Could not confirm the order. Check your connection and retry without changing it."
+    "connectionFailed": "Could not confirm the order. Check your connection and retry without changing it.",
+    "modifiersFor": "Changes for {{label}}"
   },
   "review": {
     "eyebrow": "REVIEW YOUR ORDER",
@@ -150,7 +151,8 @@
     "notConfirmed": "Order not confirmed",
     "saving": "Saving order…",
     "place": "Place order",
-    "continue": "Continue editing"
+    "continue": "Continue editing",
+    "modifiers": "Changes: {{modifiers}}"
   },
   "kitchenDisplay": {
     "intro": "Station tickets and live updates.",
@@ -189,7 +191,8 @@
     "ready": "Ready",
     "served": "Served",
     "openTickets_one": "Oldest first · {{count}} open ticket",
-    "openTickets_other": "Oldest first · {{count}} open tickets"
+    "openTickets_other": "Oldest first · {{count}} open tickets",
+    "modifiers": "Changes: {{modifiers}}"
   },
   "staff": {
     "nav": "Staff access",

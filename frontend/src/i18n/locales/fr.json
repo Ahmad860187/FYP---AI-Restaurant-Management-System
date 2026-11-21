@@ -139,7 +139,8 @@
     "noLongerAvailable": "{{name}} n’est plus disponible.",
     "anItem": "Un article",
     "removedRetry": "Il a été retiré de votre commande. Vérifiez la commande et passez-la à nouveau.",
-    "connectionFailed": "Impossible de confirmer la commande. Vérifiez votre connexion et réessayez sans la modifier."
+    "connectionFailed": "Impossible de confirmer la commande. Vérifiez votre connexion et réessayez sans la modifier.",
+    "modifiersFor": "Modifications pour {{label}}"
   },
   "review": {
     "eyebrow": "VÉRIFIEZ VOTRE COMMANDE",
@@ -152,7 +153,8 @@
     "notConfirmed": "Commande non confirmée",
     "saving": "Enregistrement…",
     "place": "Passer la commande",
-    "continue": "Continuer à modifier"
+    "continue": "Continuer à modifier",
+    "modifiers": "Modifications : {{modifiers}}"
   },
   "kitchenDisplay": {
     "intro": "Tickets par poste et mises à jour en direct.",
@@ -191,7 +193,8 @@
     "ready": "Prêt",
     "served": "Servi",
     "openTickets_one": "Plus anciens en premier · {{count}} ticket ouvert",
-    "openTickets_other": "Plus anciens en premier · {{count}} tickets ouverts"
+    "openTickets_other": "Plus anciens en premier · {{count}} tickets ouverts",
+    "modifiers": "Modifications : {{modifiers}}"
   },
   "staff": {
     "nav": "Accès du personnel",

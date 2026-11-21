@@ -55,6 +55,7 @@ function queue(station: string) {
             quantity: 1,
             status,
             notes: 'No onions',
+            modifiers: [{ id: 'no-tahini', name: 'No tahini' }],
             allergens: ['Sesame'],
             allergen_requirements: requirements,
           },
@@ -97,6 +98,7 @@ test('station switching hides the previous station and retains notes and allerge
   await screen.findByRole('heading', { name: '1 × Hummus' })
   expect(screen.getByText('Allergens: Sesame')).toBeVisible()
   expect(screen.getByText('Note: No onions')).toBeVisible()
+  expect(screen.getByText('Changes: No tahini')).toBeVisible()
   fireEvent.change(screen.getByLabelText('Station'), {
     target: { value: 'grill' },
   })
