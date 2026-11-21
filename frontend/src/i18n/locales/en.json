@@ -280,7 +280,17 @@
   "guest": {
     "title": "Our menu",
     "intro": "Browse today’s dishes. To order, ask your server.",
-    "table": "Table {{table}}"
+    "table": "Table {{table}}",
+    "orderIntro": "Add dishes, check your order and send it to the kitchen. No app or account needed.",
+    "yourOrder": "Your order",
+    "empty": "Tap + on a dish to add it here.",
+    "send": "Send order",
+    "sending": "Sending order…",
+    "sent": "Order #{{number}} sent to the kitchen",
+    "sentNext": "It will be served at table {{table}}. You pay at the table, as usual.",
+    "offline": "Your order was not sent: there is no connection. Your dishes are kept here, so send it again once you are back online. To order now, ask your server.",
+    "notConfirmed": "We could not confirm your order. Tap Send order again: the kitchen will not get it twice.",
+    "refused": "The restaurant could not accept this order. To order, ask your server."
   },
   "bills": {
     "label": "Bills",

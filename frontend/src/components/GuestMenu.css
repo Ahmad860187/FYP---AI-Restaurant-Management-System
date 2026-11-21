@@ -39,3 +39,61 @@
   padding-block: 24px;
   color: var(--muted);
 }
+/* Ordering from the phone (SCRUM-55): the draft below the menu, a bar to reach it. */
+.guest-order {
+  margin-block: 24px;
+  padding: 18px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--paper);
+  scroll-margin-top: 16px;
+}
+.guest-order h2 {
+  margin: 0 0 8px;
+  font-family: var(--serif);
+}
+.guest-order .cart-lines {
+  max-height: none;
+}
+.guest-order .primary-button {
+  width: 100%;
+  min-height: 46px;
+  margin-top: 12px;
+}
+.guest-order .order-confirmation {
+  font-size: 14px;
+}
+.guest-order .order-confirmation strong {
+  flex-basis: 100%;
+  font-size: 17px;
+}
+.guest-order .order-confirmation:focus {
+  outline: 2px solid var(--tone-315642);
+}
+.guest-shell:has(.guest-order-bar) {
+  padding-bottom: 90px;
+}
+.guest-order-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  position: fixed;
+  z-index: 4;
+  inset-inline: 16px;
+  bottom: 14px;
+  max-width: 560px;
+  margin-inline: auto;
+  padding: 15px;
+  min-height: 48px;
+  background: var(--tone-244e3e);
+  color: var(--tone-fff);
+  border: 1px solid var(--tone-244e3e);
+  border-radius: 10px;
+  box-shadow: 0 5px 25px var(--tone-244e3e33);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.guest-order-bar strong {
+  margin-inline-start: auto;
+}

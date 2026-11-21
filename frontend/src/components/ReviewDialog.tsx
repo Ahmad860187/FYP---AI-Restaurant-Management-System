@@ -20,6 +20,7 @@ export function ReviewDialog({
   onSubmit,
   onQueue,
   onClose,
+  guest = false,
 }: {
   lines: CartLine[]
   service: 'Dine in' | 'Takeaway'
@@ -31,6 +32,8 @@ export function ReviewDialog({
   /** Offered after an uncertain failure: save on this device and send automatically. */
   onQueue?: () => void
   onClose: () => void
+  /** A guest at the table (SCRUM-55): guest connection wording and "Send order". */
+  guest?: boolean
 }) {
   const { t, i18n } = useTranslation()
   const language = i18n.resolvedLanguage ?? 'en'
@@ -60,7 +63,7 @@ export function ReviewDialog({
         if (!submitting && event.target === event.currentTarget) onClose()
       }}
     >
-      <ConnectionStatus />
+      <ConnectionStatus guest={guest} />
       <div className="dialog-heading">
         <h2 id="review-title">{t('review.title')}</h2>
         <button
@@ -134,7 +137,9 @@ export function ReviewDialog({
         onClick={() => void onSubmit()}
         disabled={submitting}
       >
-        {submitting ? t('review.saving') : t('review.place')}{' '}
+        {submitting
+          ? t(guest ? 'guest.sending' : 'review.saving')
+          : t(guest ? 'guest.send' : 'review.place')}{' '}
         <Icon name="arrow" />
       </button>
       {onQueue && !submitting && (

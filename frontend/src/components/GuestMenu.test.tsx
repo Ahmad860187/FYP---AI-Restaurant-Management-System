@@ -75,7 +75,7 @@ describe('guest table menu (SCRUM-54)', () => {
     expect(tableFromRoute('/table/T7/extra')).toBeNull()
   })
 
-  it('opens the menu from a table link with no sign-in, staff tools or ordering', async () => {
+  it('opens the menu from a table link with no sign-in or staff tools', async () => {
     window.location.hash = '/table/T7'
     render(<Root />)
     expect(
@@ -87,8 +87,13 @@ describe('guest table menu (SCRUM-54)', () => {
     expect(screen.getByText('Table T7')).toBeInTheDocument()
     expect(screen.getByText('USD 6.50', { exact: false })).toBeInTheDocument()
     expect(screen.getByText('Sold out')).toBeInTheDocument()
-    // Reading only: no add buttons, no staff navigation, no sign-in form.
-    expect(screen.queryByRole('button', { name: /^Add / })).toBeNull()
+    // Guests can add what is available (SCRUM-55), with no staff tools or sign-in.
+    expect(
+      screen.getByRole('button', { name: 'Add Hummus & warm pita' }),
+    ).toBeEnabled()
+    expect(
+      screen.queryByRole('button', { name: 'Add Mint lemonade' }),
+    ).toBeNull()
     expect(screen.queryByRole('navigation')).toBeNull()
     expect(screen.queryByLabelText(/password/i)).toBeNull()
     expect(fetchMock).toHaveBeenCalledTimes(1)

@@ -282,7 +282,17 @@
   "guest": {
     "title": "Notre menu",
     "intro": "Découvrez les plats du jour. Pour commander, demandez à votre serveur.",
-    "table": "Table {{table}}"
+    "table": "Table {{table}}",
+    "orderIntro": "Ajoutez des plats, vérifiez votre commande puis envoyez-la en cuisine. Sans application ni compte.",
+    "yourOrder": "Votre commande",
+    "empty": "Touchez + sur un plat pour l’ajouter ici.",
+    "send": "Envoyer la commande",
+    "sending": "Envoi de la commande…",
+    "sent": "Commande n° {{number}} envoyée en cuisine",
+    "sentNext": "Elle sera servie à la table {{table}}. Vous réglez à table, comme d’habitude.",
+    "offline": "Votre commande n’a pas été envoyée : pas de connexion. Vos plats restent ici ; renvoyez-la une fois la connexion revenue. Pour commander maintenant, demandez à votre serveur.",
+    "notConfirmed": "Impossible de confirmer votre commande. Touchez à nouveau Envoyer la commande : la cuisine ne la recevra pas deux fois.",
+    "refused": "Le restaurant n’a pas pu accepter cette commande. Pour commander, demandez à votre serveur."
   },
   "bills": {
     "label": "Additions",
