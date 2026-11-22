@@ -2862,6 +2862,100 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/insights/ask": {
+      "post": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "Ask a question about the restaurant's figures in plain language",
+        "description": "`reports.read` plus CSRF/Origin. The model picks one metric and words the answer;\nthe server runs the metric for the signed-in restaurant and fills in every figure.\n\nAI being off, a limit, the budget or a model failure is still HTTP 200, with\n`status: \"unavailable\"`, `unavailable_reason` and a fixed sentence the page shows.\n\n- 422 `validation_error`: an empty question or one over 500 characters.",
+        "operationId": "ask_question_api_v1_restaurants__restaurant_id__insights_ask_post",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskAnswer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -2929,6 +3023,116 @@
           "permissions"
         ],
         "title": "AccessView"
+      },
+      "AskAnswer": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "answered",
+              "not_supported",
+              "unavailable"
+            ],
+            "title": "Status"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "The answer in the asker's language. Every figure in it comes from the server."
+          },
+          "worded_by": {
+            "type": "string",
+            "enum": [
+              "model",
+              "server"
+            ],
+            "title": "Worded By",
+            "description": "`server` when fixed sentences were used instead of the model's wording."
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "ar",
+              "fr"
+            ],
+            "title": "Language"
+          },
+          "unavailable_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "disabled",
+                  "daily_limit",
+                  "budget",
+                  "timeout",
+                  "no_connection",
+                  "rate_limited",
+                  "refused",
+                  "service_error"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable Reason"
+          },
+          "not_supported_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "not_in_catalog",
+                  "personal_data",
+                  "other_restaurant",
+                  "change_request"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Supported Reason"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MetricResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The metric behind the answer: interpretation, rows and evidence."
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "text",
+          "worded_by",
+          "language"
+        ],
+        "title": "AskAnswer"
+      },
+      "AskRequest": {
+        "properties": {
+          "question": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Question",
+            "description": "What the owner typed. Phone numbers and emails are removed before use."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "question"
+        ],
+        "title": "AskRequest"
       },
       "Bill": {
         "properties": {

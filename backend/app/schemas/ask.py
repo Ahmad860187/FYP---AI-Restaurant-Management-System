@@ -23,7 +23,9 @@ UnavailableReason = Literal[
     "refused",
     "service_error",
 ]
-NotSupportedReason = Literal["not_in_catalog", "personal_data", "other_restaurant", "change_request"]
+NotSupportedReason = Literal[
+    "not_in_catalog", "personal_data", "other_restaurant", "change_request"
+]
 
 
 class AskRequest(RequestModel):

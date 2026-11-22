@@ -111,6 +111,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `POST /api/v1/restaurants/{restaurant_id}/orders/{order_id}/discounts` | Give a discount (`percent` or `amount`) with a mandatory reason; `discounts.apply`, CSRF/Origin and `Idempotency-Key`. The server computes the amount. | US-003a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/metrics` | Catalog of safe metrics: name, description and JSON Schema of parameters, plus today's business date; `reports.read`. | US-026a |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/metrics/query` | Compute one metric with the interpretation it used and its evidence; `reports.read`, CSRF/Origin. Read-only; audited as `reports.read`. | US-026a |
+| `POST /api/v1/restaurants/{restaurant_id}/insights/ask` | Ask in plain language (English, Arabic, Arabizi). The model picks one metric and words the answer; the server fills every figure. `reports.read`, CSRF/Origin; audited as `reports.read`. Returns 200 with `status: "unavailable"` when AI cannot answer. | US-026a |
 
 ### Placing an order
 
@@ -182,7 +183,20 @@ Part 1 is the deterministic layer only: no language model, prompt or key. The bo
 - **Figures:** each row has `measures` of `{name, value, unit}`; `value` is an exact decimal string and `unit` is `USD`, `LBP` or a count unit. Currencies are never added together. Averages round half up to the cent.
 - **No data:** `status: "unavailable"` with `unavailable: {code: "no_data", message}` and no rows, never a zero.
 - **Evidence:** tables read, record kind, record count, up to 50 record ids, and `recompute`: the same body with the period as explicit dates. This minimal shape will be aligned with the shared finding format of SCRUM-72.
-- A future model layer must not forward the restaurant name or record ids to the model provider (proposed ADR-0004); they are for the screen and for checking.
+- The model layer never forwards the restaurant name or record ids to the model provider (ADR-0004 Rule 3); they are for the screen and for checking.
+
+### Asking in plain language (SCRUM-65 part 2, ADR-0004)
+
+`POST …/insights/ask` with `{"question": "…"}` (1–500 characters). Claude Haiku 5.5 (`claude-haiku-5-5`) is called from the backend only, at most twice per question:
+
+1. **Choose:** the model gets the question (phone numbers and emails removed), the catalog above, today's business date, the timezone and the currency. It picks one metric and its parameters, or says the question is not supported (outside the catalog, personal data, another restaurant, or a change request). It never sees the restaurant's id or name, and a restaurant named in the question is ignored; the server runs the metric for the session's restaurant.
+2. **Word:** the model gets the aggregated rows (dish names, hours, weekdays, figures) and writes 1–3 sentences that refer to the period and every figure through placeholders such as `{{period}}` and `{{r1.net_sales}}`. The server fills them in. The reply is rejected, and the server's fixed sentence used instead (`worded_by: "server"`), when it has an unknown placeholder, a number (any script) that does not stand on its own in the question, a placeholder joined to a digit, a separator, a sign or another placeholder, or an invisible format character.
+
+The response is `AskAnswer`: `status` (`answered`, `not_supported`, `unavailable`), `text` in the asker's language (Arabic for Arabic script and Arabizi, French, otherwise English; the fixed sentences are English or Arabic), `worded_by` (`model` or `server`), the reason when not answered, and `result`: the full metric result with its interpretation (period and filters used, AC1/AC2), rows and evidence for the chart and table. The screen shows the interpretation whoever worded the text.
+
+**Unavailable** (HTTP 200, `status: "unavailable"`, a fixed sentence and `unavailable_reason`): `disabled` (AI is off, no key, or `ANTHROPIC_CUSTOM_HEADERS` is set in the backend environment), `daily_limit` (50 questions per restaurant per business day, 04:00 to 04:00), `budget` (this month's recorded AI cost reached the server cap, or the provider's spend limit), `timeout` (20 s per question), `no_connection`, `rate_limited` (the provider is busy, or 4 questions are already being answered by this server), `refused`, `service_error`. There are no retries. Ordering, kitchen, payments and sign-in never import or wait for the AI code, and at most 4 questions use request workers at once.
+
+**Settings** (backend environment only, never `VITE_`): `AI_ENABLED` (default `false`), `AI_MODEL_API_KEY` (a product-workspace key, passed to the client explicitly, never logged or returned), `AI_SERVER_BUDGET_USD` (default `15.00`; keep it below the provider workspace's spend limit), `AI_DAILY_QUESTIONS` (default `50`). Each question is recorded in `ai_questions` (restaurant, business date, outcome, metric, model calls, tokens, cost in USD) without its text. Tests use a fake model; CI never calls the real one.
 
 ## Impact on other tickets
 

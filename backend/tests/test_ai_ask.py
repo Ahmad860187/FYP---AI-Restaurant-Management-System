@@ -1,0 +1,643 @@
+"""Owner questions through the ask route with a fake model (SCRUM-65 part 2, ADR-0004).
+
+Real PostgreSQL and the Friday 13 Nov 2026 data of tests/test_insights.py. The fake model
+records every argument it receives; no test builds the real client or calls the network.
+"""
+
+import json
+import subprocess
+import sys
+import threading
+from datetime import date
+from decimal import Decimal
+from typing import get_args
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import select, text
+from sqlalchemy.orm import Session
+
+from app.ai import ask as ask_module
+from app.ai.config import MAX_CONCURRENT_QUESTIONS, TIMEOUT_SECONDS
+from app.ai.model import Choice, ModelUnavailable, Usage, Wording
+from app.ai.usage import cost
+from app.ai.wording import future_period_answer, not_supported_answer, redact, unavailable_answer
+from app.insights.metrics import METRICS
+from app.main import app
+from app.models import (
+    AiQuestion,
+    MenuItem,
+    MenuItemUnavailability,
+    Order,
+    OrderItem,
+    Restaurant,
+    StaffAudit,
+    StaffUser,
+)
+from app.routers import ask as ask_router
+from app.schemas.ask import NotSupportedReason
+from app.schemas.insights import WEEKDAYS
+from scripts.seed import RESTAURANT_ID, run, seed_id
+from tests.conftest import BACKEND_DIR
+from tests.test_insights import FRIDAY, OTHER_ID
+from tests.test_insights import friday as friday
+from tests.test_staff_access import BASE, enroll, login
+from tests.test_staff_access import staff_api as staff_api
+
+ASK = BASE + "/insights/ask"
+OTHER_ASK = f"/api/v1/restaurants/{OTHER_ID}/insights/ask"
+AI_ENV = {
+    "AI_ENABLED": "true",
+    "AI_MODEL_API_KEY": "test-key-not-real",
+    "AI_SERVER_BUDGET_USD": "15.00",
+    "AI_DAILY_QUESTIONS": "50",
+}
+QUESTION = "What were net sales on Friday?"
+WORDED = "On {{period}} net sales were {{r1.net_sales}} from {{r1.orders}} orders."
+FIXED = "Fri 13 Nov 2026: 2 orders, net sales 22.25 USD, average order 11.13 USD."
+CHOOSE_USAGE, WORD_USAGE = Usage(3000, 200), Usage(4000, 300)
+
+
+class FakeModel:
+    """A ``LanguageModel`` that records its arguments and replies (or raises) as scripted."""
+
+    def __init__(self) -> None:
+        self.choice: Choice | Exception = Choice(
+            "sales_summary", {"period": FRIDAY}, "en", usage=CHOOSE_USAGE
+        )
+        self.wording: Wording | Exception = Wording(WORDED, WORD_USAGE)
+        self.built: list = []
+        self.calls: list[tuple[str, dict]] = []
+
+    def build(self, settings):
+        self.built.append(settings)
+        return self
+
+    def choose(self, question, tools, context, timeout):
+        arguments = {"question": question, "tools": tools, "context": context, "timeout": timeout}
+        self.calls.append(("choose", arguments))
+        return self._reply(self.choice)
+
+    def word(self, question, language, facts, placeholders, timeout):
+        arguments = {
+            "question": question,
+            "language": language,
+            "facts": facts,
+            "placeholders": placeholders,
+            "timeout": timeout,
+        }
+        self.calls.append(("word", arguments))
+        return self._reply(self.wording)
+
+    @property
+    def names(self) -> list[str]:
+        return [name for name, _ in self.calls]
+
+    @staticmethod
+    def _reply(reply):
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+
+@pytest.fixture
+def ai(friday, monkeypatch):
+    """The Friday data, signed in as the owner, AI switched on with a dummy key and a fake."""
+    for name, value in AI_ENV.items():
+        monkeypatch.setenv(name, value)
+    fake = FakeModel()
+    # staff_api clears every override when the test ends.
+    app.dependency_overrides[ask_router.get_language_model] = lambda: fake.build
+    client, engine, orders = friday
+    yield client, engine, orders, fake
+    # The Friday data is committed; later test files (test_availability) expect the plain seed.
+    with engine.begin() as connection:
+        connection.execute(text("TRUNCATE restaurants, staff_users, staff_login_limits CASCADE"))
+    run(engine)
+
+
+def post(client, question=QUESTION, url=ASK):
+    response = client.post(url, json={"question": question})
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def recorded(engine) -> list[tuple]:
+    with Session(engine) as session:
+        rows = session.scalars(select(AiQuestion).order_by(AiQuestion.id))
+        return [
+            (row.outcome, row.metric, row.model_calls, row.input_tokens, row.output_tokens)
+            for row in rows
+        ]
+
+
+def server_answer(status, text, language="en", **extra):
+    """An answer worded by the server without a metric result."""
+    return {
+        "status": status,
+        "text": text,
+        "worded_by": "server",
+        "language": language,
+        "unavailable_reason": None,
+        "not_supported_reason": None,
+        "result": None,
+    } | extra
+
+
+def test_model_words_the_answer_and_the_server_fills_every_figure(ai):
+    client, engine, orders, fake = ai
+    answer = post(client)
+
+    assert (answer["status"], answer["worded_by"], answer["language"]) == (
+        "answered",
+        "model",
+        "en",
+    )
+    assert answer["text"] == "On Fri 13 Nov 2026 net sales were 22.25 USD from 2 orders."
+    result = answer["result"]
+    assert result["interpretation"]["restaurant_id"] == str(RESTAURANT_ID)
+    assert result["interpretation"]["period"]["start_date"] == "2026-11-13"
+    assert sorted(result["evidence"]["record_ids"]) == sorted([orders["dinner"], orders["late"]])
+
+    assert fake.names == ["choose", "word"]
+    (_, choose), (_, word) = fake.calls
+    today = date.fromisoformat(client.get(BASE + "/insights/metrics").json()["today"])
+    weekday = WEEKDAYS[today.weekday()].title()
+    assert choose["context"] == (
+        f"Today's business date: {today.isoformat()} ({weekday}). "
+        "Timezone: Asia/Beirut. Currency: USD."
+    )
+    assert [tool.name for tool in choose["tools"]] == list(METRICS)
+    assert all("restaurant_id" not in tool.parameters["properties"] for tool in choose["tools"])
+    assert 0 < word["timeout"] <= choose["timeout"] <= TIMEOUT_SECONDS
+    assert word["language"] == "en"
+    assert {"period", "r1.label", "r1.net_sales", "r1.orders"} <= set(word["placeholders"])
+    assert json.loads(word["facts"])["rows"][0]["label_text"] == "USD"
+
+    assert recorded(engine) == [("answered", "sales_summary", 2, 7000, 500)]
+    with Session(engine) as session:
+        row = session.scalar(select(AiQuestion))
+        assert row.cost_usd == cost(Usage(7000, 500)) == Decimal("0.000950")
+        assert row.business_date == today
+        audit = session.scalar(select(StaffAudit).where(StaffAudit.target == "ask"))
+        owner = session.scalar(select(StaffUser.id).where(StaffUser.login == "test.owner"))
+        assert (audit.action, audit.outcome, audit.restaurant_id, audit.actor_id) == (
+            "reports.read",
+            "allowed",
+            RESTAURANT_ID,
+            owner,
+        )
+
+
+def test_arabic_answers_get_arabic_dates_and_the_same_server_figures(ai):
+    client, _, _, fake = ai
+    fake.choice = Choice("sales_summary", {"period": FRIDAY}, "ar")
+    fake.wording = Wording("صافي المبيعات {{period}} كان {{r1.net_sales}}.")
+    answer = post(client, "قديش كانت المبيعات يوم الجمعة؟")
+
+    assert (answer["status"], answer["worded_by"], answer["language"]) == (
+        "answered",
+        "model",
+        "ar",
+    )
+    assert answer["text"] == "صافي المبيعات يوم الجمعة 2026-11-13 كان 22.25 USD."
+    assert fake.calls[1][1]["language"] == "ar"
+
+
+def test_a_number_from_the_question_may_be_repeated(ai):
+    client, _, _, fake = ai
+    fake.choice = Choice("top_dishes", {"period": FRIDAY, "limit": 3}, "en")
+    fake.wording = Wording(
+        "Your top 3 dishes on {{period}} start with {{r1.label}} ({{r1.quantity_sold}} sold)."
+    )
+    answer = post(client, "What were my top 3 dishes on Friday?")
+
+    assert answer["worded_by"] == "model"
+    assert answer["text"] == (
+        "Your top 3 dishes on Fri 13 Nov 2026 start with Hummus & warm pita (3 sold)."
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Net sales were {{r1.net_sales}}, about 22 dollars.",
+        "Net sales were {{r1.net_sales}} from ٢ orders.",
+        "Net sales were {{r1.net_sales}} from ۲ orders.",
+        "Net sales were {{r1.tips}}.",
+        "The other branch made {{r2.net_sales}}.",
+        "",
+        "{{r1.net_sales}} " * 100,
+        "Net sales were {{r1.net_sales}} from {{r1.orders}}{{r1.orders}} orders.",
+        "Net sales were {{r1.net_sales}} from {{r1.orders}}​{{r1.orders}} orders.",
+    ],
+    ids=[
+        "digit",
+        "arabic-indic",
+        "extended-arabic-indic",
+        "unknown",
+        "no-row",
+        "empty",
+        "long",
+        "joined",
+        "zero-width",
+    ],
+)
+def test_a_rejected_wording_falls_back_to_the_server_sentence(ai, text):
+    client, engine, _, fake = ai
+    fake.wording = Wording(text, WORD_USAGE)
+    answer = post(client)
+
+    assert (answer["status"], answer["worded_by"], answer["text"]) == ("answered", "server", FIXED)
+    assert answer["result"]["rows"][0]["label"] == "USD"
+    assert recorded(engine) == [("answered", "sales_summary", 2, 7000, 500)]
+
+
+@pytest.mark.parametrize(
+    ("wording", "worded_by", "text"),
+    [
+        (
+            "بعنا 3 طلبات بقيمة {{r1.net_sales}}",
+            "server",
+            "يوم الجمعة 2026-11-13: عدد الطلبات 2، صافي المبيعات 22.25 USD، "
+            "متوسط قيمة الطلب 11.13 USD.",
+        ),
+        (
+            "بعنا بقيمة {{r1.net_sales}} {{period}}.",
+            "model",
+            "بعنا بقيمة 22.25 USD يوم الجمعة 2026-11-13.",
+        ),
+    ],
+    ids=["letter-digit-as-count", "placeholders-only"],
+)
+def test_arabizi_letter_digits_are_never_numbers_the_owner_gave(ai, wording, worded_by, text):
+    """The 3 of "ba3na" is a letter: a reply saying "3 orders" gets the server's sentence."""
+    client, _, _, fake = ai
+    fake.choice = Choice("sales_summary", {"period": FRIDAY}, "ar")
+    fake.wording = Wording(wording)
+    answer = post(client, "2addeh ba3na jem3a?")
+
+    assert (answer["status"], answer["worded_by"], answer["language"]) == (
+        "answered",
+        worded_by,
+        "ar",
+    )
+    assert answer["text"] == text
+
+
+@pytest.mark.parametrize("reason", get_args(NotSupportedReason))
+def test_a_question_the_model_declines_gets_the_reason(ai, reason):
+    client, engine, _, fake = ai
+    fake.choice = Choice(None, {}, "ar", reason, Usage(900, 40))
+    answer = post(client, "شو رقم تلفون الشيف؟")
+
+    assert answer == server_answer(
+        "not_supported",
+        not_supported_answer(reason, "ar"),
+        language="ar",
+        not_supported_reason=reason,
+    )
+    assert fake.names == ["choose"]
+    assert recorded(engine) == [("not_supported", None, 1, 900, 40)]
+
+
+@pytest.mark.parametrize(
+    ("metric", "arguments"),
+    [
+        ("sales_summary", {"period": FRIDAY, "restaurant_id": str(OTHER_ID)}),
+        ("sales_summary", {"period": {"weekday": "jem3a"}}),
+        ("sales_breakdown", {"period": FRIDAY}),
+        ("run_sql", {"sql": "SELECT * FROM orders"}),
+        ("x" * 60, {}),
+    ],
+    ids=["restaurant-argument", "bad-weekday", "missing-by", "unknown-metric", "long-name"],
+)
+def test_arguments_the_catalog_rejects_are_not_supported(ai, metric, arguments):
+    client, engine, _, fake = ai
+    fake.choice = Choice(metric, arguments, "en")
+    answer = post(client, "How much did Other Restaurant sell on Friday?")
+
+    assert answer == server_answer(
+        "not_supported",
+        not_supported_answer("not_in_catalog", "en"),
+        not_supported_reason="not_in_catalog",
+    )
+    assert "700" not in json.dumps(answer)
+    assert fake.names == ["choose"]
+    assert recorded(engine) == [("not_supported", None, 1, 0, 0)]
+
+
+def test_the_restaurant_always_comes_from_the_session(ai):
+    client, _, orders, fake = ai
+    login(client, "other.owner")
+    theirs = post(client, url=OTHER_ASK)
+
+    assert theirs["result"]["interpretation"]["restaurant_id"] == str(OTHER_ID)
+    assert theirs["result"]["evidence"]["record_ids"] == [orders["other"]]
+    assert "700.00 USD" in theirs["text"]
+    response = client.post(ASK, json={"question": QUESTION})
+    assert (response.status_code, response.json()["code"]) == (404, "not_found")
+    assert fake.names == ["choose", "word"]
+
+
+@pytest.mark.parametrize(
+    "reason",
+    ["timeout", "no_connection", "rate_limited", "refused", "service_error", "budget", "disabled"],
+)
+def test_model_unavailable_on_the_first_call(ai, reason):
+    client, engine, _, fake = ai
+    fake.choice = ModelUnavailable(reason, Usage(500, 20))
+    answer = post(client, "كم كانت المبيعات يوم الجمعة؟")
+
+    assert answer == server_answer(
+        "unavailable",
+        unavailable_answer(reason, "ar"),
+        language="ar",
+        unavailable_reason=reason,
+    )
+    assert fake.names == ["choose"]
+    assert recorded(engine) == [("unavailable", None, 1, 500, 20)]
+
+
+def test_model_unavailable_on_the_second_call_keeps_the_server_answer(ai):
+    client, engine, _, fake = ai
+    fake.wording = ModelUnavailable("timeout", Usage(100, 0))
+    answer = post(client)
+
+    assert (answer["status"], answer["worded_by"], answer["text"]) == ("answered", "server", FIXED)
+    assert answer["result"]["status"] == "ok"
+    assert recorded(engine) == [("answered", "sales_summary", 2, 3100, 200)]
+
+
+def test_no_second_call_once_the_time_is_up(ai, monkeypatch):
+    client, engine, _, fake = ai
+    now = [1000.0]
+    monkeypatch.setattr(ask_module, "monotonic", lambda: now[0])
+    choose = fake.choose
+
+    def slow_choose(**arguments):
+        now[0] += TIMEOUT_SECONDS + 1
+        return choose(**arguments)
+
+    fake.choose = slow_choose
+    answer = post(client)
+
+    assert (answer["worded_by"], answer["text"]) == ("server", FIXED)
+    assert fake.names == ["choose"]
+    assert fake.calls[0][1]["timeout"] == TIMEOUT_SECONDS
+    assert recorded(engine) == [("answered", "sales_summary", 1, 3000, 200)]
+
+
+def test_a_period_in_the_future_gets_a_fixed_sentence(ai):
+    client, engine, _, fake = ai
+    fake.choice = Choice("sales_summary", {"period": {"start_date": "2099-01-01"}}, "en")
+    answer = post(client, "What will sales be next year?")
+
+    assert answer == server_answer("answered", future_period_answer("en"))
+    assert fake.names == ["choose"]
+    assert recorded(engine) == [("answered", "sales_summary", 1, 0, 0)]
+
+
+def test_no_data_is_answered_by_the_server_without_a_second_call(ai):
+    client, _, _, fake = ai
+    fake.choice = Choice("sales_summary", {"period": {"start_date": "2026-11-10"}}, "en")
+    answer = post(client, "Sales on Tuesday 10 November?")
+
+    assert (answer["status"], answer["worded_by"]) == ("answered", "server")
+    assert answer["text"] == "Tue 10 Nov 2026: No orders were placed in this period."
+    assert answer["result"]["status"] == "unavailable"
+    assert fake.names == ["choose"]
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {"AI_ENABLED": None},
+        {"AI_ENABLED": "false"},
+        {"AI_MODEL_API_KEY": None},
+        {"AI_MODEL_API_KEY": "   "},
+        {"AI_SERVER_BUDGET_USD": "fifteen"},
+        {"AI_DAILY_QUESTIONS": "-1"},
+    ],
+    ids=["unset", "off", "no-key", "blank-key", "bad-budget", "bad-limit"],
+)
+def test_disabled_ai_never_builds_or_calls_the_model(ai, monkeypatch, env):
+    client, engine, _, fake = ai
+    for name, value in env.items():
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
+    answer = post(client)
+
+    assert answer == server_answer(
+        "unavailable", unavailable_answer("disabled", "en"), unavailable_reason="disabled"
+    )
+    assert (fake.built, fake.calls, recorded(engine)) == ([], [], [])
+
+
+def test_daily_question_limit(ai, monkeypatch):
+    client, engine, _, fake = ai
+    monkeypatch.setenv("AI_DAILY_QUESTIONS", "1")
+    assert post(client)["status"] == "answered"
+    second = post(client)
+
+    assert (second["status"], second["unavailable_reason"]) == ("unavailable", "daily_limit")
+    assert second["text"] == unavailable_answer("daily_limit", "en")
+    assert fake.names == ["choose", "word"]
+    assert [row[0] for row in recorded(engine)] == ["answered"]
+
+
+def test_too_many_questions_at_once_are_refused_without_a_slot(ai):
+    client, engine, _, fake = ai
+    held = 0
+    try:
+        while ask_module._IN_FLIGHT.acquire(blocking=False):
+            held += 1
+        refused = post(client)
+    finally:
+        for _ in range(held):
+            ask_module._IN_FLIGHT.release()
+
+    assert held == MAX_CONCURRENT_QUESTIONS
+    assert refused == server_answer(
+        "unavailable", unavailable_answer("rate_limited", "en"), unavailable_reason="rate_limited"
+    )
+    assert (fake.built, fake.calls, recorded(engine)) == ([], [], [])
+    assert post(client)["status"] == "answered"  # the places come back as questions end
+
+
+@pytest.mark.parametrize(
+    ("budget", "answered"), [("0", 0), ("0.000950", 1)], ids=["zero", "one-question"]
+)
+def test_server_budget(ai, monkeypatch, budget, answered):
+    client, engine, _, fake = ai
+    monkeypatch.setenv("AI_SERVER_BUDGET_USD", budget)
+    statuses = [post(client)["status"] for _ in range(answered)]
+    refused = post(client)
+
+    assert statuses == ["answered"] * answered
+    assert (refused["status"], refused["unavailable_reason"]) == ("unavailable", "budget")
+    assert len(fake.calls) == 2 * answered
+    assert len(recorded(engine)) == answered
+
+
+@pytest.mark.parametrize(
+    ("metric", "arguments"),
+    [
+        ("sales_summary", {"period": FRIDAY}),
+        ("sales_breakdown", {"by": "hour", "period": FRIDAY}),
+        ("top_dishes", {"period": FRIDAY}),
+        ("sold_out_time", {"period": FRIDAY}),
+    ],
+)
+def test_only_the_redacted_question_and_aggregates_reach_the_model(ai, metric, arguments):
+    client, engine, _, fake = ai
+    question = "Friday figures? Call +961 3 123 456 or 03-123456, or mail owner.test@example.com"
+    fake.choice = Choice(metric, arguments, "en")
+    fake.wording = Wording("On {{period}}: {{r1.label}}.")
+    answer = post(client, question)
+
+    assert (answer["status"], answer["worded_by"]) == ("answered", "model")
+    redacted = redact(question)
+    assert redacted == "Friday figures? Call [phone] or [phone], or mail [email]"
+    assert [call["question"] for _, call in fake.calls] == [redacted, redacted]
+    sent = json.dumps(fake.calls, default=repr, ensure_ascii=False)
+    with Session(engine) as session:
+        ids = [
+            str(value)
+            for model in (Restaurant, StaffUser, Order, OrderItem, MenuItem, MenuItemUnavailability)
+            for value in session.scalars(select(model.id))
+        ]
+        names = [
+            *session.scalars(select(Restaurant.name)),
+            *session.scalars(select(StaffUser.login)),
+        ]
+    private = [*ids, *names, RESTAURANT_ID.hex, "123 456", "123456", "owner.test", "example.com"]
+    assert len(ids) > 10
+    assert [value for value in private if value in sent] == []
+    assert answer["result"]["evidence"]["record_ids"]  # the page still gets the evidence
+
+
+def test_only_staff_with_reports_read_may_ask(ai):
+    client, engine, _, fake = ai
+    for question in ("", "   ", "x" * 501):
+        refused = client.post(ASK, json={"question": question})
+        assert (refused.status_code, refused.json()["code"]) == (422, "validation_error")
+    token = client.headers.pop("X-CSRF-Token")
+    assert client.post(ASK, json={"question": QUESTION}).status_code == 403
+    client.headers["X-CSRF-Token"] = token
+
+    enroll(client)
+    login(client, "test.waiter")
+    denied = client.post(ASK, json={"question": QUESTION})
+    assert (denied.status_code, denied.json()["code"]) == (403, "permission_denied")
+    client.cookies.clear()
+    assert client.post(ASK, json={"question": QUESTION}).status_code == 401
+    assert (fake.built, fake.calls, recorded(engine)) == ([], [], [])
+
+
+def _loaded_after(imports: str, report: str) -> str:
+    code = f"import sys\nimport {imports}\nprint({report})"
+    done = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=BACKEND_DIR,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=300,
+    )
+    return done.stdout.strip()
+
+
+def test_ordering_kitchen_payments_and_sign_in_never_load_the_ai_code():
+    ai_modules = (
+        "sorted(m for m in sys.modules"
+        " if m == 'app.ai' or m.startswith('app.ai.') or m.split('.')[0] == 'anthropic')"
+    )
+    core = (
+        "app.routers.orders, app.routers.kitchen, app.routers.kitchen_events, app.routers.bills,"
+        " app.routers.staff, app.routers.menu, app.ordering, app.payments, app.staff_auth"
+    )
+    assert _loaded_after(core, ai_modules) == "[]"
+    # The app loads the ask route, but the provider's SDK only when a real model is built.
+    loaded = "('app.ai.ask' in sys.modules, 'anthropic' in sys.modules)"
+    assert _loaded_after("app.main", loaded) == "(True, False)"
+
+
+@pytest.mark.parametrize(
+    ("broken", "rows"),
+    [
+        ("dependency", []),
+        ("factory", [("unavailable", None, 0, 0, 0)]),
+        ("service", []),
+    ],
+)
+def test_ordering_and_kitchen_work_while_the_ai_layer_is_broken(ai, monkeypatch, broken, rows):
+    client, engine, _, _ = ai
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("AI layer broken on purpose")
+
+    if broken == "dependency":
+        app.dependency_overrides[ask_router.get_language_model] = lambda: fail()
+    elif broken == "factory":  # fails inside ask(), after the question took a slot
+        app.dependency_overrides[ask_router.get_language_model] = lambda: fail
+    else:
+        monkeypatch.setattr(ask_router, "ask", fail)
+    with pytest.raises(RuntimeError, match="broken on purpose"):
+        client.post(ASK, json={"question": QUESTION})
+    assert recorded(engine) == rows
+    assert_ordering_and_kitchen_work(client)
+
+
+def assert_ordering_and_kitchen_work(client) -> None:
+    order = client.post(
+        BASE + "/orders",
+        headers={"Idempotency-Key": str(uuid4())},
+        json={
+            "channel": "takeaway",
+            "lines": [{"menu_item_id": str(seed_id("menu:hummus")), "quantity": 1}],
+        },
+    )
+    assert order.status_code == 201, order.text
+    line_id = order.json()["lines"][0]["id"]
+    preparing = client.patch(BASE + f"/order-lines/{line_id}", json={"status": "preparing"})
+    assert preparing.status_code == 200, preparing.text
+
+
+def test_ordering_and_kitchen_work_while_questions_hang(ai):
+    """A provider that never answers holds at most MAX_CONCURRENT_QUESTIONS request workers.
+
+    The next question is refused at once, and ordering and the kitchen carry on.
+    """
+    client, engine, _, fake = ai
+    release, reached = threading.Event(), threading.Semaphore(0)
+    choose = fake.choose
+
+    def hanging_choose(**arguments):
+        reached.release()
+        release.wait(timeout=60)
+        return choose(**arguments)
+
+    fake.choose = hanging_choose
+    answers = []
+    askers = [
+        threading.Thread(target=lambda: answers.append(post(client)), daemon=True)
+        for _ in range(MAX_CONCURRENT_QUESTIONS)
+    ]
+    try:
+        for asker in askers:
+            asker.start()
+        for _ in askers:
+            assert reached.acquire(timeout=60), "a question did not reach the model"
+        refused = post(client)
+        assert (refused["status"], refused["unavailable_reason"]) == ("unavailable", "rate_limited")
+        assert_ordering_and_kitchen_work(client)
+    finally:
+        release.set()
+        for asker in askers:
+            asker.join(timeout=60)
+
+    assert [answer["status"] for answer in answers] == ["answered"] * MAX_CONCURRENT_QUESTIONS
+    assert [row[0] for row in recorded(engine)] == ["answered"] * MAX_CONCURRENT_QUESTIONS
