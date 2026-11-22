@@ -11,6 +11,8 @@ from decimal import Decimal, InvalidOperation
 
 # ADR-0004: a pinned model. Moving to another model needs an ADR update with a new cap.
 MODEL_ID = "claude-haiku-5-5"
+# Pinned so an ANTHROPIC_BASE_URL in a developer's shell never redirects the key or the data.
+API_BASE_URL = "https://api.anthropic.com"
 # Claude API prices for prompts up to 100,000 tokens (ADR-0004 Evidence), USD per token.
 INPUT_USD_PER_TOKEN = Decimal("0.10") / 1_000_000
 OUTPUT_USD_PER_TOKEN = Decimal("0.50") / 1_000_000
@@ -18,6 +20,9 @@ MAX_CALLS = 3
 MAX_OUTPUT_TOKENS = 1024
 TIMEOUT_SECONDS = 20.0
 EFFORT = "low"
+# Questions answered at once per server process; more are refused at once (rate_limited), so
+# a slow provider can never take the request workers that ordering and the kitchen use.
+MAX_CONCURRENT_QUESTIONS = 4
 DEFAULT_SERVER_BUDGET_USD = "15.00"
 DEFAULT_DAILY_QUESTIONS = 50
 
