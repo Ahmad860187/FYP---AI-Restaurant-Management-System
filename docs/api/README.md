@@ -31,6 +31,7 @@ Status: **HTTP contract merged in PR #12**. SCRUM-130 implements the original si
 | Guest's stated allergens (SCRUM-39, US-010a) | Each order line may carry `allergen_requirements`: up to **14** labels of 1–50 characters, trimmed after removing invisible characters (every Unicode format character, such as zero-width and bidi controls, and the blank fillers U+034F, U+115F, U+1160, U+2800, U+3164, U+FFA0, U+1D159); a label must keep at least one visible letter, number, punctuation mark or symbol (else 422 `string_too_short`), with no control characters (422 `string_pattern_mismatch`); repeats are dropped by plain lower-casing, the same comparison the frontend uses. Optional, default `[]`; a line without them is hashed exactly as before, so orders queued offline earlier still replay. Kitchen tickets show them until the line is `served`. They are kept apart from the dish's own `allergens` and are **not** checked against them yet; blocking an unsafe dish is SCRUM-40. | Ahmad, 2026-11-15 |
 | Modifiers on order lines (SCRUM-39, US-010a AC2) | The menu lists each dish's `modifiers` (`id`, `name`). An order line may send up to **10** `modifier_ids` (repeats dropped); each must be set up for that line's dish, otherwise 422 `modifier_not_found` at `["body","lines",i,"modifier_ids",j]`. The server saves them with a name snapshot and recomputes the line's `allergens` from the recipe: additions add their allergens; a removal drops one only when the dish and every sub-recipe involved are complete (SCRUM-43), so a half-entered recipe never hides an allergen. The guest's `allergen_requirements` stay separate. Modifiers **do not change the price** (no modifier price exists yet). Optional, default `[]`, hashed as before when empty. Stock deduction (SCRUM-44) uses the saved modifiers. | Ahmad, 2026-11-15 |
 | Guest order receipt | Read an order using its original unpredictable `Idempotency-Key` in `Order-Receipt-Key`, or a staff session with `orders.read`. Never put receipt keys in URLs/logs. | SCRUM-48, 2026-10-31 |
+| Owner questions (SCRUM-65, US-026a, part 1) | A fixed catalog of read-only metric functions, each with a typed parameter schema. A future language model may only pick one and fill its parameters; it never writes SQL and never names the restaurant, which always comes from the session's membership. Figures are exact decimal strings per currency; no data gives `status: "unavailable"`, never a zero. See [Owner questions](#owner-questions-safe-metrics-scrum-65). | Ahmad, 2026-11-21 |
 
 The conventions below are the merged interface. Changes follow the review process below.
 
@@ -74,6 +75,7 @@ The conventions below are the merged interface. Changes follow the review proces
 | 409 | `payment_exceeds_balance` | A card payment above the balance. Cash may exceed it; the change is recorded. |
 | 409 / 404 | `exchange_rate_not_set` | A payment in the bill's other currency (409), or a rate read (404), before any rate is set. |
 | 422 | `payment_too_small` | The payment converts to less than one cent in the bill's currency. |
+| 422 | `period_in_future` | A metric's period starts after the restaurant's current business day. |
 
 Domain checks (`menu_item_*`) run only after the schema passes, and report **every** failing line so a waiter can fix the whole order at once (US-001: four items in under 45 s). The SCRUM-130 adapter retains request order in details, including repeated items. For mixed failures it uses the first failing line's top-level code; inspect each detail for the full set of reasons. A known item without an open price in the restaurant's menu currency is unavailable for ordering and omitted from the priced menu. The existing database's non-blank dine-in table-label constraint is reported through `validation_error` before writing.
 
@@ -107,6 +109,8 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `GET /api/v1/restaurants/{restaurant_id}/exchange-rate` | Current LBP-per-USD rate; `orders.read`. | US-002a |
 | `PUT /api/v1/restaurants/{restaurant_id}/exchange-rate` | Set a new rate; `menu.prices.update`, CSRF/Origin. Past payments keep their stored rate. | US-002a |
 | `POST /api/v1/restaurants/{restaurant_id}/orders/{order_id}/discounts` | Give a discount (`percent` or `amount`) with a mandatory reason; `discounts.apply`, CSRF/Origin and `Idempotency-Key`. The server computes the amount. | US-003a |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/metrics` | Catalog of safe metrics: name, description and JSON Schema of parameters, plus today's business date; `reports.read`. | US-026a |
+| `POST /api/v1/restaurants/{restaurant_id}/insights/metrics/query` | Compute one metric with the interpretation it used and its evidence; `reports.read`, CSRF/Origin. Read-only; audited as `reports.read`. | US-026a |
 
 ### Placing an order
 
@@ -160,6 +164,25 @@ prompt; each screen currently incurs a session last-seen update and grant lookup
 per second. Reducing that interval requires accepting a longer revocation window.
 Production uses HTTPS/WSS and the secure session cookie. Vite proxies `/ws` during
 local development. The station display is delivered separately in SCRUM-36.
+
+## Owner questions: safe metrics (SCRUM-65)
+
+Part 1 is the deterministic layer only: no language model, prompt or key. The body of
+`POST …/insights/metrics/query` is discriminated by `metric`:
+
+| `metric` | Extra parameters | Rows |
+|---|---|---|
+| `sales_summary` | `channel` | One per currency: orders, gross sales, discounts, net sales, average order value. |
+| `sales_breakdown` | `by` (`hour` or `weekday`), `channel` | One per hour (restaurant time) or weekday (business day) and currency: orders, net sales; weekdays also count their business days. |
+| `top_dishes` | `limit` (1–20, default 5), `channel` | Dishes by quantity sold, with sales per currency (before order discounts). |
+| `sold_out_time` | none | Dishes marked sold out: times and hours inside the period. |
+
+- **Period:** business days, each 04:00 to 04:00 in the restaurant's timezone (`Asia/Beirut`). Give one of `preset` (`today`, `yesterday`, `this_week`, `last_week`, `last_7_days`, `this_month`, `last_month`), `weekday` (the most recent *completed* one; `weeks_back` goes further) or `start_date` with an optional inclusive `end_date` (at most 366 days). With none, the last 7 complete business days are used and `defaults_applied` says so.
+- **Interpretation** (AC1, AC2): restaurant id and name (one restaurant is one branch), timezone, the period as dates and UTC instants with a sentence such as `last week = Mon 9 Nov 2026 to Sun 15 Nov 2026 (business days run 04:00 to 04:00 Asia/Beirut)`, the filters, `defaults_applied` and `notes` (e.g. today still in progress).
+- **Figures:** each row has `measures` of `{name, value, unit}`; `value` is an exact decimal string and `unit` is `USD`, `LBP` or a count unit. Currencies are never added together. Averages round half up to the cent.
+- **No data:** `status: "unavailable"` with `unavailable: {code: "no_data", message}` and no rows, never a zero.
+- **Evidence:** tables read, record kind, record count, up to 50 record ids, and `recompute`: the same body with the period as explicit dates. This minimal shape will be aligned with the shared finding format of SCRUM-72.
+- A future model layer must not forward the restaurant name or record ids to the model provider (proposed ADR-0004); they are for the screen and for checking.
 
 ## Impact on other tickets
 
