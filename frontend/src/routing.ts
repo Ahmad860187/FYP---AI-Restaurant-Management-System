@@ -1,3 +1,5 @@
+import { allergenLabel as visibleLabel } from './domain/menu'
+
 // Hash routes keep the PWA working from any static host and from a printed QR code.
 export const subscribeRoute = (callback: () => void) => {
   window.addEventListener('hashchange', callback)
@@ -21,5 +23,10 @@ export function tableFromRoute(route: string): string | null {
   } catch {
     // A malformed escape is shown as written rather than rejected.
   }
-  return label.trim().slice(0, MAX_TABLE_LABEL)
+  // Cleaned like a guest's allergy labels (SCRUM-39): no invisible, bidi or control
+  // characters reach the order. Counted in characters, as the server does.
+  return Array.from(visibleLabel(label))
+    .slice(0, MAX_TABLE_LABEL)
+    .join('')
+    .trim()
 }
