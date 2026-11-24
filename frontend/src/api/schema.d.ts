@@ -468,6 +468,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/insights/metrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the metrics a question can use
+         * @description Name, description and JSON Schema of each metric's parameters, for a future model's
+         *     tool list. `reports.read`. The restaurant is never a parameter.
+         */
+        get: operations["list_metrics_api_v1_restaurants__restaurant_id__insights_metrics_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/insights/metrics/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Compute one metric with its interpretation and evidence
+         * @description Read-only. `reports.read` plus CSRF/Origin. Figures are exact decimal strings per
+         *     currency; `status` is `unavailable` (with a reason) instead of a made-up zero.
+         *
+         *     - 422 `validation_error`: unknown metric or field (a `restaurant_id` is rejected).
+         *     - 422 `period_in_future`: the period starts after today's business day.
+         *     - 404 `restaurant_not_found`.
+         */
+        post: operations["query_metric_api_v1_restaurants__restaurant_id__insights_metrics_query_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -776,6 +822,35 @@ export interface components {
              */
             created_at: string;
         };
+        /**
+         * Evidence
+         * @description Enough to check a figure. Deliberately minimal until SCRUM-72's shared format.
+         */
+        Evidence: {
+            /** Tables */
+            tables: string[];
+            /**
+             * Record Kind
+             * @example order
+             */
+            record_kind: string;
+            /** Record Count */
+            record_count: number;
+            /**
+             * Record Ids
+             * @description At most 50, oldest first.
+             */
+            record_ids: string[];
+            /** Ids Truncated */
+            ids_truncated: boolean;
+            /**
+             * Recompute
+             * @description Body that recomputes the same figure, with the period as explicit dates.
+             */
+            recompute: {
+                [key: string]: unknown;
+            };
+        };
         /** ExchangeRateUpdate */
         ExchangeRateUpdate: {
             /**
@@ -827,6 +902,30 @@ export interface components {
             service: string;
             /** Environment */
             environment: string;
+        };
+        /**
+         * Interpretation
+         * @description What the figures cover. One restaurant is one branch in this system.
+         */
+        Interpretation: {
+            /**
+             * Restaurant Id
+             * Format: uuid
+             */
+            restaurant_id: string;
+            /** Restaurant Name */
+            restaurant_name: string;
+            /** Timezone */
+            timezone: string;
+            period: components["schemas"]["PeriodUsed"];
+            /** Filters */
+            filters: {
+                [key: string]: string;
+            };
+            /** Defaults Applied */
+            defaults_applied: string[];
+            /** Notes */
+            notes: string[];
         };
         /** ItemTranslation */
         ItemTranslation: {
@@ -905,6 +1004,29 @@ export interface components {
             login: string;
             /** Password */
             password: string;
+        };
+        /**
+         * Measure
+         * @description One exact figure: `value` is a decimal string, `unit` a currency code or a count unit.
+         */
+        Measure: {
+            /**
+             * Name
+             * @example net_sales
+             */
+            name: string;
+            /**
+             * Value
+             * @example 1234.50
+             */
+            value: string;
+            /**
+             * Unit
+             * @example USD
+             * @example orders
+             * @example hours
+             */
+            unit: string;
         };
         /** MemberView */
         MemberView: {
@@ -1035,6 +1157,64 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /** MetricCatalog */
+        MetricCatalog: {
+            /**
+             * Today
+             * Format: date
+             * @description The restaurant's current business date.
+             */
+            today: string;
+            /** Timezone */
+            timezone: string;
+            /** Metrics */
+            metrics: components["schemas"]["MetricSpec"][];
+        };
+        /** MetricResult */
+        MetricResult: {
+            /** Metric */
+            metric: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "unavailable";
+            /** @description Why there is no figure. Never replaced by a zero. */
+            unavailable: components["schemas"]["Unavailable"] | null;
+            interpretation: components["schemas"]["Interpretation"];
+            /** Rows */
+            rows: components["schemas"]["MetricRow"][];
+            evidence: components["schemas"]["Evidence"];
+        };
+        /**
+         * MetricRow
+         * @description One group, e.g. a currency, an hour, a weekday or a dish.
+         */
+        MetricRow: {
+            /** Label */
+            label: string;
+            /**
+             * Key
+             * @description Stable id of the group, when there is one.
+             */
+            key?: string | null;
+            /** Measures */
+            measures: components["schemas"]["Measure"][];
+        };
+        /** MetricSpec */
+        MetricSpec: {
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /**
+             * Parameters
+             * @description JSON Schema of the metric's parameters.
+             */
+            parameters: {
+                [key: string]: unknown;
+            };
         };
         /**
          * Money
@@ -1219,6 +1399,65 @@ export interface components {
          * @enum {string}
          */
         PaymentMethod: "cash" | "card";
+        /**
+         * Period
+         * @description Business days, each 04:00 to 04:00 in the restaurant's timezone; weeks start Monday.
+         *
+         *     Give at most one of `preset`, `weekday` or `start_date` (plus an optional inclusive
+         *     `end_date`). With none, the last 7 complete business days are used and said so.
+         */
+        Period: {
+            /** Preset */
+            preset?: ("today" | "yesterday" | "this_week" | "last_week" | "last_7_days" | "this_month" | "last_month") | null;
+            /**
+             * Weekday
+             * @description The most recent completed business day on this weekday.
+             */
+            weekday?: ("monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday") | null;
+            /**
+             * Weeks Back
+             * @description With `weekday`: 1 is the same weekday one week earlier.
+             * @default 0
+             */
+            weeks_back: number;
+            /** Start Date */
+            start_date?: string | null;
+            /** End Date */
+            end_date?: string | null;
+        };
+        /** PeriodUsed */
+        PeriodUsed: {
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             * @description Inclusive.
+             */
+            end_date: string;
+            /**
+             * Starts At
+             * Format: date-time
+             * @description 04:00 restaurant time on start_date.
+             * @example 2026-10-18T12:00:00Z
+             */
+            starts_at: string;
+            /**
+             * Ends At
+             * Format: date-time
+             * @description 04:00 restaurant time the day after end_date.
+             * @example 2026-10-18T12:00:00Z
+             */
+            ends_at: string;
+            /**
+             * Description
+             * @example last week = Mon 9 Nov 2026 to Sun 15 Nov 2026
+             */
+            description: string;
+        };
         /** PriceChange */
         PriceChange: {
             /** Amount */
@@ -1238,6 +1477,41 @@ export interface components {
             /** Version */
             version: number;
         };
+        /**
+         * SalesBreakdownQuery
+         * @description Orders and net sales by hour of the day or by weekday, per currency.
+         */
+        SalesBreakdownQuery: {
+            /** @description Omitted: the last 7 complete business days. */
+            period?: components["schemas"]["Period"] | null;
+            /** @description Omitted: every channel. */
+            channel?: components["schemas"]["OrderChannel"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            metric: "sales_breakdown";
+            /**
+             * By
+             * @enum {string}
+             */
+            by: "hour" | "weekday";
+        };
+        /**
+         * SalesSummaryQuery
+         * @description Orders, gross sales, discounts, net sales and average order value, per currency.
+         */
+        SalesSummaryQuery: {
+            /** @description Omitted: the last 7 complete business days. */
+            period?: components["schemas"]["Period"] | null;
+            /** @description Omitted: every channel. */
+            channel?: components["schemas"]["OrderChannel"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            metric: "sales_summary";
+        };
         /** SessionView */
         SessionView: {
             /**
@@ -1251,6 +1525,19 @@ export interface components {
             csrf_token: string;
             /** Restaurants */
             restaurants: string[];
+        };
+        /**
+         * SoldOutTimeQuery
+         * @description Hours each dish was marked sold out during the period.
+         */
+        SoldOutTimeQuery: {
+            /** @description Omitted: the last 7 complete business days. */
+            period?: components["schemas"]["Period"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            metric: "sold_out_time";
         };
         /** Station */
         Station: {
@@ -1326,6 +1613,36 @@ export interface components {
              */
             modifiers?: components["schemas"]["ChosenModifier"][];
             status: components["schemas"]["LineStatus"];
+        };
+        /**
+         * TopDishesQuery
+         * @description Dishes ranked by quantity sold, with their sales per currency.
+         */
+        TopDishesQuery: {
+            /** @description Omitted: the last 7 complete business days. */
+            period?: components["schemas"]["Period"] | null;
+            /** @description Omitted: every channel. */
+            channel?: components["schemas"]["OrderChannel"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            metric: "top_dishes";
+            /**
+             * Limit
+             * @default 5
+             */
+            limit: number;
+        };
+        /** Unavailable */
+        Unavailable: {
+            /**
+             * Code
+             * @constant
+             */
+            code: "no_data";
+            /** Message */
+            message: string;
         };
         /** ValidationError */
         ValidationError: {
@@ -3343,6 +3660,144 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_metrics_api_v1_restaurants__restaurant_id__insights_metrics_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricCatalog"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    query_metric_api_v1_restaurants__restaurant_id__insights_metrics_query_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalesSummaryQuery"] | components["schemas"]["SalesBreakdownQuery"] | components["schemas"]["TopDishesQuery"] | components["schemas"]["SoldOutTimeQuery"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
