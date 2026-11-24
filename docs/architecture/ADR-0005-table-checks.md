@@ -65,7 +65,7 @@ and discounts act on the whole check.
 
 - Benefits: one place that says which orders share a bill; the database enforces one open
   check per table and one currency per check; the race is solved by the index, not by code.
-- Costs: migration 0020 with a backfill; payment and discount code moves from "lock the order"
+- Costs: migration 0021 with a backfill; payment and discount code moves from "lock the order"
   to "lock the check". About 1,200 lines over five PRs, tests included.
 - Failure modes: a typed table label that does not match (T7 vs T17) joins the wrong check;
   a forgotten open check absorbs the next party at that table until 04:00.
@@ -89,6 +89,24 @@ A table has one open order; a second order adds its lines to it.
   stock and the receipt key (which ADR-0002 defines per order), all on the path the demo
   opens with, eight days before the sprint ends.
 
+### Option D – Group the per-order bills by table on the Bills screen (smaller alternative)
+
+No migration and no change to money code. The Bills screen groups today's unpaid bills by
+table label and shows one heading per table with the orders' combined balance; staff open
+the group and settle the bills in it. A "Settle table" flow can walk through them one by one.
+
+- Benefits: frontend only, about 150 lines plus tests; no ADR-level change to the database
+  or payments; payment, discount, tip and idempotency code stay exactly as merged; easy to
+  drop later in favour of Option A.
+- Disadvantages: it is still several bills. One cash tender for the table has to be split by
+  the cashier into one payment per order, with change worked out per order; a card is
+  charged once per order; a percent discount must be applied to each order; tips sit on
+  whichever order the cashier picks. Grouping by the typed label has the same typo and stale
+  label risks as Option A, without a database rule behind it.
+- When it is preferable: if the team does not approve this ADR in time, or prefers to keep
+  merged payment code untouched before the demo. It meets "staff see the table's bill"
+  but not "one bill" in the strict sense of AC2.
+
 ### Simpler baseline – keep one bill per order
 
 What PR #49 delivers on its own: the guest order is on a bill labelled with the table.
@@ -99,7 +117,7 @@ It stays the fallback if this ADR is not approved in time, and the demo still wo
 - 2026-11-22, read-only design review of this repository at 698d9f3 (no backend change
   since, up to 5b1e2d4). It mapped the bill, payment, discount, tip, ordering, kitchen and
   offline code, wrote options A, B and C in full, and scored each out of 10 against two sets
-  of criteria. Correctness (money, tenants, races, replay): A 8, B 6, C 5. Delivery
+  of criteria. Option D was added after a later review on 2026-11-24 and was not scored. Correctness (money, tenants, races, replay): A 8, B 6, C 5. Delivery
   (deadline, PR size, disruption to merged work): A 8, B 5, C 4. Corrections from that
   scoring are folded into this ADR (business date in the open-check key; check id equals
   the opening order id).
@@ -114,7 +132,7 @@ It stays the fallback if this ADR is not approved in time, and the demo still wo
 
 ## Recommendation (Option A)
 
-### Data model (migration 0020)
+### Data model (migration 0021)
 
 New table `checks`:
 
@@ -133,12 +151,19 @@ New table `checks`:
   `WHERE closed_at IS NULL`: at most one open check per table per business day. Keeping the
   business date in the key means yesterday's unpaid check never absorbs today's party.
 - `orders.check_id` NOT NULL, FK `(restaurant_id, check_id, currency)` to `checks`.
-- `payments` and `order_discounts` keep `order_id` and their FK to `orders`, and gain a
-  second FK from `(restaurant_id, order_id, currency)` to `checks`: new money rows store the
-  check id, which is also the opening order's id, so both keys hold.
-- Backfill: one closed check per existing order, with the same id. Every existing payment
-  and discount already points at its check. Downgrade is refused once any check holds more
-  than one order.
+- `payments` and `order_discounts` keep `order_id` and their FK to `orders`, and each gains a
+  second FK to `checks(restaurant_id, id, currency)`, using the same columns as its existing
+  FK to `orders`:
+  - `payments`: `(restaurant_id, order_id, order_currency)`. `payments.currency` is the
+    tendered currency (an LBP payment on a USD bill), so it must not be used
+    ([models.py:1122-1127](../../backend/app/models.py)).
+  - `order_discounts`: `(restaurant_id, order_id, currency)`, which is the bill currency
+    ([models.py:1034-1039](../../backend/app/models.py)).
+  New money rows store the check id, which is also the opening order's id, so both keys hold.
+- Backfill: one closed check per existing order, with the same id and the order's currency.
+  Every existing payment then matches its check on `order_id` and `order_currency`, and every
+  discount on `order_id` and `currency`, so both new keys hold for cross-currency payments too.
+  Downgrade is refused once any check holds more than one order.
 
 ### Attaching an order
 
@@ -201,8 +226,15 @@ New table `checks`:
   abuse controls as open; a shared check raises the cost of that gap. Accepted for the demo.
 - ADR-0003: a shared check works only while guest and staff orders reach one database. The
   internet-facing guest site is still undecided; during an outage guests order through staff.
-- Reports: check discounts land on the opening order, so that order's net sales can look low
-  while totals stay exact.
+- Reports: check discounts land on the opening order. PR #48's net sales subtract each
+  order's discounts in that order's hour ([metrics.py:103-151](../../backend/app/insights/metrics.py)),
+  so a discount worked out on the whole check can make the opening order's hour show
+  negative net sales, while daily totals stay exact. A fix is to spread check discounts
+  across orders in reports, or report per check; until then the hourly view can mislead.
+- Stale waiter table label: the waiter screen keeps the table field between orders and
+  starts at "T12" ([App.tsx:84](../../frontend/src/App.tsx)). Today a forgotten label only
+  mislabels a bill; with shared checks it puts the order on another party's open check.
+  PR2 or PR4 should clear or confirm the table after each order.
 - Rollback: the code can be reverted while checks hold one order each. After shared checks
   exist, payments point at check ids that other orders depend on, so rollback means a
   forward fix, not a downgrade.
@@ -215,12 +247,13 @@ New table `checks`:
 | PR | Scope | Size (with tests) | Needed for the demo |
 |---|---|---|---|
 | PR0 | This ADR | ~245 | Yes: approve by Wed 25 Nov |
-| PR1 | `checks` table, migration 0020 and backfill; every order gets its own closed check; no behaviour change | ~300 | Yes |
+| PR1 | `checks` table, migration 0021 and backfill; every order gets its own closed check; no behaviour change | ~300 | Yes |
 | PR2 | A table's orders share one check; bills, payments and discounts per check; close at zero | ~380 | Yes: merge by Fri 27 Nov |
 | PR3 | Contract fields for orders per bill and `expected_balance` / `bill_changed` | ~170 | No |
 | PR4 | Bills screen: table headings, lines per order, table receipt, stale-balance notice | ~260 | No |
 
-Migration 0020 is renumbered if another migration merges first (one Alembic head). PR #49
+Migration 0021 follows PR #50's 0020, and is renumbered if another migration merges first
+(one Alembic head). PR #49
 (guest ordering) does not depend on this plan.
 
 ## Team approval
@@ -229,7 +262,7 @@ Pending. Each reviewer records a decision here before PR1 merges.
 
 | Person | Decision | Date | Where |
 |---|---|---|---|
-| Ahmad Karnib | Chose one shared bill per table (2026-11-22); approved this design and the product answers (decision owner) | 2026-11-24 | Recorded in this PR |
+| Ahmad Karnib | Pending (decision owner; asked for one shared bill per table on 2026-11-22 and gave the product answers above) | | |
 | Sidra Smadi | Pending | | |
 | Sleiman Koumaira | Pending | | |
 | Theana Mansour | Pending | | |
