@@ -15,7 +15,9 @@ export function Root() {
     <>
       <ConnectionStatus guest={table !== null} />
       {table !== null ? (
-        <GuestMenu table={table} />
+        // A different table in the link starts afresh: no dishes or unconfirmed
+        // send carry over to it (SCRUM-55).
+        <GuestMenu key={table} table={table} />
       ) : (
         <Suspense fallback={<p className="app-loading" role="status" />}>
           <App />

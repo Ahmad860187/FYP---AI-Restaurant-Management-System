@@ -1,12 +1,21 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getDisconnectedAt, subscribeConnection } from '../connectivity'
+import { isGuestSendUnconfirmed, subscribeGuestSend } from '../domain/guestSend'
 import './ConnectionStatus.css'
 
-/** Guests reading the menu from a table code get guest wording (SCRUM-54). */
+/**
+ * Guests reading the menu from a table code get guest wording (SCRUM-54). While a
+ * guest's order is unconfirmed it may already be in the kitchen, so the banner never
+ * tells them to order through a waiter (SCRUM-55).
+ */
 export function ConnectionStatus({ guest = false }: { guest?: boolean }) {
   const { t, i18n } = useTranslation()
   const since = useSyncExternalStore(subscribeConnection, getDisconnectedAt)
+  const pending = useSyncExternalStore(
+    subscribeGuestSend,
+    isGuestSendUnconfirmed,
+  )
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     if (since === null) return
@@ -23,7 +32,15 @@ export function ConnectionStatus({ guest = false }: { guest?: boolean }) {
           seconds: new Intl.NumberFormat(i18n.resolvedLanguage).format(seconds),
         })}
       </span>
-      <p>{t(guest ? 'connection.guestLimit' : 'connection.limit')}</p>
+      <p>
+        {t(
+          !guest
+            ? 'connection.limit'
+            : pending
+              ? 'guest.offlinePending'
+              : 'connection.guestLimit',
+        )}
+      </p>
     </aside>
   )
 }

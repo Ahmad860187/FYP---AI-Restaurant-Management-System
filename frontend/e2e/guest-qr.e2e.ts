@@ -71,11 +71,17 @@ test('a guest reads the menu in Arabic from a table code on a slow phone', async
     ).toBeVisible()
   })
 
-  await test.step('no sign-in, staff tools or ordering', async () => {
+  await test.step('no sign-in or staff tools; only available dishes can be added', async () => {
     await expect(page.locator('input[type="password"]')).toHaveCount(0)
     await expect(page.getByRole('navigation')).toHaveCount(0)
-    await expect(page.getByRole('article').getByRole('button')).toHaveCount(0)
-    // The staff, kitchen and ordering code is never downloaded.
+    await expect(hummusCard.getByRole('button')).toHaveCount(1)
+    await expect(
+      page
+        .getByRole('article')
+        .filter({ has: page.getByRole('heading', { name: UNTRANSLATED }) })
+        .getByRole('button'),
+    ).toHaveCount(0)
+    // The staff, kitchen and waiter ordering code is never downloaded.
     expect(
       scripts.filter((url) =>
         /\/(App|StaffWorkspace|KitchenWorkspace)[.-]/.test(
