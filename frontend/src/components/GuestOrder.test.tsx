@@ -223,9 +223,10 @@ describe('guest ordering from the table QR menu (SCRUM-55)', () => {
     )
     // Still offline: nothing is sent, and the guest must not order it via a waiter.
     fireEvent.click(screen.getByRole('button', { name: 'Send order' }))
-    const warning = await screen.findByText(/It may already be in the kitchen/)
-    expect(warning).toHaveTextContent(
-      'please do not order it again with your server',
+    await vi.waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'It may already be in the kitchen, so please do not order it again with your server.',
+      ),
     )
     expect(screen.getByRole('alert')).not.toHaveTextContent(
       'To order now, ask your server.',
@@ -243,6 +244,117 @@ describe('guest ordering from the table QR menu (SCRUM-55)', () => {
       first[1].headers['Idempotency-Key'],
     )
     expect(keys).toBe(1)
+  })
+
+  it('freezes the order after a lost answer and sends exactly that order again', async () => {
+    let attempts = 0
+    fetchMock.mockImplementation(
+      async (_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method !== 'POST') return json(menu)
+        if (++attempts === 1) throw new TypeError('Connection lost')
+        return json(savedOrder, 200)
+      },
+    )
+    render(<Root />)
+    const order = await addHummus(2)
+    fireEvent.click(order.getByRole('button', { name: 'Review order' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send order' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'We could not confirm your order.',
+    )
+    // Both banners (in the review and on the page) say not to reorder via staff.
+    const banners = screen.getAllByRole('complementary', {
+      name: 'Connection status',
+    })
+    expect(banners).toHaveLength(2)
+    for (const banner of banners) {
+      expect(banner).toHaveTextContent('It may already be in the kitchen')
+      expect(banner).not.toHaveTextContent('To order, ask your server.')
+    }
+    // No "Continue editing": the order can only be sent again as it was.
+    expect(
+      screen.queryByRole('button', { name: 'Continue editing' }),
+    ).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Close order review' }))
+    expect(order.getByText(/editing is paused/)).toBeVisible()
+    const increase = order.getByRole('button', {
+      name: 'Increase Hummus & warm pita',
+    })
+    expect(increase).toBeDisabled()
+    expect(order.getByRole('button', { name: 'No tahini' })).toBeDisabled()
+    expect(order.getByRole('button', { name: 'Guest allergy' })).toBeDisabled()
+    expect(
+      order.getByRole('button', { name: 'Remove Hummus & warm pita' }),
+    ).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'Add Hummus & warm pita' }),
+    ).toBeDisabled()
+    fireEvent.click(increase)
+    expect(
+      order.getByLabelText('Hummus & warm pita quantity'),
+    ).toHaveTextContent('2')
+    const banner = screen.getByRole('complementary', {
+      name: 'Connection status',
+    })
+    expect(banner).toHaveTextContent('It may already be in the kitchen')
+    // Back online, the guest sends the same order again: same body, same key.
+    await act(async () => {
+      await connectionFetch('/api/test')
+    })
+    fireEvent.click(order.getByRole('button', { name: 'Send order again' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send order' }))
+    expect(
+      await screen.findByText('Order #42 sent to the kitchen'),
+    ).toBeInTheDocument()
+    const [first, second] = posts()
+    expect(second[1].body).toBe(first[1].body)
+    expect(second[1].headers['Idempotency-Key']).toBe(
+      first[1].headers['Idempotency-Key'],
+    )
+    expect(order.getByText('Tap + on a dish to add it here.')).toBeVisible()
+    expect(order.queryByText(/editing is paused/)).toBeNull()
+    expect(
+      screen.getByRole('button', { name: 'Add Hummus & warm pita' }),
+    ).toBeEnabled()
+  })
+
+  it('unfreezes the order when the server refuses the unconfirmed one', async () => {
+    let attempts = 0
+    fetchMock.mockImplementation(
+      async (_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method !== 'POST') return json(menu)
+        if (++attempts === 1) throw new TypeError('Connection lost')
+        return json(
+          { code: 'validation_error', message: 'Invalid.', details: [] },
+          422,
+        )
+      },
+    )
+    render(<Root />)
+    const order = await addHummus()
+    fireEvent.click(order.getByRole('button', { name: 'Review order' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send order' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'We could not confirm your order.',
+    )
+    await act(async () => {
+      await connectionFetch('/api/test')
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Send order' }))
+    // A refusal proves nothing was applied, so the guest may edit again.
+    await vi.waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'The restaurant could not accept this order.',
+      ),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Continue editing' }))
+    expect(order.queryByText(/editing is paused/)).toBeNull()
+    expect(
+      order.getByRole('button', { name: 'Increase Hummus & warm pita' }),
+    ).toBeEnabled()
+    expect(
+      screen.getByRole('button', { name: 'Add Hummus & warm pita' }),
+    ).toBeEnabled()
   })
 
   it('says an order cannot be sent offline, sends nothing and keeps the dishes', async () => {

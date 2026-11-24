@@ -1,5 +1,11 @@
 import { ThemePicker } from './ThemePicker'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { getMenu, takeEarlyMenu } from '../api/restaurant'
 import type { ApiMenu } from '../api/restaurant'
@@ -15,6 +21,7 @@ import {
   subtotalCents,
 } from '../domain/menu'
 import type { CartLine } from '../domain/menu'
+import { isGuestSendUnconfirmed, subscribeGuestSend } from '../domain/guestSend'
 import i18next from '../i18n'
 import { DishCard } from './DishCard'
 import { Icon } from './Icon'
@@ -43,6 +50,11 @@ export function GuestMenu({ table }: { table: string }) {
   const [query, setQuery] = useState('')
   const [lines, setLines] = useState<CartLine[]>([])
   const ordering = table !== ''
+  // An unconfirmed send freezes the draft until the server answers (SCRUM-55).
+  const frozen = useSyncExternalStore(
+    subscribeGuestSend,
+    isGuestSendUnconfirmed,
+  )
   useEffect(() => {
     const controller = new AbortController()
     const request = takeEarlyMenu() ?? getMenu(controller.signal)
@@ -155,7 +167,7 @@ export function GuestMenu({ table }: { table: string }) {
                     <button
                       className={'add-button' + (inOrder ? ' has-items' : '')}
                       aria-label={t('menu.add', { name: item.name })}
-                      disabled={!canAdd(lines, item)}
+                      disabled={frozen || !canAdd(lines, item)}
                       onClick={() =>
                         setLines((previous) => addItem(previous, item))
                       }

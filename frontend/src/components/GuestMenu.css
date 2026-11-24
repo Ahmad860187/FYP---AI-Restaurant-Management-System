@@ -55,6 +55,20 @@
 .guest-order .cart-lines {
   max-height: none;
 }
+.guest-lines {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.guest-paused {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--tone-fff5f1);
+  color: var(--tone-754032);
+  font-size: 13px;
+}
 .guest-order .primary-button {
   width: 100%;
   min-height: 46px;

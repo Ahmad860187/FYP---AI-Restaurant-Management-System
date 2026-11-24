@@ -21,6 +21,7 @@ export function ReviewDialog({
   onQueue,
   onClose,
   guest = false,
+  canEdit = true,
 }: {
   lines: CartLine[]
   service: 'Dine in' | 'Takeaway'
@@ -34,6 +35,8 @@ export function ReviewDialog({
   onClose: () => void
   /** A guest at the table (SCRUM-55): guest connection wording and "Send order". */
   guest?: boolean
+  /** False while an unconfirmed guest send freezes the order: no "Continue editing". */
+  canEdit?: boolean
 }) {
   const { t, i18n } = useTranslation()
   const language = i18n.resolvedLanguage ?? 'en'
@@ -147,9 +150,11 @@ export function ReviewDialog({
           {t('outbox.queue')}
         </button>
       )}
-      <button className="text-link" onClick={onClose} disabled={submitting}>
-        {t('review.continue')}
-      </button>
+      {canEdit && (
+        <button className="text-link" onClick={onClose} disabled={submitting}>
+          {t('review.continue')}
+        </button>
+      )}
     </dialog>
   )
 }

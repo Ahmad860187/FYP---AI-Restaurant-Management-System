@@ -292,6 +292,8 @@
     "sentNext": "Elle sera servie à la table {{table}}. Vous réglez à table, comme d’habitude.",
     "offline": "Votre commande n’a pas été envoyée : pas de connexion. Vos plats restent ici ; renvoyez-la une fois la connexion revenue. Pour commander maintenant, demandez à votre serveur.",
     "offlinePending": "Nous n’avons pas encore pu confirmer votre commande et il n’y a pas de connexion. Elle est peut-être déjà en cuisine : ne la recommandez pas auprès de votre serveur. Touchez Envoyer la commande une fois la connexion revenue : la cuisine ne la recevra pas deux fois.",
+    "editingPaused": "Votre dernier envoi n’est pas encore confirmé, la modification est donc suspendue : une commande modifiée pourrait arriver deux fois en cuisine. Touchez Renvoyer la commande ; elle ne sera prise en compte qu’une fois.",
+    "sendAgain": "Renvoyer la commande",
     "notConfirmed": "Impossible de confirmer votre commande. Touchez à nouveau Envoyer la commande : la cuisine ne la recevra pas deux fois.",
     "refused": "Le restaurant n’a pas pu accepter cette commande. Pour commander, demandez à votre serveur."
   },
