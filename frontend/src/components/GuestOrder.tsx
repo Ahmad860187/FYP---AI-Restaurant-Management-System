@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { ApiFailure, postOrder } from '../api/restaurant'
 import type { ApiOrder } from '../api/restaurant'
 import { ConnectionRequired } from '../connectivity'
+import { isRefusal } from '../domain/attempts'
 import {
   commitAllergyDrafts,
   formatCents,
@@ -52,14 +53,27 @@ export function GuestOrder({
   const [errors, setErrors] = useState<string[]>([])
   const [confirmed, setConfirmed] = useState<ApiOrder | null>(null)
   const [allergyBlocked, setAllergyBlocked] = useState(0)
-  const attempt = useRef<{ body: string; key: string } | null>(null)
+  // `unconfirmed`: this body was sent with this key and no answer came back.
+  const attempt = useRef<{
+    body: string
+    key: string
+    unconfirmed: boolean
+  } | null>(null)
   const confirmation = useRef<HTMLDivElement>(null)
+  const notice = useRef<HTMLDivElement>(null)
   const quantity = lines.reduce((total, line) => total + line.quantity, 0)
   const allergyStuck = hasStuckAllergyDrafts(lines)
   if (!allergyStuck && allergyBlocked !== 0) setAllergyBlocked(0)
+  // A refused dish emptied the draft: nothing is left to send, so close the review
+  // and keep its explanation on the page.
+  const emptied = !sending && lines.length === 0 && errors.length > 0
+  if (reviewing && emptied) setReviewing(false)
   useEffect(() => {
     if (confirmed) confirmation.current?.focus()
   }, [confirmed])
+  useEffect(() => {
+    if (!reviewing && emptied) notice.current?.focus()
+  }, [reviewing, emptied])
 
   function review() {
     // A typed allergy is added before review, never dropped (SCRUM-39).
@@ -76,7 +90,7 @@ export function GuestOrder({
     setReviewing(true)
   }
 
-  function explain(error: unknown): string[] {
+  function explain(error: unknown, unconfirmed: boolean): string[] {
     if (error instanceof ApiFailure && UNAVAILABLE_CODES.includes(error.code)) {
       return [
         t('order.partlyUnavailable'),
@@ -90,7 +104,9 @@ export function GuestOrder({
       ]
     }
     if (error instanceof ConnectionRequired && error.reason === 'required') {
-      return [t('guest.offline')]
+      // An earlier send of this order got no answer and may be in the kitchen, so
+      // the guest must not reorder it through a waiter.
+      return [t(unconfirmed ? 'guest.offlinePending' : 'guest.offline')]
     }
     if (
       error instanceof ApiFailure &&
@@ -108,21 +124,28 @@ export function GuestOrder({
     const body = orderBody(lines, 'Dine in', table)
     const serialized = JSON.stringify(body)
     // The same order keeps its key, so a retry after a lost answer is applied once.
-    const key =
+    const current =
       attempt.current?.body === serialized
-        ? attempt.current.key
-        : crypto.randomUUID()
-    attempt.current = { body: serialized, key }
+        ? attempt.current
+        : { body: serialized, key: crypto.randomUUID(), unconfirmed: false }
+    attempt.current = current
     setSending(true)
     setErrors([])
     try {
-      const saved = await postOrder(body, key)
+      const saved = await postOrder(body, current.key)
       attempt.current = null
       setLines([])
       setReviewing(false)
       setConfirmed(saved)
     } catch (error) {
-      setErrors(explain(error))
+      setErrors(explain(error, current.unconfirmed))
+      // A refusal proves this key was never applied; any other failure after
+      // sending leaves the outcome unknown.
+      if (isRefusal(error)) current.unconfirmed = false
+      else if (!(
+        error instanceof ConnectionRequired && error.reason === 'required'
+      ))
+        current.unconfirmed = true
       if (error instanceof ApiFailure && UNAVAILABLE_CODES.includes(error.code))
         onMenuStale()
     } finally {
@@ -163,6 +186,15 @@ export function GuestOrder({
           <button onClick={() => setConfirmed(null)}>
             {t('order.dismiss')}
           </button>
+        </div>
+      )}
+      {!reviewing && emptied && (
+        <div ref={notice} tabIndex={-1} className="submit-error" role="alert">
+          <ul>
+            {errors.map((message, index) => (
+              <li key={`${index}-${message}`}>{message}</li>
+            ))}
+          </ul>
         </div>
       )}
       {lines.length === 0 ? (

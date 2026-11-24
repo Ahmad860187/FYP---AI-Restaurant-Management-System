@@ -205,6 +205,46 @@ describe('guest ordering from the table QR menu (SCRUM-55)', () => {
     expect(keys).toBe(1)
   })
 
+  it('after a lost answer, an offline tap warns against reordering and the retry keeps the key', async () => {
+    let attempts = 0
+    fetchMock.mockImplementation(
+      async (_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method !== 'POST') return json(menu)
+        if (++attempts === 1) throw new TypeError('Connection lost')
+        return json(savedOrder, 200)
+      },
+    )
+    render(<Root />)
+    const order = await addHummus()
+    fireEvent.click(order.getByRole('button', { name: 'Review order' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Send order' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'We could not confirm your order.',
+    )
+    // Still offline: nothing is sent, and the guest must not order it via a waiter.
+    fireEvent.click(screen.getByRole('button', { name: 'Send order' }))
+    const warning = await screen.findByText(/It may already be in the kitchen/)
+    expect(warning).toHaveTextContent(
+      'please do not order it again with your server',
+    )
+    expect(screen.getByRole('alert')).not.toHaveTextContent(
+      'To order now, ask your server.',
+    )
+    expect(posts()).toHaveLength(1)
+    await act(async () => {
+      await connectionFetch('/api/test')
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Send order' }))
+    expect(
+      await screen.findByText('Order #42 sent to the kitchen'),
+    ).toBeInTheDocument()
+    const [first, second] = posts()
+    expect(second[1].headers['Idempotency-Key']).toBe(
+      first[1].headers['Idempotency-Key'],
+    )
+    expect(keys).toBe(1)
+  })
+
   it('says an order cannot be sent offline, sends nothing and keeps the dishes', async () => {
     render(<Root />)
     const order = await addHummus()
@@ -281,6 +321,29 @@ describe('guest ordering from the table QR menu (SCRUM-55)', () => {
     await vi.waitFor(() =>
       expect(order.getByText('Tap + on a dish to add it here.')).toBeVisible(),
     )
+    // Nothing is left to send: the review closes and the reason stays in view.
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(order.getByRole('alert')).toHaveTextContent(
+      'Hummus & warm pita is no longer available.',
+    )
+  })
+
+  it('starts afresh when the link changes to another table', async () => {
+    render(<Root />)
+    const order = await addHummus(2)
+    expect(
+      order.getByLabelText('Hummus & warm pita quantity'),
+    ).toHaveTextContent('2')
+    await act(async () => {
+      window.location.hash = '/table/T8'
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    expect(await screen.findByText('Table T8')).toBeInTheDocument()
+    const fresh = within(
+      await screen.findByRole('region', { name: /Your order/ }),
+    )
+    expect(fresh.getByText('Tap + on a dish to add it here.')).toBeVisible()
+    expect(screen.queryByRole('button', { name: /View order/ })).toBeNull()
   })
 
   it('orders in Arabic, right to left, with dish names in Arabic', async () => {
@@ -303,6 +366,42 @@ describe('guest ordering from the table QR menu (SCRUM-55)', () => {
       { menu_item_id: hummusId, quantity: 1 },
     ])
   })
+
+  it.each([
+    [2, 'صنفان'],
+    [3, '3 أصناف'],
+    [11, '11 صنفاً'],
+  ])(
+    'confirms %i portions in Arabic with the item count only',
+    async (portions, count) => {
+      fetchMock.mockImplementation(
+        async (_input: RequestInfo | URL, init?: RequestInit) =>
+          init?.method === 'POST'
+            ? json(
+                {
+                  ...savedOrder,
+                  lines: [{ ...savedOrder.lines[0], quantity: portions }],
+                },
+                201,
+              )
+            : json(menu),
+      )
+      await i18next.changeLanguage('ar')
+      render(<Root />)
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'أضف حمص مع خبز دافئ' }),
+      )
+      const order = within(await screen.findByRole('region', { name: /طلبك/ }))
+      fireEvent.click(order.getByRole('button', { name: 'مراجعة الطلب' }))
+      fireEvent.click(screen.getByRole('button', { name: 'أرسل الطلب' }))
+      const confirmation = (
+        await screen.findByText('تم إرسال الطلب #42 إلى المطبخ')
+      ).closest('[role="status"]')
+      expect(confirmation).toHaveTextContent(count)
+      expect(confirmation).not.toHaveTextContent('قاعدة')
+      expect(confirmation).not.toHaveTextContent('أسطر')
+    },
+  )
 
   it('offers no ordering when the link names no table', async () => {
     window.location.hash = '/table/'

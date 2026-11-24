@@ -71,6 +71,13 @@ describe('guest table menu (SCRUM-54)', () => {
     expect(tableFromRoute('/table/%E0%A4%A')).toBe('%E0%A4%A')
     expect(tableFromRoute('/table/' + 'x'.repeat(40))).toHaveLength(20)
     expect(tableFromRoute('/table/')).toBe('')
+    // Invisible and bidi characters never reach the order (as for allergy labels).
+    expect(tableFromRoute('/table/T%E2%80%8F7%E2%80%8B')).toBe('T7')
+    expect(tableFromRoute('/table/%E2%80%8B%E2%80%8E')).toBe('')
+    // Counted in characters, as the server does: an emoji is one.
+    expect(
+      Array.from(tableFromRoute('/table/' + '😀'.repeat(25))!),
+    ).toHaveLength(20)
     expect(tableFromRoute('/menu')).toBeNull()
     expect(tableFromRoute('/table/T7/extra')).toBeNull()
   })

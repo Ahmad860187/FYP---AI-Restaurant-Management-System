@@ -289,6 +289,7 @@
     "sent": "Order #{{number}} sent to the kitchen",
     "sentNext": "It will be served at table {{table}}. You pay at the table, as usual.",
     "offline": "Your order was not sent: there is no connection. Your dishes are kept here, so send it again once you are back online. To order now, ask your server.",
+    "offlinePending": "We could not confirm your order yet, and there is no connection now. It may already be in the kitchen, so please do not order it again with your server. Tap Send order once you are back online: the kitchen will not get it twice.",
     "notConfirmed": "We could not confirm your order. Tap Send order again: the kitchen will not get it twice.",
     "refused": "The restaurant could not accept this order. To order, ask your server."
   },
