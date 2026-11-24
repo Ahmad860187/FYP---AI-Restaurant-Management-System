@@ -23,9 +23,12 @@ UnavailableReason = Literal[
     "refused",
     "service_error",
 ]
-NotSupportedReason = Literal[
+# Reasons the model may give for not answering (the not_supported tool's enum).
+ModelNotSupportedReason = Literal[
     "not_in_catalog", "personal_data", "other_restaurant", "change_request"
 ]
+# Plus not_understood: the server rejected the metric or arguments the model chose.
+NotSupportedReason = Literal[ModelNotSupportedReason, "not_understood"]
 
 
 class AskRequest(RequestModel):
@@ -42,7 +45,15 @@ class AskAnswer(BaseModel):
     worded_by: Literal["model", "server"] = Field(
         description="`server` when fixed sentences were used instead of the model's wording."
     )
-    language: Language
+    language: Language = Field(
+        description="Language of `text`. Fixed sentences exist in English and Arabic only, so "
+        "a French question answered with fixed sentences gets `en`."
+    )
+    basis: str | None = Field(
+        None,
+        description="On every answered response, whoever worded `text`: the server's sentence "
+        "stating the branch, period and filters the answer covers. Show it with the answer.",
+    )
     unavailable_reason: UnavailableReason | None = None
     not_supported_reason: NotSupportedReason | None = None
     result: MetricResult | None = Field(

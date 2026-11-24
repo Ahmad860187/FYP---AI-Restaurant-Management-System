@@ -616,13 +616,19 @@ export interface components {
             worded_by: "model" | "server";
             /**
              * Language
+             * @description Language of `text`. Fixed sentences exist in English and Arabic only, so a French question answered with fixed sentences gets `en`.
              * @enum {string}
              */
             language: "en" | "ar" | "fr";
+            /**
+             * Basis
+             * @description On every answered response, whoever worded `text`: the server's sentence stating the branch, period and filters the answer covers. Show it with the answer.
+             */
+            basis?: string | null;
             /** Unavailable Reason */
             unavailable_reason?: ("disabled" | "daily_limit" | "budget" | "timeout" | "no_connection" | "rate_limited" | "refused" | "service_error") | null;
             /** Not Supported Reason */
-            not_supported_reason?: ("not_in_catalog" | "personal_data" | "other_restaurant" | "change_request") | null;
+            not_supported_reason?: ("not_in_catalog" | "personal_data" | "other_restaurant" | "change_request" | "not_understood") | null;
             /** @description The metric behind the answer: interpretation, rows and evidence. */
             result?: components["schemas"]["MetricResult"] | null;
         };

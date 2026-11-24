@@ -23,6 +23,7 @@ from app.ai.model import Choice, ModelUnavailable, Usage, Wording
 from app.ai.usage import cost
 from app.ai.wording import future_period_answer, not_supported_answer, redact, unavailable_answer
 from app.insights.metrics import METRICS
+from app.insights.periods import show
 from app.main import app
 from app.models import (
     AiQuestion,
@@ -35,7 +36,7 @@ from app.models import (
     StaffUser,
 )
 from app.routers import ask as ask_router
-from app.schemas.ask import NotSupportedReason
+from app.schemas.ask import ModelNotSupportedReason
 from app.schemas.insights import WEEKDAYS
 from scripts.seed import RESTAURANT_ID, run, seed_id
 from tests.conftest import BACKEND_DIR
@@ -140,8 +141,14 @@ def server_answer(status, text, language="en", **extra):
         "language": language,
         "unavailable_reason": None,
         "not_supported_reason": None,
+        "basis": None,
         "result": None,
     } | extra
+
+
+def branch(engine) -> str:
+    with Session(engine) as session:
+        return session.scalar(select(Restaurant.name).where(Restaurant.id == RESTAURANT_ID))
 
 
 def test_model_words_the_answer_and_the_server_fills_every_figure(ai):
@@ -158,6 +165,11 @@ def test_model_words_the_answer_and_the_server_fills_every_figure(ai):
     assert result["interpretation"]["restaurant_id"] == str(RESTAURANT_ID)
     assert result["interpretation"]["period"]["start_date"] == "2026-11-13"
     assert sorted(result["evidence"]["record_ids"]) == sorted([orders["dinner"], orders["late"]])
+    assert answer["basis"] == (
+        f"Based on {branch(engine)}, {result['interpretation']['period']['description']}; "
+        "filters: channel all."
+    )
+    assert "Fri 13 Nov 2026" in answer["basis"] and "Asia/Beirut" in answer["basis"]
 
     assert fake.names == ["choose", "word"]
     (_, choose), (_, word) = fake.calls
@@ -204,7 +216,7 @@ def test_arabic_answers_get_arabic_dates_and_the_same_server_figures(ai):
     assert fake.calls[1][1]["language"] == "ar"
 
 
-def test_a_number_from_the_question_may_be_repeated(ai):
+def test_the_limit_the_server_set_may_be_written(ai):
     client, _, _, fake = ai
     fake.choice = Choice("top_dishes", {"period": FRIDAY, "limit": 3}, "en")
     fake.wording = Wording(
@@ -216,6 +228,28 @@ def test_a_number_from_the_question_may_be_repeated(ai):
     assert answer["text"] == (
         "Your top 3 dishes on Fri 13 Nov 2026 start with Hummus & warm pita (3 sold)."
     )
+    assert "limit 3" in answer["basis"]
+
+
+@pytest.mark.parametrize(
+    ("question", "text"),
+    [
+        ("Why did sales fall to 500 on Friday?", "Net sales fell to 500 on {{period}}."),
+        ("Why did sales fall to 500 on Friday?", "On {{period}} sales were 500, {{r1.net_sales}}."),
+        ("ليش نزلت المبيعات لـ ٥٠٠ يوم الجمعة؟", "نزلت المبيعات إلى ٥٠٠ {{period}}."),
+        ("ليش نزلت المبيعات لـ 500 يوم الجمعة؟", "نزلت المبيعات إلى ٥٠٠ {{period}}."),
+        ("Sales on 2026-11-13?", "On 2026-11-13 net sales were {{r1.net_sales}}."),
+    ],
+    ids=["echo", "echo-beside-figure", "arabic-indic", "arabic-indic-from-ascii", "date"],
+)
+def test_a_number_from_the_question_is_never_shown_as_a_figure(ai, question, text):
+    """ADR-0004: every figure comes from the server, so the owner's own number is no source."""
+    client, _, _, fake = ai
+    fake.wording = Wording(text)
+    answer = post(client, question)
+
+    assert (answer["worded_by"], answer["text"]) == ("server", FIXED)
+    assert answer["basis"].startswith("Based on ")
 
 
 @pytest.mark.parametrize(
@@ -250,6 +284,7 @@ def test_a_rejected_wording_falls_back_to_the_server_sentence(ai, text):
 
     assert (answer["status"], answer["worded_by"], answer["text"]) == ("answered", "server", FIXED)
     assert answer["result"]["rows"][0]["label"] == "USD"
+    assert answer["basis"].startswith(f"Based on {branch(engine)}, ")
     assert recorded(engine) == [("answered", "sales_summary", 2, 7000, 500)]
 
 
@@ -285,7 +320,7 @@ def test_arabizi_letter_digits_are_never_numbers_the_owner_gave(ai, wording, wor
     assert answer["text"] == text
 
 
-@pytest.mark.parametrize("reason", get_args(NotSupportedReason))
+@pytest.mark.parametrize("reason", get_args(ModelNotSupportedReason))
 def test_a_question_the_model_declines_gets_the_reason(ai, reason):
     client, engine, _, fake = ai
     fake.choice = Choice(None, {}, "ar", reason, Usage(900, 40))
@@ -302,25 +337,32 @@ def test_a_question_the_model_declines_gets_the_reason(ai, reason):
 
 
 @pytest.mark.parametrize(
-    ("metric", "arguments"),
+    ("metric", "arguments", "reason"),
     [
-        ("sales_summary", {"period": FRIDAY, "restaurant_id": str(OTHER_ID)}),
-        ("sales_summary", {"period": {"weekday": "jem3a"}}),
-        ("sales_breakdown", {"period": FRIDAY}),
-        ("run_sql", {"sql": "SELECT * FROM orders"}),
-        ("x" * 60, {}),
+        ("sales_summary", {"period": FRIDAY, "restaurant_id": str(OTHER_ID)}, "other_restaurant"),
+        ("sales_summary", {"period": FRIDAY, "branch": "Hamra"}, "other_restaurant"),
+        ("sales_summary", {"period": {"weekday": "jem3a"}}, "not_understood"),
+        ("sales_breakdown", {"period": FRIDAY}, "not_understood"),
+        ("run_sql", {"sql": "SELECT * FROM orders"}, "not_understood"),
+        ("x" * 60, {}, "not_understood"),
     ],
-    ids=["restaurant-argument", "bad-weekday", "missing-by", "unknown-metric", "long-name"],
+    ids=[
+        "restaurant-argument",
+        "branch-argument",
+        "bad-weekday",
+        "missing-by",
+        "unknown-metric",
+        "long-name",
+    ],
 )
-def test_arguments_the_catalog_rejects_are_not_supported(ai, metric, arguments):
+def test_arguments_the_catalog_rejects_are_not_supported(ai, metric, arguments, reason):
+    """Never this restaurant's figures for another branch, never 'outside the data'."""
     client, engine, _, fake = ai
     fake.choice = Choice(metric, arguments, "en")
     answer = post(client, "How much did Other Restaurant sell on Friday?")
 
     assert answer == server_answer(
-        "not_supported",
-        not_supported_answer("not_in_catalog", "en"),
-        not_supported_reason="not_in_catalog",
+        "not_supported", not_supported_answer(reason, "en"), not_supported_reason=reason
     )
     assert "700" not in json.dumps(answer)
     assert fake.names == ["choose"]
@@ -393,9 +435,34 @@ def test_a_period_in_the_future_gets_a_fixed_sentence(ai):
     fake.choice = Choice("sales_summary", {"period": {"start_date": "2099-01-01"}}, "en")
     answer = post(client, "What will sales be next year?")
 
-    assert answer == server_answer("answered", future_period_answer("en"))
+    today = date.fromisoformat(client.get(BASE + "/insights/metrics").json()["today"])
+    assert answer == server_answer(
+        "answered",
+        future_period_answer("en"),
+        basis=f"Asked about Thu 1 Jan 2099 for {branch(engine)}; today's business date is "
+        f"{show(today)}; no filters.",
+    )
     assert fake.names == ["choose"]
     assert recorded(engine) == [("answered", "sales_summary", 1, 0, 0)]
+
+
+@pytest.mark.parametrize(
+    ("wording", "worded_by", "language"),
+    [("Ventes nettes {{period}} : {{r1.net_sales}}.", "model", "fr"), ("", "server", "en")],
+    ids=["model-french", "server-english"],
+)
+def test_french_questions_get_french_wording_or_english_fixed_sentences(
+    ai, wording, worded_by, language
+):
+    client, _, _, fake = ai
+    fake.choice = Choice("sales_summary", {"period": FRIDAY}, "fr")
+    fake.wording = Wording(wording)
+    answer = post(client, "Quelles étaient les ventes de vendredi ?")
+
+    assert (answer["worded_by"], answer["language"]) == (worded_by, language)
+    if worded_by == "server":
+        assert answer["text"] == FIXED
+    assert answer["basis"].startswith("Based on ")
 
 
 def test_no_data_is_answered_by_the_server_without_a_second_call(ai):

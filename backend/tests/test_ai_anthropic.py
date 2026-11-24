@@ -26,7 +26,7 @@ from app.ai.anthropic_model import (
 from app.ai.config import AiSettings
 from app.ai.model import Choice, ModelUnavailable, ToolSpec, Usage, Wording
 from app.insights.metrics import METRICS, _parameters
-from app.schemas.ask import NotSupportedReason
+from app.schemas.ask import ModelNotSupportedReason
 
 KEY = "sk-ant-test-key-not-real-0000"
 CONTEXT = "Today's business date: 2026-11-16 (Monday). Timezone: Asia/Beirut. Currency: USD."
@@ -201,7 +201,7 @@ def test_metric_tools_keep_the_catalog_schema_minus_unsupported_keywords() -> No
     assert limit["type"] == "integer" and "maximum 20" in limit["description"]
     assert "limit" in top_dishes["required"]
     reasons = tools["not_supported"]["input_schema"]["properties"]["reason"]["enum"]
-    assert reasons == list(get_args(NotSupportedReason))
+    assert reasons == list(get_args(ModelNotSupportedReason))
 
 
 def test_the_catalog_stays_within_strict_tool_limits() -> None:

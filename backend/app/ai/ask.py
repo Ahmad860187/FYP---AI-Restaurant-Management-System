@@ -29,14 +29,17 @@ from app.ai import usage
 from app.ai.config import MAX_CONCURRENT_QUESTIONS, TIMEOUT_SECONDS, AiSettings, load_settings
 from app.ai.model import LanguageModel, ModelUnavailable, ToolSpec, Usage
 from app.ai.wording import (
+    basis,
     check,
     fill,
     fixed_answer,
+    future_basis,
     future_period_answer,
     guess_language,
     model_view,
     not_supported_answer,
     redact,
+    server_numbers,
     unavailable_answer,
 )
 from app.errors import ApiError
@@ -46,6 +49,15 @@ from app.schemas.ask import AskAnswer, Language, NotSupportedReason, Unavailable
 from app.schemas.insights import WEEKDAYS, MetricCatalog, MetricResult
 
 logger = logging.getLogger(__name__)
+
+# Argument names that would point at another restaurant; the catalog has none of them.
+_OTHER_RESTAURANT_ARGUMENTS = {
+    "restaurant",
+    "restaurant_id",
+    "restaurant_name",
+    "branch",
+    "branch_id",
+}
 
 # Builds the model from ready settings; called only once the question has a slot.
 ModelFactory = Callable[[AiSettings], LanguageModel]
@@ -107,7 +119,7 @@ def _answer(
     redacted = redact(question)
     catalog = metrics.catalog(session, restaurant_id)
     tools = [ToolSpec(spec.name, spec.description, spec.parameters) for spec in catalog.metrics]
-    context = _context(session, restaurant_id, catalog)
+    branch, context = _context(session, restaurant_id, catalog)
     session.commit()  # ends the read: no transaction stays open during a model call
     deadline = monotonic() + TIMEOUT_SECONDS
 
@@ -123,20 +135,34 @@ def _answer(
     language = choice.language
     if choice.metric is None:
         return _not_supported(choice.not_supported or "not_in_catalog", language)
+    if _OTHER_RESTAURANT_ARGUMENTS & set(choice.arguments):
+        return _not_supported("other_restaurant", language)
     try:
         query = metrics.parse_query(choice.metric, choice.arguments)
     except (ApiError, ValidationError) as error:
         # The type only: a validation message may echo what the model wrote.
         logger.info("AI choice rejected by the catalog: %s", type(error).__name__)
-        return _not_supported("not_in_catalog", language)
+        return _not_supported("not_understood", language)
     tally.metric = query.metric
     try:
         result = metrics.run(session, restaurant_id, query)
     except ApiError as error:
         if error.code != "period_in_future":
             raise
-        text = future_period_answer(language)
-        return AskAnswer(status="answered", text=text, worded_by="server", language=language)
+        start = query.period.start_date
+        end = query.period.end_date or start
+        filters = {
+            name: str(value)
+            for name, value in query.model_dump(mode="json", exclude_none=True).items()
+            if name not in ("metric", "period")
+        }
+        return AskAnswer(
+            status="answered",
+            text=future_period_answer(language),
+            worded_by="server",
+            language=_server_language(language),
+            basis=future_basis(branch, start, end, catalog.today, filters, language),
+        )
     session.commit()  # ends the read before the second call
     fixed = _answered(result, fixed_answer(result, language), "server", language)
     remaining = deadline - monotonic()
@@ -157,29 +183,41 @@ def _answer(
         tally.used += error.usage
         return fixed
     tally.used += wording.usage
-    if not check(wording.text, redacted, view.placeholders):
+    if not check(wording.text, view.placeholders, server_numbers(result)):
         logger.info("AI wording rejected; the server's fixed sentence is shown instead.")
         return fixed
     return _answered(result, fill(wording.text, view.placeholders), "model", language)
 
 
-def _context(session: Session, restaurant_id: UUID, catalog: MetricCatalog) -> str:
-    """Today's business date, timezone and currency: never the restaurant's name or id."""
-    currency = session.scalar(
-        select(Restaurant.menu_currency).where(Restaurant.id == restaurant_id)
-    )
+def _context(session: Session, restaurant_id: UUID, catalog: MetricCatalog) -> tuple[str, str]:
+    """The branch name (for the screen only) and the model's context line: today's business
+    date, timezone and currency, never the restaurant's name or id.
+    """
+    branch, currency = session.execute(
+        select(Restaurant.name, Restaurant.menu_currency).where(Restaurant.id == restaurant_id)
+    ).one()
     today, weekday = catalog.today, WEEKDAYS[catalog.today.weekday()].title()
-    return (
+    return branch, (
         f"Today's business date: {today.isoformat()} ({weekday}). "
         f"Timezone: {catalog.timezone}. Currency: {currency}."
     )
+
+
+def _server_language(language: Language) -> Language:
+    """Fixed sentences exist in English and Arabic; French questions get English ones."""
+    return "ar" if language == "ar" else "en"
 
 
 def _answered(
     result: MetricResult, text: str, worded_by: Literal["model", "server"], language: Language
 ) -> AskAnswer:
     return AskAnswer(
-        status="answered", text=text, worded_by=worded_by, language=language, result=result
+        status="answered",
+        text=text,
+        worded_by=worded_by,
+        language=language if worded_by == "model" else _server_language(language),
+        basis=basis(result, language),
+        result=result,
     )
 
 
@@ -188,7 +226,7 @@ def _not_supported(reason: NotSupportedReason, language: Language) -> AskAnswer:
         status="not_supported",
         text=not_supported_answer(reason, language),
         worded_by="server",
-        language=language,
+        language=_server_language(language),
         not_supported_reason=reason,
     )
 
@@ -198,6 +236,6 @@ def _unavailable(reason: UnavailableReason, language: Language) -> AskAnswer:
         status="unavailable",
         text=unavailable_answer(reason, language),
         worded_by="server",
-        language=language,
+        language=_server_language(language),
         unavailable_reason=reason,
     )

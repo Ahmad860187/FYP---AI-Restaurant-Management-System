@@ -14,14 +14,17 @@ import pytest
 from app.ai import wording
 from app.ai.wording import (
     MAX_ANSWER_LENGTH,
+    basis,
     check,
     fill,
     fixed_answer,
+    future_basis,
     future_period_answer,
     guess_language,
     model_view,
     not_supported_answer,
     redact,
+    server_numbers,
     unavailable_answer,
 )
 from app.insights.periods import show
@@ -320,51 +323,47 @@ KNOWN = {"period": "Fri 13 Nov 2026", "r1.label": "USD", "r1.net_sales": "22.25 
 
 def test_check_accepts_text_whose_figures_are_all_placeholders():
     text = "On {{period}} net sales were {{r1.net_sales}} in {{ r1.label }}."
-    assert check(text, "what were sales on friday?", KNOWN)
-    assert check("كانت المبيعات {{r1.net_sales}} يوم {{period}}.", "مبيعات الجمعة", KNOWN)
+    assert check(text, KNOWN)
+    assert check("كانت المبيعات {{r1.net_sales}} يوم {{period}}.", KNOWN)
 
 
-def test_check_accepts_numbers_echoed_from_the_question():
-    assert check("Your top 3 dishes start with {{r1.label}}.", "top 3 dishes", KNOWN)
-    assert check("Sales in 2026: {{r1.net_sales}}.", "sales in 2026", KNOWN)
-    assert check("أفضل ٣ أطباق: {{r1.label}}", "top 3 dishes", KNOWN)
-    assert check("Top 3 dishes: {{r1.label}}", "أفضل ٣ أطباق", KNOWN)
-    # Whole dates, times and decimals may be repeated as written.
-    assert check("On 2026-11-13 you sold {{r1.net_sales}}.", "sales on 2026-11-13?", KNOWN)
-    assert check("Between 12:00 and 14:00: {{r1.net_sales}}", "between 12:00 and 14:00", KNOWN)
-    # A number standing on its own in an Arabizi question.
-    assert check("Top 3: {{r1.label}}", "a7san 3 atbe2 jem3a", KNOWN)
+def test_check_accepts_numbers_the_server_set():
+    """The top-dishes limit is the server's filter value, so 'top 5' may be written."""
+    allowed = server_numbers(top())
+    assert allowed == {"5"}
+    assert check("Your top 5 dishes start with {{r1.label}}.", KNOWN, allowed)
+    assert check("أفضل ٥ أطباق: {{r1.label}}", KNOWN, allowed)
+    assert not check("Your top 3 dishes start with {{r1.label}}.", KNOWN, allowed)
+    assert server_numbers(summary()) == set()
 
 
 @pytest.mark.parametrize(
-    ("text", "question"),
+    "text",
     [
-        ("Net sales were 22.25 USD.", "what were sales on friday?"),
-        ("Net sales were {{r1.net_sales}}, about 20 more than usual.", "sales on friday?"),
-        ("كانت المبيعات ٢٢ دولارًا.", "what were sales on friday?"),
-        ("كانت المبيعات ۲۲ دولارًا.", "what were sales on friday?"),
-        ("Sales were {{r1.net_sales}} from 4 orders.", "what were sales on friday?"),
-        ("Up ½ on {{period}}.", "what were sales on friday?"),
-        # Part of a date, time or decimal in the question is not a number the owner gave.
-        ("On {{period}} you had 13 orders worth {{r1.net_sales}}.", "Sales on 2026-11-13?"),
-        ("Net sales were 12.13 USD.", "Compare 2026-11-12 with 2026-11-13"),
-        ("Net sales were ١٢٫١٣ USD.", "Compare 2026-11-12 with 2026-11-13"),
-        ("You had 14 orders, {{r1.net_sales}}.", "sales between 12:00 and 14:00 on friday"),
-        ("You had 11 orders.", "sales on 13/11/2026"),
-        # Digits inside Arabizi words ("ba3na", "7elo") or "10am" are letters, not numbers.
-        ("بعنا 3 طلبات بقيمة {{r1.net_sales}}", "2addeh ba3na jem3a?"),
-        ("Sales were {{r1.net_sales}} from 7 orders.", "shu 7elo el mabi3at jem3a?"),
-        ("1 order {{r1.net_sales}}", "sales 10am to 2pm"),
-        ("Your top 0 dishes: {{r1.label}}", "top10 dishes"),
+        # Echoes of a figure the owner typed ("why did sales fall to 500?").
+        "Sales were 500.",
+        "Net sales on {{period}} were 500 USD.",
+        "Net sales fell to 500, at {{r1.net_sales}}.",
+        "كانت المبيعات ٥٠٠ دولار يوم {{period}}.",
+        "كانت المبيعات ۵۰۰ دولار.",
+        "Sales in 2026: {{r1.net_sales}}.",
+        "On 2026-11-13 you sold {{r1.net_sales}}.",
+        "Between 12:00 and 14:00: {{r1.net_sales}}",
+        "Top 3: {{r1.label}}",
+        # Numbers the model made up.
+        "Net sales were 22.25 USD.",
+        "Net sales were {{r1.net_sales}}, about 20 more than usual.",
+        "كانت المبيعات ٢٢ دولارًا.",
+        "Sales were {{r1.net_sales}} from 4 orders.",
+        "Up ½ on {{period}}.",
+        "Net sales were ١٢٫١٣ USD.",
+        "The guest 03123456 ordered twice.",
+        "The guest 03/123456 ordered twice.",
     ],
 )
-def test_check_rejects_numbers_the_server_did_not_give(text, question):
-    assert not check(text, question, KNOWN)
-
-
-@pytest.mark.parametrize("phone", ["03123456", "03/123456"])
-def test_check_rejects_a_phone_number_even_if_the_owner_typed_it(phone):
-    assert not check(f"The guest {phone} ordered twice.", f"orders by {phone}?", KNOWN)
+def test_check_rejects_every_number_the_server_did_not_set(text):
+    assert not check(text, KNOWN)
+    assert not check(text, KNOWN, server_numbers(summary()))
 
 
 JOINED = KNOWN | {"r1.orders": "2", "r2.orders": "1"}
@@ -392,15 +391,20 @@ JOINED = KNOWN | {"r1.orders": "2", "r2.orders": "1"}
     ],
 )
 def test_check_rejects_a_placeholder_joined_to_a_figure_or_sign(text, question):
-    """Filled in, these would show '22', '2.2', '25' or '-22.25 USD': numbers never given."""
-    assert not check(text, question, JOINED)
+    """Filled in, these would show '22', '2.2', '25' or '-22.25 USD': numbers never given.
+
+    The digits written next to a placeholder are allowed on their own here, so only the
+    joining is rejected.
+    """
+    allowed = {char for char in question if char.isdigit()} | {"1", "5", "٥"}
+    assert not check(text, JOINED, allowed)
 
 
 @pytest.mark.parametrize("hidden", ["​", "⁠", "­", "‍", "‏", "‮", "﻿"])
 def test_check_rejects_invisible_format_characters(hidden):
     """Zero-width spaces and joiners hide what separates figures; direction marks reorder."""
-    assert not check(f"{{{{r1.orders}}}}{hidden}{{{{r2.orders}}}}", "sales", JOINED)
-    assert not check(f"Net sales{hidden} were {{{{r1.net_sales}}}}.", "sales", JOINED)
+    assert not check(f"{{{{r1.orders}}}}{hidden}{{{{r2.orders}}}}", JOINED)
+    assert not check(f"Net sales{hidden} were {{{{r1.net_sales}}}}.", JOINED)
 
 
 @pytest.mark.parametrize(
@@ -414,7 +418,7 @@ def test_check_rejects_invisible_format_characters(hidden):
     ],
 )
 def test_check_accepts_placeholders_separated_by_words_or_punctuation(text):
-    assert check(text, "sales", JOINED | {"r2.label": "LBP"})
+    assert check(text, JOINED | {"r2.label": "LBP"})
 
 
 @pytest.mark.parametrize(
@@ -431,11 +435,11 @@ def test_check_accepts_placeholders_separated_by_words_or_punctuation(text):
     ],
 )
 def test_check_rejects_unknown_placeholders_stray_braces_empty_and_long_text(text):
-    assert not check(text, "sales", KNOWN)
+    assert not check(text, KNOWN)
 
 
 def test_check_accepts_text_at_the_length_limit():
-    assert check("x" * MAX_ANSWER_LENGTH, "sales", KNOWN)
+    assert check("x" * MAX_ANSWER_LENGTH, KNOWN)
 
 
 def test_fill_replaces_placeholders_once():
@@ -529,7 +533,7 @@ def test_model_view_of_an_empty_result_has_only_the_period():
 def test_filled_model_wording_shows_server_figures():
     facts, values = model_view(summary())
     text = "On {{period}} you had {{r1.orders}} orders and net sales of {{r1.net_sales}}."
-    assert check(text, "how were sales on friday?", values)
+    assert check(text, values)
     assert fill(text, values) == "On Fri 13 Nov 2026 you had 2 orders and net sales of 22.25 USD."
 
 
@@ -698,3 +702,38 @@ def test_wording_module_needs_no_database_or_model_sdk():
         [sys.executable, "-c", code], cwd=backend, capture_output=True, text=True, check=True
     )
     assert run.stdout.strip() == "[]"
+
+
+# What every answer covers (SCRUM-65 AC1 and AC2)
+
+
+def test_basis_states_branch_period_filters_and_defaults():
+    english = basis(top(), "en")
+    assert english == (
+        f"Based on {RESTAURANT_NAME}, the dates asked for = Fri 13 Nov 2026 (secret description); "
+        "filters: channel all, limit 5, ranked_by quantity_sold. "
+        "No period was given, so the last 7 days were used."
+    )
+    assert basis(top(), "fr") == english
+    arabic = basis(summary(), "ar")
+    assert arabic.startswith(f"الفرع: {RESTAURANT_NAME}؛ الفترة: يوم الجمعة 2026-11-13")
+    assert "Asia/Beirut" in arabic and "المرشحات: channel all" in arabic
+    assert arabic.endswith("آخر 7 أيام عمل كاملة.")
+
+
+def test_basis_without_filters_or_defaults():
+    res = result("sold_out_time", [], {})
+    res.interpretation.defaults_applied.clear()
+    assert basis(res, "en").endswith("; no filters.")
+    assert basis(res, "ar").endswith("؛ بدون مرشحات.")
+
+
+def test_future_basis_names_the_dates_asked_and_today():
+    start, today = date(2099, 1, 1), date(2026, 11, 24)
+    assert future_basis("Branch", start, start, today, {"channel": "dine_in"}, "en") == (
+        "Asked about Thu 1 Jan 2099 for Branch; today's business date is Tue 24 Nov 2026; "
+        "filters: channel dine_in."
+    )
+    arabic = future_basis("Branch", start, start + timedelta(days=2), today, {}, "ar")
+    assert arabic.startswith("الفرع: Branch؛ الفترة المطلوبة: الخميس 2099-01-01 - السبت 2099-01-03")
+    assert arabic.endswith("بدون مرشحات.")

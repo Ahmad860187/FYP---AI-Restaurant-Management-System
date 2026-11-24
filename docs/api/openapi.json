@@ -3056,7 +3056,20 @@
               "ar",
               "fr"
             ],
-            "title": "Language"
+            "title": "Language",
+            "description": "Language of `text`. Fixed sentences exist in English and Arabic only, so a French question answered with fixed sentences gets `en`."
+          },
+          "basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Basis",
+            "description": "On every answered response, whoever worded `text`: the server's sentence stating the branch, period and filters the answer covers. Show it with the answer."
           },
           "unavailable_reason": {
             "anyOf": [
@@ -3087,7 +3100,8 @@
                   "not_in_catalog",
                   "personal_data",
                   "other_restaurant",
-                  "change_request"
+                  "change_request",
+                  "not_understood"
                 ]
               },
               {

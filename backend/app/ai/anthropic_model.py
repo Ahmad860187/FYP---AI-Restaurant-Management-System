@@ -28,14 +28,14 @@ from app.ai.config import (
     AiSettings,
 )
 from app.ai.model import Choice, ModelUnavailable, ToolSpec, Usage, Wording
-from app.schemas.ask import Language, NotSupportedReason, UnavailableReason
+from app.schemas.ask import Language, ModelNotSupportedReason, UnavailableReason
 
 logger = logging.getLogger(__name__)
 
 NOT_SUPPORTED_TOOL = "not_supported"
 WRITE_ANSWER_TOOL = "write_answer"
 LANGUAGES: tuple[str, ...] = get_args(Language)
-NOT_SUPPORTED_REASONS: tuple[str, ...] = get_args(NotSupportedReason)
+NOT_SUPPORTED_REASONS: tuple[str, ...] = get_args(ModelNotSupportedReason)
 LANGUAGE_NAMES = {"en": "English", "ar": "Arabic", "fr": "French"}
 # Keywords strict tool use accepts. Others are dropped; limits and defaults stay readable in
 # the description, and the server validates the arguments again with ``parse_query``.

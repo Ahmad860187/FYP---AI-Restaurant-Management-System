@@ -228,7 +228,15 @@ def _joined(marked: str) -> bool:
     return any(_is_sign(part.rstrip()[-1:]) for part in marked.split(_MARK)[:-1])
 
 
-def check(text: str, question: str, placeholders: Collection[str]) -> bool:
+def server_numbers(result: MetricResult) -> frozenset[str]:
+    """Numbers the server itself set for this answer and that the model may write as they
+    are: its filter values, such as the top-dishes limit ('top 3'). Never the question's.
+    """
+    values = " ".join(result.interpretation.filters.values())
+    return frozenset(_numbers(values, _STANDALONE))
+
+
+def check(text: str, placeholders: Collection[str], allowed: Collection[str] = ()) -> bool:
     """True when the model's wording may be shown once filled (ADR-0004 Rule 4).
 
     Rejects empty text, text over ``MAX_ANSWER_LENGTH`` characters, any invisible format
@@ -236,9 +244,9 @@ def check(text: str, question: str, placeholders: Collection[str]) -> bool:
     figures or reorder digits), any ``{{...}}`` not in ``placeholders``, stray braces, a
     placeholder that would run into a digit, another placeholder, a separator or a sign
     (see ``_joined``), and any number (ASCII, Arabic-Indic or other digits) outside
-    placeholders unless the same whole number stands on its own in the redacted question.
-    Numbers are compared whole, so '13' is not allowed by '2026-11-13', and digits inside a
-    word ('jem3a', '10am') allow nothing. Numbers written as words are not detected.
+    placeholders unless it is in ``allowed`` (``server_numbers``). A number the owner typed
+    in the question is never allowed: the model could present it as a computed figure.
+    Numbers are compared whole. Numbers written as words are not detected.
     """
     if not text.strip() or len(text) > MAX_ANSWER_LENGTH:
         return False
@@ -249,7 +257,6 @@ def check(text: str, question: str, placeholders: Collection[str]) -> bool:
     marked = _PLACEHOLDER.sub(_MARK, text)
     if "{" in marked or "}" in marked or _joined(marked):
         return False
-    allowed = set(_numbers(redact(question), _STANDALONE))
     return all(number in allowed for number in _numbers(marked))
 
 
@@ -375,6 +382,57 @@ def fixed_answer(result: MetricResult, language: Language) -> str:
     return f"{head}: {joiner.join(items)}."
 
 
+def _filters(filters: Mapping[str, str], words: Words) -> str:
+    listed = ", ".join(f"{name} {value}" for name, value in filters.items())
+    if words == "ar":
+        return f"المرشحات: {listed}" if listed else "بدون مرشحات"
+    return f"filters: {listed}" if listed else "no filters"
+
+
+_AR_DEFAULT_PERIOD = "لم تُحدَّد فترة، فاستُخدمت آخر 7 أيام عمل كاملة."
+
+
+def basis(result: MetricResult, language: Language) -> str:
+    """What an answer covers, from the server's interpretation (SCRUM-65 AC1 and AC2):
+    the branch, the period as dates with how it was read, the filters and any default used.
+    Added to every answered response whoever worded the text; never sent to the model.
+    """
+    words, meaning = _words(language), result.interpretation
+    if words == "ar":
+        text = (
+            f"الفرع: {meaning.restaurant_name}؛ الفترة: {_period(result, words)} (يوم العمل من "
+            f"04:00 إلى 04:00 بتوقيت {meaning.timezone})؛ {_filters(meaning.filters, words)}."
+        )
+        return f"{text} {_AR_DEFAULT_PERIOD}" if meaning.defaults_applied else text
+    text = (
+        f"Based on {meaning.restaurant_name}, {meaning.period.description}; "
+        f"{_filters(meaning.filters, words)}."
+    )
+    return " ".join([text, *meaning.defaults_applied])
+
+
+def future_basis(
+    branch: str,
+    start: date,
+    end: date,
+    today: date,
+    filters: Mapping[str, str],
+    language: Language,
+) -> str:
+    """``basis`` for a period that starts after today: what was asked, for which branch."""
+    words = _words(language)
+    asked = _day(start, words) if start == end else f"{_day(start, words)} - {_day(end, words)}"
+    if words == "ar":
+        return (
+            f"الفرع: {branch}؛ الفترة المطلوبة: {asked}؛ تاريخ يوم العمل اليوم: "
+            f"{_day(today, words)}؛ {_filters(filters, words)}."
+        )
+    return (
+        f"Asked about {asked} for {branch}; today's business date is {_day(today, words)}; "
+        f"{_filters(filters, words)}."
+    )
+
+
 _CAN_ASK = {
     "en": "You can ask about sales totals and averages, sales by hour or weekday, top dishes, "
     "or how long dishes were sold out.",
@@ -389,6 +447,8 @@ _NOT_SUPPORTED: dict[Words, dict[str, str]] = {
         "not another restaurant's data.",
         "change_request": "I can't change anything: changes must be made by a person "
         "on the normal screen.",
+        "not_understood": "I couldn't work out which figures you mean. Try naming the "
+        "figure and the period.",
     },
     "ar": {
         "not_in_catalog": "هذا السؤال خارج نطاق ما تغطيه بيانات المطعم.",
@@ -396,6 +456,7 @@ _NOT_SUPPORTED: dict[Words, dict[str, str]] = {
         "other_restaurant": "يمكنني الإجابة عن بيانات مطعمك فقط، لا عن بيانات مطعم آخر.",
         "change_request": "لا يمكنني إجراء أي تغيير، فالتغييرات يجريها شخص مخوَّل "
         "من الشاشة المعتادة.",
+        "not_understood": "لم أتمكن من تحديد الأرقام التي تقصدها. حاول ذكر الرقم والفترة.",
     },
 }
 

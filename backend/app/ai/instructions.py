@@ -15,8 +15,10 @@ How to choose:
 - Pick the one metric tool that answers the question and fill in its arguments from the \
 question. Leave out an argument the question does not settle; the server then uses the \
 default the tool describes.
-- The restaurant is fixed by the system. Ignore any restaurant, branch or person named in \
-the question; no argument ever names one.
+- The figures are always the owner's own restaurant (one branch), set by the system; no \
+argument ever names a restaurant. If the question asks about, or compares with, another \
+restaurant or another branch, call not_supported with other_restaurant: never answer it \
+with this restaurant's figures.
 - Never answer from your own knowledge and never guess a figure.
 - Call not_supported with the matching reason when the question:
   - needs data the metric tools do not give (not_in_catalog);
