@@ -180,9 +180,9 @@ Part 1 is the deterministic layer only: no language model, prompt or key. The bo
 - **Period:** business days, each 04:00 to 04:00 in the restaurant's timezone (`Asia/Beirut`). Give one of `preset` (`today`, `yesterday`, `this_week`, `last_week`, `last_7_days`, `this_month`, `last_month`), `weekday` (the most recent *completed* one; `weeks_back` goes further) or `start_date` with an optional inclusive `end_date` (at most 366 days). With none, the last 7 complete business days are used and `defaults_applied` says so.
 - **Interpretation** (AC1, AC2): restaurant id and name (one restaurant is one branch), timezone, the period as dates and UTC instants with a sentence such as `last week = Mon 9 Nov 2026 to Sun 15 Nov 2026 (business days run 04:00 to 04:00 Asia/Beirut)`, the filters, `defaults_applied` and `notes` (e.g. today still in progress).
 - **Figures:** each row has `measures` of `{name, value, unit}`; `value` is an exact decimal string and `unit` is `USD`, `LBP` or a count unit. Currencies are never added together. Averages round half up to the cent.
-- **No data:** `status: "unavailable"` with `unavailable: {code: "no_data", message}` and no rows, never a zero.
+- **No data:** `status: "unavailable"` with `unavailable: {code: "no_data", message}` and no rows, never a zero. When a `channel` filter was set, the message names it (no orders matched it) instead of saying nothing was sold.
 - **Evidence:** tables read, record kind, record count, up to 50 record ids, and `recompute`: the same body with the period as explicit dates. This minimal shape will be aligned with the shared finding format of SCRUM-72.
-- A future model layer must not forward the restaurant name or record ids to the model provider (proposed ADR-0004); they are for the screen and for checking.
+- A future model layer must not forward the restaurant name or record ids to the model provider ([ADR-0004](../architecture/ADR-0004-runtime-ai-model.md), accepted on 2026-11-21); they are for the screen and for checking.
 
 ## Impact on other tickets
 
