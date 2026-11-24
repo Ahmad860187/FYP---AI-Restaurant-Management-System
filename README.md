@@ -150,8 +150,16 @@ See [kitchen acceptance and device checks](docs/collaboration/KITCHEN_WORKFLOW.m
 A table's QR code holds the link `<site>/#/table/<label>`, for example `/#/table/T7`
 or `/#/table/Terrace%202` (labels up to 20 characters). Guests read the current menu
 with no app, account or sign-in, in the phone's language where a translation exists.
-The page downloads only the menu, never the staff, kitchen or ordering screens.
-Ordering from the phone is SCRUM-55; generating and printing the codes is not built.
+The page downloads only the menu, never the staff, kitchen or waiter ordering screens.
+
+With a table in the link, guests also order from the phone (SCRUM-55): add available
+dishes, choose modifiers and state an allergy per line, review, then **Send order**.
+The order goes through the same public order API as a waiter's dine-in order, so the
+server prices it, sends each line to its kitchen station and lists it on the bills
+screen under that table. A retry after a lost answer reuses the order's Idempotency-Key,
+so it is applied once. Guests have no offline queue: without a connection they are
+told the order was not sent and to ask their server. Generating and printing the codes
+is not built.
 
 ## In-restaurant server
 

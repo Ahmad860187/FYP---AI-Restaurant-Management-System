@@ -39,6 +39,11 @@ server, so they can join this queue later without server changes.
 
 ## Limits
 
+- Guest orders from a table QR code (SCRUM-55) are never queued. A guest may leave
+  or order through a waiter meanwhile, which a late automatic send would duplicate,
+  and nobody would see a refused entry. ADR-0003 G5 keeps guests off the outage path,
+  so the guest is told the order was not sent and to ask their server; an unconfirmed
+  send keeps its key, so sending it again is applied once.
 - Only orders are queued. Card payments are never queued offline (ADR-0001), and
   with a cloud-hosted server a queued order reaches the kitchen only once sent. With the
   in-restaurant server (ADR-0003) the kitchen keeps receiving orders during an internet

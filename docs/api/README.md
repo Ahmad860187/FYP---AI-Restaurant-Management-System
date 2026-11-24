@@ -84,7 +84,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | Method and path | Purpose | Story |
 |---|---|---|
 | `GET /api/v1/restaurants/{restaurant_id}/menu` | Menu snapshot: categories, items, prices, availability, allergen labels and translations. No account needed. | US-001, CF-08, US-049 |
-| `POST /api/v1/restaurants/{restaurant_id}/orders` | Place an order. Requires `Idempotency-Key`. | US-001 |
+| `POST /api/v1/restaurants/{restaurant_id}/orders` | Place an order, from a waiter or a guest's phone at the table. No account needed. Requires `Idempotency-Key`. | US-001, US-019b |
 | `GET /api/v1/restaurants/{restaurant_id}/orders/{order_id}` | Read one order: `orders.read` or matching `Order-Receipt-Key`. | |
 | `GET /api/v1/restaurants/{restaurant_id}/stations` | Stations a kitchen screen can choose; `kitchen.read`. | US-019 |
 | `GET /api/v1/restaurants/{restaurant_id}/stations/{station_id}/queue` | Authoritative open tickets for one station, oldest first; `kitchen.read`. | US-019 |
