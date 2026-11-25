@@ -2862,6 +2862,90 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/insights/brief": {
+      "get": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "Read the available pre-shift brief",
+        "description": "Yesterday's completed restaurant business day (04:00 rollover).\n\nreports.read. Read-only and no-store. Produces a brief when opened, not a scheduled\ndelivery. Missing demand/prep/shift sources are explicit; no generated estimates.\nPrice rises are the latest three events, with a total count and original costs.",
+        "operationId": "read_brief_api_v1_restaurants__restaurant_id__insights_brief_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftBrief"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -3133,6 +3217,60 @@
         ],
         "title": "BillSummary",
         "description": "One of today's bills in the cashier's list."
+      },
+      "BriefPriceRise": {
+        "properties": {
+          "source_id": {
+            "type": "integer",
+            "title": "Source Id"
+          },
+          "ingredient_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Ingredient Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "old_unit_cost": {
+            "type": "string",
+            "title": "Old Unit Cost"
+          },
+          "new_unit_cost": {
+            "type": "string",
+            "title": "New Unit Cost"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "base_unit": {
+            "type": "string",
+            "title": "Base Unit"
+          },
+          "changed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Changed At",
+            "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "ingredient_id",
+          "name",
+          "old_unit_cost",
+          "new_unit_cost",
+          "currency",
+          "base_unit",
+          "changed_at"
+        ],
+        "title": "BriefPriceRise"
       },
       "CategoryTranslation": {
         "properties": {
@@ -4962,6 +5100,83 @@
           "restaurants"
         ],
         "title": "SessionView"
+      },
+      "ShiftBrief": {
+        "properties": {
+          "restaurant_name": {
+            "type": "string",
+            "title": "Restaurant Name"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "business_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Business Date"
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At",
+            "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          },
+          "delivery": {
+            "type": "string",
+            "const": "on_demand",
+            "title": "Delivery",
+            "default": "on_demand"
+          },
+          "sales": {
+            "$ref": "#/components/schemas/MetricResult"
+          },
+          "sold_out": {
+            "$ref": "#/components/schemas/MetricResult"
+          },
+          "price_rise_count": {
+            "type": "integer",
+            "title": "Price Rise Count"
+          },
+          "price_rises": {
+            "items": {
+              "$ref": "#/components/schemas/BriefPriceRise"
+            },
+            "type": "array",
+            "title": "Price Rises"
+          },
+          "missing_inputs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Missing Inputs"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "restaurant_name",
+          "timezone",
+          "business_date",
+          "generated_at",
+          "sales",
+          "sold_out",
+          "price_rise_count",
+          "price_rises",
+          "missing_inputs",
+          "notes"
+        ],
+        "title": "ShiftBrief"
       },
       "SoldOutTimeQuery": {
         "properties": {

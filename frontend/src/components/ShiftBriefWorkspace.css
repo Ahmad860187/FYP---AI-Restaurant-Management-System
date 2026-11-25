@@ -1,0 +1,46 @@
+.shift-brief {
+  max-width: 38rem;
+  border: 1px solid var(--border, #d9dfd4);
+  padding: 1rem;
+  border-radius: 1rem;
+  overflow-wrap: anywhere;
+}
+.shift-brief h2 {
+  font-size: 1rem;
+  margin: 0.55rem 0 0.25rem;
+}
+.shift-brief p {
+  margin: 0.35rem 0;
+  line-height: 1.4;
+}
+.shift-brief .brief-context,
+.shift-brief .brief-missing {
+  font-size: 0.78rem;
+}
+.shift-brief .brief-highlight {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.shift-brief .brief-missing {
+  padding-top: 0.5rem;
+}
+.shift-brief summary {
+  cursor: pointer;
+  padding-block: 0.6rem;
+}
+.shift-brief details p,
+.shift-brief details li {
+  font-size: 0.85rem;
+}
+.shift-brief button {
+  padding: 0.55rem 0.9rem;
+  margin-top: 0.5rem;
+  font: inherit;
+  background: transparent;
+  color: inherit;
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}

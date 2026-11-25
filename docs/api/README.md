@@ -186,6 +186,16 @@ Part 1 is the deterministic layer only: no language model, prompt or key. The bo
 
 ## Impact on other tickets
 
+### Available pre-shift brief (SCRUM-68, partial)
+
+`GET /restaurants/{restaurant_id}/insights/brief` requires `reports.read` and
+returns yesterday's completed business-day sales, sold-out history and the latest
+three recorded ingredient price-rise events with their total count. Money stays
+in exact strings and separate currencies; input gaps are listed explicitly.
+Response is `no-store`; each report uses a database snapshot started after
+authorization and records its successful access. This is on-demand, not scheduled
+shift delivery. See [scope and missing integrations](../design/SCRUM-68.md).
+
 - **SCRUM-128 (database, PR #13):** UUID primary keys; `restaurant_id` on every restaurant-owned table; `NUMERIC(14,2)` prices; one menu currency on `restaurants`; `menu_categories` and item `sort_order`; a station per menu item; order lines snapshot name, unit price and allergen labels; `display_number` unique per restaurant per business day; `idempotency_key NOT NULL` + `request_hash` on `orders` with a unique `(restaurant_id, idempotency_key)`; line status CHECK without `cancelled`.
 - **SCRUM-130 (backend):** the HTTP implementation reports every failing line and uses the shared models/error envelope, PostgreSQL transactions, authoritative prices and persisted idempotency. See the linked implementation notes for verification and limits.
 - **SCRUM-131 (frontend, merged in PR #9):** raise the per-line cap from 20 to 99; keep lines separate in what is sent; send `channel` with `table_label` only for dine-in; treat money as strings; send an `Idempotency-Key`. Generate TypeScript types from `openapi.json` with openapi-typescript (ADR-0001) in a frontend PR.
