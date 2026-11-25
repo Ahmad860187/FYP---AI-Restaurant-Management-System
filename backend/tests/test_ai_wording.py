@@ -24,7 +24,6 @@ from app.ai.wording import (
     model_view,
     not_supported_answer,
     redact,
-    server_numbers,
     unavailable_answer,
 )
 from app.insights.periods import show
@@ -327,14 +326,17 @@ def test_check_accepts_text_whose_figures_are_all_placeholders():
     assert check("كانت المبيعات {{r1.net_sales}} يوم {{period}}.", KNOWN)
 
 
-def test_check_accepts_numbers_the_server_set():
-    """The top-dishes limit is the server's filter value, so 'top 5' may be written."""
-    allowed = server_numbers(top())
-    assert allowed == {"5"}
-    assert check("Your top 5 dishes start with {{r1.label}}.", KNOWN, allowed)
-    assert check("أفضل ٥ أطباق: {{r1.label}}", KNOWN, allowed)
-    assert not check("Your top 3 dishes start with {{r1.label}}.", KNOWN, allowed)
-    assert server_numbers(summary()) == set()
+def test_a_filter_number_has_its_own_placeholder_and_is_never_bare():
+    """The top-dishes limit is written as {{filter.limit}}; a bare '5' is rejected even when
+    it equals the limit, or 'sold 5 portions' would pass with a quantity of 3.
+    """
+    _, values = model_view(top())
+    assert values["filter.limit"] == "5"
+    assert "filter.channel" not in values and "filter.ranked_by" not in values
+    assert check("Your top {{filter.limit}} dishes start with {{r1.label}}.", values)
+    assert not check("Your top 5 dishes start with {{r1.label}}.", values)
+    assert not check("أفضل ٥ أطباق: {{r1.label}}", values)
+    assert not check("On {{period}}, {{r1.label}} sold 5 portions.", values)
 
 
 @pytest.mark.parametrize(
@@ -363,7 +365,6 @@ def test_check_accepts_numbers_the_server_set():
 )
 def test_check_rejects_every_number_the_server_did_not_set(text):
     assert not check(text, KNOWN)
-    assert not check(text, KNOWN, server_numbers(summary()))
 
 
 JOINED = KNOWN | {"r1.orders": "2", "r2.orders": "1"}
@@ -391,13 +392,8 @@ JOINED = KNOWN | {"r1.orders": "2", "r2.orders": "1"}
     ],
 )
 def test_check_rejects_a_placeholder_joined_to_a_figure_or_sign(text, question):
-    """Filled in, these would show '22', '2.2', '25' or '-22.25 USD': numbers never given.
-
-    The digits written next to a placeholder are allowed on their own here, so only the
-    joining is rejected.
-    """
-    allowed = {char for char in question if char.isdigit()} | {"1", "5", "٥"}
-    assert not check(text, JOINED, allowed)
+    """Filled in, these would show '22', '2.2', '25' or '-22.25 USD': numbers never given."""
+    assert not check(text, JOINED)
 
 
 @pytest.mark.parametrize("hidden", ["​", "⁠", "­", "‍", "‏", "‮", "﻿"])
@@ -467,7 +463,13 @@ def test_model_view_never_holds_restaurant_records_or_free_text(sample):
         parsed = json.loads(facts)
         assert set(parsed) == {"metric", "period", "filters", "rows"}
         assert parsed["period"] == "{{period}}"
-        assert parsed["filters"] == res.interpretation.filters
+        for name, value in res.interpretation.filters.items():
+            if any(char.isdigit() for char in value):
+                placeholder = {"value": value, "placeholder": "{{filter." + name + "}}"}
+                assert parsed["filters"][name] == placeholder
+                assert values[f"filter.{name}"] == value
+            else:
+                assert parsed["filters"][name] == value
         for row in parsed["rows"]:
             assert set(row) == {"label", "label_text", "measures"}
             for measure in row["measures"]:

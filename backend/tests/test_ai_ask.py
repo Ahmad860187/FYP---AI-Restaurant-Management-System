@@ -216,11 +216,12 @@ def test_arabic_answers_get_arabic_dates_and_the_same_server_figures(ai):
     assert fake.calls[1][1]["language"] == "ar"
 
 
-def test_the_limit_the_server_set_may_be_written(ai):
+def test_the_limit_the_server_set_is_filled_from_its_placeholder(ai):
     client, _, _, fake = ai
     fake.choice = Choice("top_dishes", {"period": FRIDAY, "limit": 3}, "en")
     fake.wording = Wording(
-        "Your top 3 dishes on {{period}} start with {{r1.label}} ({{r1.quantity_sold}} sold)."
+        "Your top {{filter.limit}} dishes on {{period}} start with {{r1.label}} "
+        "({{r1.quantity_sold}} sold)."
     )
     answer = post(client, "What were my top 3 dishes on Friday?")
 
@@ -229,6 +230,20 @@ def test_the_limit_the_server_set_may_be_written(ai):
         "Your top 3 dishes on Fri 13 Nov 2026 start with Hummus & warm pita (3 sold)."
     )
     assert "limit 3" in answer["basis"]
+    assert "filter.limit" in fake.calls[1][1]["placeholders"]
+
+
+def test_a_bare_limit_number_is_never_shown_as_a_figure(ai):
+    """'5' equals the default limit, but here it would stand for a quantity the server
+    computed as 3: the server's fixed sentence is shown instead.
+    """
+    client, _, _, fake = ai
+    fake.choice = Choice("top_dishes", {"period": FRIDAY}, "en")
+    fake.wording = Wording("On {{period}}, {{r1.label}} sold 5 portions.")
+    answer = post(client, "What was my best dish on Friday?")
+
+    assert answer["worded_by"] == "server"
+    assert "sold 5 portions" not in answer["text"]
 
 
 @pytest.mark.parametrize(

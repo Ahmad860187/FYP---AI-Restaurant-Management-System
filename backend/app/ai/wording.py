@@ -52,10 +52,6 @@ _PLACEHOLDER = re.compile(r"\{\{\s*([^{}]*?)\s*\}\}")
 # A whole number: digits in any script joined by a decimal, group, time or date separator.
 _NUMBER_SEP = r"[.,:/\-\u066b\u066c]"
 _NUMBER = re.compile(rf"\d+(?:{_NUMBER_SEP}\d+)*")
-# A number standing on its own in the question, not part of a word ("jem3a", "10am").
-_STANDALONE = re.compile(
-    rf"(?<!\w)(?<!\d{_NUMBER_SEP})\d+(?:{_NUMBER_SEP}\d+)*(?!\w)(?!{_NUMBER_SEP}\d)"
-)
 _ASCII = {"\u066b": ".", "\u066c": ","}  # Arabic decimal and thousands separators
 # Stands in for a placeholder while the wording is checked. It is a format character, and
 # check() has already rejected text holding any of those.
@@ -163,16 +159,25 @@ def model_view(result: MetricResult, language: Language = "en") -> ModelView:
     """What the wording call may see of a result (ADR-0004 Rule 3), and the placeholder values.
 
     The facts JSON holds exactly: ``metric``; ``period`` (the placeholder ``{{period}}``, not
-    the dates); ``filters`` (server-set options such as channel, by, limit); and ``rows``, each
-    with ``label`` (placeholder), ``label_text`` (an hour, weekday, currency or dish name) and
-    ``measures`` (``name``, ``placeholder``, ``value``, ``unit``). It never holds the
-    restaurant id or name, row keys, evidence or record ids, notes, defaults or the period
-    description. Placeholder names are ``period``, ``r{i}.label`` and ``r{i}.{measure}`` with
-    rows numbered from 1 (unique per row, see ``_keys``); the model writes them as
-    ``{{name}}``. Values are in ``language`` (Arabic: weekday names and ISO dates).
+    the dates); ``filters`` (server-set options such as channel, by, limit; a value holding a
+    digit, such as the top-dishes limit, is given as ``value`` and ``placeholder`` too, so the
+    model never writes it as a bare number); and ``rows``, each with ``label`` (placeholder),
+    ``label_text`` (an hour, weekday, currency or dish name) and ``measures`` (``name``,
+    ``placeholder``, ``value``, ``unit``). It never holds the restaurant id or name, row
+    keys, evidence or record ids, notes, defaults or the period description. Placeholder
+    names are ``period``, ``filter.{name}``, ``r{i}.label`` and ``r{i}.{measure}`` with rows
+    numbered from 1 (unique per row, see ``_keys``); the model writes them as ``{{name}}``.
+    Values are in ``language`` (Arabic: weekday names and ISO dates).
     """
     words = _words(language)
     values = {"period": _period(result, words)}
+    filters: dict[str, str | dict[str, str]] = {}
+    for key, value in result.interpretation.filters.items():
+        if any(char.isdigit() for char in value):
+            values[f"filter.{key}"] = value
+            filters[key] = {"value": value, "placeholder": _wrap(f"filter.{key}")}
+        else:
+            filters[key] = value
     rows = []
     for number, row in enumerate(result.rows, start=1):
         label = _label(result.metric, row, words)
@@ -193,7 +198,7 @@ def model_view(result: MetricResult, language: Language = "en") -> ModelView:
     facts = {
         "metric": result.metric,
         "period": _wrap("period"),
-        "filters": dict(result.interpretation.filters),
+        "filters": filters,
         "rows": rows,
     }
     return ModelView(json.dumps(facts, ensure_ascii=False, separators=(",", ":")), values)
@@ -207,9 +212,9 @@ def _ascii(number: str) -> str:
     )
 
 
-def _numbers(text: str, pattern: re.Pattern[str] = _NUMBER) -> list[str]:
+def _numbers(text: str) -> list[str]:
     """Every whole number (a date, time or decimal is one), as ASCII, plus signs like '½'."""
-    numbers = [_ascii(number) for number in pattern.findall(text)]
+    numbers = [_ascii(number) for number in _NUMBER.findall(text)]
     return numbers + [char for char in text if unicodedata.category(char) in ("No", "Nl")]
 
 
@@ -228,15 +233,7 @@ def _joined(marked: str) -> bool:
     return any(_is_sign(part.rstrip()[-1:]) for part in marked.split(_MARK)[:-1])
 
 
-def server_numbers(result: MetricResult) -> frozenset[str]:
-    """Numbers the server itself set for this answer and that the model may write as they
-    are: its filter values, such as the top-dishes limit ('top 3'). Never the question's.
-    """
-    values = " ".join(result.interpretation.filters.values())
-    return frozenset(_numbers(values, _STANDALONE))
-
-
-def check(text: str, placeholders: Collection[str], allowed: Collection[str] = ()) -> bool:
+def check(text: str, placeholders: Collection[str]) -> bool:
     """True when the model's wording may be shown once filled (ADR-0004 Rule 4).
 
     Rejects empty text, text over ``MAX_ANSWER_LENGTH`` characters, any invisible format
@@ -244,9 +241,9 @@ def check(text: str, placeholders: Collection[str], allowed: Collection[str] = (
     figures or reorder digits), any ``{{...}}`` not in ``placeholders``, stray braces, a
     placeholder that would run into a digit, another placeholder, a separator or a sign
     (see ``_joined``), and any number (ASCII, Arabic-Indic or other digits) outside
-    placeholders unless it is in ``allowed`` (``server_numbers``). A number the owner typed
-    in the question is never allowed: the model could present it as a computed figure.
-    Numbers are compared whole. Numbers written as words are not detected.
+    placeholders. No bare number is allowed, not even a filter value such as the top-dishes
+    limit (it has its own placeholder) or one the owner typed: the model could present it
+    as a computed figure. Numbers written as words are not detected.
     """
     if not text.strip() or len(text) > MAX_ANSWER_LENGTH:
         return False
@@ -257,7 +254,7 @@ def check(text: str, placeholders: Collection[str], allowed: Collection[str] = (
     marked = _PLACEHOLDER.sub(_MARK, text)
     if "{" in marked or "}" in marked or _joined(marked):
         return False
-    return all(number in allowed for number in _numbers(marked))
+    return not _numbers(marked)
 
 
 def fill(text: str, values: Mapping[str, str]) -> str:

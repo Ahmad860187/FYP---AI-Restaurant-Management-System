@@ -39,7 +39,6 @@ from app.ai.wording import (
     model_view,
     not_supported_answer,
     redact,
-    server_numbers,
     unavailable_answer,
 )
 from app.errors import ApiError
@@ -183,7 +182,7 @@ def _answer(
         tally.used += error.usage
         return fixed
     tally.used += wording.usage
-    if not check(wording.text, view.placeholders, server_numbers(result)):
+    if not check(wording.text, view.placeholders):
         logger.info("AI wording rejected; the server's fixed sentence is shown instead.")
         return fixed
     return _answered(result, fill(wording.text, view.placeholders), "model", language)
