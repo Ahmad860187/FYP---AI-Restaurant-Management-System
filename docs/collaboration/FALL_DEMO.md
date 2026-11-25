@@ -7,43 +7,57 @@ work remains deferred. Ingredients and allergen labels are illustrative test dat
 
 ## Pin and record the build
 
-The baseline is main `d038109d868b97567d7585c438a4d0abfaf3c6f8` (guest ordering #49).
-The locally tested setup candidate is `b054f21ddfc97cbe173cda6a02b4e77f13f6f59b`.
-It is a rehearsal candidate awaiting independent review and remote CI, not an
-approved release. To reproduce exactly after fetching this PR's branch:
+After this PR merges, record the **green-CI commit on main chosen for 8 Dec**,
+the selection date and the approving teammate (optionally also a tag). Include all
+accepted sprint work. Until that record exists there is no approved demo build.
+
+| Build record | Value |
+|---|---|
+| Main commit / optional tag | Pending team selection after merge |
+| Green CI run | Pending |
+| Selection date / approver | Pending |
+
+Fetch, then switch a clean rehearsal checkout to that recorded full commit:
 
 ```powershell
-git switch --detach b054f21ddfc97cbe173cda6a02b4e77f13f6f59b
-```
-
-Use the exact reviewed commit of this SCRUM-153 PR, not a moving main branch. Keep
-the checkout's revision with the setup JSON and rehearsal result:
-
-```powershell
+git fetch origin
+# Replace APPROVED_MAIN_COMMIT with the recorded full SHA, not a branch name.
+git switch --detach APPROVED_MAIN_COMMIT
 git rev-parse HEAD
 ```
 
-Before the actual event, designate an approved, green-CI commit and keep that same
-checkout on the POS and kitchen server. A local pass is not a release approval.
+Keep that revision with the setup JSON and rehearsal results, and use the same
+checkout on POS and kitchen. A local pass is not a release approval.
 
 ## Local setup (PostgreSQL already installed)
 
 Create a new empty database owned by your development database role, e.g.
-`fall_01_demo`. The script refuses names without `_demo` / `_test`, production mode,
-unrelated tenants, and existing accounts it did not create. Do not run the ordinary
+`fall_01_demo`. The effective guards are the `_demo` / `_test` database-name
+suffix and the unrelated-tenant/account check. APP_ENV=restaurant is allowed:
+the optional production/prod check is not a production-install safeguard. Do not run the ordinary
 seed or bootstrap first: this command performs both in one data transaction.
 
+For the README's local-development Compose database, from the repo root:
+
+```powershell
+docker compose up -d db
+docker compose exec db createdb -U restaurant_app fall_01_demo
+```
+
+For a separately installed PostgreSQL, the equivalent is
+`createdb -h 127.0.0.1 -U restaurant_app fall_01_demo` (enter its password).
 From `backend/`, with the existing project dependencies installed:
 
 ```powershell
-$env:DATABASE_URL = 'postgresql+psycopg://restaurant_app@127.0.0.1:5432/fall_01_demo'
+$env:DATABASE_URL = 'postgresql+psycopg://restaurant_app:local_dev_only@127.0.0.1:5432/fall_01_demo'
 $env:APP_ENV = 'development'
 $env:STAFF_ALLOWED_ORIGINS = 'http://127.0.0.1:5173'
 python -m scripts.demo_setup --migrate
 uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Use your local database authentication; the URL above has no password. The setup
+The URL uses the README's local-only `local_dev_only` placeholder; replace it
+with your development database password if different. Never reuse it elsewhere. The setup
 prompts for a **new demo-only** password, 12–128 characters, shared by these synthetic
 accounts: `demo.owner`, `demo.manager`, `demo.waiter`, `demo.cashier`, `demo.kitchen`.
 There is no committed default. An unattended rehearsal may supply `DEMO_PASSWORD`
@@ -55,19 +69,28 @@ From `frontend/`, run `npm ci` and `npm run dev -- --host 127.0.0.1`. Open
 
 ## In-restaurant HTTPS rehearsal
 
-Follow [the accepted in-restaurant setup](../../deploy/restaurant/README.md), including
-certificate trust and allowed origins. Use a **new Compose project** and put
-`POSTGRES_DB=fall_01_demo` in its dedicated, uncommitted `.env`. Supply a fresh database
-password and the actual rehearsal address/origin there. From `deploy/restaurant/`:
+Use [the in-restaurant guide](../../deploy/restaurant/README.md) for certificate
+trust and allowed origins, **but do not run its ordinary seed or bootstrap first**.
+Demo setup performs both; it refuses an ordinarily seeded database.
+Do not edit `deploy/restaurant/.env` for rehearsals. From `deploy/restaurant/`, copy
+`.env.example` to a dedicated uncommitted `.env.fall-01`, set
+`POSTGRES_DB=fall_01_demo`, a fresh database password and the rehearsal address/origin.
 
 ```powershell
-docker compose -p mise-fall-01 up -d --build
-docker compose -p mise-fall-01 run --rm --no-deps backend python -m scripts.demo_setup
+Copy-Item .env.example .env.fall-01
+# Edit .env.fall-01 with the dedicated rehearsal values before continuing.
+docker compose -p mise-fall-01 --env-file .env.fall-01 up -d --build
+$env:DEMO_SOURCE_REVISION = git rev-parse HEAD
+docker compose -p mise-fall-01 --env-file .env.fall-01 run --rm --no-deps -e DEMO_SOURCE_REVISION backend python -m scripts.demo_setup
 ```
 
-The existing migration service initializes the schema. The backend image may lack
-Git; set `DEMO_SOURCE_REVISION` to the host's recorded revision and pass it with
-`docker compose … run -e DEMO_SOURCE_REVISION …` if the JSON says `unknown`.
+The migration service initializes the schema; POSTGRES_DB creates the empty database
+in the new project's volume. Pass the same project and env-file flags on every
+`up`, `run`, `exec` and `down`. The backend image tag
+`mise-restaurant/backend:local` is shared across projects: rebuild with `--build`
+from the approved pinned checkout before starting a kept rehearsal. If another
+rehearsal occupies ports 80/443, stop that rehearsal first without deleting volumes.
+The backend image may lack Git; passing DEMO_SOURCE_REVISION records the host SHA.
 The app's restaurant ID remains the seed's `c8fc168c-b516-5055-8a32-7ab06d0332f6`.
 Do not expose or reuse these demo accounts on an internet-facing or real restaurant.
 
@@ -76,8 +99,12 @@ Do not expose or reuse these demo accounts on an internet-facing or real restaur
 Rerunning setup preserves passwords, sold stock, orders and payments; it is **not**
 a destructive reset. Start another empty database, e.g. `fall_02_demo`, and point the
 local backend at it. For Compose, stop only the old rehearsal project with
-`docker compose -p mise-fall-01 down` (no volume deletion), then use a separate `.env`
-with `POSTGRES_DB=fall_02_demo` and project `mise-fall-02`. Different projects get new
+`docker compose -p mise-fall-01 --env-file .env.fall-01 down` (no volume deletion),
+then copy `.env.example` to `.env.fall-02`, set `POSTGRES_DB=fall_02_demo` and its
+rehearsal values, and run `docker compose -p mise-fall-02 --env-file .env.fall-02 up -d --build`.
+Use those exact flags for the second project's setup `run` as above. For local
+PostgreSQL create it with `docker compose exec db createdb -U restaurant_app fall_02_demo`
+and change DATABASE_URL before repeating local setup. Different projects get new
 database and certificate volumes; trust the new certificate on rehearsal devices.
 Keep the old rehearsal available for comparison. Never reset a shared database.
 
@@ -93,7 +120,10 @@ Keep the old rehearsal available for comparison. Never reset a shared database.
 | Tables | Free-text label | T1 / T2 guest links and sample T12; no new table registry |
 
 The sample order predates recipe setup and is not deducted retrospectively. Opening
-stock is the balance at rehearsal start. New orders use normal stock deduction.
+stock is the balance at rehearsal start. The old T12 sample line predates derived
+allergens too: it has no allergens, while new chicken tickets show Sesame/Wheat
+(or Milk/Sesame with No bread / Extra halloumi). Use a newly placed order to
+demonstrate allergens; the old ticket is preserved as historical data. New orders use normal stock deduction.
 Manager retains the existing operational-only default: sensitive reports/discounts
 need explicit owner grants; setup does not silently broaden role permissions.
 
@@ -109,7 +139,17 @@ need explicit owner grants; setup does not silently broaden role permissions.
    both modifiers and Milk/Sesame, with no Wheat. This is a synthetic demonstration,
    not a dietary assurance. Verify the bill remains 16.50 USD.
 4. Expected stock afterwards: chicken 9750g, bread 100 pieces, tahini 1992g, halloumi
-   1950g. Retrying the same order key must not deduct twice. A new Send is a new order.
+   1950g. Verify using the read-only query below. Idempotent retry/no double deduction
+   is covered by the automated API test; a new Send is a new order.
+
+   From `deploy/restaurant/`, inspect the four demo balances (same query before/after):
+
+   ```powershell
+   docker compose -p mise-fall-01 --env-file .env.fall-01 exec db psql -U restaurant_app -d fall_01_demo -c "SELECT i.name, i.base_unit, SUM(m.quantity) AS stock FROM ingredients i JOIN stock_movements m ON m.ingredient_id=i.id AND m.restaurant_id=i.restaurant_id WHERE i.restaurant_id='c8fc168c-b516-5055-8a32-7ab06d0332f6' AND i.name IN ('Demo chicken','Demo flatbread','Demo tahini','Demo halloumi') GROUP BY i.name,i.base_unit ORDER BY i.name;"
+   ```
+
+   For the README local database, use `docker compose exec db psql` from the repo
+   root with the same `-U`, `-d` and `-c` arguments.
 5. Settle with the cashier. Tips and change stay separate. Each Send has its own bill
    until ADR-0005 and its implementation are accepted; do not imply a shared table bill.
 6. Run the existing staff-only outage rehearsal. Card authorization, cloud AI and

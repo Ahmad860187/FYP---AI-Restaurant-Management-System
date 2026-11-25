@@ -156,6 +156,8 @@ def test_guest_modifier_order_reaches_kitchen_and_deducts_only_used_stock(empty_
             response = client.post(BASE + "/orders", json=body, headers={"Idempotency-Key": key})
             assert response.status_code == 201, response.text
             order = response.json()
+            assert Decimal(order["total"]["amount"]) == Decimal("16.50")
+            assert order["total"]["currency"] == "USD"
             with Session(empty_demo) as session:
                 assert set(
                     session.scalar(
@@ -182,3 +184,59 @@ def test_guest_modifier_order_reaches_kitchen_and_deducts_only_used_stock(empty_
             assert stock[demo_id("tahini")] == Decimal(1992)
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.mark.parametrize("account", ACCOUNTS)
+def test_each_demo_account_authenticates_with_expected_boundaries(empty_demo, monkeypatch, account):
+    setup(empty_demo, PASSWORD)
+    monkeypatch.setenv("STAFF_ALLOWED_ORIGINS", "http://testserver")
+
+    def sessions():
+        with Session(empty_demo, expire_on_commit=False) as session:
+            yield session
+
+    app.dependency_overrides[get_session] = sessions
+    app.dependency_overrides[get_engine] = lambda: empty_demo
+    try:
+        with TestClient(app, headers={"Origin": "http://testserver"}) as client:
+            response = client.post(
+                "/api/v1/staff/session", json={"login": "demo." + account, "password": PASSWORD}
+            )
+            assert response.status_code == 200, response.text
+            client.headers["X-CSRF-Token"] = response.json()["csrf_token"]
+            allowed = (
+                "/staff/roles"
+                if account == "owner"
+                else (
+                    f"/stations/{seed_id('station:grill')}/queue"
+                    if account == "kitchen"
+                    else "/bills"
+                )
+            )
+            assert client.get(BASE + allowed).status_code == 200
+            if account == "owner":
+                # Even an owner cannot cross a tenant boundary.
+                assert client.get(f"/api/v1/restaurants/{uuid4()}/staff/roles").status_code == 404
+            else:
+                assert client.get(BASE + "/staff/roles").status_code == 403
+            if account == "kitchen":
+                assert client.get(BASE + "/bills").status_code == 403
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_cli_migrate_refuses_unrelated_database_before_alembic(empty_demo, monkeypatch):
+    from scripts import demo_setup
+
+    with Session(empty_demo) as session:
+        session.add(db.Restaurant(id=uuid4(), name="Unrelated synthetic restaurant"))
+        session.commit()
+    monkeypatch.setattr("sys.argv", ["demo_setup", "--migrate"])
+    monkeypatch.setenv("DEMO_PASSWORD", PASSWORD)
+    monkeypatch.setattr(demo_setup, "get_engine", lambda: empty_demo)
+    calls = []
+    monkeypatch.setattr(demo_setup.command, "upgrade", lambda *args: calls.append(args))
+    with pytest.raises(SystemExit) as error:
+        demo_setup.main()
+    assert error.value.code == 2
+    assert calls == []
