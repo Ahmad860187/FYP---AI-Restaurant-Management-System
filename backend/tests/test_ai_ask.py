@@ -390,7 +390,7 @@ def test_the_restaurant_always_comes_from_the_session(ai):
     theirs = post(client, url=OTHER_ASK)
 
     assert theirs["result"]["interpretation"]["restaurant_id"] == str(OTHER_ID)
-    assert theirs["result"]["evidence"]["record_ids"] == [orders["other"]]
+    assert theirs["result"]["evidence"]["record_ids"] == orders["other"]["order"]
     assert "700.00 USD" in theirs["text"]
     response = client.post(ASK, json={"question": QUESTION})
     assert (response.status_code, response.json()["code"]) == (404, "not_found")
