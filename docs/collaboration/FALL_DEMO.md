@@ -8,6 +8,14 @@ work remains deferred. Ingredients and allergen labels are illustrative test dat
 ## Pin and record the build
 
 The baseline is main `d038109d868b97567d7585c438a4d0abfaf3c6f8` (guest ordering #49).
+The locally tested setup candidate is `b054f21ddfc97cbe173cda6a02b4e77f13f6f59b`.
+It is a rehearsal candidate awaiting independent review and remote CI, not an
+approved release. To reproduce exactly after fetching this PR's branch:
+
+```powershell
+git switch --detach b054f21ddfc97cbe173cda6a02b4e77f13f6f59b
+```
+
 Use the exact reviewed commit of this SCRUM-153 PR, not a moving main branch. Keep
 the checkout's revision with the setup JSON and rehearsal result:
 
