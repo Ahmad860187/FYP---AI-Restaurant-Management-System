@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app import models as db
 from app.insights import metrics
 from scripts.seed import RESTAURANT_ID as R
+from scripts.seed import seed_id
 from tests.test_insights import OTHER_ID, utc
 from tests.test_insights import friday as friday
 from tests.test_staff_access import BASE, enroll, login
@@ -50,6 +51,29 @@ def test_brief_uses_completed_business_day_exact_sales_and_no_forecast(friday, s
     assert brief["price_rises"] == [] and brief["price_rise_count"] == 0
     with Session(engine) as session:
         assert session.scalar(select(db.StaffAudit).where(db.StaffAudit.target == "shift_brief"))
+
+
+def test_still_sold_out_requires_an_open_sold_out_period(friday, saturday):
+    client, engine, _ = friday
+    with Session(engine) as session:
+        dish = session.get(db.MenuItem, seed_id("menu:hummus"))
+        dish_id, dish_name = dish.id, dish.name
+        dish.is_available = False
+        session.commit()
+    # Yesterday's closed sold-out history plus a different current reason must
+    # not be labelled as still sold out.
+    assert client.get(URL).json()["still_sold_out"] == []
+    with Session(engine) as session:
+        session.add(
+            db.MenuItemUnavailability(
+                restaurant_id=R,
+                menu_item_id=dish_id,
+                reason="sold_out",
+                started_at=utc("2026-11-14T09:00"),
+            )
+        )
+        session.commit()
+    assert client.get(URL).json()["still_sold_out"] == [dish_name]
 
 
 def test_price_rises_keep_precision_count_limit_and_tenant_scope(friday, saturday):

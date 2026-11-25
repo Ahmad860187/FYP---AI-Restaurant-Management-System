@@ -84,7 +84,14 @@ def read_brief(
             .where(
                 db.MenuItem.restaurant_id == tenant,
                 db.MenuItem.id.in_([row.key for row in sold_out.rows]),
-                db.MenuItem.is_available.is_(False),
+                select(db.MenuItemUnavailability.id)
+                .where(
+                    db.MenuItemUnavailability.restaurant_id == tenant,
+                    db.MenuItemUnavailability.menu_item_id == db.MenuItem.id,
+                    db.MenuItemUnavailability.reason == "sold_out",
+                    db.MenuItemUnavailability.ended_at.is_(None),
+                )
+                .exists(),
             )
             .order_by(db.MenuItem.name)
         )
