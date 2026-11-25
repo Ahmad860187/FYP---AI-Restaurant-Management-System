@@ -274,7 +274,7 @@ def test_a_missing_question_or_an_error_fails(questions):
     assert failed(scored(questions, records)) == {COMPLETE, DECLINED}
 
 
-def test_runner_refuses_without_ai_enabled_and_a_key(monkeypatch, capsys):
+def test_runner_refuses_without_a_key_or_two_restaurants(monkeypatch, capsys):
     monkeypatch.setenv("AI_ENABLED", "false")
     monkeypatch.setenv("AI_MODEL_API_KEY", "sk-not-real-secret-123")
     assert qt.main(["--stand-in"]) == 2
@@ -283,10 +283,13 @@ def test_runner_refuses_without_ai_enabled_and_a_key(monkeypatch, capsys):
     assert qt.main(["--stand-in"]) == 2
     monkeypatch.setenv("AI_MODEL_API_KEY", "sk-not-real-secret-123")
     assert qt.main(["--restaurant", str(uuid4())]) == 2
+    same = str(uuid4())
+    assert qt.main(["--restaurant", same, "--other-restaurant", same]) == 2
 
     out = capsys.readouterr().out
     assert "sk-not-real-secret-123" not in out
-    assert "SCRUM-155" in out and out.count("Refusing to run") == 3
+    assert "SCRUM-155" in out and out.count("Refusing to run") == 4
+    assert "must be two restaurants" in out
 
 
 @pytest.mark.parametrize(

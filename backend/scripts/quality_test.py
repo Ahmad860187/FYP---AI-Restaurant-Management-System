@@ -642,6 +642,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.restaurant and not args.other_restaurant:
         print("Refusing to run: --restaurant needs --other-restaurant (two SCRUM-155 restaurants).")
         return 2
+    if args.restaurant and args.restaurant == args.other_restaurant:
+        print("Refusing to run: --restaurant and --other-restaurant must be two restaurants.")
+        return 2
     questions = load_questions()
     factory = sessionmaker(bind=get_engine(), expire_on_commit=False)
     if args.stand_in:
