@@ -509,6 +509,15 @@
       "counted_from": "Counted from",
       "counted_until": "Counted until",
       "counted_hours": "Counted hours"
+    },
+    "filters": {
+      "channel": "Channel",
+      "by": "Grouping",
+      "all": "All channels",
+      "hour": "Hour",
+      "dine_in": "Dine in",
+      "takeaway": "Takeaway",
+      "sold_out": "Sold out"
     }
   }
 }

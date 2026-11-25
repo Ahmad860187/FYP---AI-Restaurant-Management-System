@@ -511,6 +511,15 @@
       "counted_from": "Compté depuis",
       "counted_until": "Compté jusqu’à",
       "counted_hours": "Heures comptées"
+    },
+    "filters": {
+      "channel": "Canal",
+      "by": "Regroupement",
+      "all": "Tous les canaux",
+      "hour": "Heure",
+      "dine_in": "Sur place",
+      "takeaway": "À emporter",
+      "sold_out": "En rupture"
     }
   }
 }
