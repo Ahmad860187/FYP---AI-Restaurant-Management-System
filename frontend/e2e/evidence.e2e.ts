@@ -70,12 +70,12 @@ test('one-tap evidence shows exact synthetic records on desktop and phone', asyn
   await page.goto('/#/insights')
   await page.getByLabel('Business date').fill('2026-11-13')
   await page.getByRole('button', { name: 'Show figures' }).click()
-  await expect(page.getByText('22.25 USD')).toBeVisible()
+  await expect(page.getByText(/USD\s*22.25/)).toBeVisible()
   await page.getByRole('button', { name: 'View evidence' }).click()
   await expect(
     page.getByRole('region', { name: 'Source records' }),
   ).toContainText('15.75')
-  for (const width of [1440, 390]) {
+  for (const width of [1440, 880, 390]) {
     await page.setViewportSize({ width, height: 1000 })
     expect(
       await page.evaluate(
@@ -84,6 +84,27 @@ test('one-tap evidence shows exact synthetic records on desktop and phone', asyn
     ).toBe(true)
     await page.screenshot({
       path: `test-results/evidence-${width}.png`,
+      fullPage: true,
+    })
+  }
+  for (const [language, heading, action] of [
+    ['ar', 'التقارير والأدلة', 'عرض الأدلة'],
+    ['fr', 'Rapports et justificatifs', 'Voir les justificatifs'],
+  ]) {
+    await page.locator('.language-picker select').selectOption(language)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading)
+    await expect(page.getByRole('button', { name: action })).toBeVisible()
+    await expect(page.locator('.evidence-workspace')).toHaveAttribute(
+      'dir',
+      language === 'ar' ? 'rtl' : 'ltr',
+    )
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true)
+    await page.screenshot({
+      path: `test-results/evidence-${language}.png`,
       fullPage: true,
     })
   }

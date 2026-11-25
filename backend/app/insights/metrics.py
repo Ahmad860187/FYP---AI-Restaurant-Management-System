@@ -235,19 +235,33 @@ class Metric:
     tables: tuple[str, ...]
     record_kind: str
     empty: str
+    # Used instead of `empty` when a filter was set: it may be what excluded every row.
+    empty_filtered: str = ""
+
+    def unavailable(self, query: Any) -> str:
+        channel = getattr(query, "channel", None)
+        if channel is None or not self.empty_filtered:
+            return self.empty
+        return self.empty_filtered.format(filter=f"channel = {channel.value}")
 
 
 _SALES = ("orders", "order_items", "order_discounts")
 _NO_ORDERS = "No orders were placed in this period."
+_NO_MATCH = "No orders matched the filter {filter} in this period."
 METRICS = {
-    "sales_summary": Metric(s.SalesSummaryQuery, sales_summary, _SALES, "order", _NO_ORDERS),
-    "sales_breakdown": Metric(s.SalesBreakdownQuery, sales_breakdown, _SALES, "order", _NO_ORDERS),
+    "sales_summary": Metric(
+        s.SalesSummaryQuery, sales_summary, _SALES, "order", _NO_ORDERS, _NO_MATCH
+    ),
+    "sales_breakdown": Metric(
+        s.SalesBreakdownQuery, sales_breakdown, _SALES, "order", _NO_ORDERS, _NO_MATCH
+    ),
     "top_dishes": Metric(
         s.TopDishesQuery,
         top_dishes,
         ("orders", "order_items", "menu_items"),
         "order_item",
         "No dishes were sold in this period.",
+        "No dishes were sold in orders matching the filter {filter} in this period.",
     ),
     "sold_out_time": Metric(
         s.SoldOutTimeQuery,
@@ -293,8 +307,8 @@ def catalog(session: Session, restaurant_id: UUID) -> s.MetricCatalog:
     return s.MetricCatalog(today=restaurant.today, timezone=restaurant.timezone, metrics=specs)
 
 
-def run(session: Session, restaurant_id: UUID, query: Any) -> s.MetricResult:
-    """Compute one metric for ``restaurant_id``; callers take it from the signed-in session."""
+def resolve_scope(session: Session, restaurant_id: UUID, query: Any) -> tuple[Any, Any, Scope]:
+    """Shared business-date, timezone and clipping bounds for metrics and evidence."""
     restaurant = _restaurant(session, restaurant_id)
     period = periods.resolve(query.period, restaurant.today)
     bounds = {"start": period.start, "end": period.end, "tz": restaurant.timezone}
@@ -308,6 +322,12 @@ def run(session: Session, restaurant_id: UUID, query: Any) -> s.MetricResult:
         starts_at,
         ends_at,
     )
+    return restaurant, period, scope
+
+
+def run(session: Session, restaurant_id: UUID, query: Any) -> s.MetricResult:
+    """Compute one metric for the authorized restaurant."""
+    restaurant, period, scope = resolve_scope(session, restaurant_id, query)
     metric = METRICS[query.metric]
     outcome = metric.compute(session, scope, query)
     ids = [str(record_id) for record_id in outcome.record_ids]
@@ -315,10 +335,11 @@ def run(session: Session, restaurant_id: UUID, query: Any) -> s.MetricResult:
     description = (
         f"{period.description} (business days run {ROLLOVER} to {ROLLOVER} {scope.timezone})"
     )
+    missing = s.Unavailable(code="no_data", message=metric.unavailable(query))
     return s.MetricResult(
         metric=query.metric,
         status="ok" if outcome.rows else "unavailable",
-        unavailable=None if outcome.rows else s.Unavailable(code="no_data", message=metric.empty),
+        unavailable=None if outcome.rows else missing,
         interpretation=s.Interpretation(
             restaurant_id=restaurant_id,
             restaurant_name=restaurant.name,
@@ -326,8 +347,8 @@ def run(session: Session, restaurant_id: UUID, query: Any) -> s.MetricResult:
             period=s.PeriodUsed(
                 start_date=period.start,
                 end_date=period.end,
-                starts_at=starts_at,
-                ends_at=ends_at,
+                starts_at=scope.starts_at,
+                ends_at=scope.ends_at,
                 description=description,
             ),
             filters=outcome.filters,

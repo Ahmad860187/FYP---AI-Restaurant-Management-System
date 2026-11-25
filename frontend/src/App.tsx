@@ -290,7 +290,8 @@ function App() {
             href="#/insights"
             aria-current={evidenceRoute ? 'page' : undefined}
           >
-            Reports &amp; evidence
+            <Icon name="search" />
+            <span>{t('nav.evidence')}</span>
           </a>
           <a
             href="#/orders/new"
@@ -336,7 +337,7 @@ function App() {
             {t('app.workspaceCrumb')} <Icon name="chevron" size={13} />
             <strong>
               {evidenceRoute
-                ? 'Reports & evidence'
+                ? t('nav.evidence')
                 : staff
                   ? t('staff.nav')
                   : billsRoute
@@ -368,13 +369,15 @@ function App() {
             <span className="page-heading-icon" aria-hidden="true">
               <Icon
                 name={
-                  kitchen
-                    ? 'kitchen'
-                    : billsRoute
-                      ? 'order'
-                      : staff
-                        ? 'menu'
-                        : 'plus'
+                  evidenceRoute
+                    ? 'search'
+                    : kitchen
+                      ? 'kitchen'
+                      : billsRoute
+                        ? 'order'
+                        : staff
+                          ? 'menu'
+                          : 'plus'
                 }
                 size={24}
               />
@@ -382,7 +385,7 @@ function App() {
             <div>
               <h1>
                 {evidenceRoute
-                  ? 'Reports & evidence'
+                  ? t('nav.evidence')
                   : staff
                     ? t('staff.heading')
                     : billsRoute

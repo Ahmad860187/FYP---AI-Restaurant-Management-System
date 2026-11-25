@@ -120,3 +120,58 @@ def test_reports_permission_and_csrf_are_required(staff_api):
     enroll(client)
     login(client, "test.waiter")
     assert client.post(URL, json=BODY).status_code == 403
+
+
+def test_hourly_records_use_restaurant_time_and_reproduce_each_bucket(friday):
+    client, _, _ = friday
+    body = {"metric": "sales_breakdown", "by": "hour", "period": FRIDAY}
+    page = client.post(URL, json=body).json()
+    assert page["timezone"] == "Asia/Beirut"
+    assert {r["values"]["created_at"][11:16] for r in page["records"]} == {"19:30", "03:59"}
+    for row in page["rows"]:
+        records = [r["values"] for r in page["records"] if r["values"]["bucket_key"] == row["key"]]
+        assert sum(Decimal(r["net_sales"]) for r in records) == Decimal(
+            figures(row)["net_sales"][0]
+        )
+
+
+def test_sold_out_records_reproduce_clipped_hours_per_dish(friday):
+    client, _, _ = friday
+    page = client.post(URL, json={"metric": "sold_out_time", "period": FRIDAY}).json()
+    for row in page["rows"]:
+        records = [
+            r["values"] for r in page["records"] if str(r["values"]["menu_item_id"]) == row["key"]
+        ]
+        assert all(r["dish_name"] == row["label"] for r in records)
+        assert (
+            metrics.fixed(sum((Decimal(r["counted_hours"]) for r in records), Decimal(0)))
+            == figures(row)["hours_sold_out"][0]
+        )
+
+
+def test_top_dish_drilldown_matches_its_quantity_and_sales(friday):
+    client, _, _ = friday
+    body = {"metric": "top_dishes", "period": FRIDAY}
+    for row in ask(client, **body)["rows"]:
+        response = client.post(URL + "?menu_item_id=" + row["key"], json=body)
+        assert response.status_code == 200, response.text
+        page = response.json()
+        assert page["rows"] == [row]
+        values = [r["values"] for r in page["records"]]
+        assert all(str(v["menu_item_id"]) == row["key"] for v in values)
+        assert sum(v["quantity"] for v in values) == int(figures(row)["quantity_sold"][0])
+        assert sum(Decimal(v["unit_price"]) * v["quantity"] for v in values) == Decimal(
+            figures(row)["sales"][0]
+        )
+
+
+def test_empty_reason_matches_catalog_and_long_period_is_refused(friday):
+    client, _, _ = friday
+    body = {"metric": "sales_summary", "period": {"start_date": "2020-01-01"}}
+    assert (
+        client.post(URL, json=body).json()["unavailable_reason"]
+        == ask(client, **body)["unavailable"]["message"]
+    )
+    body["period"]["end_date"] = "2020-02-01"
+    response = client.post(URL, json=body)
+    assert response.status_code == 422

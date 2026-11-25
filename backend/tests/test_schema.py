@@ -74,6 +74,7 @@ EXPECTED_TABLES = {
     "order_discounts",
     "exchange_rates",
     "payments",
+    "ai_questions",
 }
 R = seed_module.RESTAURANT_ID
 sid = seed_module.seed_id

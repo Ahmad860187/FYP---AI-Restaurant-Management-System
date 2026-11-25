@@ -3,6 +3,7 @@
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Body, Depends, Query
 from pydantic import BaseModel
@@ -10,7 +11,7 @@ from sqlalchemy import func, select
 
 from app import models as db
 from app.dependencies import DatabaseSession
-from app.errors import error_responses
+from app.errors import ApiError, error_responses
 from app.insights import metrics
 from app.schemas.insights import MetricQuery, MetricRow
 from app.staff_auth import Access, require
@@ -28,6 +29,7 @@ class EvidenceRecord(BaseModel):
 
 
 class EvidencePage(BaseModel):
+    timezone: str
     metric: str
     status: Literal["ok", "unavailable"]
     unavailable_reason: str | None
@@ -68,6 +70,7 @@ def inspect_evidence(
     session: DatabaseSession,
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    menu_item_id: Annotated[UUID | None, Query()] = None,
 ) -> EvidencePage:
     """Recompute a metric and page its actual contributing records, not caller IDs.
 
@@ -80,26 +83,30 @@ def inspect_evidence(
     # afterwards, otherwise the first catalog read falls back to READ COMMITTED.
     session.commit()
     session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
-    # Resolve the same period and timezone as the catalog without changing its
-    # implementation (currently also being edited in PRs #50 and #52).
-    restaurant = metrics._restaurant(session, tenant)
-    period = metrics.periods.resolve(query.period, restaurant.today)
-    starts_at, ends_at = session.execute(
-        metrics._WINDOW,
-        {"start": period.start, "end": period.end, "tz": restaurant.timezone},
-    ).one()
-    scope = metrics.Scope(
-        tenant,
-        restaurant.timezone,
-        restaurant.now,
-        period.start,
-        period.end,
-        starts_at,
-        ends_at,
-    )
+    restaurant, period, scope = metrics.resolve_scope(session, tenant, query)
+    if (period.end - period.start).days >= 31:
+        raise ApiError(422, "evidence_period_too_long", "Evidence covers at most 31 business days.")
     metric = metrics.METRICS[query.metric]
     outcome = metric.compute(session, scope, query)
     ids = outcome.record_ids
+    if menu_item_id is not None:
+        if query.metric != "top_dishes":
+            raise ApiError(422, "evidence_dish_filter", "Dish filtering is only for top dishes.")
+        outcome.rows = [row for row in outcome.rows if row.key == str(menu_item_id)]
+        matching = (
+            set(
+                session.scalars(
+                    select(db.OrderItem.id).where(
+                        db.OrderItem.restaurant_id == tenant,
+                        db.OrderItem.menu_item_id == menu_item_id,
+                        db.OrderItem.id.in_(ids),
+                    )
+                )
+            )
+            if outcome.rows
+            else set()
+        )
+        ids = [item for item in ids if item in matching]
     page_ids = ids[offset : offset + limit]
     model = {
         "order": db.Order,
@@ -137,18 +144,50 @@ def inspect_evidence(
             ).all()
         )
     entries = []
+    timezone = ZoneInfo(scope.timezone)
+    names = (
+        dict(
+            session.execute(
+                select(db.MenuItem.id, db.MenuItem.name).where(
+                    db.MenuItem.restaurant_id == tenant,
+                    db.MenuItem.id.in_([r.menu_item_id for r in records]),
+                )
+            ).all()
+        )
+        if metric.record_kind == "unavailability_period"
+        else {}
+    )
     for record_id in page_ids:
         record = by_id.get(record_id)
         if record is None:
             continue
         values = record_values(record, metric.record_kind)
         if metric.record_kind == "order":
+            local = record.created_at.astimezone(timezone)
+            values["created_at"] = local.isoformat()
+            if query.metric == "sales_breakdown":
+                values["bucket_key"] = str(
+                    local.hour if query.by == "hour" else record.business_date.isoweekday()
+                )
             gross = gross_by_order.get(record_id, Decimal(0))
             discount = discount_by_order.get(record_id, Decimal(0))
             values.update(
                 gross_sales=metrics.fixed(gross),
                 discounts=metrics.fixed(discount),
                 net_sales=metrics.fixed(gross - discount),
+            )
+        elif metric.record_kind == "unavailability_period":
+            start = max(record.started_at, scope.starts_at)
+            end = min(record.ended_at or scope.now, scope.ends_at)
+            values.update(
+                dish_name=names[record.menu_item_id],
+                counted_from=start.astimezone(timezone).isoformat(),
+                counted_until=end.astimezone(timezone).isoformat(),
+                counted_hours=format(metrics.hours(end - start), "f"),
+                started_at=record.started_at.astimezone(timezone).isoformat(),
+                ended_at=record.ended_at.astimezone(timezone).isoformat()
+                if record.ended_at
+                else None,
             )
         entries.append(EvidenceRecord(id=record_id, values=values))
     session.add(
@@ -162,11 +201,10 @@ def inspect_evidence(
     )
     session.commit()
     return EvidencePage(
+        timezone=scope.timezone,
         metric=query.metric,
         status="ok" if outcome.rows else "unavailable",
-        unavailable_reason=None
-        if outcome.rows
-        else "No source records matched this period and filters.",
+        unavailable_reason=None if outcome.rows else metric.unavailable(query),
         record_kind=metric.record_kind,
         record_count=len(ids),
         offset=offset,
