@@ -34,7 +34,8 @@
     "newOrder": "Nouvelle commande",
     "kitchen": "Cuisine",
     "bills": "Additions",
-    "brief": "Brief avant service"
+    "brief": "Brief avant service",
+    "evidence": "Rapports et justificatifs"
   },
   "status": {
     "unavailable": "Menu indisponible",
@@ -51,7 +52,8 @@
     "serviceIntro": "Choisissez dans le menu de démonstration et passez une commande dans la base de développement.",
     "bills": "Notes et paiements",
     "billsIntro": "Les additions du jour, les remises et ce que doit chaque table.",
-    "brief": "Brief avant service"
+    "brief": "Brief avant service",
+    "evidence": "Rapports et justificatifs"
   },
   "notFound": {
     "title": "Nous n’avons pas trouvé cette page.",
@@ -450,5 +452,65 @@
     "n12": "Aucun plat vendu pendant cette période.",
     "n13": "Aucun plat marqué en rupture pendant cette période.",
     "still": "Toujours en rupture : {{names}}."
+  },
+  "evidence": {
+    "checking": "Vérification de l’accès aux rapports…",
+    "permission": "L’accès aux rapports est requis.",
+    "signinRequired": "Connectez-vous avec l’accès aux rapports pour consulter les justificatifs.",
+    "signin": "Connexion du personnel",
+    "failure": "Impossible de charger les justificatifs. Réessayez.",
+    "date": "Date d’activité",
+    "figure": "Indicateur",
+    "show": "Afficher les chiffres",
+    "view": "Voir les justificatifs",
+    "basis": "Base et hypothèses",
+    "records": "Enregistrements sources",
+    "total": "{{count}} au total",
+    "current": "Recalculé à partir des données actuelles. Des modifications ultérieures peuvent changer les chiffres ou les pages.",
+    "changed": "Les enregistrements sources ont changé. Rechargez les chiffres avant de comparer les totaux.",
+    "open": "Toujours ouvert",
+    "previous": "Enregistrements précédents",
+    "next": "Enregistrements suivants",
+    "scope": "{{start}} – {{end}} · {{timezone}} · 04:00–04:00",
+    "limit": "Les justificatifs couvrent au maximum 31 jours d’activité.",
+    "metrics": {
+      "sales_summary": "Résumé des ventes",
+      "sales_breakdown": "Ventes par heure",
+      "top_dishes": "Plats les plus vendus",
+      "sold_out_time": "Durée de rupture"
+    },
+    "fields": {
+      "net_sales": "Ventes nettes",
+      "orders": "Commandes",
+      "gross_sales": "Ventes brutes",
+      "discounts": "Remises",
+      "average_order_value": "Panier moyen",
+      "quantity_sold": "Quantité vendue",
+      "sales": "Ventes",
+      "hours_sold_out": "Heures de rupture",
+      "times_sold_out": "Périodes de rupture",
+      "business_days": "Jours d’activité",
+      "order": "Commande",
+      "order_item": "Ligne de commande",
+      "unavailability_period": "Période de rupture",
+      "business_date": "Date d’activité",
+      "created_at": "Commandé à",
+      "channel": "Canal",
+      "currency": "Devise",
+      "display_number": "Numéro de commande",
+      "order_id": "Identifiant de commande",
+      "menu_item_id": "Identifiant du plat",
+      "item_name": "Plat",
+      "quantity": "Quantité",
+      "unit_price": "Prix unitaire",
+      "reason": "Motif",
+      "started_at": "Début",
+      "ended_at": "Fin",
+      "bucket_key": "Clé du groupe",
+      "dish_name": "Plat",
+      "counted_from": "Compté depuis",
+      "counted_until": "Compté jusqu’à",
+      "counted_hours": "Heures comptées"
+    }
   }
 }

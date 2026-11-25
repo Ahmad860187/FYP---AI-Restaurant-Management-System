@@ -34,7 +34,8 @@
     "newOrder": "New order",
     "kitchen": "Kitchen",
     "bills": "Bills",
-    "brief": "Pre-shift brief"
+    "brief": "Pre-shift brief",
+    "evidence": "Reports & evidence"
   },
   "status": {
     "unavailable": "Menu unavailable",
@@ -51,7 +52,8 @@
     "serviceIntro": "Choose from the seeded menu and place an order in the development database.",
     "bills": "Bills & payments",
     "billsIntro": "Today's bills, discounts and what each table owes.",
-    "brief": "Pre-shift brief"
+    "brief": "Pre-shift brief",
+    "evidence": "Reports & evidence"
   },
   "notFound": {
     "title": "We couldn’t find that page.",
@@ -448,5 +450,65 @@
     "n12": "No dishes were sold in this period.",
     "n13": "No dish was marked sold out in this period.",
     "still": "Still marked sold out now: {{names}}."
+  },
+  "evidence": {
+    "checking": "Checking report access…",
+    "permission": "Report access is required.",
+    "signinRequired": "Sign in with report access to inspect evidence.",
+    "signin": "Staff sign-in",
+    "failure": "Evidence could not be loaded. Try again.",
+    "date": "Business date",
+    "figure": "Figure",
+    "show": "Show figures",
+    "view": "View evidence",
+    "basis": "Basis and assumptions",
+    "records": "Source records",
+    "total": "{{count}} total",
+    "current": "Recomputed from current records. Later changes may alter the figure or pages.",
+    "changed": "The contributing records changed since this figure was loaded. Show figures again before comparing totals.",
+    "open": "Still open",
+    "previous": "Previous records",
+    "next": "Next records",
+    "scope": "{{start}} – {{end}} · {{timezone}} · 04:00–04:00",
+    "limit": "Evidence is limited to 31 business days.",
+    "metrics": {
+      "sales_summary": "Sales summary",
+      "sales_breakdown": "Sales by hour",
+      "top_dishes": "Top dishes",
+      "sold_out_time": "Sold-out time"
+    },
+    "fields": {
+      "net_sales": "Net sales",
+      "orders": "Orders",
+      "gross_sales": "Gross sales",
+      "discounts": "Discounts",
+      "average_order_value": "Average order value",
+      "quantity_sold": "Quantity sold",
+      "sales": "Sales",
+      "hours_sold_out": "Hours sold out",
+      "times_sold_out": "Sold-out periods",
+      "business_days": "Business days",
+      "order": "Order",
+      "order_item": "Order line",
+      "unavailability_period": "Sold-out period",
+      "business_date": "Business date",
+      "created_at": "Placed at",
+      "channel": "Channel",
+      "currency": "Currency",
+      "display_number": "Order number",
+      "order_id": "Order ID",
+      "menu_item_id": "Dish ID",
+      "item_name": "Dish",
+      "quantity": "Quantity",
+      "unit_price": "Unit price",
+      "reason": "Reason",
+      "started_at": "Started at",
+      "ended_at": "Ended at",
+      "bucket_key": "Bucket key",
+      "dish_name": "Dish",
+      "counted_from": "Counted from",
+      "counted_until": "Counted until",
+      "counted_hours": "Counted hours"
+    }
   }
 }

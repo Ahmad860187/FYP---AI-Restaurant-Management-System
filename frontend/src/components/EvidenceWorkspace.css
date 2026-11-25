@@ -1,0 +1,46 @@
+.evidence-workspace {
+  max-width: 70rem;
+  overflow-wrap: anywhere;
+}
+.evidence-workspace form,
+.evidence-figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-block: 1rem;
+}
+.evidence-workspace label {
+  display: grid;
+  gap: 0.4rem;
+}
+.evidence-workspace input,
+.evidence-workspace select,
+.evidence-workspace button {
+  padding: 0.7rem;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: 0.5rem;
+}
+.evidence-workspace button {
+  cursor: pointer;
+}
+.evidence-workspace button:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+.evidence-workspace article,
+.evidence-workspace li {
+  margin-block: 0.75rem;
+}
+.evidence-workspace dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding-block: 0.25rem;
+}
+.evidence-workspace dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
