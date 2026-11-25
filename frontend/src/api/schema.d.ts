@@ -542,6 +542,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/insights/price-rises": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List ingredient price rises above the tolerance
+         * @description Read-only, `reports.read`, no-store. One finding per recorded ingredient cost change
+         *     whose rise is above the restaurant's tolerance, newest first, with the dishes affected.
+         *
+         *     The period is given as query parameters with the same rules as a metric period; with
+         *     none, the last 7 complete business days are used and `defaults_applied` says so. An
+         *     empty `findings` list means no recorded rise was above the tolerance.
+         *
+         *     - 422 `validation_error` / `period_in_future`: as for a metric query.
+         *     - 404 `not_found`, 403 `permission_denied`: as for every staff report.
+         */
+        get: operations["list_price_rises_api_v1_restaurants__restaurant_id__insights_price_rises_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -597,6 +625,16 @@ export interface components {
             owner: boolean;
             /** Permissions */
             permissions: string[];
+        };
+        /** AffectedDish */
+        AffectedDish: {
+            /**
+             * Menu Item Id
+             * Format: uuid
+             */
+            menu_item_id: string;
+            /** Name */
+            name: string;
         };
         /** AskAnswer */
         AskAnswer: {
@@ -1534,6 +1572,72 @@ export interface components {
         PriceChange: {
             /** Amount */
             amount: string;
+        };
+        /** PriceRiseFinding */
+        PriceRiseFinding: {
+            /**
+             * Kind
+             * @default ingredient_price_rise
+             * @constant
+             */
+            kind: "ingredient_price_rise";
+            /**
+             * Source Id
+             * @description The `ingredient_cost_changes` record behind the finding.
+             */
+            source_id: number;
+            /**
+             * Ingredient Id
+             * Format: uuid
+             */
+            ingredient_id: string;
+            /** Ingredient Name */
+            ingredient_name: string;
+            /**
+             * Supplier
+             * @description Always null until supplier invoices exist (SCRUM-83).
+             */
+            supplier: string | null;
+            /**
+             * Old Unit Cost
+             * @description Exact decimal string, per `base_unit`.
+             */
+            old_unit_cost: string;
+            /** New Unit Cost */
+            new_unit_cost: string;
+            /** Currency */
+            currency: string;
+            /** Base Unit */
+            base_unit: string;
+            /**
+             * Rise Percent
+             * @description Rounded half up to 0.01. Null when the old cost was zero.
+             */
+            rise_percent: string | null;
+            /**
+             * Changed At
+             * Format: date-time
+             * @description RFC 3339 timestamp in UTC, always ending in Z.
+             * @example 2026-10-18T12:00:00Z
+             */
+            changed_at: string;
+            /**
+             * Dishes
+             * @description Dishes whose recipe uses the ingredient now, directly or in a sub-recipe.
+             */
+            dishes: components["schemas"]["AffectedDish"][];
+        };
+        /** PriceRiseFindings */
+        PriceRiseFindings: {
+            period: components["schemas"]["PeriodUsed"];
+            /** Defaults Applied */
+            defaults_applied: string[];
+            /** Tolerance Percent */
+            tolerance_percent: string;
+            /** Findings */
+            findings: components["schemas"]["PriceRiseFinding"][];
+            /** Notes */
+            notes: string[];
         };
         /** RoleView */
         RoleView: {
@@ -3919,6 +4023,81 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AskAnswer"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_price_rises_api_v1_restaurants__restaurant_id__insights_price_rises_get: {
+        parameters: {
+            query?: {
+                preset?: ("today" | "yesterday" | "this_week" | "last_week" | "last_7_days" | "this_month" | "last_month") | null;
+                /** @description The most recent completed business day on this weekday. */
+                weekday?: ("monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday") | null;
+                /** @description With `weekday`: 1 is the same weekday one week earlier. */
+                weeks_back?: number;
+                start_date?: string | null;
+                end_date?: string | null;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceRiseFindings"];
                 };
             };
             /** @description Unauthorized */

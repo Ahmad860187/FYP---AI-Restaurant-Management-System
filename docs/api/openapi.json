@@ -2956,6 +2956,190 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/insights/price-rises": {
+      "get": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "List ingredient price rises above the tolerance",
+        "description": "Read-only, `reports.read`, no-store. One finding per recorded ingredient cost change\nwhose rise is above the restaurant's tolerance, newest first, with the dishes affected.\n\nThe period is given as query parameters with the same rules as a metric period; with\nnone, the last 7 complete business days are used and `defaults_applied` says so. An\nempty `findings` list means no recorded rise was above the tolerance.\n\n- 422 `validation_error` / `period_in_future`: as for a metric query.\n- 404 `not_found`, 403 `permission_denied`: as for every staff report.",
+        "operationId": "list_price_rises_api_v1_restaurants__restaurant_id__insights_price_rises_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "preset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "today",
+                    "yesterday",
+                    "this_week",
+                    "last_week",
+                    "last_7_days",
+                    "this_month",
+                    "last_month"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Preset"
+            }
+          },
+          {
+            "name": "weekday",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "monday",
+                    "tuesday",
+                    "wednesday",
+                    "thursday",
+                    "friday",
+                    "saturday",
+                    "sunday"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The most recent completed business day on this weekday.",
+              "title": "Weekday"
+            },
+            "description": "The most recent completed business day on this weekday."
+          },
+          {
+            "name": "weeks_back",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 52,
+              "minimum": 0,
+              "description": "With `weekday`: 1 is the same weekday one week earlier.",
+              "default": 0,
+              "title": "Weeks Back"
+            },
+            "description": "With `weekday`: 1 is the same weekday one week earlier."
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start Date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceRiseFindings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -3023,6 +3207,25 @@
           "permissions"
         ],
         "title": "AccessView"
+      },
+      "AffectedDish": {
+        "properties": {
+          "menu_item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Item Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "menu_item_id",
+          "name"
+        ],
+        "title": "AffectedDish"
       },
       "AskAnswer": {
         "properties": {
@@ -5030,6 +5233,144 @@
           "amount"
         ],
         "title": "PriceChange"
+      },
+      "PriceRiseFinding": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "ingredient_price_rise",
+            "title": "Kind",
+            "default": "ingredient_price_rise"
+          },
+          "source_id": {
+            "type": "integer",
+            "title": "Source Id",
+            "description": "The `ingredient_cost_changes` record behind the finding."
+          },
+          "ingredient_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Ingredient Id"
+          },
+          "ingredient_name": {
+            "type": "string",
+            "title": "Ingredient Name"
+          },
+          "supplier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier",
+            "description": "Always null until supplier invoices exist (SCRUM-83)."
+          },
+          "old_unit_cost": {
+            "type": "string",
+            "title": "Old Unit Cost",
+            "description": "Exact decimal string, per `base_unit`."
+          },
+          "new_unit_cost": {
+            "type": "string",
+            "title": "New Unit Cost"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "base_unit": {
+            "type": "string",
+            "title": "Base Unit"
+          },
+          "rise_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rise Percent",
+            "description": "Rounded half up to 0.01. Null when the old cost was zero."
+          },
+          "changed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Changed At",
+            "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          },
+          "dishes": {
+            "items": {
+              "$ref": "#/components/schemas/AffectedDish"
+            },
+            "type": "array",
+            "title": "Dishes",
+            "description": "Dishes whose recipe uses the ingredient now, directly or in a sub-recipe."
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "ingredient_id",
+          "ingredient_name",
+          "supplier",
+          "old_unit_cost",
+          "new_unit_cost",
+          "currency",
+          "base_unit",
+          "rise_percent",
+          "changed_at",
+          "dishes"
+        ],
+        "title": "PriceRiseFinding"
+      },
+      "PriceRiseFindings": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/PeriodUsed"
+          },
+          "defaults_applied": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Defaults Applied"
+          },
+          "tolerance_percent": {
+            "type": "string",
+            "title": "Tolerance Percent"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/PriceRiseFinding"
+            },
+            "type": "array",
+            "title": "Findings"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "defaults_applied",
+          "tolerance_percent",
+          "findings",
+          "notes"
+        ],
+        "title": "PriceRiseFindings"
       },
       "RoleView": {
         "properties": {

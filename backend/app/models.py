@@ -158,11 +158,18 @@ class Restaurant(Base):
     menu_currency: Mapped[str] = mapped_column(String(3), server_default=text("'USD'"))
     # IANA name; defines the business day for display numbers (see app/order_numbers.py).
     timezone: Mapped[str] = mapped_column(String(64), server_default=text(f"'{DEFAULT_TIMEZONE}'"))
+    # An ingredient cost rise above this percentage is reported as a finding (SCRUM-88).
+    price_rise_tolerance_percent: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2, asdecimal=True), server_default=text("5.00")
+    )
     created_at: Mapped[datetime] = _created_at()
 
     __table_args__ = (
         # Target of orders' (restaurant_id, currency) FK.
         UniqueConstraint("id", "menu_currency"),
+        CheckConstraint(
+            "price_rise_tolerance_percent >= 0", name="price_rise_tolerance_not_negative"
+        ),
         CheckConstraint("btrim(name) <> ''", name="name_not_blank"),
         CheckConstraint(_in("menu_currency", SUPPORTED_CURRENCIES), name="menu_currency_supported"),
         CheckConstraint("btrim(timezone) <> ''", name="timezone_not_blank"),
