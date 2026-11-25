@@ -51,7 +51,8 @@ Hard requirements:
 - Payment and discount retries stay idempotent.
 - Kitchen dispatch, display numbers and the guest receipt key (ADR-0002) are unchanged, so the
   8 Dec demo path (guest QR order in Arabic with a nut allergy) runs the code of PR #49.
-- The demo-critical part can merge by Fri 27 Nov; the sprint ends Mon 30 Nov 12:00.
+- It must not put the 8 Dec demo at risk. Decided 2026-11-25: the demo keeps one bill per
+  order, so this is built after the demo.
 
 Weighted preferences: smallest change to merged payment, discount and tip code (high); the
 current Bills screen keeps working while PRs land (high); PRs under about 400 hand-written
@@ -115,7 +116,7 @@ the group and settle the bills in it. A "Settle table" flow can walk through the
 ### Simpler baseline – keep one bill per order
 
 What PR #49 delivers on its own: the guest order is on a bill labelled with the table.
-It stays the fallback if this ADR is not approved in time, and the demo still works.
+It is what the 8 Dec demo uses (decided 2026-11-25).
 
 ## Evidence and experiments
 
