@@ -27,6 +27,11 @@ services:
       APP_ENV: ${APP_ENV:-development}
       STAFF_ALLOWED_ORIGINS: ${STAFF_ALLOWED_ORIGINS:-}
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-restaurant_app}:${POSTGRES_PASSWORD:-local_dev_only}@db:5432/${POSTGRES_DB:-restaurant_dev}
+      # Runtime AI (ADR-0004): off by default. The key comes only from your own .env.
+      AI_ENABLED: ${AI_ENABLED:-false}
+      AI_MODEL_API_KEY: ${AI_MODEL_API_KEY:-}
+      AI_SERVER_BUDGET_USD: ${AI_SERVER_BUDGET_USD:-15.00}
+      AI_DAILY_QUESTIONS: ${AI_DAILY_QUESTIONS:-50}
     ports:
       - "8000:8000"
 

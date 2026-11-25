@@ -235,19 +235,33 @@ class Metric:
     tables: tuple[str, ...]
     record_kind: str
     empty: str
+    # Used instead of `empty` when a filter was set: it may be what excluded every row.
+    empty_filtered: str = ""
+
+    def unavailable(self, query: Any) -> str:
+        channel = getattr(query, "channel", None)
+        if channel is None or not self.empty_filtered:
+            return self.empty
+        return self.empty_filtered.format(filter=f"channel = {channel.value}")
 
 
 _SALES = ("orders", "order_items", "order_discounts")
 _NO_ORDERS = "No orders were placed in this period."
+_NO_MATCH = "No orders matched the filter {filter} in this period."
 METRICS = {
-    "sales_summary": Metric(s.SalesSummaryQuery, sales_summary, _SALES, "order", _NO_ORDERS),
-    "sales_breakdown": Metric(s.SalesBreakdownQuery, sales_breakdown, _SALES, "order", _NO_ORDERS),
+    "sales_summary": Metric(
+        s.SalesSummaryQuery, sales_summary, _SALES, "order", _NO_ORDERS, _NO_MATCH
+    ),
+    "sales_breakdown": Metric(
+        s.SalesBreakdownQuery, sales_breakdown, _SALES, "order", _NO_ORDERS, _NO_MATCH
+    ),
     "top_dishes": Metric(
         s.TopDishesQuery,
         top_dishes,
         ("orders", "order_items", "menu_items"),
         "order_item",
         "No dishes were sold in this period.",
+        "No dishes were sold in orders matching the filter {filter} in this period.",
     ),
     "sold_out_time": Metric(
         s.SoldOutTimeQuery,
@@ -315,10 +329,11 @@ def run(session: Session, restaurant_id: UUID, query: Any) -> s.MetricResult:
     description = (
         f"{period.description} (business days run {ROLLOVER} to {ROLLOVER} {scope.timezone})"
     )
+    missing = s.Unavailable(code="no_data", message=metric.unavailable(query))
     return s.MetricResult(
         metric=query.metric,
         status="ok" if outcome.rows else "unavailable",
-        unavailable=None if outcome.rows else s.Unavailable(code="no_data", message=metric.empty),
+        unavailable=None if outcome.rows else missing,
         interpretation=s.Interpretation(
             restaurant_id=restaurant_id,
             restaurant_name=restaurant.name,

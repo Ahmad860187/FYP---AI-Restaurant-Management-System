@@ -76,7 +76,7 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
     await route.fulfill({ json })
   })
   await page.goto('/#/brief')
-  await expect(page.getByText('22.25 USD')).toBeVisible()
+  await expect(page.getByText(/USD\s*22.25/)).toBeVisible()
   const box = await page
     .getByRole('region', { name: 'Shift brief', exact: true })
     .boundingBox()
@@ -87,9 +87,33 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
     ),
   ).toBe(true)
   await page.screenshot({ path: 'test-results/shift-brief-phone.png' })
+  for (const [language, title, refresh] of [
+    ['ar', 'موجز ما قبل الوردية', 'تحديث الموجز'],
+    ['fr', 'Brief avant service', 'Actualiser le brief'],
+  ]) {
+    await page.locator('.language-picker select').selectOption(language)
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(title)
+    await expect(page.getByRole('button', { name: refresh })).toBeVisible()
+    await expect(page.locator('.shift-brief')).toHaveAttribute(
+      'dir',
+      language === 'ar' ? 'rtl' : 'ltr',
+    )
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true)
+    await page.screenshot({
+      path: `test-results/brief-${language}.png`,
+      fullPage: true,
+    })
+  }
+  await page.locator('.language-picker select').selectOption('en')
   empty = true
   await page.getByRole('button', { name: 'Refresh brief' }).click()
-  await expect(page.getByText('No matching sales records.')).toBeVisible()
+  await expect(
+    page.getByRole('region', { name: 'Yesterday’s figures' }),
+  ).toHaveCount(0)
   await expect(
     page.getByRole('region', { name: 'Ingredient price rises' }),
   ).toHaveCount(0)

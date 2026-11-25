@@ -287,7 +287,8 @@ function App() {
         </a>
         <nav aria-label={t('app.mainNavigation')}>
           <a href="#/brief" aria-current={briefRoute ? 'page' : undefined}>
-            Pre-shift brief
+            <Icon name="clock" />
+            <span>{t('nav.brief')}</span>
           </a>
           <a
             href="#/orders/new"
@@ -333,7 +334,7 @@ function App() {
             {t('app.workspaceCrumb')} <Icon name="chevron" size={13} />
             <strong>
               {briefRoute
-                ? 'Pre-shift brief'
+                ? t('heading.brief')
                 : staff
                   ? t('staff.nav')
                   : billsRoute
@@ -365,13 +366,15 @@ function App() {
             <span className="page-heading-icon" aria-hidden="true">
               <Icon
                 name={
-                  kitchen
-                    ? 'kitchen'
-                    : billsRoute
-                      ? 'order'
-                      : staff
-                        ? 'menu'
-                        : 'plus'
+                  briefRoute
+                    ? 'clock'
+                    : kitchen
+                      ? 'kitchen'
+                      : billsRoute
+                        ? 'order'
+                        : staff
+                          ? 'menu'
+                          : 'plus'
                 }
                 size={24}
               />
@@ -379,7 +382,7 @@ function App() {
             <div>
               <h1>
                 {briefRoute
-                  ? 'Pre-shift brief'
+                  ? t('heading.brief')
                   : staff
                     ? t('staff.heading')
                     : billsRoute

@@ -1,3 +1,6 @@
+import { metricText } from '../domain/metricText'
+import { useTranslation } from 'react-i18next'
+import { cents, formatCents } from '../domain/menu'
 import { useEffect, useRef, useState } from 'react'
 import type { components } from '../api/schema'
 import { restoreSession, staffRequest, tenantPath } from '../api/staff'
@@ -5,8 +8,8 @@ import './ShiftBriefWorkspace.css'
 
 type Brief = components['schemas']['ShiftBrief']
 
-// Translation is deferred. Figures stay as the server's exact strings.
 export function ShiftBriefWorkspace() {
+  const { t, i18n } = useTranslation()
   const [brief, setBrief] = useState<Brief | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -42,9 +45,7 @@ export function ShiftBriefWorkspace() {
         if (!controller.signal.aborted) {
           setBrief(null)
           setError(
-            failure instanceof Error
-              ? failure.message
-              : 'The brief could not be loaded.',
+            failure instanceof Error ? failure.message : t('brief.failure'),
           )
         }
       } finally {
@@ -53,20 +54,36 @@ export function ShiftBriefWorkspace() {
     }
     void load()
     return () => controller.abort()
-  }, [reload])
+  }, [reload, t])
   const rises = brief?.price_rises ?? []
-  const sold = brief?.sold_out.rows ?? []
+  const hours = (row: Brief['sold_out']['rows'][number]) =>
+    Number(row.measures.find((m) => m.name === 'hours_sold_out')?.value ?? 0)
+  const sold = [...(brief?.sold_out.rows ?? [])].sort(
+    (a, b) => hours(b) - hours(a),
+  )
+  const missing: Record<string, string> = {
+    'Demand forecast': t('brief.forecast'),
+    'Preparation quantities': t('brief.prep'),
+    'Previous shift problems and actions': t('brief.problems'),
+    'Scheduled delivery before shift start': t('brief.delivery'),
+  }
+  const price = (rise: Brief['price_rises'][number]) => (
+    <bdi dir="ltr">
+      {rise.old_unit_cost} → {rise.new_unit_cost} {rise.currency}/
+      {rise.base_unit}
+    </bdi>
+  )
   return (
     <section
       className="shift-brief"
-      lang="en"
-      dir="ltr"
-      aria-label="Shift brief"
+      lang={i18n.language}
+      dir={i18n.dir()}
+      aria-label={t('brief.title')}
     >
-      {loading && <p role="status">Preparing your brief…</p>}
+      {loading && <p role="status">{t('brief.loading')}</p>}
       {error && (
         <p role="alert">
-          {error} <a href="#/staff">Staff sign-in</a>
+          {error} <a href="#/staff">{t('staff.nav')}</a>
         </p>
       )}
       {brief && (
@@ -74,91 +91,105 @@ export function ShiftBriefWorkspace() {
           <p className="brief-context">
             {brief.restaurant_name} · {brief.business_date} · {brief.timezone}
           </p>
-          <section aria-label="Yesterday's figures">
-            <h2>Yesterday</h2>
-            {brief.sales.status === 'unavailable' ? (
-              <p>No matching sales records.</p>
-            ) : (
-              brief.sales.rows.map((row, index) => {
+          {brief.sales.status === 'ok' && (
+            <section aria-label={t('brief.yesterdayLabel')}>
+              <h2>{t('brief.yesterday')}</h2>
+              {brief.sales.rows.map((row, index) => {
                 const get = (name: string) =>
-                  row.measures.find((value) => value.name === name)?.value
+                  row.measures.find((m) => m.name === name)?.value ?? '0.00'
                 return (
                   <p key={index}>
                     <strong>
-                      {get('net_sales')} {row.label}
+                      {formatCents(
+                        cents(get('net_sales')),
+                        row.label,
+                        i18n.language,
+                      )}
                     </strong>{' '}
-                    net · {get('orders')} orders · {get('discounts')} discounts
+                    {t('brief.net')} ·{' '}
+                    {t('brief.orders', { count: Number(get('orders')) })} ·{' '}
+                    {formatCents(
+                      cents(get('discounts')),
+                      row.label,
+                      i18n.language,
+                    )}{' '}
+                    {t('brief.discounts')}
                   </p>
                 )
-              })
-            )}
-          </section>
+              })}
+            </section>
+          )}
           {rises.length > 0 && (
-            <section aria-label="Ingredient price rises">
-              <h2>Price rises · {brief.price_rise_count}</h2>
+            <section aria-label={t('brief.priceLabel')}>
+              <h2>{t('brief.price', { count: brief.price_rise_count })}</h2>
               <p className="brief-highlight">
-                {rises[0].name}: {rises[0].old_unit_cost} →{' '}
-                {rises[0].new_unit_cost} {rises[0].currency}/
-                {rises[0].base_unit}
+                {rises[0].name}: {price(rises[0])}
               </p>
             </section>
           )}
           {sold.length > 0 && (
-            <section aria-label="Sold out yesterday">
-              <h2>
-                Sold out · {sold.length} {sold.length === 1 ? 'dish' : 'dishes'}
-              </h2>
+            <section aria-label={t('brief.soldLabel')}>
+              <h2>{t('brief.sold', { count: sold.length })}</h2>
               <p className="brief-highlight">
-                {sold[0].label} ·{' '}
-                {
-                  sold[0].measures.find(
-                    (value) => value.name === 'hours_sold_out',
-                  )?.value
-                }{' '}
-                hours
-                {sold.length > 1 ? `; ${sold.length - 1} more in details` : ''}
+                {sold[0].label} · {t('brief.hours', { count: hours(sold[0]) })}
+                {sold.length > 1
+                  ? `; ${t('brief.more', { count: sold.length - 1 })}`
+                  : ''}
               </p>
+              {brief.still_sold_out?.length > 0 && (
+                <p>
+                  {t('brief.still')}: {brief.still_sold_out.join(', ')}
+                </p>
+              )}
             </section>
           )}
           <p className="brief-missing">
-            Unavailable: {brief.missing_inputs.join('; ')}.
+            {t('brief.missing')}:{' '}
+            {brief.missing_inputs
+              .map((input) => missing[input] ?? input)
+              .join('; ')}
+            .
           </p>
           <details>
-            <summary>Basis &amp; details</summary>
+            <summary>{t('brief.basis')}</summary>
             <p>
-              Generated on demand at {brief.generated_at}. Covers{' '}
-              {brief.sales.interpretation.period.description}.
+              {t('brief.generated', {
+                time: new Date(brief.generated_at).toLocaleString(
+                  i18n.language,
+                  { timeZone: brief.timezone },
+                ),
+              })}
+              .{' '}
+              {t('brief.covers', {
+                date: brief.business_date,
+                timezone: brief.timezone,
+              })}
+              .
             </p>
+            {brief.sales.status === 'unavailable' && (
+              <p>{t('brief.noSales')}</p>
+            )}
             <ul>
               {[
                 ...brief.notes,
                 ...brief.sales.interpretation.notes,
                 ...brief.sold_out.interpretation.notes,
               ].map((note, index) => (
-                <li key={index}>{note}</li>
+                <li key={index}>{metricText(note, t)}</li>
               ))}
             </ul>
             {rises.map((rise) => (
               <p key={rise.source_id}>
-                {rise.name}: {rise.old_unit_cost} → {rise.new_unit_cost}{' '}
-                {rise.currency}/{rise.base_unit} · Cost history #
-                {rise.source_id}
+                {rise.name}: {price(rise)} ·{' '}
+                {t('brief.history', { id: rise.source_id })}
               </p>
             ))}
             {sold.map((row, index) => (
               <p key={index}>
-                {row.label}:{' '}
-                {
-                  row.measures.find((value) => value.name === 'hours_sold_out')
-                    ?.value
-                }{' '}
-                hours
+                {row.label}: {t('brief.hours', { count: hours(row) })}
               </p>
             ))}
-            <p>
-              Only the latest three price-rise events are listed. Empty
-              recorded-event sections are omitted.
-            </p>
+            <p>{t('brief.latest')}</p>
           </details>
         </>
       )}
@@ -169,10 +200,10 @@ export function ShiftBriefWorkspace() {
           setBrief(null)
           setError('')
           setLoading(true)
-          setReload((value) => value + 1)
+          setReload((v) => v + 1)
         }}
       >
-        Refresh brief
+        {t('brief.refresh')}
       </button>
     </section>
   )

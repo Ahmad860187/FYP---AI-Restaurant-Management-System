@@ -505,9 +505,37 @@ export interface paths {
          *
          *     - 422 `validation_error`: unknown metric or field (a `restaurant_id` is rejected).
          *     - 422 `period_in_future`: the period starts after today's business day.
-         *     - 404 `restaurant_not_found`.
+         *     - 404 `not_found`: the caller is not active staff of this restaurant (the same
+         *       answer whether or not it exists).
+         *     - 403 `permission_denied`: staff without `reports.read`.
          */
         post: operations["query_metric_api_v1_restaurants__restaurant_id__insights_metrics_query_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/insights/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask a question about the restaurant's figures in plain language
+         * @description `reports.read` plus CSRF/Origin. The model picks one metric and words the answer;
+         *     the server runs the metric for the signed-in restaurant and fills in every figure.
+         *
+         *     AI being off, a limit, the budget or a model failure is still HTTP 200, with
+         *     `status: "unavailable"`, `unavailable_reason` and a fixed sentence the page shows.
+         *
+         *     - 422 `validation_error`: an empty question or one over 500 characters.
+         */
+        post: operations["ask_question_api_v1_restaurants__restaurant_id__insights_ask_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -593,6 +621,50 @@ export interface components {
             owner: boolean;
             /** Permissions */
             permissions: string[];
+        };
+        /** AskAnswer */
+        AskAnswer: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "answered" | "not_supported" | "unavailable";
+            /**
+             * Text
+             * @description The answer in the asker's language. Every figure in it comes from the server.
+             */
+            text: string;
+            /**
+             * Worded By
+             * @description `server` when fixed sentences were used instead of the model's wording.
+             * @enum {string}
+             */
+            worded_by: "model" | "server";
+            /**
+             * Language
+             * @description Language of `text`. Fixed sentences exist in English and Arabic only, so a French question answered with fixed sentences gets `en`.
+             * @enum {string}
+             */
+            language: "en" | "ar" | "fr";
+            /**
+             * Basis
+             * @description On every answered response, whoever worded `text`: the server's sentence stating the branch, period and filters the answer covers. Show it with the answer.
+             */
+            basis?: string | null;
+            /** Unavailable Reason */
+            unavailable_reason?: ("disabled" | "daily_limit" | "budget" | "timeout" | "no_connection" | "rate_limited" | "refused" | "service_error") | null;
+            /** Not Supported Reason */
+            not_supported_reason?: ("not_in_catalog" | "personal_data" | "other_restaurant" | "change_request" | "not_understood") | null;
+            /** @description The metric behind the answer: interpretation, rows and evidence. */
+            result?: components["schemas"]["MetricResult"] | null;
+        };
+        /** AskRequest */
+        AskRequest: {
+            /**
+             * Question
+             * @description What the owner typed. Phone numbers and emails are removed before use.
+             */
+            question: string;
         };
         /**
          * Bill
@@ -1609,6 +1681,8 @@ export interface components {
             price_rises: components["schemas"]["BriefPriceRise"][];
             /** Missing Inputs */
             missing_inputs: string[];
+            /** Still Sold Out */
+            still_sold_out: string[];
             /** Notes */
             notes: string[];
         };
@@ -3862,6 +3936,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MetricResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    ask_question_api_v1_restaurants__restaurant_id__insights_ask_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskAnswer"];
                 };
             };
             /** @description Unauthorized */

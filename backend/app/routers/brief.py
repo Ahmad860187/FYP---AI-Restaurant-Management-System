@@ -45,6 +45,7 @@ class ShiftBrief(BaseModel):
     price_rise_count: int
     price_rises: list[BriefPriceRise]
     missing_inputs: list[str]
+    still_sold_out: list[str]
     notes: list[str]
 
 
@@ -77,6 +78,17 @@ def read_brief(
         end_date=sales.interpretation.period.end_date,
     )
     sold_out = metrics.run(session, tenant, SoldOutTimeQuery(metric="sold_out_time", period=period))
+    still_sold_out = list(
+        session.scalars(
+            select(db.MenuItem.name)
+            .where(
+                db.MenuItem.restaurant_id == tenant,
+                db.MenuItem.id.in_([row.key for row in sold_out.rows]),
+                db.MenuItem.is_available.is_(False),
+            )
+            .order_by(db.MenuItem.name)
+        )
+    )
     change, ingredient = db.IngredientCostChange, db.Ingredient
     scope = sales.interpretation.period
     query = (
@@ -128,6 +140,7 @@ def read_brief(
         generated_at=context.now,
         sales=sales,
         sold_out=sold_out,
+        still_sold_out=still_sold_out,
         price_rise_count=count,
         price_rises=prices,
         missing_inputs=[
