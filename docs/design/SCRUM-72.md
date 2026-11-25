@@ -44,7 +44,7 @@ historical snapshot: concurrent writes may change results between pages or reads
 Money stays in separate currencies. No AI calls, migrations or new dependencies.
 SCRUM-72 remains In Progress; this slice alone does not complete AC1–AC3.
 
-Validation on 25 Nov 2026: 402 backend tests passed against a dedicated PostgreSQL
+Validation on 25 Nov 2026: 403 backend tests passed against a dedicated PostgreSQL
 18 test database, none skipped; 144 frontend unit tests; 31 root process tests;
 one Edge browser test covering 1440px desktop and 390px phone; Ruff, frontend
 lint/format, API consistency and production build passed. Local Node is 25.9,
@@ -52,3 +52,7 @@ outside the declared Node 24 range, so CI on the declared runtime remains needed
 No full existing browser suite, container run or remote CI run is claimed for
 this branch. Existing PRs #50/#52 touch metric internals this endpoint reuses;
 recheck integration after either merges.
+
+Snapshot follow-up: staff authorization can commit its audit transaction. The
+evidence route now starts its repeatable-read snapshot after that commit; a
+regression checks the isolation level during the actual catalog read.

@@ -15,17 +15,10 @@ from app.insights import metrics
 from app.schemas.insights import MetricQuery, MetricRow
 from app.staff_auth import Access, require
 
-
-def consistent_read(session: DatabaseSession) -> None:
-    """Start before authorization reads so rows and totals share one snapshot."""
-    session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
-
-
 router = APIRouter(
     prefix="/restaurants/{restaurant_id}/insights",
     tags=["insights"],
     responses=error_responses(401, 403, 404, 422, 503),
-    dependencies=[Depends(consistent_read)],
 )
 
 
@@ -83,6 +76,10 @@ def inspect_evidence(
     orders or availability change. reports.read plus CSRF/Origin are required.
     """
     tenant = access.member.restaurant_id
+    # Authorization may commit its audit transaction; start the report snapshot
+    # afterwards, otherwise the first catalog read falls back to READ COMMITTED.
+    session.commit()
+    session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
     # Resolve the same period and timezone as the catalog without changing its
     # implementation (currently also being edited in PRs #50 and #52).
     restaurant = metrics._restaurant(session, tenant)

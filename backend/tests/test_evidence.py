@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy.orm import Session
 
+from app.insights import metrics
 from app.models import MenuItem
 from app.routers.evidence import record_values
 from scripts.seed import RESTAURANT_ID, seed_id
@@ -16,6 +17,20 @@ from tests.test_staff_access import staff_api as staff_api
 
 URL = BASE + "/insights/evidence"
 BODY = {"metric": "sales_summary", "period": FRIDAY}
+
+
+def test_snapshot_starts_after_authorization_commits(friday, monkeypatch):
+    client, _, _ = friday
+    original = metrics._restaurant
+
+    def inspect_snapshot(session, tenant):
+        row = original(session, tenant)
+        assert session.connection().get_isolation_level() == "REPEATABLE READ"
+        return row
+
+    monkeypatch.setattr(metrics, "_restaurant", inspect_snapshot)
+    response = client.post(URL, json=BODY)
+    assert response.status_code == 200, response.text
 
 
 def test_record_projection_keeps_exact_money_and_excludes_private_notes():
