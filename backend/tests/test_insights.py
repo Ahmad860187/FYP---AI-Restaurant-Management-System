@@ -1,15 +1,16 @@
 """Safe metric functions for owner questions (SCRUM-65) against migrated PostgreSQL.
 
 Synthetic data only. Business day Friday 13 Nov 2026 runs 04:00 to 04:00 Asia/Beirut
-(UTC+2 in November): 2026-11-13T02:00Z to 2026-11-14T02:00Z.
+(UTC+2 in November): 2026-11-13T02:00Z to 2026-11-14T02:00Z. In summer Beirut is UTC+3,
+so Friday 10 Jul 2026 runs 2026-07-10T01:00Z to 2026-07-11T01:00Z.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -89,19 +90,23 @@ def add_order(session, restaurant_id, placed, lines, channel="takeaway", discoun
 
 
 def sold_out(session, restaurant_id, dish, start, end, reason="sold_out"):
-    session.add(
-        MenuItemUnavailability(
-            restaurant_id=restaurant_id,
-            menu_item_id=dish.id,
-            reason=reason,
-            started_at=utc(start),
-            ended_at=utc(end),
-        )
+    """`end=None` is a period still open now."""
+    period = MenuItemUnavailability(
+        restaurant_id=restaurant_id,
+        menu_item_id=dish.id,
+        reason=reason,
+        started_at=utc(start),
+        ended_at=utc(end) if end else None,
     )
+    session.add(period)
+    session.flush()
+    return str(period.id)
 
 
-def add_other_restaurant(session) -> str:
-    """A second tenant with a same-named dish, a big Friday order and a sell-out."""
+def add_other_restaurant(session) -> dict[str, list[str]]:
+    """A second tenant with a same-named dish, a big Friday order and a sell-out.
+
+    Returns its record ids by evidence record kind, to compare like with like."""
     session.add(Restaurant(id=OTHER_ID, name="Other Restaurant (synthetic)", menu_currency="USD"))
     session.flush()
     station = KitchenStation(id=uuid4(), restaurant_id=OTHER_ID, name="Cold mezze")
@@ -117,8 +122,14 @@ def add_other_restaurant(session) -> str:
     )
     session.add(dish)
     session.flush()
-    sold_out(session, OTHER_ID, dish, "2026-11-13T05:00", "2026-11-13T20:00")
-    return add_order(session, OTHER_ID, utc("2026-11-13T18:00"), [(dish, 7, "100.00")])
+    period = sold_out(session, OTHER_ID, dish, "2026-11-13T05:00", "2026-11-13T20:00")
+    order = add_order(session, OTHER_ID, utc("2026-11-13T18:00"), [(dish, 7, "100.00")])
+    lines = session.scalars(select(OrderItem.id).where(OrderItem.restaurant_id == OTHER_ID))
+    return {
+        "order": [order],
+        "order_item": [str(line) for line in lines],
+        "unavailability_period": [period],
+    }
 
 
 @pytest.fixture
@@ -281,11 +292,121 @@ def test_no_data_is_unavailable_never_zero(friday, metric, message):
     assert result["evidence"]["record_count"] == 0
 
 
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
+        (
+            {"metric": "sales_summary"},
+            "No orders matched the filter channel = dine_in in this period.",
+        ),
+        (
+            {"metric": "sales_breakdown", "by": "weekday"},
+            "No orders matched the filter channel = dine_in in this period.",
+        ),
+        (
+            {"metric": "top_dishes"},
+            "No dishes were sold in orders matching the filter channel = dine_in in this period.",
+        ),
+    ],
+)
+def test_no_data_names_the_filter_that_excluded_every_order(friday, body, message):
+    client, _, _ = friday
+    thursday = {"start_date": "2026-11-12"}  # one takeaway order, no dine-in
+    assert ask(client, **body, period=thursday)["status"] == "ok"
+    result = ask(client, **body, channel="dine_in", period=thursday)
+    assert result["status"] == "unavailable"
+    assert result["unavailable"] == {"code": "no_data", "message": message}
+    assert result["interpretation"]["filters"]["channel"] == "dine_in"
+
+
+def test_open_sold_out_counts_up_to_now_inside_the_period(friday):
+    client, engine, _ = friday
+    with Session(engine) as session:
+        lemonade = session.get(MenuItem, seed_id("menu:lemonade"))
+        # Friday 22:00 Beirut and never ended: still sold out now.
+        sold_out(session, RESTAURANT_ID, lemonade, "2026-11-13T20:00", None)
+        session.commit()
+        name = lemonade.name
+
+    gone = ask(client, metric="sold_out_time", period=FRIDAY)
+    rows = {row["label"]: figures(row) for row in gone["rows"]}
+    # Clipped to the end of Friday's business day (02:00Z): 6 hours, not up to now.
+    assert rows[name] == {"times_sold_out": ("1", "periods"), "hours_sold_out": ("6.00", "hours")}
+    assert f"Still marked sold out now: {name}." in gone["interpretation"]["notes"]
+
+    with Session(engine) as session:
+        before = session.scalar(select(func.now()))
+    today = ask(client, metric="sold_out_time", period={"preset": "today"})
+    with Session(engine) as session:
+        after = session.scalar(select(func.now()))
+    # The seed also leaves its unavailable dishes open since seeding; look at lemonade.
+    [row] = [row for row in today["rows"] if row["label"] == name]
+    # Up to now, from the start of today's business day (not from Friday).
+    starts_at = datetime.fromisoformat(today["interpretation"]["period"]["starts_at"])
+    counted = Decimal(figures(row)["hours_sold_out"][0])
+    cent = Decimal("0.01")
+    low, high = (Decimal((end - starts_at) / timedelta(hours=1)) for end in (before, after))
+    assert low - cent <= counted <= high + cent
+    [still] = [note for note in today["interpretation"]["notes"] if note.startswith("Still")]
+    assert name in still
+
+
+def test_summer_business_day_boundaries_in_beirut(staff_api):
+    """Beirut is UTC+3 in July: Friday 10 Jul 2026 runs 01:00Z to 01:00Z next day."""
+    client, engine = staff_api
+    with Session(engine) as session:
+        hummus = session.get(MenuItem, seed_id("menu:hummus"))
+        placed = {
+            "thursday": "2026-07-10T00:59",  # 03:59 Friday local: Thursday's business day
+            "friday": "2026-07-10T01:00",  # 04:00 Friday local
+            "late": "2026-07-11T00:59",  # 03:59 Saturday local: still Friday
+            "saturday": "2026-07-11T01:00",  # 04:00 Saturday local
+        }
+        ids = {
+            key: add_order(session, RESTAURANT_ID, utc(at), [(hummus, 1, "6.50")])
+            for key, at in placed.items()
+        }
+        session.commit()
+    login(client)
+
+    friday = {"start_date": "2026-07-10"}
+    result = ask(client, metric="sales_summary", period=friday)
+    period = result["interpretation"]["period"]
+    assert (period["starts_at"], period["ends_at"]) == (
+        "2026-07-10T01:00:00Z",
+        "2026-07-11T01:00:00Z",
+    )
+    assert sorted(result["evidence"]["record_ids"]) == sorted([ids["friday"], ids["late"]])
+
+    hourly = ask(client, metric="sales_breakdown", by="hour", period=friday)
+    assert [row["label"] for row in hourly["rows"]] == ["03:00-04:00", "04:00-05:00"]
+    week = {"start_date": "2026-07-09", "end_date": "2026-07-11"}
+    days = ask(client, metric="sales_breakdown", by="weekday", period=week)
+    assert [(row["label"], figures(row)["orders"][0]) for row in days["rows"]] == [
+        ("Thursday", "1"),
+        ("Friday", "2"),
+        ("Saturday", "1"),
+    ]
+
+
+TENANT_CHECKS = [
+    ({"metric": "sales_summary"}, "order"),
+    ({"metric": "sales_breakdown", "by": "hour"}, "order"),
+    ({"metric": "top_dishes"}, "order_item"),
+    ({"metric": "sold_out_time"}, "unavailability_period"),
+]
+
+
 def test_another_restaurants_rows_never_count(friday):
     client, _, orders = friday
-    for metric in ("sales_summary", "top_dishes", "sold_out_time"):
-        result = ask(client, metric=metric, period=FRIDAY)
-        assert orders["other"] not in result["evidence"]["record_ids"]
+    other = orders["other"]
+    for body, kind in TENANT_CHECKS:
+        result = ask(client, **body, period=FRIDAY)
+        evidence = result["evidence"]
+        # Both sides are the same record kind, and both have rows on Friday.
+        assert (evidence["record_kind"], evidence["ids_truncated"]) == (kind, False)
+        assert evidence["record_ids"] and other[kind]
+        assert not set(evidence["record_ids"]) & set(other[kind])
         assert "700.00" not in str(result["rows"])
     sneaky = client.post(QUERY, json={"metric": "sales_summary", "restaurant_id": str(OTHER_ID)})
     assert sneaky.status_code == 422
@@ -297,7 +418,11 @@ def test_another_restaurants_rows_never_count(friday):
     theirs = ask(client, OTHER_QUERY, metric="sales_summary", period=FRIDAY)
     assert theirs["interpretation"]["restaurant_id"] == str(OTHER_ID)
     assert figures(theirs["rows"][0])["net_sales"] == ("700.00", "USD")
-    assert theirs["evidence"]["record_ids"] == [orders["other"]]
+    # The ids compared above are exactly what a leak would show: the other tenant's
+    # own evidence for each metric.
+    for body, kind in TENANT_CHECKS:
+        evidence = ask(client, OTHER_QUERY, **body, period=FRIDAY)["evidence"]
+        assert sorted(evidence["record_ids"]) == sorted(other[kind])
 
 
 def test_only_staff_with_reports_read_may_ask(staff_api):

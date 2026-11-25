@@ -505,7 +505,9 @@ export interface paths {
          *
          *     - 422 `validation_error`: unknown metric or field (a `restaurant_id` is rejected).
          *     - 422 `period_in_future`: the period starts after today's business day.
-         *     - 404 `restaurant_not_found`.
+         *     - 404 `not_found`: the caller is not active staff of this restaurant (the same
+         *       answer whether or not it exists).
+         *     - 403 `permission_denied`: staff without `reports.read`.
          */
         post: operations["query_metric_api_v1_restaurants__restaurant_id__insights_metrics_query_post"];
         delete?: never;
