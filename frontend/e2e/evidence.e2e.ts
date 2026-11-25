@@ -28,12 +28,21 @@ test('one-tap evidence shows exact synthetic records on desktop and phone', asyn
         rows,
         interpretation: {
           restaurant_name: 'Synthetic demo restaurant',
-          period: { description: '13 Nov 2026 · 04:00 to 04:00 Asia/Beirut' },
-          notes: ['Net sales exclude tips.'],
+          timezone: 'Asia/Beirut',
+          period: {
+            ...period,
+            description: '13 Nov 2026 · 04:00 to 04:00 Asia/Beirut',
+          },
+          notes: ['Dish sales are line prices before order discounts.'],
           defaults_applied: [],
           filters: { channel: 'all' },
         },
-        evidence: { recompute: { metric: 'sales_summary', period } },
+        evidence: {
+          record_count: 2,
+          ids_truncated: false,
+          record_ids: ['synthetic-dinner-order', 'synthetic-late-order'],
+          recompute: { metric: 'sales_summary', period },
+        },
       }
     if (path.endsWith('/evidence')) {
       expect(route.request().postDataJSON().period).toEqual(period)

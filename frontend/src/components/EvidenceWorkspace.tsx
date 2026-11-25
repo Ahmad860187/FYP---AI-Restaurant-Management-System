@@ -268,7 +268,8 @@ export function EvidenceWorkspace() {
                   ...result.interpretation.defaults_applied,
                   ...result.interpretation.notes,
                   ...Object.entries(result.interpretation.filters).map(
-                    ([key, value]) => `${key}: ${value}`,
+                    ([key, value]) =>
+                      `${t(`evidence.filters.${key}` as 'evidence.filters.channel', { defaultValue: key })}: ${t(`evidence.filters.${value}` as 'evidence.filters.all', { defaultValue: value })}`,
                   ),
                 ].map((note, index) => (
                   <li key={index}>{metricText(note, t)}</li>
