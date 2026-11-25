@@ -25,6 +25,10 @@ configured reasons, picked when it is given. Discounts are append-only, like ord
 Payments (SCRUM-22): a bill is settled by cash or card payments in USD or LBP. A
 payment in the other currency stores the LBP-per-USD rate it used. Append-only.
 
+AI questions (SCRUM-65, ADR-0004 Rule 2): one row per owner question to the runtime model,
+with its outcome, model calls, tokens and cost, so the server enforces the daily question
+limit and the monthly budget. No question text and no staff id are stored.
+
 The Alembic migrations in ``alembic/versions`` are the source of truth for the
 database; ``tests/test_schema.py`` fails if these models drift from it.
 """
@@ -86,6 +90,11 @@ MAX_DISCOUNT_REASON_LENGTH = 60
 # Payments (SCRUM-22). Exchange rates are LBP per 1 USD, the way Lebanese tills quote them.
 PAYMENT_METHODS = ("cash", "card")
 EXCHANGE_RATE = Numeric(14, 4, asdecimal=True)
+# AI questions (SCRUM-65). `pending` while the model is being asked. MAX_AI_MODEL_CALLS
+# mirrors app.ai.config.MAX_CALLS; it is repeated so ordering code never imports app.ai.
+AI_QUESTION_OUTCOMES = ("pending", "answered", "not_supported", "unavailable")
+MAX_AI_MODEL_CALLS = 3
+AI_COST_USD = Numeric(12, 6, asdecimal=True)
 
 DEFAULT_TIMEZONE = "Asia/Beirut"
 # The business day for display numbers rolls over at 04:00 restaurant-local time.
@@ -1148,4 +1157,40 @@ class Payment(Base):
         ),
         CheckConstraint("request_hash ~ '^[0-9a-f]{64}$'", name="request_hash_sha256_hex"),
         Index("ix_payments_order_id", "order_id"),
+    )
+
+
+class AiQuestion(Base):
+    """One owner question to the runtime model (ADR-0004 Rule 2), counted by ``app.ai.usage``.
+
+    ``business_date`` follows the 04:00 rollover in the restaurant's timezone, like order
+    numbers; every row counts toward that day's question limit, whatever its outcome.
+    ``cost_usd`` comes from the provider's reported tokens; the month's sum over every
+    restaurant is the deployment's spend checked against the server budget.
+    """
+
+    __tablename__ = "ai_questions"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    business_date: Mapped[date] = mapped_column(Date)
+    asked_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    outcome: Mapped[str] = mapped_column(String(20))
+    metric: Mapped[str | None] = mapped_column(String(40))
+    model_calls: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    input_tokens: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    output_tokens: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+    cost_usd: Mapped[Decimal] = mapped_column(AI_COST_USD, server_default=text("0"))
+
+    __table_args__ = (
+        ForeignKeyConstraint(["restaurant_id"], ["restaurants.id"], ondelete="RESTRICT"),
+        CheckConstraint(_in("outcome", AI_QUESTION_OUTCOMES), name="outcome_known"),
+        CheckConstraint(
+            f"model_calls BETWEEN 0 AND {MAX_AI_MODEL_CALLS}", name="model_calls_range"
+        ),
+        CheckConstraint("input_tokens >= 0", name="input_tokens_not_negative"),
+        CheckConstraint("output_tokens >= 0", name="output_tokens_not_negative"),
+        CheckConstraint("cost_usd >= 0", name="cost_not_negative"),
+        Index("ix_ai_questions_restaurant_id_business_date", "restaurant_id", "business_date"),
+        Index("ix_ai_questions_asked_at", "asked_at"),
     )
