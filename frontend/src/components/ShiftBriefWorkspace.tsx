@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { components } from '../api/schema'
 import { restoreSession, staffRequest, tenantPath } from '../api/staff'
 import './ShiftBriefWorkspace.css'
@@ -11,8 +11,11 @@ export function ShiftBriefWorkspace() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [reload, setReload] = useState(0)
+  const request = useRef<AbortController | null>(null)
   useEffect(() => {
     const changed = () => {
+      // Invalidate immediately, before React batches the session-change render.
+      request.current?.abort()
       setBrief(null)
       setError('')
       setLoading(true)
@@ -23,9 +26,11 @@ export function ShiftBriefWorkspace() {
   }, [])
   useEffect(() => {
     const controller = new AbortController()
+    request.current = controller
     async function load() {
       try {
         await restoreSession()
+        if (controller.signal.aborted) return
         const result = await staffRequest<Brief>(
           tenantPath + '/insights/brief',
           'GET',
@@ -34,12 +39,14 @@ export function ShiftBriefWorkspace() {
         )
         if (!controller.signal.aborted) setBrief(result)
       } catch (failure) {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted) {
+          setBrief(null)
           setError(
             failure instanceof Error
               ? failure.message
               : 'The brief could not be loaded.',
           )
+        }
       } finally {
         if (!controller.signal.aborted) setLoading(false)
       }
@@ -158,6 +165,7 @@ export function ShiftBriefWorkspace() {
       <button
         disabled={loading}
         onClick={() => {
+          request.current?.abort()
           setBrief(null)
           setError('')
           setLoading(true)

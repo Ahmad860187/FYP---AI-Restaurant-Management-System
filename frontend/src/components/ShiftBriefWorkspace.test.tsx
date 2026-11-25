@@ -1,4 +1,11 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ShiftBriefWorkspace } from './ShiftBriefWorkspace'
 
@@ -101,6 +108,28 @@ test('a session change clears the previous brief when access is refused', async 
   await screen.findByText('22.25 USD')
   api.staffRequest.mockRejectedValue(new Error('Report access required'))
   fireEvent(window, new Event('staff-session-changed'))
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Report access required',
+  )
+  expect(screen.queryByText('22.25 USD')).not.toBeInTheDocument()
+})
+
+test('a late response from the previous session cannot restore its brief', async () => {
+  let finish: (value: unknown) => void = () => {}
+  api.staffRequest.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+  )
+  render(<ShiftBriefWorkspace />)
+  await waitFor(() => expect(api.staffRequest).toHaveBeenCalledTimes(1))
+  api.staffRequest.mockRejectedValue(new Error('Report access required'))
+  await act(async () => {
+    window.dispatchEvent(new Event('staff-session-changed'))
+    finish(fixture)
+    await Promise.resolve()
+  })
   expect(await screen.findByRole('alert')).toHaveTextContent(
     'Report access required',
   )

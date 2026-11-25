@@ -44,7 +44,7 @@ PR; this branch starts from main and does not import its unmerged implementation
 This PR alone must not mark SCRUM-68 Done.
 
 Validation on 25 Nov 2026: 398 backend tests passed against fresh PostgreSQL 18
-(none skipped), 143 frontend tests and 31 root process checks passed. Ruff,
+(none skipped), 144 frontend tests and 31 root process checks passed. Ruff,
 frontend lint/format, generated API consistency, production build and whitespace
 checks passed. One installed Edge browser test verifies the 390 × 844 collapsed
 view and empty-section behavior with synthetic API responses; the screenshot was
@@ -52,3 +52,8 @@ inspected. The full existing browser suite, Docker/outage and physical-device
 checks were not run. Local Node 25.9 differs from declared Node 24; CI remains
 separate evidence. PR #53 touches shared route registration/contract files, so
 whichever merges second must reconcile those additive changes.
+
+Audit follow-up: a late brief response could restore the old account's figures
+after a session change and a permission refusal. A regression reproduced this
+failure. Session changes now abort the request immediately, before React batches
+the render, and failed requests clear the brief. All 144 frontend tests pass.
