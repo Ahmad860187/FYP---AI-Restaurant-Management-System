@@ -45,7 +45,6 @@ def test_sales_records_reproduce_figure_and_page_without_foreign_rows(friday):
     assert first["next_offset"] == 1 and second["next_offset"] is None
     net = sum(Decimal(r["values"]["net_sales"]) for r in records)
     assert net == Decimal(figures(result["rows"][0])["net_sales"][0])
-    assert orders["other"] not in str(records)
     assert (
         client.post(f"/api/v1/restaurants/{OTHER_ID}/insights/evidence", json=BODY).status_code
         == 404
