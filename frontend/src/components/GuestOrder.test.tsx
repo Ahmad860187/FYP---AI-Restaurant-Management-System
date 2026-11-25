@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -150,7 +151,7 @@ describe('guest ordering from the table QR menu (SCRUM-55)', () => {
     expect(confirmation).toHaveTextContent('Order #42 sent to the kitchen')
     expect(confirmation).toHaveTextContent('2 items · USD 13.00')
     expect(confirmation).toHaveTextContent('served at table T7')
-    expect(confirmation).toHaveFocus()
+    await waitFor(() => expect(confirmation).toHaveFocus())
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(order.getByText('Tap + on a dish to add it here.')).toBeVisible()
     const [[url, request]] = posts()
