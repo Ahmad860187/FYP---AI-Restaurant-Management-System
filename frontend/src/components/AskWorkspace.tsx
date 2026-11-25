@@ -1,0 +1,278 @@
+import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { askQuestion } from '../api/insights'
+import type { AskAnswer } from '../api/insights'
+import { ApiFailure } from '../api/restaurant'
+import { restoreSession, staffRequest, tenantPath } from '../api/staff'
+import type { StaffAccess } from '../api/staff'
+import { ConnectionRequired } from '../connectivity'
+import type en from '../i18n/locales/en.json'
+import './AskWorkspace.css'
+
+// Shown as written, whatever the screen language: the server answers in the
+// question's language (Arabizi is answered in Arabic).
+const EXAMPLES = [
+  { lang: 'en', text: 'How much did we sell last week?' },
+  { lang: 'ar', text: 'شو أكتر طبق انباع هالشهر؟' },
+  { lang: 'ar-Latn', text: 'lesh el jem3a b3na a2al?' },
+  { lang: 'fr', text: 'Quelles sont nos heures les plus chargées ?' },
+]
+const MAX_QUESTION = 500
+type Measure = keyof typeof en.ask.measures
+type Unit = keyof typeof en.ask.units
+
+export function AskWorkspace() {
+  const { t } = useTranslation()
+  const [state, setState] = useState<'loading' | 'signedOut' | 'ready'>(
+    'loading',
+  )
+  const [allowed, setAllowed] = useState(false)
+  const [error, setError] = useState('')
+  const [question, setQuestion] = useState('')
+  const [asking, setAsking] = useState(false)
+  const [answer, setAnswer] = useState<AskAnswer | null>(null)
+  // Only the latest question may show its answer.
+  const latest = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    let active = true
+    restoreSession()
+      .then(() => staffRequest<StaffAccess>(tenantPath + '/staff/access'))
+      .then((rights) => {
+        if (!active) return
+        const canRead = rights.permissions.includes('reports.read')
+        setAllowed(canRead)
+        if (!canRead) setError(t('ask.noPermission'))
+        setState('ready')
+      })
+      .catch((e: unknown) => {
+        if (!active) return
+        if (e instanceof ApiFailure && e.status === 401) setState('signedOut')
+        else {
+          setError(e instanceof Error ? e.message : t('ask.loadError'))
+          setState('ready')
+        }
+      })
+    return () => {
+      active = false
+      latest.current?.abort()
+    }
+  }, [t])
+
+  async function ask(text: string) {
+    const trimmed = text.trim()
+    if (!trimmed) return
+    latest.current?.abort()
+    const controller = new AbortController()
+    latest.current = controller
+    setAsking(true)
+    setError('')
+    setAnswer(null)
+    try {
+      const reply = await askQuestion(trimmed, controller.signal)
+      if (latest.current === controller) setAnswer(reply)
+    } catch (e) {
+      if (latest.current !== controller) return
+      if (e instanceof ApiFailure && e.status === 401) setState('signedOut')
+      else if (e instanceof ApiFailure && e.status === 403)
+        setError(t('ask.noPermission'))
+      else if (e instanceof ApiFailure) setError(e.message)
+      else if (e instanceof ConnectionRequired)
+        setError(t('ask.connectionFailed'))
+      else setError(t('ask.loadError'))
+    } finally {
+      if (latest.current === controller) setAsking(false)
+    }
+  }
+
+  if (state === 'loading')
+    return <section className="ask-panel">{t('ask.connecting')}</section>
+  if (state === 'signedOut')
+    return (
+      <section className="ask-panel">
+        <h2>{t('ask.signInTitle')}</h2>
+        <p>{t('ask.signInText')}</p>
+        <a className="primary-button" href="#/staff">
+          {t('ask.signInLink')}
+        </a>
+      </section>
+    )
+  const result = answer?.result
+  const interpretation = result?.interpretation
+  const filters = Object.entries(interpretation?.filters ?? {})
+  return (
+    <section className="ask-workspace" aria-label={t('ask.label')}>
+      {allowed && (
+        <form
+          className="ask-panel ask-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void ask(question)
+          }}
+        >
+          <label htmlFor="ask-question">{t('ask.question')}</label>
+          <p className="ask-hint">{t('ask.intro')}</p>
+          <textarea
+            id="ask-question"
+            dir="auto"
+            rows={2}
+            maxLength={MAX_QUESTION}
+            placeholder={t('ask.placeholder')}
+            value={question}
+            onChange={(event) => setQuestion(event.target.value)}
+            onKeyDown={(event) => {
+              // Enter asks; Shift+Enter or an Arabic/French keyboard mid-word does not.
+              const composing = event.nativeEvent.isComposing
+              if (event.key === 'Enter' && !event.shiftKey && !composing) {
+                event.preventDefault()
+                void ask(question)
+              }
+            }}
+          />
+          <button
+            className="primary-button"
+            disabled={asking || !question.trim()}
+          >
+            {asking ? t('ask.asking') : t('ask.submit')}
+          </button>
+          <div
+            className="ask-examples"
+            role="group"
+            aria-label={t('ask.examples')}
+          >
+            {EXAMPLES.map((example) => (
+              <button
+                key={example.text}
+                type="button"
+                lang={example.lang}
+                dir="auto"
+                disabled={asking}
+                onClick={() => {
+                  setQuestion(example.text)
+                  void ask(example.text)
+                }}
+              >
+                {example.text}
+              </button>
+            ))}
+          </div>
+        </form>
+      )}
+      <div
+        className="ask-panel ask-answer"
+        aria-live="polite"
+        aria-busy={asking}
+      >
+        {asking && <p role="status">{t('ask.asking')}</p>}
+        {error && (
+          <p className="ask-error" role="alert">
+            {error}
+          </p>
+        )}
+        {!asking && !error && !answer && allowed && <p>{t('ask.empty')}</p>}
+        {answer && answer.status !== 'answered' && (
+          <div className="ask-reason">
+            <h2>
+              {answer.status === 'unavailable'
+                ? t('ask.unavailableTitle')
+                : t('ask.notSupportedTitle')}
+            </h2>
+            <p>
+              {answer.unavailable_reason
+                ? t(`ask.unavailable.${answer.unavailable_reason}`)
+                : t(
+                    `ask.notSupported.${answer.not_supported_reason ?? 'not_understood'}`,
+                  )}
+            </p>
+          </div>
+        )}
+        {answer && (
+          <p className="ask-text" lang={answer.language} dir="auto">
+            {answer.text}
+          </p>
+        )}
+        {result?.unavailable && (
+          <div className="ask-reason">
+            <p>{t('ask.noData')}</p>
+            <p dir="auto">{result.unavailable.message}</p>
+          </div>
+        )}
+        {answer?.status === 'answered' && (
+          <p className="ask-hint">
+            {answer.worded_by === 'model'
+              ? t('ask.wordedByModel')
+              : t('ask.wordedByServer')}
+          </p>
+        )}
+        {answer?.basis && (
+          <section className="ask-basis" aria-labelledby="ask-basis-heading">
+            <h3 id="ask-basis-heading">{t('ask.basedOn')}</h3>
+            <p dir="auto">{answer.basis}</p>
+            {interpretation && (
+              <dl>
+                <dt>{t('ask.branch')}</dt>
+                <dd dir="auto">{interpretation.restaurant_name}</dd>
+                <dt>{t('ask.period')}</dt>
+                <dd dir="auto">{interpretation.period.description}</dd>
+                {filters.length > 0 && (
+                  <>
+                    <dt>{t('ask.filters')}</dt>
+                    <dd dir="auto">
+                      {filters
+                        .map(([name, value]) => `${name}: ${value}`)
+                        .join(' · ')}
+                    </dd>
+                  </>
+                )}
+                {interpretation.defaults_applied.length > 0 && (
+                  <>
+                    <dt>{t('ask.defaults')}</dt>
+                    <dd dir="auto">
+                      {interpretation.defaults_applied.join(' · ')}
+                    </dd>
+                  </>
+                )}
+                {interpretation.notes.length > 0 && (
+                  <>
+                    <dt>{t('ask.notes')}</dt>
+                    <dd dir="auto">{interpretation.notes.join(' ')}</dd>
+                  </>
+                )}
+              </dl>
+            )}
+          </section>
+        )}
+        {!!result?.rows.length && (
+          <table className="ask-rows">
+            <caption>{t('ask.figures')}</caption>
+            <tbody>
+              {result.rows.map((row) => (
+                <tr key={row.key ?? row.label}>
+                  <th scope="row" dir="auto">
+                    {row.label}
+                  </th>
+                  <td>
+                    {row.measures.map((measure) => (
+                      <span key={measure.name}>
+                        {t(`ask.measures.${measure.name as Measure}`, {
+                          defaultValue: measure.name,
+                        })}{' '}
+                        {/* The server's exact figure, never reformatted here. */}
+                        <bdi>
+                          {measure.value}{' '}
+                          {t(`ask.units.${measure.unit as Unit}`, {
+                            defaultValue: measure.unit,
+                          })}
+                        </bdi>
+                      </span>
+                    ))}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </section>
+  )
+}

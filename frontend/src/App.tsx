@@ -58,6 +58,11 @@ const StaffWorkspace = lazy(() =>
     default: module.StaffWorkspace,
   })),
 )
+const AskWorkspace = lazy(() =>
+  import('./components/AskWorkspace').then((module) => ({
+    default: module.AskWorkspace,
+  })),
+)
 const KitchenWorkspace = lazy(() =>
   import('./components/KitchenWorkspace').then((module) => ({
     default: module.KitchenWorkspace,
@@ -127,11 +132,13 @@ function App() {
   const staff = route === '/staff'
   const kitchen = route === '/kitchen'
   const billsRoute = route === '/bills'
+  const askRoute = route === '/ask'
   const knownRoute = [
     '/menu',
     '/orders/new',
     '/kitchen',
     '/bills',
+    '/ask',
     '/staff',
   ].includes(route)
   const quantity = lines.reduce((total, line) => total + line.quantity, 0)
@@ -307,6 +314,14 @@ function App() {
             <span>{t('nav.bills')}</span>
           </a>
           <a
+            href="#/ask"
+            aria-label={t('nav.ask')}
+            aria-current={askRoute ? 'page' : undefined}
+          >
+            <Icon name="ask" />
+            <span>{t('nav.ask')}</span>
+          </a>
+          <a
             aria-label={t('staff.nav')}
             href="#/staff"
             aria-current={staff ? 'page' : undefined}
@@ -326,11 +341,13 @@ function App() {
                 ? t('staff.nav')
                 : billsRoute
                   ? t('nav.bills')
-                  : kitchen
-                    ? t('nav.kitchen')
-                    : route === '/orders/new'
-                      ? t('nav.newOrder')
-                      : t('nav.newOrder')}
+                  : askRoute
+                    ? t('nav.ask')
+                    : kitchen
+                      ? t('nav.kitchen')
+                      : route === '/orders/new'
+                        ? t('nav.newOrder')
+                        : t('nav.newOrder')}
             </strong>
           </div>
           <div className="topbar-actions">
@@ -357,9 +374,11 @@ function App() {
                     ? 'kitchen'
                     : billsRoute
                       ? 'order'
-                      : staff
-                        ? 'menu'
-                        : 'plus'
+                      : askRoute
+                        ? 'ask'
+                        : staff
+                          ? 'menu'
+                          : 'plus'
                 }
                 size={24}
               />
@@ -370,13 +389,15 @@ function App() {
                   ? t('staff.heading')
                   : billsRoute
                     ? t('heading.bills')
-                    : !knownRoute
-                      ? t('heading.notFound')
-                      : kitchen
-                        ? t('heading.kitchen')
-                        : route === '/orders/new'
-                          ? t('heading.newOrder')
-                          : t('heading.newOrder')}
+                    : askRoute
+                      ? t('heading.ask')
+                      : !knownRoute
+                        ? t('heading.notFound')
+                        : kitchen
+                          ? t('heading.kitchen')
+                          : route === '/orders/new'
+                            ? t('heading.newOrder')
+                            : t('heading.newOrder')}
               </h1>
             </div>
           </div>
@@ -387,6 +408,10 @@ function App() {
           ) : billsRoute ? (
             <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
               <BillsWorkspace />
+            </Suspense>
+          ) : askRoute ? (
+            <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
+              <AskWorkspace />
             </Suspense>
           ) : !knownRoute ? (
             <section className="empty-route">
@@ -632,7 +657,7 @@ function App() {
           )}
         </main>
       </div>
-      {!staff && !kitchen && knownRoute && quantity > 0 && (
+      {!staff && !kitchen && !askRoute && knownRoute && quantity > 0 && (
         <button
           className="mobile-order-shortcut"
           onClick={() =>

@@ -1,0 +1,239 @@
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { AskAnswer } from '../api/insights'
+import { ApiFailure } from '../api/restaurant'
+import { ConnectionRequired } from '../connectivity'
+import i18next from '../i18n'
+import { AskWorkspace } from './AskWorkspace'
+
+const api = vi.hoisted(() => ({
+  restoreSession: vi.fn(),
+  staffRequest: vi.fn(),
+}))
+vi.mock('../api/staff', () => ({
+  restoreSession: api.restoreSession,
+  staffRequest: api.staffRequest,
+  tenantPath: '/restaurants/test',
+}))
+
+let permissions = ['reports.read']
+let reply: () => Promise<AskAnswer>
+
+const unavailable: AskAnswer = {
+  status: 'unavailable',
+  text: 'The assistant is not available right now.',
+  worded_by: 'server',
+  language: 'en',
+  unavailable_reason: 'disabled',
+}
+const answered: AskAnswer = {
+  status: 'answered',
+  text: 'Net sales last week were 1234.50 USD from 42 orders.',
+  worded_by: 'model',
+  language: 'en',
+  basis:
+    'Mise Demo, last week (Mon 9 Nov 2026 to Sun 15 Nov 2026), all channels.',
+  result: {
+    metric: 'sales_summary',
+    status: 'ok',
+    unavailable: null,
+    interpretation: {
+      restaurant_id: 'r1',
+      restaurant_name: 'Mise Demo',
+      timezone: 'Asia/Beirut',
+      period: {
+        start_date: '2026-11-09',
+        end_date: '2026-11-15',
+        starts_at: '2026-11-09T02:00:00Z',
+        ends_at: '2026-11-16T02:00:00Z',
+        description: 'last week = Mon 9 Nov 2026 to Sun 15 Nov 2026',
+      },
+      filters: { channel: 'dine_in' },
+      defaults_applied: [],
+      notes: ['Today is still in progress.'],
+    },
+    rows: [
+      {
+        label: 'USD',
+        key: 'USD',
+        measures: [
+          { name: 'orders', value: '42', unit: 'orders' },
+          { name: 'net_sales', value: '1234.50', unit: 'USD' },
+        ],
+      },
+    ],
+    evidence: {
+      tables: ['orders'],
+      record_kind: 'order',
+      record_count: 42,
+      record_ids: [],
+      ids_truncated: false,
+      recompute: {},
+    },
+  },
+}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  permissions = ['reports.read']
+  reply = () => Promise.resolve(unavailable)
+  api.restoreSession.mockResolvedValue({})
+  api.staffRequest.mockImplementation((path: string) =>
+    path.endsWith('/staff/access')
+      ? Promise.resolve({ owner: true, permissions })
+      : reply(),
+  )
+})
+afterEach(async () => {
+  cleanup()
+  await i18next.changeLanguage('en')
+})
+
+async function ask(question: string) {
+  render(<AskWorkspace />)
+  fireEvent.change(await screen.findByLabelText('Your question'), {
+    target: { value: question },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Ask' }))
+}
+
+test('sends only the question to the ask endpoint and explains a disabled assistant', async () => {
+  await ask('  How much did we sell last week?  ')
+  expect(
+    await screen.findByText(
+      'The assistant is switched off for this restaurant. Your reports are not affected.',
+    ),
+  ).toBeVisible()
+  expect(
+    screen.getByRole('heading', {
+      name: 'The assistant cannot answer right now',
+    }),
+  ).toBeVisible()
+  expect(screen.getByText(unavailable.text)).toBeVisible()
+  expect(api.staffRequest).toHaveBeenCalledWith(
+    '/restaurants/test/insights/ask',
+    'POST',
+    { question: 'How much did we sell last week?' },
+    expect.any(AbortSignal),
+    {},
+    25_000,
+  )
+})
+
+test('shows the answer as sent, what it covers and its figures', async () => {
+  reply = () => Promise.resolve(answered)
+  await ask('How much did we sell last week?')
+  expect(await screen.findByText(answered.text)).toHaveAttribute('lang', 'en')
+  expect(screen.getByText(answered.basis!)).toBeVisible()
+  expect(screen.getByText('Mise Demo')).toBeVisible()
+  expect(
+    screen.getByText('last week = Mon 9 Nov 2026 to Sun 15 Nov 2026'),
+  ).toBeVisible()
+  expect(screen.getByText('channel: dine_in')).toBeVisible()
+  expect(screen.getByText('Today is still in progress.')).toBeVisible()
+  const figures = screen.getByRole('table', { name: 'Figures' })
+  expect(figures).toHaveTextContent('Net sales 1234.50 USD')
+  expect(figures).toHaveTextContent('Orders 42 orders')
+  expect(
+    screen.getByText(
+      'Worded by the assistant. Every figure comes from your records.',
+    ),
+  ).toBeVisible()
+})
+
+test('says when there is no data instead of showing a zero', async () => {
+  reply = () =>
+    Promise.resolve({
+      ...answered,
+      worded_by: 'server',
+      text: 'There were no orders last week.',
+      result: {
+        ...answered.result!,
+        status: 'unavailable',
+        unavailable: { code: 'no_data', message: 'No orders in this period.' },
+        rows: [],
+      },
+    })
+  await ask('Sales last week?')
+  expect(
+    await screen.findByText(
+      'No records match this period, so there is no figure to show.',
+    ),
+  ).toBeVisible()
+  expect(screen.getByText('No orders in this period.')).toBeVisible()
+  expect(screen.queryByRole('table')).not.toBeInTheDocument()
+})
+
+test('in Arabic the screen is right to left and explains what is missing', async () => {
+  await i18next.changeLanguage('ar')
+  reply = () =>
+    Promise.resolve({
+      status: 'not_supported',
+      text: 'لا يمكنني الإجابة عن مطعم آخر.',
+      worded_by: 'server',
+      language: 'ar',
+      not_supported_reason: 'other_restaurant',
+    })
+  render(<AskWorkspace />)
+  // An example in Arabizi is sent exactly as written.
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'lesh el jem3a b3na a2al?' }),
+  )
+  expect(document.documentElement).toHaveAttribute('dir', 'rtl')
+  expect(
+    await screen.findByRole('heading', {
+      name: 'بياناتك لا تجيب عن هذا السؤال',
+    }),
+  ).toBeVisible()
+  expect(
+    screen.getByText(
+      'يمكن عرض أرقام هذا المطعم فقط، لا أرقام مطعم أو فرع آخر.',
+    ),
+  ).toBeVisible()
+  expect(screen.getByText('لا يمكنني الإجابة عن مطعم آخر.')).toHaveAttribute(
+    'lang',
+    'ar',
+  )
+  expect(api.staffRequest).toHaveBeenCalledWith(
+    '/restaurants/test/insights/ask',
+    'POST',
+    { question: 'lesh el jem3a b3na a2al?' },
+    expect.any(AbortSignal),
+    {},
+    25_000,
+  )
+})
+
+test('asks a signed-out visitor to sign in', async () => {
+  api.restoreSession.mockRejectedValue(
+    new ApiFailure(401, 'unauthenticated', 'Sign in.'),
+  )
+  render(<AskWorkspace />)
+  expect(
+    await screen.findByRole('link', { name: 'Go to staff sign in' }),
+  ).toHaveAttribute('href', '#/staff')
+})
+
+test('hides the question box without reports.read', async () => {
+  permissions = ['orders.read']
+  render(<AskWorkspace />)
+  expect(
+    await screen.findByText('Your account cannot view reports.'),
+  ).toBeVisible()
+  expect(screen.queryByLabelText('Your question')).not.toBeInTheDocument()
+})
+
+test('reports a lost connection and a refused request', async () => {
+  reply = () => Promise.reject(new ConnectionRequired('uncertain'))
+  await ask('Top dishes?')
+  expect(
+    await screen.findByText(
+      'Could not reach the server. Check the connection and ask again.',
+    ),
+  ).toBeVisible()
+  reply = () => Promise.reject(new ApiFailure(403, 'forbidden', 'Not allowed.'))
+  fireEvent.click(screen.getByRole('button', { name: 'Ask' }))
+  expect(
+    await screen.findByText('Your account cannot view reports.'),
+  ).toBeVisible()
+})
