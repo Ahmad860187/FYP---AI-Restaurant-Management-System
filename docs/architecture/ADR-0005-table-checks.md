@@ -1,7 +1,9 @@
 # ADR-0005: One shared check per table
 
 Status: Proposed. Not to be implemented until the team approves it (table below).
-Date: 2026-11-24
+Not part of the 8 Dec demo: until this is built, each order keeps its own bill, labelled
+with its table (PR #49).
+Date: 2026-11-24 (updated 2026-11-25)
 Decision owner: Ahmad Karnib
 Jira: [SCRUM-55](https://fyp-ai-restaurant-manager.atlassian.net/browse/SCRUM-55) (US-019b, AC2; epic EP-07 Guest Channels)
 Reviewers: Sidra Smadi (architecture, database), Sleiman Koumaira (payments and discounts,
@@ -14,6 +16,9 @@ SCRUM-22/24), Theana Mansour (backend; outbox and tips)
 > is the id of the order that opened it, so existing payments, discounts, idempotency keys
 > and the Bills screen keep working. Kitchen tickets, order numbers, the guest receipt key,
 > stock and the offline outbox do not change.
+>
+> **For the demo (Ahmad, 2026-11-25):** bills stay one per order, as merged in PR #49.
+> This design is built after the demo, once the team approves it.
 
 ## Context and user need
 
@@ -176,6 +181,14 @@ New table `checks`:
   removed. So "T7", "t 7", "Ｔ７" and "T٧" are one table; "Table 7" is another. The stored
   `table_label` and the order's request hash are unchanged, so queued orders still replay.
 - The guest sends nothing new and never sees the check.
+- Late offline orders (Theana's review, 2026-11-25): a waiter order queued on a staff
+  device can reach the server after its table has paid and a new party has sat down. It
+  must not join that party's check. The outbox sends the time the order was taken in a
+  new optional `Order-Captured-At` header, which is not part of the request hash, so
+  queued orders still replay. If any check of that table was closed after that time,
+  the order opens its own check marked for staff, and the Bills screen asks staff to
+  place it on the right check. Live orders and guest phones send no header and are not
+  affected. The exact rule is settled in PR2's review.
 
 ### Money
 
@@ -190,6 +203,9 @@ New table `checks`:
   lock. A closed check never takes another order and never reopens. A tip after closing is
   still accepted, as today.
 - A percent discount is a percent of the check subtotal at that moment, stored as an amount.
+- PR2's tests include Theana's cases: a $20 shared check settled with $23 including a $3
+  tip, then retried with the same key after a lost response, stays closed at $0 with
+  exactly one $3 tip; and a tip added after closing does not reopen the check.
 
 ### API and screens
 
@@ -197,11 +213,15 @@ New table `checks`:
   `POST …/discounts` accept any order on a check and act on the whole check; `GET /bills`
   lists one row per check. The current Bills screen therefore settles a whole table as soon
   as PR2 merges.
-- PR3 adds fields (orders per bill, order numbers per list row) and an optional
-  `expected_balance` that returns 409 `bill_changed` when an order arrived after the cashier
-  opened the bill. PR4 shows "Table T7 · Orders 12, 15" and groups lines per order.
+- PR2 also adds an optional `expected_balance` on payments and discounts that returns 409
+  `bill_changed` when an order arrived after the cashier opened the bill, and the Bills
+  screen shows that notice, so a new guest QR order is never paid for unseen (moved from
+  PR3 after Theana's review).
+- PR3 adds fields (orders per bill, order numbers per list row). PR4 shows
+  "Table T7 · Orders 12, 15", groups lines per order, and lets staff place a late offline
+  order on the right check.
 
-## Product answers (Ahmad, approved 2026-11-24)
+## Product answers (Ahmad, approved 2026-11-24; one changed 2026-11-25)
 
 | Question | Answer |
 |---|---|
@@ -213,7 +233,7 @@ New table `checks`:
 | Takeaway | One check per order, as today. |
 | Split by item (US-002b) | Out of scope; several people can still pay parts by amount. |
 | A party across the 04:00 rollover | Two checks. |
-| An offline waiter order arriving after the table paid | It joins the table's current open check or opens one. |
+| An offline waiter order arriving after the table paid | It does not join the next party's check: it opens its own check marked for staff, who place it (changed 2026-11-25 after Theana's review). |
 | Reports (PR #48) | Stay per order; check discounts count against the opening order. |
 | Ticket and owners | Stays under SCRUM-55. Ahmad builds; Sidra reviews this ADR and PR1; Sleiman reviews PR2. |
 
@@ -244,13 +264,16 @@ New table `checks`:
 
 ## Delivery plan
 
-| PR | Scope | Size (with tests) | Needed for the demo |
-|---|---|---|---|
-| PR0 | This ADR | ~245 | Yes: approve by Wed 25 Nov |
-| PR1 | `checks` table, migration 0021 and backfill; every order gets its own closed check; no behaviour change | ~300 | Yes |
-| PR2 | A table's orders share one check; bills, payments and discounts per check; close at zero | ~380 | Yes: merge by Fri 27 Nov |
-| PR3 | Contract fields for orders per bill and `expected_balance` / `bill_changed` | ~170 | No |
-| PR4 | Bills screen: table headings, lines per order, table receipt, stale-balance notice | ~260 | No |
+None of this is needed for the 8 Dec demo (Ahmad, 2026-11-25). PR1 starts once the team
+approves this ADR.
+
+| PR | Scope | Size (with tests) |
+|---|---|---|
+| PR0 | This ADR, merged as Proposed | ~300 |
+| PR1 | `checks` table, migration 0021 and backfill; every order gets its own closed check; no behaviour change | ~300 |
+| PR2 | A table's orders share one check; bills, payments and discounts per check; close at zero; late offline orders marked for staff; `expected_balance` / `bill_changed` and the cashier's notice | ~560, split if it passes ~400 hand-written lines |
+| PR3 | Contract fields for orders per bill | ~120 |
+| PR4 | Bills screen: table headings, lines per order, table receipt, placing a late offline order | ~260 |
 
 Migration 0021 follows PR #50's 0020, and is renumbered if another migration merges first
 (one Alembic head). PR #49
@@ -265,7 +288,7 @@ Pending. Each reviewer records a decision here before PR1 merges.
 | Ahmad Karnib | Pending (decision owner; asked for one shared bill per table on 2026-11-22 and gave the product answers above) | | |
 | Sidra Smadi | Pending | | |
 | Sleiman Koumaira | Pending | | |
-| Theana Mansour | Pending | | |
+| Theana Mansour | Commented, not yet approved: agrees with Option A; asked to keep separate bills for the demo, to let staff place late offline orders, for the tip tests and for the stale-balance warning in PR2 (all folded in above) | 2026-11-25 | PR #51 review |
 
 ## Revisit triggers
 
