@@ -115,7 +115,6 @@ def explain(
         found.reason = f"a change under {MIN_CHANGE_PERCENT}%"
     if found.reason:
         return found
-    stands_out = False
     for parts in split(before, after).values():
         if len(parts) < 2:
             continue  # one channel, band or dish only: it cannot single out a cause
@@ -123,13 +122,16 @@ def explain(
             (part for part in parts if part.change * total > 0),
             key=lambda part: (-abs(part.change), label(part.key)),
         )[:limit]
-        if movers:
-            share = movers[0].change * 100 / total
-            excess = share - movers[0].before * 100 / old
-            stands_out |= share >= MIN_SHARE_PERCENT and excess >= MIN_EXCESS_POINTS
+        if not movers:
+            continue
+        share = movers[0].change * 100 / total
+        excess = share - movers[0].before * 100 / old
+        # Only a dimension whose top contributor stands out is listed: one that merely
+        # moved with everything else (most sales are dine-in, so dine-in fell most) is not
+        # a cause and is never shown as one.
+        if share >= MIN_SHARE_PERCENT and excess >= MIN_EXCESS_POINTS:
             found.contributors += movers
-    if not stands_out:
-        found.contributors = []
+    if not found.contributors:
         found.reason = "no channel, time of day or dish stands out"
     return found
 
