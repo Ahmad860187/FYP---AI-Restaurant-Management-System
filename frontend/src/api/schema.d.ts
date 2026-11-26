@@ -566,6 +566,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/insights/brief": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the available pre-shift brief
+         * @description Yesterday's completed restaurant business day (04:00 rollover).
+         *
+         *     reports.read. Read-only and no-store. Produces a brief when opened, not a scheduled
+         *     delivery. Missing demand/prep/shift sources are explicit; no generated estimates.
+         *     Price rises are the latest three events, with a total count and original costs.
+         */
+        get: operations["read_brief_api_v1_restaurants__restaurant_id__insights_brief_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -750,6 +774,33 @@ export interface components {
              * @example 2026-10-18T12:00:00Z
              */
             created_at: string;
+        };
+        /** BriefPriceRise */
+        BriefPriceRise: {
+            /** Source Id */
+            source_id: number;
+            /**
+             * Ingredient Id
+             * Format: uuid
+             */
+            ingredient_id: string;
+            /** Name */
+            name: string;
+            /** Old Unit Cost */
+            old_unit_cost: string;
+            /** New Unit Cost */
+            new_unit_cost: string;
+            /** Currency */
+            currency: string;
+            /** Base Unit */
+            base_unit: string;
+            /**
+             * Changed At
+             * Format: date-time
+             * @description RFC 3339 timestamp in UTC, always ending in Z.
+             * @example 2026-10-18T12:00:00Z
+             */
+            changed_at: string;
         };
         /** CategoryTranslation */
         CategoryTranslation: {
@@ -1661,6 +1712,43 @@ export interface components {
             csrf_token: string;
             /** Restaurants */
             restaurants: string[];
+        };
+        /** ShiftBrief */
+        ShiftBrief: {
+            /** Restaurant Name */
+            restaurant_name: string;
+            /** Timezone */
+            timezone: string;
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /**
+             * Generated At
+             * Format: date-time
+             * @description RFC 3339 timestamp in UTC, always ending in Z.
+             * @example 2026-10-18T12:00:00Z
+             */
+            generated_at: string;
+            /**
+             * Delivery
+             * @default on_demand
+             * @constant
+             */
+            delivery: "on_demand";
+            sales: components["schemas"]["MetricResult"];
+            sold_out: components["schemas"]["MetricResult"];
+            /** Price Rise Count */
+            price_rise_count: number;
+            /** Price Rises */
+            price_rises: components["schemas"]["BriefPriceRise"][];
+            /** Missing Inputs */
+            missing_inputs: string[];
+            /** Still Sold Out */
+            still_sold_out: string[];
+            /** Notes */
+            notes: string[];
         };
         /**
          * SoldOutTimeQuery
@@ -4094,6 +4182,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_brief_api_v1_restaurants__restaurant_id__insights_brief_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShiftBrief"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
             /** @description Service Unavailable */

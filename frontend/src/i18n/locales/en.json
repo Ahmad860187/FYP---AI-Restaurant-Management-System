@@ -34,6 +34,7 @@
     "newOrder": "New order",
     "kitchen": "Kitchen",
     "bills": "Bills",
+    "brief": "Pre-shift brief",
     "evidence": "Reports & evidence"
   },
   "status": {
@@ -51,6 +52,7 @@
     "serviceIntro": "Choose from the seeded menu and place an order in the development database.",
     "bills": "Bills & payments",
     "billsIntro": "Today's bills, discounts and what each table owes.",
+    "brief": "Pre-shift brief",
     "evidence": "Reports & evidence"
   },
   "notFound": {
@@ -400,6 +402,55 @@
     "recorded": "Tip recorded. The bill remains settled.",
     "invalid": "Enter a tip with no more than two decimal places."
   },
+  "brief": {
+    "title": "Shift brief",
+    "loading": "Preparing your brief…",
+    "failure": "The brief could not be loaded.",
+    "yesterday": "Yesterday",
+    "yesterdayLabel": "Yesterday’s figures",
+    "priceLabel": "Ingredient price rises",
+    "price": "Price rises · {{count}}",
+    "soldLabel": "Sold out yesterday",
+    "sold_one": "Sold out · {{count}} dish",
+    "sold_other": "Sold out · {{count}} dishes",
+    "hours_one": "{{count}} hour",
+    "hours_other": "{{count}} hours",
+    "orders_one": "{{count}} order",
+    "orders_other": "{{count}} orders",
+    "net": "net",
+    "discounts": "discounts",
+    "more": "{{count}} more in details",
+    "still": "Still sold out now",
+    "missing": "Unavailable",
+    "basis": "Basis & details",
+    "generated": "Generated on demand at {{time}}",
+    "covers": "Business day {{date}} · 04:00–04:00 · {{timezone}}",
+    "history": "Cost history #{{id}}",
+    "latest": "Only the latest three price-rise events are listed. Empty recorded-event sections are omitted.",
+    "refresh": "Refresh brief",
+    "forecast": "Demand forecast",
+    "prep": "Preparation quantities",
+    "problems": "Previous shift problems and actions",
+    "delivery": "Scheduled delivery before shift start",
+    "noSales": "No orders were placed in this period."
+  },
+  "metricNotes": {
+    "n0": "Net sales are order lines minus discounts; tips are not sales. Orders count whether or not the bill is paid. Average order value is net sales per order, rounded half up.",
+    "n1": "Hours are when each order was placed, in restaurant time.",
+    "n2": "Hours without orders are not listed.",
+    "n3": "Weekdays are business days: an order at 01:00 on Saturday counts for Friday.",
+    "n4": "Weekdays without orders are not listed.",
+    "n5": "Ranked by quantity sold; ties are ordered by name.",
+    "n6": "Dish sales are line prices before order discounts.",
+    "n7": "Only time inside the period is counted; periods still open count up to now.",
+    "n8": "On-demand brief; no shift schedule or automatic delivery is configured.",
+    "n9": "Only recorded events are summarized. An empty section is omitted, not a forecast of no problems.",
+    "n10": "Ingredient costs are per base unit, not dish selling prices. Latest three rises shown; costs retain their recorded precision.",
+    "n11": "No orders were placed in this period.",
+    "n12": "No dishes were sold in this period.",
+    "n13": "No dish was marked sold out in this period.",
+    "still": "Still marked sold out now: {{names}}."
+  },
   "evidence": {
     "checking": "Checking report access…",
     "permission": "Report access is required.",
@@ -468,22 +519,5 @@
       "takeaway": "Takeaway",
       "sold_out": "Sold out"
     }
-  },
-  "metricNotes": {
-    "n0": "Net sales are order lines minus discounts; tips are not sales. Orders count whether or not the bill is paid. Average order value is net sales per order, rounded half up.",
-    "n1": "Hours are when each order was placed, in restaurant time.",
-    "n2": "Hours without orders are not listed.",
-    "n3": "Weekdays are business days: an order at 01:00 on Saturday counts for Friday.",
-    "n4": "Weekdays without orders are not listed.",
-    "n5": "Ranked by quantity sold; ties are ordered by name.",
-    "n6": "Dish sales are line prices before order discounts.",
-    "n7": "Only time inside the period is counted; periods still open count up to now.",
-    "n8": "On-demand brief; no shift schedule or automatic delivery is configured.",
-    "n9": "Only recorded events are summarized. An empty section is omitted, not a forecast of no problems.",
-    "n10": "Ingredient costs are per base unit, not dish selling prices. Latest three rises shown; costs retain their recorded precision.",
-    "n11": "No orders were placed in this period.",
-    "n12": "No dishes were sold in this period.",
-    "n13": "No dish was marked sold out in this period.",
-    "still": "Still marked sold out now: {{names}}."
   }
 }

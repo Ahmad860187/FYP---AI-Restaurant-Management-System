@@ -111,6 +111,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `POST /api/v1/restaurants/{restaurant_id}/orders/{order_id}/discounts` | Give a discount (`percent` or `amount`) with a mandatory reason; `discounts.apply`, CSRF/Origin and `Idempotency-Key`. The server computes the amount. | US-003a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/metrics` | Catalog of safe metrics: name, description and JSON Schema of parameters, plus today's business date; `reports.read`. | US-026a |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/metrics/query` | Compute one metric with the interpretation it used and its evidence; `reports.read`, CSRF/Origin. Read-only; audited as `reports.read`. | US-026a |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief` | Available pre-shift brief; `reports.read`. | US-027a |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/ask` | Ask in plain language (English, Arabic, Arabizi, French). The model picks one metric and words the answer; the server fills every figure and adds a `basis` sentence (branch, period, filters). `reports.read`, CSRF/Origin; audited as `reports.read`. Returns 200 with `status: "unavailable"` when AI cannot answer. Backend only: no owner screen calls it yet. | US-026a |
 
 ### Placing an order
@@ -201,6 +202,16 @@ The response is `AskAnswer`: `status` (`answered`, `not_supported`, `unavailable
 **Unavailable** (HTTP 200, `status: "unavailable"`, a fixed sentence and `unavailable_reason`): `disabled` (AI is off, no key, or `ANTHROPIC_CUSTOM_HEADERS` is set in the backend environment), `daily_limit` (50 questions per restaurant per business day, 04:00 to 04:00), `budget` (this month's recorded AI cost reached the server cap, or the provider's spend limit), `timeout` (20 s per question), `no_connection`, `rate_limited` (the provider is busy, or 4 questions are already being answered by this server), `refused`, `service_error`. There are no retries. Ordering, kitchen, payments and sign-in never import or wait for the AI code, and at most 4 questions use request workers at once.
 
 **Settings** (backend environment only, never `VITE_`): `AI_ENABLED` (default `false`), `AI_MODEL_API_KEY` (a product-workspace key, passed to the client explicitly, never logged or returned), `AI_SERVER_BUDGET_USD` (default `15.00`; keep it below the provider workspace's spend limit), `AI_DAILY_QUESTIONS` (default `50`). Each question is recorded in `ai_questions` (restaurant, business date, outcome, metric, model calls, tokens, cost in USD) without its text. Tests use a fake model; CI never calls the real one.
+
+### Available pre-shift brief (SCRUM-68, partial)
+
+`GET /restaurants/{restaurant_id}/insights/brief` requires `reports.read` and
+returns yesterday's completed business-day sales, sold-out history and the latest
+three recorded ingredient price-rise events with their total count. Money stays
+in exact strings and separate currencies; input gaps are listed explicitly.
+Response is `no-store`; each report uses a database snapshot started after
+authorization and records its successful access. This is on-demand, not scheduled
+shift delivery. See [scope and missing integrations](../design/SCRUM-68.md).
 
 ## Impact on other tickets
 

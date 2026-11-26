@@ -8,7 +8,18 @@ from pydantic import BaseModel
 
 from app.errors import install_error_handlers
 from app.insights.metrics import METRICS
-from app.routers import ask, bills, evidence, insights, kitchen, kitchen_events, menu, orders, staff
+from app.routers import (
+    ask,
+    bills,
+    brief,
+    evidence,
+    insights,
+    kitchen,
+    kitchen_events,
+    menu,
+    orders,
+    staff,
+)
 from app.schemas.orders import OrderChannel
 
 API_PREFIX = "/api/v1"
@@ -31,7 +42,7 @@ install_error_handlers(
     app, body_variant_tags=[*(channel.value for channel in OrderChannel), *METRICS]
 )
 app.include_router(kitchen_events.router)
-for module in (menu, orders, kitchen, staff, bills, insights, ask, evidence):
+for module in (menu, orders, kitchen, staff, bills, insights, ask, evidence, brief):
     app.include_router(module.router, prefix=API_PREFIX)
 
 
