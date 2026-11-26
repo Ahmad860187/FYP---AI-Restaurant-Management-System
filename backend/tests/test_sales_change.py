@@ -12,12 +12,13 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
-from app.insights import change
+from app.insights import change, metrics
 from app.insights.metrics import _CHANGE_NOTES, _change_label
 from app.models import MenuItem, StaffUser
+from app.schemas.insights import SalesChangeQuery
 from scripts.seed import RESTAURANT_ID, seed_id
 from tests.test_insights import OTHER_ID, QUERY, add_order, add_other_restaurant, ask, figures
 from tests.test_staff_access import BASE, enroll, login
@@ -315,6 +316,31 @@ def test_unexplained_changes_give_only_the_totals(staff_api, scenario):
         note.startswith("USD: the data does not show a single cause for the change")
         for note in result["interpretation"]["notes"]
     )
+
+
+def test_each_period_is_read_in_one_statement(staff_api):
+    """Totals and dish lines come from one statement, so an order committed mid-read is
+    either fully counted or not at all, and the dish split always adds up (review of #61).
+    """
+    _, engine = staff_api
+    plant(engine, SCENARIOS[4])
+    query = SalesChangeQuery.model_validate(BODY)
+    statements = []
+
+    def count(conn, cursor, statement, *args):
+        statements.append(statement)
+
+    with Session(engine) as session:
+        _, _, scope = metrics.resolve_scope(session, RESTAURANT_ID, query)
+        event.listen(engine, "before_cursor_execute", count)
+        try:
+            sales = metrics._sales(session, scope, query, "explained")
+        finally:
+            event.remove(engine, "before_cursor_execute", count)
+    assert len(statements) == 1
+    assert len(sales) == len(SCENARIOS[4].explained)
+    for sale in sales:
+        assert sale.dishes and sum(sale.dishes.values(), Decimal(0)) == sale.gross
 
 
 def test_default_comparison_recompute_and_refusals(staff_api):

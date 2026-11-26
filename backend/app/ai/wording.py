@@ -16,7 +16,12 @@ from collections.abc import Collection, Mapping
 from datetime import date
 from typing import Literal, NamedTuple
 
-from app.insights.periods import show
+from app.insights.periods import (
+    COMPARE_DAYS_BEFORE,
+    COMPARE_SAME_WEEKDAY,
+    DEFAULT_PERIOD,
+    show,
+)
 from app.schemas.ask import (
     Language,
     MissingData,
@@ -505,6 +510,13 @@ def _filters(filters: Mapping[str, str], words: Words) -> str:
 
 
 _AR_DEFAULT_PERIOD = "لم تُحدَّد فترة، فاستُخدمت آخر 7 أيام عمل كاملة."
+# Each default the server can apply, in Arabic; a default without one is shown as written.
+_AR_DEFAULTS = {
+    DEFAULT_PERIOD: _AR_DEFAULT_PERIOD,
+    COMPARE_SAME_WEEKDAY: "لم تُحدَّد فترة للمقارنة، فاستُخدم اليوم نفسه من الأسبوع السابق.",
+    COMPARE_DAYS_BEFORE: "لم تُحدَّد فترة للمقارنة، فاستُخدم العدد نفسه من أيام العمل "
+    "السابقة لها مباشرةً.",
+}
 
 
 def basis(result: MetricResult, language: Language) -> str:
@@ -518,7 +530,8 @@ def basis(result: MetricResult, language: Language) -> str:
             f"الفرع: {meaning.restaurant_name}؛ الفترة: {_period(result, words)} (يوم العمل من "
             f"04:00 إلى 04:00 بتوقيت {meaning.timezone})؛ {_filters(meaning.filters, words)}."
         )
-        return f"{text} {_AR_DEFAULT_PERIOD}" if meaning.defaults_applied else text
+        said = [_AR_DEFAULTS.get(default, default) for default in meaning.defaults_applied]
+        return " ".join([text, *said])
     text = (
         f"Based on {meaning.restaurant_name}, {meaning.period.description}; "
         f"{_filters(meaning.filters, words)}."

@@ -276,12 +276,12 @@ def _compared(
     if query.compare_to is None or query.compare_to == s.Period():
         if query.period is not None and query.period.weekday is not None:
             start = end = scope.start - timedelta(weeks=1)
-            rule = "the same weekday one week earlier"
+            default = periods.COMPARE_SAME_WEEKDAY
         else:
             length = scope.end - scope.start + periods.DAY
             start, end = scope.start - length, scope.start - periods.DAY
-            rule = "the same number of business days just before"
-        defaults.append(f"No comparison period was given, so {rule} was used.")
+            default = periods.COMPARE_DAYS_BEFORE
+        defaults.append(default)
     else:
         asked = periods.resolve(query.compare_to, scope.today)
         start, end = asked.start, asked.end
@@ -297,26 +297,38 @@ def _compared(
 def _sales(
     session: Session, scope: Scope, query: s.SalesChangeQuery, period: change.PeriodName
 ) -> list[change.Sale]:
-    item = db.OrderItem
-    lines = select(item.order_id, item.menu_item_id, func.sum(item.unit_price * item.quantity))
-    lines = lines.join(db.Order, _same(item, db.Order, "order_id"))
-    lines = _orders_in(scope, lines, query.channel).group_by(item.order_id, item.menu_item_id)
-    dishes: dict[UUID, dict[UUID, Decimal]] = defaultdict(dict)
-    for order_id, menu_item_id, amount in session.execute(lines):
-        dishes[order_id][menu_item_id] = amount
-    return [
-        change.Sale(
-            order.id,
-            period,
-            order.currency,
-            order.channel,
-            int(order.hour),
-            order.gross,
-            order.discount,
-            dishes[order.id],
-        )
-        for order in _order_totals(session, scope, query.channel)
-    ]
+    """One period's orders with their line sales per dish, in ONE statement.
+
+    A single statement reads one snapshot even under READ COMMITTED, so an order committed
+    while the period is read is either fully in (totals and dishes) or fully out; reading
+    dishes and totals separately could count it in one and not the other. Gross is the sum
+    of the order's dish lines, so the dish split always adds up to the total.
+    """
+    item, off = db.OrderItem, db.OrderDiscount
+    discount = select(func.coalesce(func.sum(off.amount), 0))
+    discount = discount.where(_same(off, db.Order, "order_id")).scalar_subquery()
+    hour = extract("hour", func.timezone(cast(scope.timezone, Text), db.Order.created_at))
+    rows = select(
+        db.Order.id,
+        db.Order.currency,
+        db.Order.channel,
+        hour.label("hour"),
+        discount.label("discount"),
+        item.menu_item_id,
+        func.sum(item.unit_price * item.quantity).label("amount"),
+    ).outerjoin(item, _same(item, db.Order, "order_id"))
+    rows = _orders_in(scope, rows, query.channel).group_by(db.Order.id, item.menu_item_id)
+    sales: dict[UUID, change.Sale] = {}
+    for row in session.execute(rows.order_by(db.Order.created_at, db.Order.id, item.menu_item_id)):
+        sale = sales.get(row.id)
+        if sale is None:
+            sale = sales[row.id] = change.Sale(
+                row.id, period, row.currency, row.channel, int(row.hour), Decimal(0), row.discount
+            )
+        if row.menu_item_id is not None:
+            sale.dishes[row.menu_item_id] = row.amount
+            sale.gross += row.amount
+    return list(sales.values())
 
 
 def _change_label(key: str, names: dict[UUID, str]) -> str:

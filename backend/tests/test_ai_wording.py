@@ -26,7 +26,7 @@ from app.ai.wording import (
     redact,
     unavailable_answer,
 )
-from app.insights.periods import show
+from app.insights.periods import COMPARE_DAYS_BEFORE, COMPARE_SAME_WEEKDAY, DEFAULT_PERIOD, show
 from app.schemas.ask import MissingData, NotSupportedReason, UnavailableReason, is_recorded
 from app.schemas.insights import (
     Evidence,
@@ -76,7 +76,7 @@ def result(
                 description=f"the dates asked for = {show(start)} (secret description)",
             ),
             filters=filters,
-            defaults_applied=["No period was given, so the last 7 days were used."],
+            defaults_applied=[DEFAULT_PERIOD],
             notes=[NOTE],
         ),
         rows=rows,
@@ -456,7 +456,7 @@ def test_model_view_never_holds_restaurant_records_or_free_text(sample):
         assert str(RESTAURANT_ID) not in sent
         assert RESTAURANT_NAME not in sent
         assert "secret description" not in sent
-        assert NOTE not in sent and "last 7 days were used" not in sent
+        assert NOTE not in sent and DEFAULT_PERIOD not in sent
         assert not any(record_id in sent for record_id in RECORD_IDS)
         assert not any(row.key and len(row.key) > 5 and row.key in sent for row in res.rows)
         assert "Asia/Beirut" not in sent
@@ -703,7 +703,7 @@ def test_not_in_catalog_names_the_missing_data(kind):
         assert "لا يسجّلها النظام" in arabic
     assert english.endswith(
         " You can ask about sales totals and averages, sales by hour or "
-        "weekday, top dishes, or how long dishes were sold out."
+        "weekday, top dishes, how long dishes were sold out, or why sales changed."
     )
     assert "يمكنك السؤال عن" in arabic
     assert not numbers(english + arabic)
@@ -775,14 +775,25 @@ def test_basis_states_branch_period_filters_and_defaults():
     english = basis(top(), "en")
     assert english == (
         f"Based on {RESTAURANT_NAME}, the dates asked for = Fri 13 Nov 2026 (secret description); "
-        "filters: channel all, limit 5, ranked_by quantity_sold. "
-        "No period was given, so the last 7 days were used."
+        f"filters: channel all, limit 5, ranked_by quantity_sold. {DEFAULT_PERIOD}"
     )
     assert basis(top(), "fr") == english
     arabic = basis(summary(), "ar")
     assert arabic.startswith(f"الفرع: {RESTAURANT_NAME}؛ الفترة: يوم الجمعة 2026-11-13")
     assert "Asia/Beirut" in arabic and "المرشحات: channel all" in arabic
     assert arabic.endswith("آخر 7 أيام عمل كاملة.")
+
+
+def test_arabic_basis_names_only_the_defaults_used():
+    """A comparison default is never read as 'no period was given' (SCRUM-143 review)."""
+    asked = summary()
+    asked.interpretation.defaults_applied = [COMPARE_DAYS_BEFORE]
+    arabic = basis(asked, "ar")
+    assert "فترة للمقارنة" in arabic and "العدد نفسه من أيام العمل" in arabic
+    assert "آخر 7 أيام عمل كاملة" not in arabic
+    asked.interpretation.defaults_applied = [DEFAULT_PERIOD, COMPARE_SAME_WEEKDAY]
+    both = basis(asked, "ar")
+    assert "آخر 7 أيام عمل كاملة" in both and "اليوم نفسه من الأسبوع السابق" in both
 
 
 def test_basis_without_filters_or_defaults():
