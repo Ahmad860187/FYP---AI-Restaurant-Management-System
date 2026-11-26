@@ -2956,6 +2956,416 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/insights/giveaways": {
+      "get": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "Report what was given away, in money and as a share of sales",
+        "description": "Read-only, `reports.read`, no-store. Discounts in the period with their share of\ngross sales, by reason. Voids, comps and refunds are `not_recorded` (never a zero)\nbecause the system does not record them yet.\n\nThe period is given as query parameters with the same rules as a metric period. A\ndiscount counts on the business day of its order, as in `sales_summary`.",
+        "operationId": "read_giveaways_api_v1_restaurants__restaurant_id__insights_giveaways_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "preset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "today",
+                    "yesterday",
+                    "this_week",
+                    "last_week",
+                    "last_7_days",
+                    "this_month",
+                    "last_month"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Preset"
+            }
+          },
+          {
+            "name": "weekday",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "monday",
+                    "tuesday",
+                    "wednesday",
+                    "thursday",
+                    "friday",
+                    "saturday",
+                    "sunday"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The most recent completed business day on this weekday.",
+              "title": "Weekday"
+            },
+            "description": "The most recent completed business day on this weekday."
+          },
+          {
+            "name": "weeks_back",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 52,
+              "minimum": 0,
+              "description": "With `weekday`: 1 is the same weekday one week earlier.",
+              "default": 0,
+              "title": "Weeks Back"
+            },
+            "description": "With `weekday`: 1 is the same weekday one week earlier."
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start Date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GiveawayReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/insights/giveaways/discounts": {
+      "get": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "List the discounts behind a giveaway figure",
+        "description": "Read-only, `reports.read`, no-store. The discounts counted by `…/giveaways` for the\nsame period, optionally for one reason, oldest first. `totals` is the sum of every\nmatching discount and equals the reported figure. Who applied a discount is not\nreturned.",
+        "operationId": "list_giveaway_discounts_api_v1_restaurants__restaurant_id__insights_giveaways_discounts_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "preset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "today",
+                    "yesterday",
+                    "this_week",
+                    "last_week",
+                    "last_7_days",
+                    "this_month",
+                    "last_month"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Preset"
+            }
+          },
+          {
+            "name": "weekday",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "monday",
+                    "tuesday",
+                    "wednesday",
+                    "thursday",
+                    "friday",
+                    "saturday",
+                    "sunday"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The most recent completed business day on this weekday.",
+              "title": "Weekday"
+            },
+            "description": "The most recent completed business day on this weekday."
+          },
+          {
+            "name": "weeks_back",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 52,
+              "minimum": 0,
+              "description": "With `weekday`: 1 is the same weekday one week earlier.",
+              "default": 0,
+              "title": "Weeks Back"
+            },
+            "description": "With `weekday`: 1 is the same weekday one week earlier."
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start Date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Date"
+            }
+          },
+          {
+            "name": "reason_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this reason. Omitted: every reason.",
+              "title": "Reason Id"
+            },
+            "description": "Only this reason. Omitted: every reason."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiscountRecords"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -3393,6 +3803,66 @@
         "title": "Currency",
         "description": "ISO 4217 codes supported by the first slice (ADR-0001 H1)."
       },
+      "CurrencyGiveaways": {
+        "properties": {
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "orders": {
+            "type": "integer",
+            "title": "Orders",
+            "description": "Every order in the period, discounted or not."
+          },
+          "gross_sales": {
+            "type": "string",
+            "title": "Gross Sales",
+            "description": "Order lines before discounts."
+          },
+          "total_given_away": {
+            "type": "string",
+            "title": "Total Given Away",
+            "description": "Sum of the recorded categories."
+          },
+          "share_of_sales_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share Of Sales Percent"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/GiveawayCategory"
+            },
+            "type": "array",
+            "title": "Categories"
+          },
+          "by_reason": {
+            "items": {
+              "$ref": "#/components/schemas/GiveawayReason"
+            },
+            "type": "array",
+            "title": "By Reason",
+            "description": "Largest amount first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "currency",
+          "orders",
+          "gross_sales",
+          "total_given_away",
+          "share_of_sales_percent",
+          "categories",
+          "by_reason"
+        ],
+        "title": "CurrencyGiveaways"
+      },
       "DineInOrderCreate": {
         "properties": {
           "channel": {
@@ -3561,6 +4031,173 @@
         ],
         "title": "DiscountReason",
         "description": "One entry in the restaurant's configured list of discount reasons."
+      },
+      "DiscountRecord": {
+        "properties": {
+          "discount_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Discount Id"
+          },
+          "order_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Order Id"
+          },
+          "business_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Business Date"
+          },
+          "display_number": {
+            "type": "integer",
+            "title": "Display Number"
+          },
+          "channel": {
+            "type": "string",
+            "title": "Channel"
+          },
+          "reason_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Reason Id"
+          },
+          "reason_label": {
+            "type": "string",
+            "title": "Reason Label"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "applied_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Applied At",
+            "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "discount_id",
+          "order_id",
+          "business_date",
+          "display_number",
+          "channel",
+          "reason_id",
+          "reason_label",
+          "kind",
+          "percent",
+          "amount",
+          "currency",
+          "applied_at"
+        ],
+        "title": "DiscountRecord"
+      },
+      "DiscountRecords": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/PeriodUsed"
+          },
+          "reason_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason Id"
+          },
+          "record_count": {
+            "type": "integer",
+            "title": "Record Count"
+          },
+          "totals": {
+            "items": {
+              "$ref": "#/components/schemas/DiscountTotal"
+            },
+            "type": "array",
+            "title": "Totals",
+            "description": "Sum of every matching discount, not only this page. Equals the figure."
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/DiscountRecord"
+            },
+            "type": "array",
+            "title": "Records",
+            "description": "Oldest first."
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "reason_id",
+          "record_count",
+          "totals",
+          "offset",
+          "next_offset",
+          "records"
+        ],
+        "title": "DiscountRecords"
+      },
+      "DiscountTotal": {
+        "properties": {
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "currency",
+          "amount"
+        ],
+        "title": "DiscountTotal"
       },
       "Enroll": {
         "properties": {
@@ -3819,6 +4456,144 @@
           "valid_from"
         ],
         "title": "ExchangeRateView"
+      },
+      "GiveawayCategory": {
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": [
+              "discounts",
+              "voids",
+              "comps",
+              "refunds"
+            ],
+            "title": "Category"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "not_recorded"
+            ],
+            "title": "Status"
+          },
+          "amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount",
+            "description": "Exact decimal string. Null when not recorded."
+          },
+          "share_of_sales_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share Of Sales Percent",
+            "description": "Of gross sales, rounded half up to 0.01. Null when not recorded."
+          }
+        },
+        "type": "object",
+        "required": [
+          "category",
+          "status",
+          "amount",
+          "share_of_sales_percent"
+        ],
+        "title": "GiveawayCategory"
+      },
+      "GiveawayReason": {
+        "properties": {
+          "reason_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Reason Id"
+          },
+          "reason_label": {
+            "type": "string",
+            "title": "Reason Label",
+            "description": "As recorded on the discounts."
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "share_of_sales_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share Of Sales Percent"
+          },
+          "discounts": {
+            "type": "integer",
+            "title": "Discounts"
+          },
+          "orders": {
+            "type": "integer",
+            "title": "Orders"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason_id",
+          "reason_label",
+          "amount",
+          "share_of_sales_percent",
+          "discounts",
+          "orders"
+        ],
+        "title": "GiveawayReason"
+      },
+      "GiveawayReport": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/PeriodUsed"
+          },
+          "defaults_applied": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Defaults Applied"
+          },
+          "currencies": {
+            "items": {
+              "$ref": "#/components/schemas/CurrencyGiveaways"
+            },
+            "type": "array",
+            "title": "Currencies",
+            "description": "One per currency with orders in the period. Empty when there are none."
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "defaults_applied",
+          "currencies",
+          "notes"
+        ],
+        "title": "GiveawayReport"
       },
       "Grants": {
         "properties": {

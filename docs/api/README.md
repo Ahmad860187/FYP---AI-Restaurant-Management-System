@@ -112,6 +112,8 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `GET /api/v1/restaurants/{restaurant_id}/insights/metrics` | Catalog of safe metrics: name, description and JSON Schema of parameters, plus today's business date; `reports.read`. | US-026a |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/metrics/query` | Compute one metric with the interpretation it used and its evidence; `reports.read`, CSRF/Origin. Read-only; audited as `reports.read`. | US-026a |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/ask` | Ask in plain language (English, Arabic, Arabizi, French). The model picks one metric and words the answer; the server fills every figure and adds a `basis` sentence (branch, period, filters). `reports.read`, CSRF/Origin; audited as `reports.read`. Returns 200 with `status: "unavailable"` when AI cannot answer. Backend only: no owner screen calls it yet. | US-026a |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/giveaways` | What was given away in a period, in money and as a share of gross sales, by reason. Discounts only for now; voids, comps and refunds are `not_recorded`. `reports.read`; read-only, `no-store`; audited as `reports.read`. Backend only: no screen calls it yet. | US-038 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/giveaways/discounts` | The discounts behind a giveaway figure, paged, with the sum of all of them; optional `reason_id`. `reports.read`; read-only, `no-store`. | US-038 |
 
 ### Placing an order
 
@@ -201,6 +203,19 @@ The response is `AskAnswer`: `status` (`answered`, `not_supported`, `unavailable
 **Unavailable** (HTTP 200, `status: "unavailable"`, a fixed sentence and `unavailable_reason`): `disabled` (AI is off, no key, or `ANTHROPIC_CUSTOM_HEADERS` is set in the backend environment), `daily_limit` (50 questions per restaurant per business day, 04:00 to 04:00), `budget` (this month's recorded AI cost reached the server cap, or the provider's spend limit), `timeout` (20 s per question), `no_connection`, `rate_limited` (the provider is busy, or 4 questions are already being answered by this server), `refused`, `service_error`. There are no retries. Ordering, kitchen, payments and sign-in never import or wait for the AI code, and at most 4 questions use request workers at once.
 
 **Settings** (backend environment only, never `VITE_`): `AI_ENABLED` (default `false`), `AI_MODEL_API_KEY` (a product-workspace key, passed to the client explicitly, never logged or returned), `AI_SERVER_BUDGET_USD` (default `15.00`; keep it below the provider workspace's spend limit), `AI_DAILY_QUESTIONS` (default `50`). Each question is recorded in `ai_questions` (restaurant, business date, outcome, metric, model calls, tokens, cost in USD) without its text. Tests use a fake model; CI never calls the real one.
+
+## Giveaways report (SCRUM-93)
+
+`GET …/insights/giveaways` shows, per currency, what the restaurant gave away in a period next to its gross sales.
+
+- **Period:** the metric period fields as query parameters (`preset`, `weekday` + `weeks_back`, or `start_date` + `end_date`), with the same rules and errors. With none, the last 7 complete business days are used and `defaults_applied` says so.
+- **Categories:** always four, in this order: `discounts`, `voids`, `comps`, `refunds`. Only discounts are recorded today, so the other three have `status: "not_recorded"` with `amount: null`, never a zero. `total_given_away` is therefore discounts only, and `notes` says so.
+- **Figures:** exact decimal strings. `gross_sales` is order lines before discounts, paid or not. `share_of_sales_percent` is of gross sales, rounded half up to 0.01. A discount counts on the business day of its order, so `gross_sales`, `orders` and the discount total equal the `sales_summary` metric for the same period.
+- **By reason:** `reason_id`, the `reason_label` recorded on the discounts (a renamed reason gives two rows), amount, share, and how many discounts and orders. Largest amount first.
+- **No orders in the period:** `currencies` is empty and `notes` says there are no orders.
+- **Evidence (AC2):** `GET …/insights/giveaways/discounts` lists the discounts counted for the same period, oldest first, optionally for one `reason_id`, with `offset` and `limit` (1 to 100, default 50). `totals` is the sum of every matching discount, not only the page, and equals the reported figure. Each record gives the order (`order_id`, `business_date`, `display_number`, `channel`), the reason, `kind`, `percent`, `amount` and when it was applied.
+
+**Covers part of US-038.** Not done: voids, comps and refunds (no records exist); the breakdown by shift (no shift model) and by item (a discount is on the whole order). The breakdown by employee is left out on purpose: no figure is shown per employee and who applied a discount is not returned, until SCRUM-95 defines how to state such figures fairly (product rule: no employee ranking). There is no report screen yet.
 
 ## Impact on other tickets
 
