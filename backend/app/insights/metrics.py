@@ -8,7 +8,7 @@ model or builds SQL from text; a later model may only choose a metric and parame
 
 from collections import defaultdict
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from app import models as db
 from app.errors import ApiError
-from app.insights import periods
+from app.insights import change, periods
 from app.schemas import insights as s
 from app.schemas.insights import Measure, MetricRow
 
@@ -53,6 +53,7 @@ class Scope:
     end: date
     starts_at: datetime
     ends_at: datetime
+    today: date  # the restaurant's current business date
 
 
 @dataclass
@@ -61,6 +62,8 @@ class Outcome:
     record_ids: list[UUID]
     filters: dict[str, str] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
+    defaults: list[str] = field(default_factory=list)
+    recompute: dict[str, Any] = field(default_factory=dict)  # added to evidence.recompute
 
 
 def fixed(value: Decimal) -> str:
@@ -100,7 +103,7 @@ def _channel(query: Any) -> dict[str, str]:
 
 
 def _order_totals(session: Session, scope: Scope, channel: s.OrderChannel | None) -> list[Any]:
-    """One row per order: id, currency, business date, local hour, gross and discount."""
+    """One row per order: id, currency, channel, business date, local hour, gross, discount."""
     item, off = db.OrderItem, db.OrderDiscount
     gross = select(func.coalesce(func.sum(item.unit_price * item.quantity), 0))
     discount = select(func.coalesce(func.sum(off.amount), 0))
@@ -108,6 +111,7 @@ def _order_totals(session: Session, scope: Scope, channel: s.OrderChannel | None
     query = select(
         db.Order.id,
         db.Order.currency,
+        db.Order.channel,
         db.Order.business_date,
         hour.label("hour"),
         gross.where(_same(item, db.Order, "order_id")).scalar_subquery().label("gross"),
@@ -228,6 +232,161 @@ def sold_out_time(session: Session, scope: Scope, query: s.SoldOutTimeQuery) -> 
     return Outcome(rows, [span.id for span in spans], {"reason": "sold_out"}, notes)
 
 
+_CHANNELS = {"dine_in": "Dine-in", "takeaway": "Takeaway"}
+_CHANGE_NOTES = [
+    "Net sales are order lines minus discounts; tips are not sales.",
+    "The change is split by channel, by two-hour band of the time orders were placed "
+    "(restaurant time) and by dish (line sales before discounts, with Discounts as one more "
+    "contributor); each split adds up to the whole change. Listed per split: the largest "
+    "contributors moving the same way as the total.",
+    "share_of_change_percent is a contributor's part of the change; points is its change as "
+    "a percentage of the earlier net sales.",
+    "Staff are never compared or ranked.",
+]
+
+
+@dataclass
+class Change:
+    """A sales_change result plus what its evidence needs: the comparison and every order."""
+
+    outcome: Outcome
+    compared: Scope
+    sales: list[change.Sale]
+
+    def records(self, contributor: str) -> list[UUID]:
+        """Orders of both periods behind a row key such as ``channel:takeaway:USD``."""
+        key, _, currency = contributor.rpartition(":")
+        return [sale.id for sale in self.sales if sale.currency == currency and sale.matches(key)]
+
+
+def _percent(part: Decimal, whole: Decimal) -> str:
+    return fixed(part * 100 / whole) if part else "0.00"
+
+
+def _moved(before: Decimal, after: Decimal, currency: str) -> list[Measure]:
+    figures = {"before": before, "after": after, "change": after - before}
+    return [measure(name, fixed(value), currency) for name, value in figures.items()]
+
+
+def _compared(
+    session: Session, scope: Scope, query: s.SalesChangeQuery
+) -> tuple[Scope, list[str], list[str]]:
+    """The comparison period's scope, the default used for it and its notes."""
+    defaults, notes = [], []
+    if query.compare_to is None or query.compare_to == s.Period():
+        if query.period is not None and query.period.weekday is not None:
+            start = end = scope.start - timedelta(weeks=1)
+            rule = "the same weekday one week earlier"
+        else:
+            length = scope.end - scope.start + periods.DAY
+            start, end = scope.start - length, scope.start - periods.DAY
+            rule = "the same number of business days just before"
+        defaults.append(f"No comparison period was given, so {rule} was used.")
+    else:
+        asked = periods.resolve(query.compare_to, scope.today)
+        start, end = asked.start, asked.end
+        notes = [f"Comparison period: {note}" for note in asked.notes]
+    if start <= scope.end and scope.start <= end:
+        message = "The comparison period overlaps the period to explain."
+        raise ApiError(422, "compare_overlaps", message)
+    starts_at, ends_at = _window(session, start, end, scope.timezone)
+    compared = replace(scope, start=start, end=end, starts_at=starts_at, ends_at=ends_at)
+    return compared, defaults, notes
+
+
+def _sales(
+    session: Session, scope: Scope, query: s.SalesChangeQuery, period: change.PeriodName
+) -> list[change.Sale]:
+    item = db.OrderItem
+    lines = select(item.order_id, item.menu_item_id, func.sum(item.unit_price * item.quantity))
+    lines = lines.join(db.Order, _same(item, db.Order, "order_id"))
+    lines = _orders_in(scope, lines, query.channel).group_by(item.order_id, item.menu_item_id)
+    dishes: dict[UUID, dict[UUID, Decimal]] = defaultdict(dict)
+    for order_id, menu_item_id, amount in session.execute(lines):
+        dishes[order_id][menu_item_id] = amount
+    return [
+        change.Sale(
+            order.id,
+            period,
+            order.currency,
+            order.channel,
+            int(order.hour),
+            order.gross,
+            order.discount,
+            dishes[order.id],
+        )
+        for order in _order_totals(session, scope, query.channel)
+    ]
+
+
+def _change_label(key: str, names: dict[UUID, str]) -> str:
+    kind, _, value = key.partition(":")
+    if kind == "channel":
+        return _CHANNELS.get(value, value)
+    if kind == "hour":
+        return f"{int(value):02d}:00-{(int(value) + 2) % 24:02d}:00"
+    return names[UUID(value)] if kind == "dish" else "Discounts"
+
+
+def explain_change(
+    session: Session, scope: Scope, query: s.SalesChangeQuery, max_days: int | None = None
+) -> Change:
+    """Why net sales changed (SCRUM-143). ``max_days`` caps the comparison (evidence pages)."""
+    compared, defaults, notes = _compared(session, scope, query)
+    if max_days is not None and (compared.end - compared.start).days >= max_days:
+        message = f"Evidence covers at most {max_days} business days in each period."
+        raise ApiError(422, "evidence_period_too_long", message)
+    before = _sales(session, compared, query, "compared")
+    after = _sales(session, scope, query, "explained")
+    dish_ids = {dish for sale in before + after for dish in sale.dishes}
+    dish = db.MenuItem
+    names = dict(
+        session.execute(
+            select(dish.id, dish.name).where(
+                dish.restaurant_id == scope.restaurant_id, dish.id.in_(sorted(dish_ids))
+            )
+        ).all()
+    )
+
+    def label(key: str) -> str:
+        return _change_label(key, names)
+
+    rows, explained = [], set()
+    first, last = periods.show(compared.start), periods.show(compared.end)
+    notes.append(f"Compared with {first if first == last else f'{first} to {last}'}.")
+    for currency, found in change.explain_each(before, after, query.limit, label).items():
+        total = _moved(found.before, found.after, currency)
+        if found.before:
+            total.append(measure("change_percent", _percent(found.change, found.before), "percent"))
+        rows.append(MetricRow(label="Net sales", key=f"total:{currency}", measures=total))
+        for part in found.contributors:
+            share = _percent(part.change, found.change)
+            figures = _moved(part.before, part.after, currency) + [
+                measure("share_of_change_percent", share, "percent"),
+                measure("points", _percent(part.change, found.before), "points"),
+            ]
+            key = f"{part.key}:{currency}"
+            rows.append(MetricRow(label=label(part.key), key=key, measures=figures))
+        explained.add("yes" if found.contributors else "no")
+        if found.reason:
+            cause = "the data does not show a single cause for the change"
+            notes.append(f"{currency}: {cause} ({found.reason}).")
+    sales = before + after if compared.start < scope.start else after + before
+    span = {"start_date": compared.start.isoformat(), "end_date": compared.end.isoformat()}
+    filters = _channel(query) | {
+        "compared_with": f"{span['start_date']}..{span['end_date']}",
+        "explained": explained.pop() if len(explained) == 1 else "partly" if explained else "no",
+        "limit": str(query.limit),
+    }
+    ids = [sale.id for sale in sales]
+    outcome = Outcome(rows, ids, filters, _CHANGE_NOTES + notes, defaults, {"compare_to": span})
+    return Change(outcome, compared, sales)
+
+
+def sales_change(session: Session, scope: Scope, query: s.SalesChangeQuery) -> Outcome:
+    return explain_change(session, scope, query).outcome
+
+
 @dataclass(frozen=True)
 class Metric:
     query: type[s.RequestModel]
@@ -270,6 +429,14 @@ METRICS = {
         "unavailability_period",
         "No dish was marked sold out in this period.",
     ),
+    "sales_change": Metric(
+        s.SalesChangeQuery,
+        sales_change,
+        (*_SALES, "menu_items"),
+        "order",
+        "No orders were placed in either period.",
+        "No orders matched the filter {filter} in either period.",
+    ),
 }
 
 
@@ -307,12 +474,18 @@ def catalog(session: Session, restaurant_id: UUID) -> s.MetricCatalog:
     return s.MetricCatalog(today=restaurant.today, timezone=restaurant.timezone, metrics=specs)
 
 
+def _window(session: Session, start: date, end: date, timezone: str) -> tuple[Any, Any]:
+    """The instants business days ``start`` to ``end`` begin and end (04:00 to 04:00)."""
+    bounds = {"start": start, "end": end, "tz": timezone}
+    starts_at, ends_at = session.execute(_WINDOW, bounds).one()
+    return starts_at, ends_at
+
+
 def resolve_scope(session: Session, restaurant_id: UUID, query: Any) -> tuple[Any, Any, Scope]:
     """Shared business-date, timezone and clipping bounds for metrics and evidence."""
     restaurant = _restaurant(session, restaurant_id)
     period = periods.resolve(query.period, restaurant.today)
-    bounds = {"start": period.start, "end": period.end, "tz": restaurant.timezone}
-    starts_at, ends_at = session.execute(_WINDOW, bounds).one()
+    starts_at, ends_at = _window(session, period.start, period.end, restaurant.timezone)
     scope = Scope(
         restaurant_id,
         restaurant.timezone,
@@ -321,6 +494,7 @@ def resolve_scope(session: Session, restaurant_id: UUID, query: Any) -> tuple[An
         period.end,
         starts_at,
         ends_at,
+        restaurant.today,
     )
     return restaurant, period, scope
 
@@ -352,7 +526,7 @@ def run(session: Session, restaurant_id: UUID, query: Any) -> s.MetricResult:
                 description=description,
             ),
             filters=outcome.filters,
-            defaults_applied=period.defaults,
+            defaults_applied=period.defaults + outcome.defaults,
             notes=period.notes + outcome.notes,
         ),
         rows=outcome.rows,
@@ -362,6 +536,8 @@ def run(session: Session, restaurant_id: UUID, query: Any) -> s.MetricResult:
             record_count=len(ids),
             record_ids=ids[: s.MAX_EVIDENCE_IDS],
             ids_truncated=len(ids) > s.MAX_EVIDENCE_IDS,
-            recompute=query.model_dump(mode="json", exclude_none=True) | {"period": dates},
+            recompute=query.model_dump(mode="json", exclude_none=True)
+            | {"period": dates}
+            | outcome.recompute,
         ),
     )

@@ -90,7 +90,25 @@ class SoldOutTimeQuery(_Query):
     metric: Literal["sold_out_time"]
 
 
-MetricQuery = SalesSummaryQuery | SalesBreakdownQuery | TopDishesQuery | SoldOutTimeQuery
+class SalesChangeQuery(_OrderQuery):
+    """Why net sales changed between two periods: contributors by channel, hour and dish."""
+
+    metric: Literal["sales_change"]
+    period: Period | None = Field(
+        None, description="The period to explain. Omitted: the last 7 complete business days."
+    )
+    compare_to: Period | None = Field(
+        None,
+        description="The period to compare with; it must not overlap `period`. Omitted: the "
+        "same number of business days just before, or with `period.weekday` the same weekday "
+        "one week earlier.",
+    )
+    limit: int = Field(2, ge=1, le=5, description="Contributors listed per dimension.")
+
+
+MetricQuery = (
+    SalesSummaryQuery | SalesBreakdownQuery | TopDishesQuery | SoldOutTimeQuery | SalesChangeQuery
+)
 """Body of POST /insights/metrics/query, discriminated by `metric`."""
 
 

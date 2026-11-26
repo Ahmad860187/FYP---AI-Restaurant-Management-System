@@ -558,6 +558,8 @@ export interface paths {
          *     Send the finding's evidence.recompute body to pin its business dates. Results
          *     reflect current records, not a historical snapshot; later pages can change if
          *     orders or availability change. reports.read plus CSRF/Origin are required.
+         *     For sales_change, `contributor` is a row key of the result (e.g.
+         *     `channel:takeaway:USD`) and pages the orders of both periods behind it.
          */
         post: operations["inspect_evidence_api_v1_restaurants__restaurant_id__insights_evidence_post"];
         delete?: never;
@@ -1683,6 +1685,29 @@ export interface components {
              * @enum {string}
              */
             by: "hour" | "weekday";
+        };
+        /**
+         * SalesChangeQuery
+         * @description Why net sales changed between two periods: contributors by channel, hour and dish.
+         */
+        SalesChangeQuery: {
+            /** @description The period to explain. Omitted: the last 7 complete business days. */
+            period?: components["schemas"]["Period"] | null;
+            /** @description Omitted: every channel. */
+            channel?: components["schemas"]["OrderChannel"] | null;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            metric: "sales_change";
+            /** @description The period to compare with; it must not overlap `period`. Omitted: the same number of business days just before, or with `period.weekday` the same weekday one week earlier. */
+            compare_to?: components["schemas"]["Period"] | null;
+            /**
+             * Limit
+             * @description Contributors listed per dimension.
+             * @default 2
+             */
+            limit: number;
         };
         /**
          * SalesSummaryQuery
@@ -3989,7 +4014,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SalesSummaryQuery"] | components["schemas"]["SalesBreakdownQuery"] | components["schemas"]["TopDishesQuery"] | components["schemas"]["SoldOutTimeQuery"];
+                "application/json": components["schemas"]["SalesSummaryQuery"] | components["schemas"]["SalesBreakdownQuery"] | components["schemas"]["TopDishesQuery"] | components["schemas"]["SoldOutTimeQuery"] | components["schemas"]["SalesChangeQuery"];
             };
         };
         responses: {
@@ -4126,6 +4151,7 @@ export interface operations {
                 offset?: number;
                 limit?: number;
                 menu_item_id?: string | null;
+                contributor?: string | null;
             };
             header?: never;
             path: {
@@ -4135,7 +4161,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SalesSummaryQuery"] | components["schemas"]["SalesBreakdownQuery"] | components["schemas"]["TopDishesQuery"] | components["schemas"]["SoldOutTimeQuery"];
+                "application/json": components["schemas"]["SalesSummaryQuery"] | components["schemas"]["SalesBreakdownQuery"] | components["schemas"]["TopDishesQuery"] | components["schemas"]["SoldOutTimeQuery"] | components["schemas"]["SalesChangeQuery"];
             };
         };
         responses: {

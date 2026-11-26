@@ -461,6 +461,62 @@ def test_a_period_in_the_future_gets_a_fixed_sentence(ai):
     assert recorded(engine) == [("answered", "sales_summary", 1, 0, 0)]
 
 
+def test_why_sales_changed_is_worded_with_signed_placeholders(ai):
+    """SCRUM-143 through the ask flow: Friday (22.25 USD) against Thursday (9.00 USD, one
+    order), too few orders to point at a cause, so only the totals are given."""
+    client, engine, orders, fake = ai
+    fake.choice = Choice("sales_change", {"period": FRIDAY}, "en")
+    fake.wording = Wording(
+        "On {{period}} compared with {{filter.compared_with}}, net sales changed by "
+        "{{r1.change}} ({{r1.change_percent}}%); the data does not show a single cause."
+    )
+    answer = post(client, "Why were sales different on Friday than the day before?")
+
+    assert (answer["status"], answer["worded_by"]) == ("answered", "model")
+    assert answer["text"] == (
+        "On Fri 13 Nov 2026 compared with Thu 12 Nov 2026, net sales changed by 13.25 USD "
+        "(147.22%); the data does not show a single cause."
+    )
+    result = answer["result"]
+    assert [row["key"] for row in result["rows"]] == ["total:USD"]
+    filters = result["interpretation"]["filters"]
+    assert (filters["compared_with"], filters["explained"]) == ("2026-11-12..2026-11-12", "no")
+    assert sorted(result["evidence"]["record_ids"]) == sorted(
+        [orders["thursday"], orders["dinner"], orders["late"]]
+    )
+    assert "same number of business days just before" in answer["basis"]
+    (_, word) = fake.calls[1]
+    assert json.loads(word["facts"])["rows"][0]["group"] == "total"
+
+    fake.wording = Wording("Net sales rose by 13.25 USD on {{period}}.")
+    fallback = post(client, "Why did sales change on Friday?")
+    assert (fallback["worded_by"], fallback["text"]) == (
+        "server",
+        "Fri 13 Nov 2026 compared with Thu 12 Nov 2026: net sales went from 9.00 USD to "
+        "22.25 USD (+13.25 USD, +147.22%); the data does not show a single cause for the "
+        "change.",
+    )
+    assert recorded(engine)[-1][:2] == ("answered", "sales_change")
+
+
+def test_a_bad_comparison_period_is_answered_not_raised(ai):
+    client, engine, _, fake = ai
+    fake.choice = Choice(
+        "sales_change", {"period": FRIDAY, "compare_to": {"start_date": "2099-01-01"}}, "en"
+    )
+    future = post(client, "Why are sales lower than next year?")
+    assert (future["text"], future["worded_by"]) == (future_period_answer("en"), "server")
+    assert future["basis"].startswith(f"Asked about Thu 1 Jan 2099 for {branch(engine)};")
+
+    fake.choice = Choice("sales_change", {"period": FRIDAY, "compare_to": FRIDAY}, "en")
+    overlap = post(client, "Why did Friday change compared to Friday?")
+    assert (overlap["status"], overlap["not_supported_reason"]) == (
+        "not_supported",
+        "not_understood",
+    )
+    assert fake.names.count("word") == 0
+
+
 @pytest.mark.parametrize(
     ("wording", "worded_by", "language"),
     [("Ventes nettes {{period}} : {{r1.net_sales}}.", "model", "fr"), ("", "server", "en")],
@@ -571,6 +627,7 @@ def test_server_budget(ai, monkeypatch, budget, answered):
         ("sales_breakdown", {"by": "hour", "period": FRIDAY}),
         ("top_dishes", {"period": FRIDAY}),
         ("sold_out_time", {"period": FRIDAY}),
+        ("sales_change", {"period": FRIDAY}),
     ],
 )
 def test_only_the_redacted_question_and_aggregates_reach_the_model(ai, metric, arguments):

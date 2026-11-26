@@ -178,6 +178,7 @@ Part 1 is the deterministic layer only: no language model, prompt or key. The bo
 | `sales_breakdown` | `by` (`hour` or `weekday`), `channel` | One per hour (restaurant time) or weekday (business day) and currency: orders, net sales; weekdays also count their business days. |
 | `top_dishes` | `limit` (1–20, default 5), `channel` | Dishes by quantity sold, with sales per currency (before order discounts). |
 | `sold_out_time` | none | Dishes marked sold out: times and hours inside the period. |
+| `sales_change` | `compare_to` (a period), `limit` (1–5, default 2), `channel` | Why net sales changed between two periods (SCRUM-143): per currency a total row, then its main contributors by channel, time of day and dish. See below. |
 
 - **Period:** business days, each 04:00 to 04:00 in the restaurant's timezone (`Asia/Beirut`). Give one of `preset` (`today`, `yesterday`, `this_week`, `last_week`, `last_7_days`, `this_month`, `last_month`), `weekday` (the most recent *completed* one; `weeks_back` goes further) or `start_date` with an optional inclusive `end_date` (at most 366 days). With none, the last 7 complete business days are used and `defaults_applied` says so.
 - **Interpretation** (AC1, AC2): restaurant id and name (one restaurant is one branch), timezone, the period as dates and UTC instants with a sentence such as `last week = Mon 9 Nov 2026 to Sun 15 Nov 2026 (business days run 04:00 to 04:00 Asia/Beirut)`, the filters, `defaults_applied` and `notes` (e.g. today still in progress).
@@ -185,6 +186,19 @@ Part 1 is the deterministic layer only: no language model, prompt or key. The bo
 - **No data:** `status: "unavailable"` with `unavailable: {code: "no_data", message}` and no rows, never a zero. When a `channel` filter was set, the message names it (no orders matched it) instead of saying nothing was sold.
 - **Evidence:** tables read, record kind, record count, up to 50 record ids, and `recompute`: the same body with the period as explicit dates. This minimal shape will be aligned with the shared finding format of SCRUM-72.
 - The model layer never forwards the restaurant name or record ids to the model provider ([ADR-0004](../architecture/ADR-0004-runtime-ai-model.md) Rule 3); they are for the screen and for checking.
+
+### Why a number changed (SCRUM-143)
+
+`sales_change` explains a change in **net sales only**; the catalog has no food cost, waste or waiting-time metric yet (follow-ups, as is showing contributors on the owner ask screen).
+
+- **Periods:** `period` is explained; `compare_to` defaults to the same number of business days just before (with `period.weekday`, the same weekday one week earlier), said in `defaults_applied`. Overlap is `422 compare_overlaps`; a future start is `422 period_in_future`. `filters.compared_with` holds its dates (`2026-11-09..2026-11-15`); `evidence.recompute` pins both periods.
+- **Split:** per currency, from the same orders as `sales_summary`. Each order's net sales go to its channel, its two-hour band of restaurant time (`20:00-22:00`) and its dishes (line sales before discounts) plus one `Discounts` contributor, so each split adds up exactly to the change. Per split, the `limit` largest contributors moving the same way as the total are listed (ties by label).
+- **Rows:** `Net sales` (`total:USD`: `before`, `after`, `change`, `change_percent` unless `before` is 0), then contributors (`channel:takeaway:USD`, `hour:20:USD`, `dish:<menu item id>:USD`, `discounts:USD`) with `before`, `after`, `change`, `share_of_change_percent` and `points` (change as a percentage of the earlier net sales: "explains 8 of the 12 points"). Changes are signed; percentages round half up.
+- **No single cause (AC3):** only the total row, a note and `filters.explained: "no"` (`partly` when currencies differ) when a period has fewer than 5 orders, the change is under 3%, or no split's top contributor explains at least 40% of the change while sitting at least 20 points above its share of the earlier sales (a channel that only moved with everything else is not a cause). No orders in either period: `unavailable`.
+- **Staff (AC4):** never a split; noted "Staff are never compared or ranked." A station split is a follow-up (it would repeat the Discounts contributor).
+- **Evidence (AC2):** `POST …/insights/evidence?contributor=<row key>` with the result's `recompute` pages the orders of both periods behind that row (`total:USD` = all), each with `values.period` (`explained` or `compared`) and gross, discounts and net. Unknown key: `422 evidence_contributor_unknown`; on another metric: `422 evidence_contributor_filter`. The 31-business-day cap applies to each period.
+- **Asking:** "why did sales drop", "than last week" choose `sales_change`. Change placeholders carry their sign (`{{r1.change}}` = `-150.00 USD`); a reply with a sign or bare number is rejected. Fixed sentence: *Mon 16 Nov 2026 to Sun 22 Nov 2026 compared with Mon 9 Nov 2026 to Sun 15 Nov 2026: net sales went from 1200.00 USD to 1050.00 USD (-150.00 USD, -12.50%). Main contributors: Takeaway -100.00 USD (66.67% of the change); 20:00-22:00 -80.00 USD (53.33%); Burger -60.00 USD (40.00%).* Without a cause: "…; the data does not show a single cause for the change."
+- **Checked by** planting five known causes in synthetic orders (lost takeaway orders, an evening rush, a lost dish, a discount surge, lost evening takeaway chicken): the planted contributor tops its split 7 of 7 times.
 
 ### Asking in plain language (SCRUM-65 part 2, ADR-0004)
 
@@ -258,7 +272,8 @@ See [the screen and acceptance scope](../design/SCRUM-72.md).
 
 Evidence requests are capped at 31 inclusive business days. Each page recomputes
 the bounded period, then selects at most 100 projected records. This caps time range,
-not row count. Top-dish drill-down accepts `menu_item_id` for a returned ranked dish.
+not row count. Top-dish drill-down accepts `menu_item_id` for a returned ranked dish;
+`sales_change` accepts `contributor` (a returned row key, see SCRUM-143 above).
 Orders include restaurant-local `created_at` and `bucket_key`; sold-out records
 include tenant-joined `dish_name`, clipped `counted_from`/`counted_until` and exact
 `counted_hours` (sum then round once to two decimals). The UI compares source IDs

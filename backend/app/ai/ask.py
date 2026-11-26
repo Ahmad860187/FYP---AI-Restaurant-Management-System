@@ -146,14 +146,22 @@ def _answer(
     try:
         result = metrics.run(session, restaurant_id, query)
     except ApiError as error:
+        if error.code == "compare_overlaps":
+            return _not_supported("not_understood", language)
         if error.code != "period_in_future":
             raise
-        start = query.period.start_date
-        end = query.period.end_date or start
+        # The period asked about, or sales_change's comparison period: only explicit dates
+        # can start after today.
+        asked = [query.period, getattr(query, "compare_to", None)]
+        start, end = next(
+            (period.start_date, period.end_date or period.start_date)
+            for period in asked
+            if period and period.start_date and period.start_date > catalog.today
+        )
         filters = {
             name: str(value)
             for name, value in query.model_dump(mode="json", exclude_none=True).items()
-            if name not in ("metric", "period")
+            if name not in ("metric", "period", "compare_to")
         }
         return AskAnswer(
             status="answered",
