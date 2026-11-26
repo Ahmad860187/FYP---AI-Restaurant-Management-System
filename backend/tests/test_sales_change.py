@@ -287,9 +287,13 @@ def test_the_planted_cause_tops_its_dimension(staff_api, scenario):
     assert (total["label"], total["key"]) == ("Net sales", "total:USD")
     for dimension, planted in scenario.planted.items():
         assert next(r["key"] for r in parts if group(r["key"]) == dimension) == f"{planted}:USD"
-    # The dish split (with Discounts) adds up exactly to the change in net sales.
+    # When the dish split stands out and is listed, its rows (with Discounts) add up exactly
+    # to the change in net sales; every split adding up is tested on all scenarios above.
     dishes = [row for row in parts if group(row["key"]) == "dish"]
-    assert sum(map(change_of, dishes)) == change_of(total)
+    if "dish" in scenario.planted:
+        assert sum(map(change_of, dishes)) == change_of(total)
+    else:
+        assert all(group(row["key"]) in scenario.planted for row in parts)
     pure = explain(scenario)
     assert figures(total)["before"] == (f"{pure.before:.2f}", "USD")
     assert figures(total)["after"] == (f"{pure.after:.2f}", "USD")
