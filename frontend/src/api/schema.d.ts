@@ -542,6 +542,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/insights/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Inspect Evidence
+         * @description Recompute a metric and page its actual contributing records, not caller IDs.
+         *
+         *     Send the finding's evidence.recompute body to pin its business dates. Results
+         *     reflect current records, not a historical snapshot; later pages can change if
+         *     orders or availability change. reports.read plus CSRF/Origin are required.
+         */
+        post: operations["inspect_evidence_api_v1_restaurants__restaurant_id__insights_evidence_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -920,6 +944,46 @@ export interface components {
              * @description Body that recomputes the same figure, with the period as explicit dates.
              */
             recompute: {
+                [key: string]: unknown;
+            };
+        };
+        /** EvidencePage */
+        EvidencePage: {
+            /** Timezone */
+            timezone: string;
+            /** Metric */
+            metric: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "unavailable";
+            /** Unavailable Reason */
+            unavailable_reason: string | null;
+            /** Record Kind */
+            record_kind: string;
+            /** Record Count */
+            record_count: number;
+            /** Offset */
+            offset: number;
+            /** Next Offset */
+            next_offset: number | null;
+            /** Rows */
+            rows: components["schemas"]["MetricRow"][];
+            /** Notes */
+            notes: string[];
+            /** Records */
+            records: components["schemas"]["EvidenceRecord"][];
+        };
+        /** EvidenceRecord */
+        EvidenceRecord: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Values */
+            values: {
                 [key: string]: unknown;
             };
         };
@@ -3919,6 +3983,81 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AskAnswer"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    inspect_evidence_api_v1_restaurants__restaurant_id__insights_evidence_post: {
+        parameters: {
+            query?: {
+                offset?: number;
+                limit?: number;
+                menu_item_id?: string | null;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalesSummaryQuery"] | components["schemas"]["SalesBreakdownQuery"] | components["schemas"]["TopDishesQuery"] | components["schemas"]["SoldOutTimeQuery"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvidencePage"];
                 };
             };
             /** @description Unauthorized */

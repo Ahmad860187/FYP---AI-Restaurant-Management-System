@@ -53,6 +53,11 @@ const BillsWorkspace = lazy(() =>
     default: module.BillsWorkspace,
   })),
 )
+const EvidenceWorkspace = lazy(() =>
+  import('./components/EvidenceWorkspace').then((module) => ({
+    default: module.EvidenceWorkspace,
+  })),
+)
 const StaffWorkspace = lazy(() =>
   import('./components/StaffWorkspace').then((module) => ({
     default: module.StaffWorkspace,
@@ -127,12 +132,14 @@ function App() {
   const staff = route === '/staff'
   const kitchen = route === '/kitchen'
   const billsRoute = route === '/bills'
+  const evidenceRoute = route === '/insights'
   const knownRoute = [
     '/menu',
     '/orders/new',
     '/kitchen',
     '/bills',
     '/staff',
+    '/insights',
   ].includes(route)
   const quantity = lines.reduce((total, line) => total + line.quantity, 0)
   const items = menu ? menuItems(menu, language, t('menu.otherCategory')) : []
@@ -280,6 +287,13 @@ function App() {
         </a>
         <nav aria-label={t('app.mainNavigation')}>
           <a
+            href="#/insights"
+            aria-current={evidenceRoute ? 'page' : undefined}
+          >
+            <Icon name="search" />
+            <span>{t('nav.evidence')}</span>
+          </a>
+          <a
             href="#/orders/new"
             aria-label={t('nav.newOrder')}
             aria-current={
@@ -322,15 +336,17 @@ function App() {
           <div className="breadcrumb">
             {t('app.workspaceCrumb')} <Icon name="chevron" size={13} />
             <strong>
-              {staff
-                ? t('staff.nav')
-                : billsRoute
-                  ? t('nav.bills')
-                  : kitchen
-                    ? t('nav.kitchen')
-                    : route === '/orders/new'
-                      ? t('nav.newOrder')
-                      : t('nav.newOrder')}
+              {evidenceRoute
+                ? t('nav.evidence')
+                : staff
+                  ? t('staff.nav')
+                  : billsRoute
+                    ? t('nav.bills')
+                    : kitchen
+                      ? t('nav.kitchen')
+                      : route === '/orders/new'
+                        ? t('nav.newOrder')
+                        : t('nav.newOrder')}
             </strong>
           </div>
           <div className="topbar-actions">
@@ -353,34 +369,42 @@ function App() {
             <span className="page-heading-icon" aria-hidden="true">
               <Icon
                 name={
-                  kitchen
-                    ? 'kitchen'
-                    : billsRoute
-                      ? 'order'
-                      : staff
-                        ? 'menu'
-                        : 'plus'
+                  evidenceRoute
+                    ? 'search'
+                    : kitchen
+                      ? 'kitchen'
+                      : billsRoute
+                        ? 'order'
+                        : staff
+                          ? 'menu'
+                          : 'plus'
                 }
                 size={24}
               />
             </span>
             <div>
               <h1>
-                {staff
-                  ? t('staff.heading')
-                  : billsRoute
-                    ? t('heading.bills')
-                    : !knownRoute
-                      ? t('heading.notFound')
-                      : kitchen
-                        ? t('heading.kitchen')
-                        : route === '/orders/new'
-                          ? t('heading.newOrder')
-                          : t('heading.newOrder')}
+                {evidenceRoute
+                  ? t('nav.evidence')
+                  : staff
+                    ? t('staff.heading')
+                    : billsRoute
+                      ? t('heading.bills')
+                      : !knownRoute
+                        ? t('heading.notFound')
+                        : kitchen
+                          ? t('heading.kitchen')
+                          : route === '/orders/new'
+                            ? t('heading.newOrder')
+                            : t('heading.newOrder')}
               </h1>
             </div>
           </div>
-          {staff ? (
+          {evidenceRoute ? (
+            <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
+              <EvidenceWorkspace />
+            </Suspense>
+          ) : staff ? (
             <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
               <StaffWorkspace />
             </Suspense>
@@ -632,7 +656,7 @@ function App() {
           )}
         </main>
       </div>
-      {!staff && !kitchen && knownRoute && quantity > 0 && (
+      {!staff && !kitchen && !evidenceRoute && knownRoute && quantity > 0 && (
         <button
           className="mobile-order-shortcut"
           onClick={() =>

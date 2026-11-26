@@ -232,3 +232,23 @@ Migration 0018 adds tips to payments and permits zero bill credit only for a pos
 Downgrade refuses when recorded tips exist rather than discarding their financial history.
 Staff distribution, guest-phone tipping (SCRUM-58), refunds and aggregate tip reporting are outside
 this implementation. Card entries record a payment; they do not authorize a bank card.
+# Inspecting metric evidence (SCRUM-72)
+
+`POST /restaurants/{restaurant_id}/insights/evidence?offset=0&limit=50`
+accepts the metric query body, including a finding's `evidence.recompute` value.
+Requires `reports.read`, staff session, CSRF token and allowed Origin. The server
+derives contributors from that restaurant's metric query; arbitrary source IDs
+are not accepted. Pages include exact source values, fresh aggregate rows,
+assumptions and a next offset. Limits are 1–100; offsets are non-negative.
+Each request uses one repeatable-read database snapshot, while later requests
+reflect later changes. Pin explicit business dates when paging. No source data
+returns `unavailable` with a reason and no figures. Successful access is audited.
+See [the screen and acceptance scope](../design/SCRUM-72.md).
+
+Evidence requests are capped at 31 inclusive business days. Each page recomputes
+the bounded period, then selects at most 100 projected records. This caps time range,
+not row count. Top-dish drill-down accepts `menu_item_id` for a returned ranked dish.
+Orders include restaurant-local `created_at` and `bucket_key`; sold-out records
+include tenant-joined `dish_name`, clipped `counted_from`/`counted_until` and exact
+`counted_hours` (sum then round once to two decimals). The UI compares source IDs
+and counts, not elapsed live hours; these are current records, not saved snapshots.
