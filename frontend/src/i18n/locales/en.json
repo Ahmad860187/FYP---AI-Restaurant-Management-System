@@ -403,6 +403,7 @@
   "ask": {
     "label": "Ask about your figures",
     "intro": "Ask in English, Arabic or French. Answers come from this restaurant's own records, in the language you asked in.",
+    "privacy": "Do not type guests' or staff names or other personal details. Questions may be sent to an outside AI service; answers use totals only.",
     "question": "Your question",
     "placeholder": "For example: How much did we sell last week?",
     "submit": "Ask",

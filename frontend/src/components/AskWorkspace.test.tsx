@@ -204,6 +204,30 @@ test('in Arabic the screen is right to left and explains what is missing', async
   )
 })
 
+test('warns not to type names and sends one question at a time', async () => {
+  let finish: (answer: AskAnswer) => void = () => {}
+  reply = () => new Promise((resolve) => (finish = resolve))
+  render(<AskWorkspace />)
+  const box = await screen.findByLabelText('Your question')
+  expect(box).toHaveAccessibleDescription(
+    "Do not type guests' or staff names or other personal details. Questions may be sent to an outside AI service; answers use totals only.",
+  )
+  fireEvent.change(box, { target: { value: 'Top dishes?' } })
+  fireEvent.keyDown(box, { key: 'Enter' })
+  expect(await screen.findByRole('status')).toHaveTextContent(
+    'Finding the answer…',
+  )
+  fireEvent.keyDown(box, { key: 'Enter' })
+  fireEvent.keyDown(box, { key: 'Enter' })
+  const asks = () =>
+    api.staffRequest.mock.calls.filter(([path]) =>
+      String(path).endsWith('/insights/ask'),
+    )
+  expect(asks()).toHaveLength(1)
+  finish(unavailable)
+  expect(await screen.findByText(unavailable.text)).toBeVisible()
+})
+
 test('asks a signed-out visitor to sign in', async () => {
   api.restoreSession.mockRejectedValue(
     new ApiFailure(401, 'unauthenticated', 'Sign in.'),

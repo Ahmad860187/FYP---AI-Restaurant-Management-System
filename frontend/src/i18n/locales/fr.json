@@ -405,6 +405,7 @@
   "ask": {
     "label": "Questions sur vos chiffres",
     "intro": "Posez votre question en français, en anglais ou en arabe. Les réponses viennent des données de ce restaurant, dans la langue de la question.",
+    "privacy": "N’écrivez pas de noms de clients ou d’employés ni d’autres informations personnelles. La question peut être envoyée à un service d’IA externe ; les réponses n’utilisent que des totaux.",
     "question": "Votre question",
     "placeholder": "Par exemple : combien avons-nous vendu la semaine dernière ?",
     "submit": "Demander",

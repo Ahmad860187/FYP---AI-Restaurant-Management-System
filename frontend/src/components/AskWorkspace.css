@@ -48,6 +48,13 @@
   font-size: 0.9em;
   color: var(--tone-5d6657);
 }
+.ask-privacy {
+  margin: 0;
+  padding-block: 8px;
+  padding-inline: 12px;
+  border-inline-start: 4px solid var(--tone-7a4b1f);
+  font-size: 0.9em;
+}
 .ask-answer {
   display: grid;
   gap: 12px;

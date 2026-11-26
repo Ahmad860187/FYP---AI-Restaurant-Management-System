@@ -31,7 +31,7 @@ export function AskWorkspace() {
   const [question, setQuestion] = useState('')
   const [asking, setAsking] = useState(false)
   const [answer, setAnswer] = useState<AskAnswer | null>(null)
-  // Only the latest question may show its answer.
+  // The question being answered, if any; aborted when the screen closes.
   const latest = useRef<AbortController | null>(null)
 
   useEffect(() => {
@@ -61,8 +61,9 @@ export function AskWorkspace() {
 
   async function ask(text: string) {
     const trimmed = text.trim()
-    if (!trimmed) return
-    latest.current?.abort()
+    // One question at a time: the server keeps answering (and counting) a question
+    // even after the browser stops waiting, so Enter must not send another.
+    if (!trimmed || latest.current) return
     const controller = new AbortController()
     latest.current = controller
     setAsking(true)
@@ -70,9 +71,9 @@ export function AskWorkspace() {
     setAnswer(null)
     try {
       const reply = await askQuestion(trimmed, controller.signal)
-      if (latest.current === controller) setAnswer(reply)
+      if (!controller.signal.aborted) setAnswer(reply)
     } catch (e) {
-      if (latest.current !== controller) return
+      if (controller.signal.aborted) return
       if (e instanceof ApiFailure && e.status === 401) setState('signedOut')
       else if (e instanceof ApiFailure && e.status === 403)
         setError(t('ask.noPermission'))
@@ -81,7 +82,8 @@ export function AskWorkspace() {
         setError(t('ask.connectionFailed'))
       else setError(t('ask.loadError'))
     } finally {
-      if (latest.current === controller) setAsking(false)
+      latest.current = null
+      if (!controller.signal.aborted) setAsking(false)
     }
   }
 
@@ -112,8 +114,13 @@ export function AskWorkspace() {
         >
           <label htmlFor="ask-question">{t('ask.question')}</label>
           <p className="ask-hint">{t('ask.intro')}</p>
+          {/* ADR-0004: the server removes phones and emails, not names. */}
+          <p className="ask-privacy" id="ask-privacy">
+            {t('ask.privacy')}
+          </p>
           <textarea
             id="ask-question"
+            aria-describedby="ask-privacy"
             dir="auto"
             rows={2}
             maxLength={MAX_QUESTION}
