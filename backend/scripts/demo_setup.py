@@ -20,10 +20,13 @@ from sqlalchemy.orm import Session
 from alembic import command
 from app import models as db
 from app.db import get_engine
+from app.insights import metrics
 from app.modifiers import add_modifier_effect
 from app.permissions import DEFAULT_ROLES
-from app.recipes import add_component, mark_recipe_complete
+from app.recipes import add_component, change_ingredient_cost, mark_recipe_complete
+from app.schemas.insights import Period, SalesSummaryQuery
 from app.staff_auth import HASHER
+from app.stock import record_stock_change
 from scripts.seed import RESTAURANT_ID as R
 from scripts.seed import seed, seed_id
 
@@ -82,14 +85,7 @@ def _kitchen(session: Session) -> None:
             )
         )
         session.flush()
-        session.add(
-            db.StockMovement(
-                restaurant_id=R,
-                ingredient_id=demo_id(key),
-                kind="delivery",
-                quantity=Decimal(quantity),
-            )
-        )
+        record_stock_change(session, R, demo_id(key), Decimal(quantity), kind="delivery")
     sauce, plate = demo_id("sauce"), demo_id("plate")
     for key, name, quantity, unit, dish in [
         ("sauce", "Demo tahini sauce", "500", "g", None),
@@ -136,6 +132,23 @@ def _kitchen(session: Session) -> None:
             quantity=quantity,
             unit=unit,
         )
+    # Synthetic history belongs to the brief's previous completed business day.
+    # The shared resolver keeps the 04:00 restaurant-time boundary consistent.
+    _, _, scope = metrics.resolve_scope(
+        session, R, SalesSummaryQuery(metric="sales_summary", period=Period(preset="yesterday"))
+    )
+    recorded_at = scope.starts_at + (scope.ends_at - scope.starts_at) / 2
+    for key, multiplier in [("chicken", Decimal("1.20")), ("bread", Decimal("1.02"))]:
+        changed = change_ingredient_cost(
+            session,
+            R,
+            demo_id(key),
+            Decimal(INGREDIENTS[key][2]) * multiplier,
+            changed_by=demo_id("user:owner"),
+        )
+        assert changed.change is not None
+        # Date the newly seeded event inside this setup transaction only.
+        changed.change.changed_at = recorded_at
 
 
 def setup(engine: Engine, password: str) -> dict:
@@ -188,6 +201,9 @@ def setup(engine: Engine, password: str) -> dict:
         "synthetic": True,
         "restaurant_id": str(R),
         "created": not existing,
+        "passwords": "Created demo-only passwords."
+        if not existing
+        else "Existing passwords preserved; the supplied password was ignored.",
         "accounts": ["demo." + name for name in ACCOUNTS],
         "table_labels": ["T1", "T2", "T12"],
         "guest_paths": ["/#/table/T1", "/#/table/T2", "/#/table/T12"],

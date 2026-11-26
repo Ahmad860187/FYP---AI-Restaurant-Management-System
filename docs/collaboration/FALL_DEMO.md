@@ -73,16 +73,20 @@ Use [the in-restaurant guide](../../deploy/restaurant/README.md) for certificate
 trust and allowed origins, **but do not run its ordinary seed or bootstrap first**.
 Demo setup performs both; it refuses an ordinarily seeded database.
 Do not edit `deploy/restaurant/.env` for rehearsals. From `deploy/restaurant/`, copy
-`.env.example` to a dedicated uncommitted `.env.fall-01`, set
+`.env.example` to a dedicated ignored `.env.fall-01.local`, set
 `POSTGRES_DB=fall_01_demo`, a fresh database password and the rehearsal address/origin.
 
 ```powershell
-Copy-Item .env.example .env.fall-01
-# Edit .env.fall-01 with the dedicated rehearsal values before continuing.
-docker compose -p mise-fall-01 --env-file .env.fall-01 up -d --build
+Copy-Item .env.example .env.fall-01.local
+# Edit .env.fall-01.local with the dedicated rehearsal values before continuing.
+docker compose -p mise-fall-01 --env-file .env.fall-01.local up -d --build
 $env:DEMO_SOURCE_REVISION = git rev-parse HEAD
-docker compose -p mise-fall-01 --env-file .env.fall-01 run --rm --no-deps -e DEMO_SOURCE_REVISION backend python -m scripts.demo_setup
+docker compose -p mise-fall-01 --env-file .env.fall-01.local run --rm --no-deps -e DEMO_SOURCE_REVISION backend python -m scripts.demo_setup
 ```
+
+The `.local` suffix matches the existing `.gitignore`; keep it on every rehearsal
+env file so database passwords stay untracked. Check with
+`git check-ignore .env.fall-01.local .env.fall-02.local` from this directory.
 
 The migration service initializes the schema; POSTGRES_DB creates the empty database
 in the new project's volume. Pass the same project and env-file flags on every
@@ -96,15 +100,16 @@ Do not expose or reuse these demo accounts on an internet-facing or real restaur
 
 ## Reset for another rehearsal
 
-Rerunning setup preserves passwords, sold stock, orders and payments; it is **not**
+Rerunning setup preserves passwords, sold stock, cost history, orders and payments; it is **not**
 a destructive reset. Start another empty database, e.g. `fall_02_demo`, and point the
 local backend at it. For Compose, stop only the old rehearsal project with
-`docker compose -p mise-fall-01 --env-file .env.fall-01 down` (no volume deletion),
-then copy `.env.example` to `.env.fall-02`, set `POSTGRES_DB=fall_02_demo` and its
-rehearsal values, and run `docker compose -p mise-fall-02 --env-file .env.fall-02 up -d --build`.
+`docker compose -p mise-fall-01 --env-file .env.fall-01.local down` (no volume deletion),
+then copy `.env.example` to `.env.fall-02.local`, set `POSTGRES_DB=fall_02_demo` and its
+rehearsal values, and run `docker compose -p mise-fall-02 --env-file .env.fall-02.local up -d --build`.
 Use those exact flags for the second project's setup `run` as above. For local
-PostgreSQL create it with `docker compose exec db createdb -U restaurant_app fall_02_demo`
-and change DATABASE_URL before repeating local setup. Different projects get new
+PostgreSQL create it with `createdb -h 127.0.0.1 -U restaurant_app fall_02_demo`;
+for the README's Compose database use `docker compose exec db createdb -U restaurant_app fall_02_demo`.
+Change DATABASE_URL before repeating local setup. Different projects get new
 database and certificate volumes; trust the new certificate on rehearsal devices.
 Keep the old rehearsal available for comparison. Never reset a shared database.
 
@@ -116,8 +121,24 @@ Keep the old rehearsal available for comparison. Never reset a shared database.
 | Recipe | None | Chicken plate: 250g chicken, one flatbread, 40g of a 500g sauce batch containing 100g tahini |
 | Modifiers | None | No bread, No sauce, Extra halloumi (50g); prices unchanged |
 | Opening stock | None | Chicken 10000g, bread 100 pieces, tahini 2000g, halloumi 2000g |
+| Cost history | None | Chicken 0.012000 → 0.014400 USD/g (+20%); flatbread 0.300000 → 0.306000 USD/piece (+2%) |
 | Staff | No default accounts | Owner plus Manager, Waiter, Cashier and Kitchen, using existing default permissions |
 | Tables | Free-text label | T1 / T2 guest links and sample T12; no new table registry |
+
+The two synthetic cost changes go through `change_ingredient_cost` after recipe
+setup, attributed to `demo.owner`. They are dated within the previous completed
+business day using the shared period resolver, so a fresh setup immediately gives
+the pre-shift brief price-rise records. Sign in as `demo.owner` and open
+`/#/brief` to inspect them. Against a 5% tolerance, the chicken rise
+qualifies and the flatbread rise does not. Current main's brief lists all positive
+rises; tolerance-aware brief filtering belongs to SCRUM-88 (#56), not this setup.
+No supplier/invoice is invented. Menu selling prices stay unchanged.
+
+Reruns keep these dates and any subsequent cost edits/history; they do not move
+events into each new day's brief. Use a fresh demo database when rehearsing on a
+later business day or upgrading an older rehearsal that predates these fixtures.
+The setup JSON explicitly says when an existing password is preserved and a newly
+supplied password is ignored.
 
 The sample order predates recipe setup and is not deducted retrospectively. Opening
 stock is the balance at rehearsal start. The old T12 sample line predates derived
@@ -145,7 +166,7 @@ need explicit owner grants; setup does not silently broaden role permissions.
    From `deploy/restaurant/`, inspect the four demo balances (same query before/after):
 
    ```powershell
-   docker compose -p mise-fall-01 --env-file .env.fall-01 exec db psql -U restaurant_app -d fall_01_demo -c "SELECT i.name, i.base_unit, SUM(m.quantity) AS stock FROM ingredients i JOIN stock_movements m ON m.ingredient_id=i.id AND m.restaurant_id=i.restaurant_id WHERE i.restaurant_id='c8fc168c-b516-5055-8a32-7ab06d0332f6' AND i.name IN ('Demo chicken','Demo flatbread','Demo tahini','Demo halloumi') GROUP BY i.name,i.base_unit ORDER BY i.name;"
+   docker compose -p mise-fall-01 --env-file .env.fall-01.local exec db psql -U restaurant_app -d fall_01_demo -c "SELECT i.name, i.base_unit, SUM(m.quantity) AS stock FROM ingredients i JOIN stock_movements m ON m.ingredient_id=i.id AND m.restaurant_id=i.restaurant_id WHERE i.restaurant_id='c8fc168c-b516-5055-8a32-7ab06d0332f6' AND i.name IN ('Demo chicken','Demo flatbread','Demo tahini','Demo halloumi') GROUP BY i.name,i.base_unit ORDER BY i.name;"
    ```
 
    For the README local database, use `docker compose exec db psql` from the repo
@@ -162,14 +183,17 @@ evidence. Real devices, actual QR scanning, LAN timing and independent teammate 
 remain **pending until a person records those checks**; SCRUM-153 is not Done merely
 because this setup PR merges.
 
-## Local verification — 25 Nov 2026
+## Local verification — 27 Nov 2026
 
 - Fresh database → all migrations → setup → second setup: passed; output changed
   from `created: true` to `created: false`, without printing the password.
-- Full PostgreSQL backend suite: **400 passed, 0 skipped**, including six setup tests.
-- Frontend: **140 tests passed**; lint, format, API check and production build passed.
+- Full PostgreSQL backend suite: **735 passed, 0 skipped**, including 14 setup tests.
+  The setup tests verify exact cost history, preservation of subsequent price edits,
+  immediate visibility in the authenticated brief, and cleanup of their test data.
+- Frontend: **152 tests passed**; lint, format, API check and production build passed.
   Root process checks: **31 passed**. Ruff format/check and whitespace checks passed.
-- Installed Edge, real local API and dedicated PostgreSQL demo database: a 390px
+- Earlier browser evidence (25 Nov, not repeated for this revision): installed Edge,
+  real local API and a dedicated PostgreSQL demo database showed a 390px
   guest order with No bread / Extra halloumi reached the 1440px Grill queue with
   Milk/Sesame and the correct table. These were browser windows, not physical devices.
 - [Guest modifier preview](../design/SCRUM-153-modifiers.png) and

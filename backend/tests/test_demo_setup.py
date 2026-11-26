@@ -1,5 +1,6 @@
 """Synthetic setup is repeatable without resetting passwords, stock or other tenants."""
 
+from datetime import datetime
 from decimal import Decimal
 from uuid import uuid4
 
@@ -11,6 +12,7 @@ from sqlalchemy.orm import Session
 from app import models as db
 from app.db import get_engine, get_session
 from app.main import app
+from app.recipes import change_ingredient_cost
 from app.staff_auth import HASHER
 from app.stock import stock_on_hand
 from scripts.demo_setup import ACCOUNTS, demo_id, setup, validate_target
@@ -26,7 +28,9 @@ def empty_demo(migrated_engine, monkeypatch):
     monkeypatch.setenv("APP_ENV", "development")
     with migrated_engine.begin() as connection:
         connection.execute(text("TRUNCATE restaurants, staff_users, staff_login_limits CASCADE"))
-    return migrated_engine
+    yield migrated_engine
+    with migrated_engine.begin() as connection:
+        connection.execute(text("TRUNCATE restaurants, staff_users, staff_login_limits CASCADE"))
 
 
 def test_refuses_wrong_database_and_production_before_connecting(monkeypatch):
@@ -56,11 +60,16 @@ def test_rerun_preserves_password_and_stock(empty_demo):
         )
         session.commit()
         before = stock_on_hand(session, R)
+        costs = {i.id: i.unit_cost for i in session.scalars(select(db.Ingredient))}
+        history = list(session.execute(select(db.IngredientCostChange.__table__)).all())
     second = setup(empty_demo, "a-different-demo-password")
     assert first["created"] is True and second["created"] is False
     assert PASSWORD not in str(first)
+    assert "supplied password was ignored" in second["passwords"]
     with Session(empty_demo) as session:
         assert stock_on_hand(session, R) == before
+        assert {i.id: i.unit_cost for i in session.scalars(select(db.Ingredient))} == costs
+        assert list(session.execute(select(db.IngredientCostChange.__table__)).all()) == history
         assert {u.login: u.password_hash for u in session.scalars(select(db.StaffUser))} == hashes
         assert session.scalar(select(func.count()).select_from(db.Recipe)) == 2
         assert session.scalar(select(func.count()).select_from(db.Modifier)) == 3
@@ -72,6 +81,65 @@ def test_rerun_preserves_password_and_stock(empty_demo):
             )
             == 1
         )
+
+
+def test_price_history_records_above_and_below_five_percent(empty_demo):
+    setup(empty_demo, PASSWORD)
+    with Session(empty_demo) as session:
+        changes = {
+            change.ingredient_id: change
+            for change in session.scalars(select(db.IngredientCostChange))
+        }
+        assert len(changes) == 2
+        for key, old, new in [
+            ("chicken", "0.012000", "0.014400"),
+            ("bread", "0.300000", "0.306000"),
+        ]:
+            change = changes[demo_id(key)]
+            assert (change.old_unit_cost, change.new_unit_cost) == (Decimal(old), Decimal(new))
+            assert change.changed_by == demo_id("user:owner")
+            assert session.get(db.Ingredient, demo_id(key)).unit_cost == Decimal(new)
+        # Later rehearsal activity must survive setup too, without resetting a cost
+        # or adding the two initial events again.
+        change_ingredient_cost(session, R, demo_id("chicken"), Decimal("0.015000"))
+        session.commit()
+    setup(empty_demo, PASSWORD)
+    with Session(empty_demo) as session:
+        assert session.scalar(select(func.count()).select_from(db.IngredientCostChange)) == 3
+        assert session.get(db.Ingredient, demo_id("chicken")).unit_cost == Decimal("0.015000")
+
+
+def test_price_history_is_visible_in_the_completed_day_brief(empty_demo, monkeypatch):
+    setup(empty_demo, PASSWORD)
+    monkeypatch.setenv("STAFF_ALLOWED_ORIGINS", "http://testserver")
+
+    def sessions():
+        with Session(empty_demo, expire_on_commit=False) as session:
+            yield session
+
+    app.dependency_overrides[get_session] = sessions
+    app.dependency_overrides[get_engine] = lambda: empty_demo
+    try:
+        with TestClient(app, headers={"Origin": "http://testserver"}) as client:
+            login = client.post(
+                "/api/v1/staff/session", json={"login": "demo.owner", "password": PASSWORD}
+            )
+            assert login.status_code == 200, login.text
+            response = client.get(BASE + "/insights/brief")
+            assert response.status_code == 200, response.text
+            brief = response.json()
+            rises = {rise["ingredient_id"]: rise for rise in brief["price_rises"]}
+            chicken = rises[str(demo_id("chicken"))]
+            assert (chicken["old_unit_cost"], chicken["new_unit_cost"]) == ("0.012000", "0.014400")
+            assert chicken["name"] == "Demo chicken"
+            used = brief["sales"]["interpretation"]["period"]
+            assert (
+                datetime.fromisoformat(used["starts_at"])
+                <= datetime.fromisoformat(chicken["changed_at"])
+                < datetime.fromisoformat(used["ends_at"])
+            )
+    finally:
+        app.dependency_overrides.clear()
 
 
 def test_unrecognized_tenant_and_short_password_leave_database_unchanged(empty_demo):
