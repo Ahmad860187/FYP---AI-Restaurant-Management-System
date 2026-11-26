@@ -44,7 +44,15 @@ from app.ai.wording import (
 from app.errors import ApiError
 from app.insights import metrics
 from app.models import Restaurant
-from app.schemas.ask import AskAnswer, Language, NotSupportedReason, UnavailableReason
+from app.schemas.ask import (
+    AskAnswer,
+    Language,
+    MissingData,
+    MissingDataInfo,
+    NotSupportedReason,
+    UnavailableReason,
+    is_recorded,
+)
 from app.schemas.insights import WEEKDAYS, MetricCatalog, MetricResult
 
 logger = logging.getLogger(__name__)
@@ -133,7 +141,7 @@ def _answer(
     tally.used += choice.usage
     language = choice.language
     if choice.metric is None:
-        return _not_supported(choice.not_supported or "not_in_catalog", language)
+        return _not_supported(choice.not_supported or "not_in_catalog", language, choice.missing)
     if _OTHER_RESTAURANT_ARGUMENTS & set(choice.arguments):
         return _not_supported("other_restaurant", language)
     try:
@@ -228,13 +236,18 @@ def _answered(
     )
 
 
-def _not_supported(reason: NotSupportedReason, language: Language) -> AskAnswer:
+def _not_supported(
+    reason: NotSupportedReason, language: Language, missing: MissingData | None = None
+) -> AskAnswer:
+    """``missing`` is kept with ``not_in_catalog`` only, as ``other`` when not given."""
+    kind = (missing or "other") if reason == "not_in_catalog" else None
     return AskAnswer(
         status="not_supported",
-        text=not_supported_answer(reason, language),
+        text=not_supported_answer(reason, language, kind),
         worded_by="server",
         language=_server_language(language),
         not_supported_reason=reason,
+        missing=MissingDataInfo(kind=kind, recorded=is_recorded(kind)) if kind else None,
     )
 
 

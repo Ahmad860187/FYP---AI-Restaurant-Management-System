@@ -3377,6 +3377,17 @@
             ],
             "title": "Not Supported Reason"
           },
+          "missing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MissingDataInfo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Set exactly when `not_supported_reason` is `not_in_catalog`: the data the question needs and whether the system records it. `text` already names it in words, with no figure."
+          },
           "result": {
             "anyOf": [
               {
@@ -4941,6 +4952,41 @@
           "parameters"
         ],
         "title": "MetricSpec"
+      },
+      "MissingDataInfo": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "food_cost",
+              "stock",
+              "payments",
+              "discount_reasons",
+              "kitchen_times",
+              "guest_feedback",
+              "reservations",
+              "labour",
+              "delivery_platforms",
+              "weather_events",
+              "competitor_prices",
+              "marketing",
+              "other"
+            ],
+            "title": "Kind",
+            "description": "The kind of data the question needs. `other` when none of the named kinds fits; `text` then gives the general reason."
+          },
+          "recorded": {
+            "type": "boolean",
+            "title": "Recorded",
+            "description": "`true`: the system records this data, but questions about it cannot be answered yet. `false`: the system does not record it (always `false` for `other`)."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "recorded"
+        ],
+        "title": "MissingDataInfo"
       },
       "Money": {
         "properties": {

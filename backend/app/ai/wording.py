@@ -17,7 +17,13 @@ from datetime import date
 from typing import Literal, NamedTuple
 
 from app.insights.periods import show
-from app.schemas.ask import Language, NotSupportedReason, UnavailableReason
+from app.schemas.ask import (
+    Language,
+    MissingData,
+    NotSupportedReason,
+    UnavailableReason,
+    is_recorded,
+)
 from app.schemas.insights import WEEKDAYS, Measure, MetricResult, MetricRow
 
 MAX_ANSWER_LENGTH = 1000
@@ -570,10 +576,63 @@ _NOT_SUPPORTED: dict[Words, dict[str, str]] = {
 }
 
 
-def not_supported_answer(reason: NotSupportedReason, language: Language) -> str:
-    """Why the question cannot be answered, then what can be asked."""
+# What a not_in_catalog question needs (SCRUM-66 AC3); `other` keeps the general sentence.
+_MISSING: dict[Words, dict[str, str]] = {
+    "en": {
+        "food_cost": "food costs",
+        "stock": "stock levels and movements",
+        "payments": "payment methods and tips",
+        "discount_reasons": "discounts by reason",
+        "kitchen_times": "kitchen preparation times",
+        "guest_feedback": "guest reviews or complaints",
+        "reservations": "reservation records",
+        "labour": "staff hours, labour cost or payroll",
+        "delivery_platforms": "delivery-app orders, fees or commissions",
+        "weather_events": "weather or local event data",
+        "competitor_prices": "competitors' prices",
+        "marketing": "marketing campaigns",
+    },
+    "ar": {
+        "food_cost": "تكاليف الطعام والمكوّنات",
+        "stock": "مستويات المخزون وحركته",
+        "payments": "طرق الدفع والإكراميات",
+        "discount_reasons": "الخصومات موزّعة حسب السبب",
+        "kitchen_times": "أوقات التحضير في المطبخ",
+        "guest_feedback": "تقييمات الزبائن أو شكاواهم",
+        "reservations": "سجلّات الحجوزات",
+        "labour": "ساعات عمل الموظفين أو تكلفة العمالة أو الرواتب",
+        "delivery_platforms": "طلبات تطبيقات التوصيل أو رسومها أو عمولاتها",
+        "weather_events": "معلومات عن الطقس أو المناسبات المحلية",
+        "competitor_prices": "أسعار المنافسين",
+        "marketing": "الحملات التسويقية",
+    },
+}
+_MISSING_SENTENCE: dict[Words, dict[bool, str]] = {
+    "en": {
+        True: "That needs {data}: the system records them, but I can't answer questions "
+        "about them yet.",
+        False: "That needs {data}, which the system does not record.",
+    },
+    "ar": {
+        True: "يتطلب ذلك {data}، وهي بيانات يسجّلها النظام، لكن لا يمكنني الإجابة عن "
+        "الأسئلة المتعلقة بها حتى الآن.",
+        False: "يتطلب ذلك {data}، وهي بيانات لا يسجّلها النظام.",
+    },
+}
+
+
+def not_supported_answer(
+    reason: NotSupportedReason, language: Language, missing: MissingData | None = None
+) -> str:
+    """Why the question cannot be answered, then what can be asked. With ``not_in_catalog``
+    and a ``missing`` kind other than ``other``, the reason names the data that is missing.
+    """
     words = _words(language)
-    return f"{_NOT_SUPPORTED[words][reason]} {_CAN_ASK[words]}"
+    head = _NOT_SUPPORTED[words][reason]
+    if reason == "not_in_catalog" and missing in _MISSING[words]:
+        sentence = _MISSING_SENTENCE[words][is_recorded(missing)]
+        head = sentence.format(data=_MISSING[words][missing])
+    return f"{head} {_CAN_ASK[words]}"
 
 
 _UNAVAILABLE_HEAD = {

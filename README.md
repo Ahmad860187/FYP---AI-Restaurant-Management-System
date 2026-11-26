@@ -32,6 +32,9 @@ The first Jira foundation tasks (SCRUM-126 to SCRUM-132) cover architecture sele
 
 ## Run the application foundation
 
+For the repeatable synthetic fall rehearsal (recipes, stock, modifiers and staff
+roles), use [the SCRUM-153 setup and reset guide](docs/collaboration/FALL_DEMO.md).
+
 The frontend loads the synthetic restaurant menu from FastAPI. At `/#/menu` or
 `/#/orders/new`, add items, review the order and place it; the receipt is returned by
 the backend. Staff can sign in at `/#/staff` and view station tickets at

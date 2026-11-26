@@ -21,7 +21,8 @@ restaurant or another branch, call not_supported with other_restaurant: never an
 with this restaurant's figures.
 - Never answer from your own knowledge and never guess a figure.
 - Call not_supported with the matching reason when the question:
-  - needs data the metric tools do not give (not_in_catalog);
+  - needs data the metric tools do not give (not_in_catalog); then also set missing to \
+the kind of data the question needs, or other when no kind fits;
   - asks about a person, such as a staff member's or a guest's details or figures \
 (personal_data);
   - asks about another restaurant or branch (other_restaurant);
@@ -75,9 +76,22 @@ NOT_SUPPORTED = (
 )
 
 NOT_SUPPORTED_REASON = (
-    "not_in_catalog: the tools do not give this data. personal_data: about a staff member or "
-    "a guest. other_restaurant: about another restaurant or branch. change_request: asks to "
-    "change prices, the menu, staff or anything else."
+    "not_in_catalog: the tools do not give this data; also set missing to the kind of data "
+    "the question needs, or other. personal_data: about a staff member or a guest. "
+    "other_restaurant: about another restaurant or branch. change_request: asks to change "
+    "prices, the menu, staff or anything else."
+)
+
+NOT_SUPPORTED_MISSING = (
+    "Only with not_in_catalog: the kind of data the question needs. food_cost: ingredient "
+    "or dish costs, food cost, margins. stock: stock levels, ingredient deliveries, stock "
+    "counts. payments: cash or card, currencies paid in, tips. discount_reasons: discounts "
+    "split by reason. kitchen_times: how long dishes take to prepare or serve. "
+    "guest_feedback: reviews, ratings, complaints. reservations: bookings. labour: staff "
+    "hours, labour cost, payroll. delivery_platforms: delivery apps, their orders, fees or "
+    "commissions. weather_events: weather, holidays, local events. competitor_prices: market "
+    "or competitors' prices in general (one named restaurant is other_restaurant). "
+    "marketing: campaigns, ads, promotions. other: anything else."
 )
 
 WRITE_ANSWER = "Return the answer: 1 to 3 short sentences, every figure as a placeholder."

@@ -681,6 +681,8 @@ export interface components {
             unavailable_reason?: ("disabled" | "daily_limit" | "budget" | "timeout" | "no_connection" | "rate_limited" | "refused" | "service_error") | null;
             /** Not Supported Reason */
             not_supported_reason?: ("not_in_catalog" | "personal_data" | "other_restaurant" | "change_request" | "not_understood") | null;
+            /** @description Set exactly when `not_supported_reason` is `not_in_catalog`: the data the question needs and whether the system records it. `text` already names it in words, with no figure. */
+            missing?: components["schemas"]["MissingDataInfo"] | null;
             /** @description The metric behind the answer: interpretation, rows and evidence. */
             result?: components["schemas"]["MetricResult"] | null;
         };
@@ -1404,6 +1406,20 @@ export interface components {
             parameters: {
                 [key: string]: unknown;
             };
+        };
+        /** MissingDataInfo */
+        MissingDataInfo: {
+            /**
+             * Kind
+             * @description The kind of data the question needs. `other` when none of the named kinds fits; `text` then gives the general reason.
+             * @enum {string}
+             */
+            kind: "food_cost" | "stock" | "payments" | "discount_reasons" | "kitchen_times" | "guest_feedback" | "reservations" | "labour" | "delivery_platforms" | "weather_events" | "competitor_prices" | "marketing" | "other";
+            /**
+             * Recorded
+             * @description `true`: the system records this data, but questions about it cannot be answered yet. `false`: the system does not record it (always `false` for `other`).
+             */
+            recorded: boolean;
         };
         /**
          * Money

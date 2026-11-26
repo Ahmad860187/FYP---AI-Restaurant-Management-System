@@ -5,6 +5,7 @@ records every argument it receives; no test builds the real client or calls the 
 """
 
 import json
+import re
 import subprocess
 import sys
 import threading
@@ -141,6 +142,7 @@ def server_answer(status, text, language="en", **extra):
         "language": language,
         "unavailable_reason": None,
         "not_supported_reason": None,
+        "missing": None,
         "basis": None,
         "result": None,
     } | extra
@@ -341,13 +343,60 @@ def test_a_question_the_model_declines_gets_the_reason(ai, reason):
     fake.choice = Choice(None, {}, "ar", reason, Usage(900, 40))
     answer = post(client, "شو رقم تلفون الشيف؟")
 
+    # Without a kind, not_in_catalog still says what is missing: "other", the general sentence.
+    missing = {"kind": "other", "recorded": False} if reason == "not_in_catalog" else None
     assert answer == server_answer(
         "not_supported",
         not_supported_answer(reason, "ar"),
         language="ar",
         not_supported_reason=reason,
+        missing=missing,
     )
     assert fake.names == ["choose"]
+    assert recorded(engine) == [("not_supported", None, 1, 900, 40)]
+
+
+@pytest.mark.parametrize(
+    ("kind", "is_recorded", "language", "question"),
+    [
+        ("guest_feedback", False, "en", "How many complaints did we get last week?"),
+        ("food_cost", True, "en", "What was our food cost percentage on Friday?"),
+        ("reservations", False, "ar", "كم حجزًا كان عندنا يوم الجمعة؟"),
+        ("kitchen_times", True, "fr", "Combien de temps pour préparer un plat vendredi?"),
+    ],
+)
+def test_a_question_the_data_cannot_answer_names_what_is_missing(
+    ai, kind, is_recorded, language, question
+):
+    """SCRUM-66 AC3: no number, and the answer says which data is missing."""
+    client, engine, _, fake = ai
+    fake.choice = Choice(None, {}, language, "not_in_catalog", Usage(900, 40), kind)
+    answer = post(client, question)
+
+    server_language = "ar" if language == "ar" else "en"
+    assert answer == server_answer(
+        "not_supported",
+        not_supported_answer("not_in_catalog", language, kind),
+        language=server_language,
+        not_supported_reason="not_in_catalog",
+        missing={"kind": kind, "recorded": is_recorded},
+    )
+    assert answer["text"] != not_supported_answer("not_in_catalog", language)
+    assert not re.search(r"\d", answer["text"])
+    assert fake.names == ["choose"]
+    assert recorded(engine) == [("not_supported", None, 1, 900, 40)]
+
+
+def test_a_missing_kind_is_dropped_for_other_reasons(ai):
+    client, engine, _, fake = ai
+    fake.choice = Choice(None, {}, "en", "personal_data", Usage(900, 40), "labour")
+    answer = post(client, "How many hours did our chef work this week?")
+
+    assert answer == server_answer(
+        "not_supported",
+        not_supported_answer("personal_data", "en"),
+        not_supported_reason="personal_data",
+    )
     assert recorded(engine) == [("not_supported", None, 1, 900, 40)]
 
 
