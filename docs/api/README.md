@@ -111,6 +111,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `POST /api/v1/restaurants/{restaurant_id}/orders/{order_id}/discounts` | Give a discount (`percent` or `amount`) with a mandatory reason; `discounts.apply`, CSRF/Origin and `Idempotency-Key`. The server computes the amount. | US-003a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/metrics` | Catalog of safe metrics: name, description and JSON Schema of parameters, plus today's business date; `reports.read`. | US-026a |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/metrics/query` | Compute one metric with the interpretation it used and its evidence; `reports.read`, CSRF/Origin. Read-only; audited as `reports.read`. | US-026a |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief` | Available pre-shift brief; `reports.read`. | US-027a |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/ask` | Ask in plain language (English, Arabic, Arabizi, French). The model picks one metric and words the answer; the server fills every figure and adds a `basis` sentence (branch, period, filters). `reports.read`, CSRF/Origin; audited as `reports.read`. Returns 200 with `status: "unavailable"` when AI cannot answer. Backend only: no owner screen calls it yet. | US-026a |
 
 ### Placing an order
@@ -202,6 +203,16 @@ The response is `AskAnswer`: `status` (`answered`, `not_supported`, `unavailable
 
 **Settings** (backend environment only, never `VITE_`): `AI_ENABLED` (default `false`), `AI_MODEL_API_KEY` (a product-workspace key, passed to the client explicitly, never logged or returned), `AI_SERVER_BUDGET_USD` (default `15.00`; keep it below the provider workspace's spend limit), `AI_DAILY_QUESTIONS` (default `50`). Each question is recorded in `ai_questions` (restaurant, business date, outcome, metric, model calls, tokens, cost in USD) without its text. Tests use a fake model; CI never calls the real one.
 
+### Available pre-shift brief (SCRUM-68, partial)
+
+`GET /restaurants/{restaurant_id}/insights/brief` requires `reports.read` and
+returns yesterday's completed business-day sales, sold-out history and the latest
+three recorded ingredient price-rise events with their total count. Money stays
+in exact strings and separate currencies; input gaps are listed explicitly.
+Response is `no-store`; each report uses a database snapshot started after
+authorization and records its successful access. This is on-demand, not scheduled
+shift delivery. See [scope and missing integrations](../design/SCRUM-68.md).
+
 ## Impact on other tickets
 
 - **SCRUM-128 (database, PR #13):** UUID primary keys; `restaurant_id` on every restaurant-owned table; `NUMERIC(14,2)` prices; one menu currency on `restaurants`; `menu_categories` and item `sort_order`; a station per menu item; order lines snapshot name, unit price and allergen labels; `display_number` unique per restaurant per business day; `idempotency_key NOT NULL` + `request_hash` on `orders` with a unique `(restaurant_id, idempotency_key)`; line status CHECK without `cancelled`.
@@ -232,3 +243,23 @@ Migration 0018 adds tips to payments and permits zero bill credit only for a pos
 Downgrade refuses when recorded tips exist rather than discarding their financial history.
 Staff distribution, guest-phone tipping (SCRUM-58), refunds and aggregate tip reporting are outside
 this implementation. Card entries record a payment; they do not authorize a bank card.
+# Inspecting metric evidence (SCRUM-72)
+
+`POST /restaurants/{restaurant_id}/insights/evidence?offset=0&limit=50`
+accepts the metric query body, including a finding's `evidence.recompute` value.
+Requires `reports.read`, staff session, CSRF token and allowed Origin. The server
+derives contributors from that restaurant's metric query; arbitrary source IDs
+are not accepted. Pages include exact source values, fresh aggregate rows,
+assumptions and a next offset. Limits are 1–100; offsets are non-negative.
+Each request uses one repeatable-read database snapshot, while later requests
+reflect later changes. Pin explicit business dates when paging. No source data
+returns `unavailable` with a reason and no figures. Successful access is audited.
+See [the screen and acceptance scope](../design/SCRUM-72.md).
+
+Evidence requests are capped at 31 inclusive business days. Each page recomputes
+the bounded period, then selects at most 100 projected records. This caps time range,
+not row count. Top-dish drill-down accepts `menu_item_id` for a returned ranked dish.
+Orders include restaurant-local `created_at` and `bucket_key`; sold-out records
+include tenant-joined `dish_name`, clipped `counted_from`/`counted_until` and exact
+`counted_hours` (sum then round once to two decimals). The UI compares source IDs
+and counts, not elapsed live hours; these are current records, not saved snapshots.
