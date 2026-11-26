@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { AskAnswer } from '../api/insights'
 import { ApiFailure } from '../api/restaurant'
@@ -226,6 +226,27 @@ test('warns not to type names and sends one question at a time', async () => {
   expect(asks()).toHaveLength(1)
   finish(unavailable)
   expect(await screen.findByText(unavailable.text)).toBeVisible()
+})
+
+test('switching language while a question is pending does not leave the screen stuck', async () => {
+  let finish: (answer: AskAnswer) => void = () => {}
+  reply = () => new Promise((resolve) => (finish = resolve))
+  render(<AskWorkspace />)
+  const box = await screen.findByLabelText('Your question')
+  fireEvent.change(box, { target: { value: 'Top dishes?' } })
+  fireEvent.keyDown(box, { key: 'Enter' })
+  expect(await screen.findByRole('status')).toBeVisible()
+  await act(() => i18next.changeLanguage('fr'))
+  finish(unavailable)
+  expect(await screen.findByText(unavailable.text)).toBeVisible()
+  expect(screen.queryByRole('status')).toBeNull()
+  const submit = screen.getByRole('button', { name: i18next.t('ask.submit') })
+  expect(submit).toBeEnabled()
+  fireEvent.click(submit)
+  const asks = api.staffRequest.mock.calls.filter(([path]) =>
+    String(path).endsWith('/insights/ask'),
+  )
+  expect(asks).toHaveLength(2)
 })
 
 test('asks a signed-out visitor to sign in', async () => {

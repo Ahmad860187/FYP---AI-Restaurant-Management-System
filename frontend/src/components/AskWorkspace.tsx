@@ -55,9 +55,18 @@ export function AskWorkspace() {
       })
     return () => {
       active = false
-      latest.current?.abort()
     }
   }, [t])
+
+  // Cancel a pending question only when the screen closes. Not in the access effect
+  // above: that one re-runs on every language switch, and cancelling there left the
+  // screen stuck on "Finding the answer…" after a switch (review of #58).
+  useEffect(
+    () => () => {
+      latest.current?.abort()
+    },
+    [],
+  )
 
   async function ask(text: string) {
     const trimmed = text.trim()
