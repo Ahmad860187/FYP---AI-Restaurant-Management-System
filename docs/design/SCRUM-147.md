@@ -1,4 +1,4 @@
-# SCRUM-147 — hourly sales baseline, first local slice
+# SCRUM-147 — hourly sales baseline calculation slice
 
 This starts the calculation that can be built while upstream work is pending.
 It does not produce published findings or complete SCRUM-147.
@@ -55,7 +55,17 @@ calculation objects, not a new API contract or a claim about the cause.
   missing/no-unusual-change states and other finding types remain unimplemented.
 
 No language model, real-model quality claim, translation, automatic action or
-teammate-owned implementation is added. Work stays local for review before a PR.
+teammate-owned implementation is added. This calculation slice can be reviewed
+independently; merging it does not complete or unblock all of SCRUM-147.
+
+## Acceptance coverage of this PR
+
+| Criterion | Delivered here | Remaining |
+|---|---|---|
+| AC1: capped daily findings with size, cause and evidence | Internal candidates capped at three, with exact deviation amounts | Daily check, verified causes, one-action evidence and published findings |
+| AC2: compare with this restaurant's own normal day/time | Tested eight-week matching-weekday/hour calculation | Tune and validate on SCRUM-155; add authenticated data orchestration |
+| AC3: do not fill the list when nothing unusual happened | Distinct internal normal, incomplete and unavailable outcomes | User-facing states and integration |
+| AC4: feed brief and daily suggestions | No integration in this slice | Connect to SCRUM-68 and SCRUM-148 after the required inputs are verified |
 
 ## Validation — 27 Nov 2026
 
