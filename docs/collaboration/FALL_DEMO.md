@@ -67,6 +67,24 @@ passwords or connection strings. It reports restaurant ID, source revision and l
 From `frontend/`, run `npm ci` and `npm run dev -- --host 127.0.0.1`. Open
 `http://127.0.0.1:5173`. Local HTTP is a computer-only preview, not phone/offline proof.
 
+## Add the analytics history — SCRUM-155
+
+On this dedicated rehearsal database, before starting the app, optionally run:
+
+```powershell
+python -m scripts.demo_history --seed 42 --end-date 2026-11-26
+```
+
+This adds 90 completed business days with labelled synthetic cost rises, a slow
+station, a peak sell-out and a give-away week. Use a completed end date appropriate
+to the rehearsal. Keep its JSON receipt with the build record; a rerun preserves
+existing data and verifies the same dataset. Another seed/window requires a fresh
+database. Current stock and passwords are preserved. The initial setup command
+above continues to work without loading this optional archive.
+
+See [the history guide](SYNTHETIC_HISTORY.md) for the one-command fresh setup,
+held-out seeds, exact planted facts, Compose usage and evaluation limits.
+
 ## In-restaurant HTTPS rehearsal
 
 Use [the in-restaurant guide](../../deploy/restaurant/README.md) for certificate

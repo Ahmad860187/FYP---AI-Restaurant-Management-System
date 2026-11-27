@@ -27,8 +27,17 @@ from app.recipes import add_component, change_ingredient_cost, mark_recipe_compl
 from app.schemas.insights import Period, SalesSummaryQuery
 from app.staff_auth import HASHER
 from app.stock import record_stock_change
+from scripts.seed import (
+    CATEGORIES,
+    DISCOUNT_REASONS,
+    MENU,
+    SAMPLE_LINES,
+    SAMPLE_ORDER_ID,
+    STATIONS,
+    seed,
+    seed_id,
+)
 from scripts.seed import RESTAURANT_ID as R
-from scripts.seed import seed, seed_id
 
 ACCOUNTS = {
     "owner": None,
@@ -56,12 +65,55 @@ def validate_target(engine: Engine) -> None:
         raise ValueError("Demo setup is disabled in production.")
 
 
-def _check_existing(session: Session) -> bool:
+def _plain_seed(session: Session) -> bool:
+    """Recognize only the original userless seed, never an operational database."""
+    restaurant = session.get(db.Restaurant, R)
+    if (restaurant.name, restaurant.menu_currency, restaurant.timezone) != (
+        "Demo Restaurant (synthetic)",
+        "USD",
+        db.DEFAULT_TIMEZONE,
+    ):
+        return False
+    allowed = {
+        "restaurants",
+        "kitchen_stations",
+        "menu_categories",
+        "menu_items",
+        "menu_item_prices",
+        "menu_category_translations",
+        "menu_item_translations",
+        "menu_item_unavailability",
+        "orders",
+        "order_items",
+        "order_item_status_events",
+        "order_number_counters",
+        "discount_reasons",
+        "exchange_rates",
+    }
+    for name, table in db.Base.metadata.tables.items():
+        if name not in allowed and session.scalar(select(table.c[0]).limit(1)) is not None:
+            return False
+    expected_ids = [
+        (db.MenuItem, {seed_id("menu:" + key) for key in MENU}),
+        (db.KitchenStation, {seed_id("station:" + key) for key in STATIONS}),
+        (db.MenuCategory, {seed_id("category:" + key) for key in CATEGORIES}),
+        (db.DiscountReason, {seed_id("discount-reason:" + key) for key in DISCOUNT_REASONS}),
+        (db.Order, {SAMPLE_ORDER_ID}),
+        (db.OrderItem, {seed_id(f"order:sample-1:item:{key}") for key, *_ in SAMPLE_LINES}),
+        (db.MenuItemPrice, {seed_id(f"price:{key}:USD") for key in MENU}),
+        (db.ExchangeRate, {seed_id("exchange-rate:initial")}),
+    ]
+    return all(set(session.scalars(select(model.id))) == ids for model, ids in expected_ids)
+
+
+def _check_existing(session: Session, *, allow_plain_seed: bool = False) -> bool:
     restaurants = set(session.scalars(select(db.Restaurant.id)))
     users = {row.login: row.id for row in session.scalars(select(db.StaffUser))}
     expected = {f"demo.{name}": demo_id("user:" + name) for name in ACCOUNTS}
     if not restaurants and not users:
         return False
+    if allow_plain_seed and restaurants == {R} and not users and _plain_seed(session):
+        return False  # The history command may finish setup after the original seed.
     if restaurants != {R} or users != expected:
         raise ValueError("Database is not an empty or recognized SCRUM-153 demo; nothing changed.")
     members = list(session.scalars(select(db.StaffMember)))
@@ -151,14 +203,14 @@ def _kitchen(session: Session) -> None:
         changed.change.changed_at = recorded_at
 
 
-def setup(engine: Engine, password: str) -> dict:
+def setup(engine: Engine, password: str, *, allow_plain_seed: bool = False) -> dict:
     validate_target(engine)
     if not 12 <= len(password) <= 128:
         raise ValueError("Provide a demo-only password of 12–128 characters.")
     with Session(engine) as session, session.begin():
         # Serialize setup, including the empty-database check and initial stock.
         session.execute(text("SELECT pg_advisory_xact_lock(153, 1)"))
-        existing = _check_existing(session)
+        existing = _check_existing(session, allow_plain_seed=allow_plain_seed)
         if not existing:
             seed(session)
             for name, permissions in DEFAULT_ROLES.items():

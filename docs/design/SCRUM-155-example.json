@@ -1,0 +1,74 @@
+{
+  "counts": {
+    "days": 90,
+    "discounts": 388,
+    "lines": 4982,
+    "orders": 2491,
+    "payments": 2491,
+    "status_events": 19928
+  },
+  "end": "2026-11-26",
+  "planted_events": {
+    "giveaway_week": {
+      "discount_percent": 60,
+      "from": "2026-11-20",
+      "normal_discount": "10% on approximately one order in twelve",
+      "reason": "Manager goodwill",
+      "through": "2026-11-26"
+    },
+    "ingredient_price_rise": {
+      "date": "2026-11-13",
+      "dish_cost_after_usd": "7.2",
+      "dish_cost_before_usd": "5.2",
+      "dish_id": "8c304118-db00-51a8-b604-4a50d334320d",
+      "dish_price_usd": "20",
+      "ingredient_id": "af55b45f-0bb2-5b96-9593-4a701bd4e926",
+      "margin_after_percent": "64",
+      "margin_before_percent": "74",
+      "margin_target_percent": "70",
+      "new_unit_cost_usd": "0.028",
+      "old_unit_cost_usd": "0.02",
+      "rise_percent": "40"
+    },
+    "peak_sell_out": {
+      "date": "2026-11-21",
+      "dish_id": "8c304118-db00-51a8-b604-4a50d334320d",
+      "hours": 2,
+      "local_end": "22:00",
+      "local_start": "20:00"
+    },
+    "slow_station": {
+      "from": "2026-11-13",
+      "hours": [
+        19,
+        20,
+        21,
+        22
+      ],
+      "normal_preparation_minutes": [
+        7,
+        12
+      ],
+      "planted_preparation_minutes": [
+        35,
+        45
+      ],
+      "station": "Grill",
+      "through": "2026-11-26",
+      "weekdays": [
+        "Friday",
+        "Saturday",
+        "Sunday"
+      ]
+    }
+  },
+  "restaurant_id": "c8fc168c-b516-5055-8a32-7ab06d0332f6",
+  "scope": "Synthetic archived sales/kitchen/payment facts; current stock is preserved. No real-model quality result.",
+  "seed": 42,
+  "sha256": "9f31a8c14c8763bf1e9e95e01ae1cb5211b9f59c304a8925d608fb2cc24931c9",
+  "start": "2026-08-29",
+  "synthetic": true,
+  "timezone": "Asia/Beirut",
+  "version": 1,
+  "created": true
+}
