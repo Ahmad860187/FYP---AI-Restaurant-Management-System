@@ -98,6 +98,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/stations/load": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Warn about overloaded kitchen stations
+         * @description Every station's open items against its measured normal level (SCRUM-108).
+         *
+         *     One entry per station, so an overloaded station gives one warning naming its tables
+         *     and the expected delay. 404 `restaurant_not_found`.
+         */
+        get: operations["get_station_loads_api_v1_restaurants__restaurant_id__stations_load_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/restaurants/{restaurant_id}/stations/{station_id}/queue": {
         parameters: {
             query?: never;
@@ -1790,6 +1813,45 @@ export interface components {
             name: string;
         };
         /**
+         * StationLoad
+         * @description One station's open items against its measured normal level (SCRUM-108).
+         */
+        StationLoad: {
+            /**
+             * Station Id
+             * Format: uuid
+             */
+            station_id: string;
+            /** Name */
+            name: string;
+            /**
+             * State
+             * @description `learning`: too little timing data (fewer than 50 finished lines in 30 days), so no warning is raised. `overloaded`: more open items than its normal level.
+             * @enum {string}
+             */
+            state: "learning" | "normal" | "overloaded";
+            /**
+             * Open Items
+             * @description Lines at this station not ready yet.
+             */
+            open_items: number;
+            /**
+             * Normal Items
+             * @description Measured normal level: the 90th percentile of the open lines counted each time a line reached the station in the last 30 days. Null while learning.
+             */
+            normal_items?: number | null;
+            /**
+             * Tables
+             * @description Tables (or `#<order number>` for takeaway) with open lines here, oldest order first. Empty unless overloaded or learning.
+             */
+            tables?: string[];
+            /**
+             * Expected Delay Minutes
+             * @description Only when overloaded: extra waiting from the lines above the normal level, by Little's law with the station's median arrival-to-ready time.
+             */
+            expected_delay_minutes?: number | null;
+        };
+        /**
          * StationQueue
          * @description Authoritative snapshot of a station's open tickets, oldest first.
          *
@@ -2099,6 +2161,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Station"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_station_loads_api_v1_restaurants__restaurant_id__stations_load_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StationLoad"][];
                 };
             };
             /** @description Unauthorized */

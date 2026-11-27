@@ -6,11 +6,19 @@ type S = components['schemas']
 export type Station = S['Station']
 export type StationQueue = S['StationQueue']
 export type TicketLine = S['TicketLine']
+export type StationLoad = S['StationLoad']
 export const getStations = () =>
   staffRequest<Station[]>(tenantPath + '/stations')
 export const getQueue = (station: string, signal?: AbortSignal) =>
   staffRequest<StationQueue>(
     tenantPath + `/stations/${station}/queue`,
+    'GET',
+    undefined,
+    signal,
+  )
+export const getStationLoads = (signal?: AbortSignal) =>
+  staffRequest<StationLoad[]>(
+    tenantPath + '/stations/load',
     'GET',
     undefined,
     signal,

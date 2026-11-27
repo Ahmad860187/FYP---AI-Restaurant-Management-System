@@ -1,14 +1,21 @@
 """Kitchen station routes. Live updates use the WebSocket described in docs/api/README.md."""
 
+from datetime import UTC, datetime
 from http import HTTPStatus
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
 
-from app import kitchen_live, ordering
+from app import kitchen_live, ordering, station_load
 from app.dependencies import DatabaseSession
 from app.errors import error_responses
-from app.schemas.kitchen import LineStatusChange, LineStatusUpdate, Station, StationQueue
+from app.schemas.kitchen import (
+    LineStatusChange,
+    LineStatusUpdate,
+    Station,
+    StationLoad,
+    StationQueue,
+)
 from app.staff_auth import require
 
 router = APIRouter(
@@ -28,6 +35,23 @@ router = APIRouter(
 def list_stations(restaurant_id: UUID, session: DatabaseSession) -> list[Station]:
     """404 `restaurant_not_found`."""
     return ordering.list_stations(session, restaurant_id)
+
+
+@router.get(
+    "/stations/load",
+    dependencies=[Depends(require("kitchen.read"))],
+    response_model=list[StationLoad],
+    responses=error_responses(HTTPStatus.NOT_FOUND, HTTPStatus.UNPROCESSABLE_ENTITY),
+    summary="Warn about overloaded kitchen stations",
+)
+def get_station_loads(restaurant_id: UUID, session: DatabaseSession) -> list[StationLoad]:
+    """Every station's open items against its measured normal level (SCRUM-108).
+
+    One entry per station, so an overloaded station gives one warning naming its tables
+    and the expected delay. 404 `restaurant_not_found`.
+    """
+    ordering.list_stations(session, restaurant_id)
+    return station_load.station_loads(session, restaurant_id, datetime.now(UTC))
 
 
 @router.get(

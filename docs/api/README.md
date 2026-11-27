@@ -87,6 +87,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `POST /api/v1/restaurants/{restaurant_id}/orders` | Place an order, from a waiter or a guest's phone at the table. No account needed. Requires `Idempotency-Key`. | US-001, US-019b |
 | `GET /api/v1/restaurants/{restaurant_id}/orders/{order_id}` | Read one order: `orders.read` or matching `Order-Receipt-Key`. | |
 | `GET /api/v1/restaurants/{restaurant_id}/stations` | Stations a kitchen screen can choose; `kitchen.read`. | US-019 |
+| `GET /api/v1/restaurants/{restaurant_id}/stations/load` | Each station's open items against its measured normal level: `learning`, `normal` or `overloaded` with the tables affected and the expected delay; `kitchen.read`. | SCRUM-108 |
 | `GET /api/v1/restaurants/{restaurant_id}/stations/{station_id}/queue` | Authoritative open tickets for one station, oldest first; `kitchen.read`. | US-019 |
 | `PATCH /api/v1/restaurants/{restaurant_id}/order-lines/{order_line_id}` | One-touch status advance; `kitchen.update` plus CSRF/Origin. | US-019 |
 | `POST /api/v1/staff/session` | Sign in; allowed Origin required. Returns session metadata and CSRF token, sets session cookie. | US-014 |
@@ -140,6 +141,8 @@ Idempotency-Key: 6f1c2a3e-8a4b-4c1d-9e2f-0a1b2c3d4e5f
 **Line status:** `queued → preparing → ready → served`. `PATCH` sends the target status (`preparing`, `ready` or `served`). Repeating the current status returns 200 unchanged, so double taps are safe; any other jump is **409** `invalid_status_transition`. Cancelling and voiding lines are out of scope (they need manager approval and loss tracking, US-071).
 
 **Routing:** each order line goes to the station of its menu item. The queue shows only lines for that station that are not yet `served`. Ticket lines carry the allergen labels **captured when the order was placed**, so a menu edit during service never changes what the kitchen sees for an existing order. They also carry the guest's `allergen_requirements` for that line, which stay on the ticket in every state until the line is served (SCRUM-39). Ticket lines also list the line's `modifiers` in the order chosen, and their `allergens` already include the modifiers' effect.
+
+**Station load (SCRUM-108):** a station's normal level is the 90th percentile of how many of its lines were open (arrived, not yet ready) each time a line reached it in the last 30 days. With fewer than 50 finished lines in that window the station is `learning` and raises no warning. Above its normal level it is `overloaded`; the expected delay follows Little's law, `(open − normal) × median arrival-to-ready time ÷ normal`, rounded up to whole minutes. The manager's `#/alerts` screen checks every 15 seconds and shows one warning per overloaded station.
 
 ### Real-time channel
 

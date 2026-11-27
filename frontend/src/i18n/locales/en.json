@@ -36,7 +36,8 @@
     "bills": "Bills",
     "brief": "Pre-shift brief",
     "evidence": "Reports & evidence",
-    "ask": "Ask"
+    "ask": "Ask",
+    "alerts": "Service alerts"
   },
   "status": {
     "unavailable": "Menu unavailable",
@@ -55,7 +56,8 @@
     "billsIntro": "Today's bills, discounts and what each table owes.",
     "brief": "Pre-shift brief",
     "evidence": "Reports & evidence",
-    "ask": "Ask about your restaurant"
+    "ask": "Ask about your restaurant",
+    "alerts": "Service alerts"
   },
   "notFound": {
     "title": "We couldn’t find that page.",
@@ -587,5 +589,21 @@
       "periods": "times",
       "hours": "hours"
     }
+  },
+  "alerts": {
+    "label": "Service alerts",
+    "checking": "Checking the stations…",
+    "loadError": "Could not check the stations. Retrying.",
+    "signInTitle": "Sign in to see service alerts",
+    "signInLink": "Go to staff sign in",
+    "noPermission": "Your role cannot see kitchen stations.",
+    "stationOverloaded": "{{station}} is overloaded",
+    "openItems_one": "{{count}} open item, normally up to {{normal}}",
+    "openItems_other": "{{count}} open items, normally up to {{normal}}",
+    "tables": "Tables waiting: {{tables}}",
+    "delay_one": "Expected delay: about {{count}} minute",
+    "delay_other": "Expected delay: about {{count}} minutes",
+    "allNormal": "All stations are within their normal level.",
+    "learning": "{{station}}: still learning its normal level, so no warning yet."
   }
 }
