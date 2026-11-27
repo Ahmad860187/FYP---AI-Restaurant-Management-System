@@ -71,3 +71,31 @@ Jira remains In Progress pending preview approval and the later PR/review.
 - [Arabic evidence](SCRUM-72-brief-ar.png)
 - [French evidence](SCRUM-72-brief-fr.png)
 - [Desktop](SCRUM-72-brief-desktop.png)
+
+
+## Reports and brief presentation refinement
+
+The Show figures action uses the shared solid-green treatment. The action, date
+field and selector are all 44px high and aligned at their lower edge. Reports
+have a named report header, separated metric cards, a highlighted net-sales card,
+record cards and collapsible assumptions. Empty reports retain their scope and
+missing-data explanation. Report labels stay tied to the query that produced the
+result even while another metric is selected in the form.
+
+The brief keeps its compact phone view while giving sales a clearer hierarchy,
+consistent evidence actions, separated sections and an inline details/refresh
+footer. Source records remain reachable in one action. Missing producers remain
+explicit; this visual change does not add forecasting or scheduled delivery.
+
+Presentation checks: 168 frontend tests, formatting/lint/API consistency and
+production build passed; both Edge evidence/brief browser tests passed, including
+390px phone, desktop, Arabic RTL, French and the 844px collapsed-brief boundary.
+The actual running preview was inspected using real synthetic PostgreSQL records,
+including the populated sales report and the empty sold-out report. Backend
+calculations and endpoints are unchanged by this presentation refinement.
+
+These new layout screenshots use intercepted synthetic API fixtures, rather than
+the separate real-API history previews above:
+[desktop report](SCRUM-72-reports-ui-desktop.png),
+[phone report](SCRUM-72-reports-ui-phone.png),
+[phone brief](SCRUM-72-brief-ui-phone.png).

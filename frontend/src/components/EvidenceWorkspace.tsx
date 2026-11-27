@@ -15,13 +15,15 @@ export function EvidenceWorkspace() {
   const { t, i18n } = useTranslation()
   const label = (key: string) =>
     t(`evidence.fields.${key}` as 'evidence.fields.net_sales', {
-      defaultValue: key,
+      defaultValue: t(`evidence.filters.${key}` as 'evidence.filters.channel', {
+        defaultValue: key,
+      }),
     })
   const [dish, setDish] = useState<string | null>(null)
   const money = (value: string, unit: string) =>
     /^(USD|LBP)$/.test(unit)
       ? formatCents(cents(value), unit, i18n.language)
-      : `${value} ${unit}`
+      : `${value} ${t(`evidence.units.${unit}` as 'evidence.units.hours', { defaultValue: unit })}`
   const valueText = (
     key: string,
     value: unknown,
@@ -48,6 +50,10 @@ export function EvidenceWorkspace() {
       typeof values.currency === 'string'
     )
       return money(value, values.currency)
+    if (['channel', 'reason'].includes(key) && typeof value === 'string')
+      return t(`evidence.filters.${value}` as 'evidence.filters.dine_in', {
+        defaultValue: value,
+      })
     return String(value)
   }
   const [allowed, setAllowed] = useState(false)
@@ -58,6 +64,7 @@ export function EvidenceWorkspace() {
   const [metric, setMetric] = useState('sales_summary')
   const [result, setResult] = useState<Result | null>(null)
   const [page, setPage] = useState<Page | null>(null)
+  const displayedMetric = result?.evidence.recompute.metric ?? metric
   const request = useRef<AbortController | null>(null)
 
   useEffect(() => {
@@ -204,13 +211,28 @@ export function EvidenceWorkspace() {
                 </option>
               </select>
             </label>
-            <button disabled={busy}>{t('evidence.show')}</button>
+            <button className="primary-button" disabled={busy}>
+              {t('evidence.show')}
+            </button>
           </form>
           {busy && <p role="status">{t('app.loading')}</p>}
+          {!result && !busy && !error && (
+            <div className="evidence-start">
+              <h2>{t('evidence.startTitle')}</h2>
+              <p>{t('evidence.startHint')}</p>
+            </div>
+          )}
           {result && (
-            <>
-              <h2>{result.interpretation.restaurant_name}</h2>
-              <p>
+            <section className="evidence-report">
+              <header className="evidence-report-heading">
+                <p>{result.interpretation.restaurant_name}</p>
+                <h2>
+                  {t(
+                    `evidence.metrics.${displayedMetric}` as 'evidence.metrics.sales_summary',
+                  )}
+                </h2>
+              </header>
+              <p className="evidence-scope">
                 {t('evidence.scope', {
                   start: result.interpretation.period.start_date,
                   end: result.interpretation.period.end_date,
@@ -218,7 +240,7 @@ export function EvidenceWorkspace() {
                 })}
               </p>
               {result.status === 'unavailable' ? (
-                <p role="status">
+                <p className="evidence-empty" role="status">
                   {metricText(result.unavailable?.message ?? '', t)}
                 </p>
               ) : (
@@ -229,13 +251,16 @@ export function EvidenceWorkspace() {
                         <h3>{row.label}</h3>
                         <dl>
                           {row.measures.map((measure) => (
-                            <div key={measure.name}>
+                            <div
+                              key={measure.name}
+                              data-primary={measure.name === 'net_sales'}
+                            >
                               <dt>{label(measure.name)}</dt>
                               <dd>{money(measure.value, measure.unit)}</dd>
                             </div>
                           ))}
                         </dl>
-                        {metric === 'top_dishes' && row.key && (
+                        {displayedMetric === 'top_dishes' && row.key && (
                           <button
                             disabled={busy}
                             onClick={() => {
@@ -249,7 +274,7 @@ export function EvidenceWorkspace() {
                       </article>
                     ))}
                   </div>
-                  {metric !== 'top_dishes' && (
+                  {displayedMetric !== 'top_dishes' && (
                     <button
                       disabled={busy}
                       onClick={() => {
@@ -262,23 +287,29 @@ export function EvidenceWorkspace() {
                   )}
                 </>
               )}
-              <h3>{t('evidence.basis')}</h3>
-              <ul>
-                {[
-                  ...result.interpretation.defaults_applied,
-                  ...result.interpretation.notes,
-                  ...Object.entries(result.interpretation.filters).map(
-                    ([key, value]) =>
-                      `${t(`evidence.filters.${key}` as 'evidence.filters.channel', { defaultValue: key })}: ${t(`evidence.filters.${value}` as 'evidence.filters.all', { defaultValue: value })}`,
-                  ),
-                ].map((note, index) => (
-                  <li key={index}>{metricText(note, t)}</li>
-                ))}
-              </ul>
-            </>
+              <details className="evidence-basis">
+                <summary>{t('evidence.basis')}</summary>
+                <ul>
+                  {[
+                    ...result.interpretation.defaults_applied,
+                    ...result.interpretation.notes,
+                    ...Object.entries(result.interpretation.filters).map(
+                      ([key, value]) =>
+                        `${label(key)}: ${t(`evidence.filters.${value}` as 'evidence.filters.all', { defaultValue: value })}`,
+                    ),
+                  ].map((note, index) => (
+                    <li key={index}>{metricText(note, t)}</li>
+                  ))}
+                </ul>
+              </details>
+            </section>
           )}
           {page && (
-            <section aria-label={t('evidence.records')} aria-busy={busy}>
+            <section
+              className="evidence-sources"
+              aria-label={t('evidence.records')}
+              aria-busy={busy}
+            >
               <h3>
                 {t('evidence.records')} ·{' '}
                 {t('evidence.total', { count: page.record_count })}
@@ -297,7 +328,7 @@ export function EvidenceWorkspace() {
               {page.unavailable_reason && (
                 <p role="status">{metricText(page.unavailable_reason, t)}</p>
               )}
-              <ul>
+              <ul className="evidence-record-list">
                 {page.records.map((record) => (
                   <li key={record.id}>
                     <strong>

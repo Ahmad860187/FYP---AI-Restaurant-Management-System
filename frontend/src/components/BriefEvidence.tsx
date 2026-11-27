@@ -227,7 +227,7 @@ export function BriefEvidence({
       )}
       {source === 'prices' && <p>{t('brief.priceEvidenceBasis')}</p>}
       {page && !busy && !error && (
-        <ul>
+        <ul className="brief-evidence-records">
           {page.records.map((record) => (
             <li key={record.id}>
               <strong>
@@ -248,7 +248,7 @@ export function BriefEvidence({
         </ul>
       )}
       {prices && !busy && !error && (
-        <ul>
+        <ul className="brief-evidence-records">
           {prices.records.map((rise) => (
             <li key={rise.source_id}>
               <strong>{rise.name}</strong> ·{' '}

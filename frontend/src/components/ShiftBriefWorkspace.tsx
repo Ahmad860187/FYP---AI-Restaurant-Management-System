@@ -98,6 +98,21 @@ export function ShiftBriefWorkspace() {
       })}
     </bdi>
   )
+  const refreshButton = (
+    <button
+      disabled={loading}
+      onClick={() => {
+        request.current?.abort()
+        setBrief(null)
+        setSource(null)
+        setError('')
+        setLoading(true)
+        setReload((v) => v + 1)
+      }}
+    >
+      {t('brief.refresh')}
+    </button>
+  )
   return (
     <section
       className="shift-brief"
@@ -196,62 +211,53 @@ export function ShiftBriefWorkspace() {
               .join('; ')}
             .
           </p>
-          <details>
-            <summary>{t('brief.basis')}</summary>
-            <p>
-              {t('brief.generated', {
-                time: new Date(brief.generated_at).toLocaleString(
-                  i18n.language,
-                  { timeZone: brief.timezone },
-                ),
-              })}
-              .{' '}
-              {t('brief.covers', {
-                date: brief.business_date,
-                timezone: brief.timezone,
-              })}
-              .
-            </p>
-            {brief.sales.status === 'unavailable' && (
-              <p>{t('brief.noSales')}</p>
-            )}
-            <ul>
-              {[
-                ...brief.notes,
-                ...brief.sales.interpretation.notes,
-                ...brief.sold_out.interpretation.notes,
-              ].map((note, index) => (
-                <li key={index}>{metricText(note, t)}</li>
+          <div className="brief-footer">
+            <details>
+              <summary>{t('brief.basis')}</summary>
+              <p>
+                {t('brief.generated', {
+                  time: new Date(brief.generated_at).toLocaleString(
+                    i18n.language,
+                    { timeZone: brief.timezone },
+                  ),
+                })}
+                .{' '}
+                {t('brief.covers', {
+                  date: brief.business_date,
+                  timezone: brief.timezone,
+                })}
+                .
+              </p>
+              {brief.sales.status === 'unavailable' && (
+                <p>{t('brief.noSales')}</p>
+              )}
+              <ul>
+                {[
+                  ...brief.notes,
+                  ...brief.sales.interpretation.notes,
+                  ...brief.sold_out.interpretation.notes,
+                ].map((note, index) => (
+                  <li key={index}>{metricText(note, t)}</li>
+                ))}
+              </ul>
+              {rises.map((rise) => (
+                <p key={rise.source_id}>
+                  {rise.name}: {price(rise)} ·{' '}
+                  {t('brief.history', { id: rise.source_id })}
+                </p>
               ))}
-            </ul>
-            {rises.map((rise) => (
-              <p key={rise.source_id}>
-                {rise.name}: {price(rise)} ·{' '}
-                {t('brief.history', { id: rise.source_id })}
-              </p>
-            ))}
-            {sold.map((row, index) => (
-              <p key={index}>
-                {row.label}: {t('brief.hours', { count: hours(row) })}
-              </p>
-            ))}
-            <p>{t('brief.latest')}</p>
-          </details>
+              {sold.map((row, index) => (
+                <p key={index}>
+                  {row.label}: {t('brief.hours', { count: hours(row) })}
+                </p>
+              ))}
+              <p>{t('brief.latest')}</p>
+            </details>
+            {refreshButton}
+          </div>
         </>
       )}
-      <button
-        disabled={loading}
-        onClick={() => {
-          request.current?.abort()
-          setBrief(null)
-          setSource(null)
-          setError('')
-          setLoading(true)
-          setReload((v) => v + 1)
-        }}
-      >
-        {t('brief.refresh')}
-      </button>
+      {!brief && refreshButton}
     </section>
   )
 }

@@ -537,7 +537,9 @@
       "days": "jours",
       "periods": "périodes"
     },
-    "empty": "Aucun enregistrement source pour cette journée de service."
+    "empty": "Aucun enregistrement source pour cette journée de service.",
+    "startTitle": "Choisissez une journée à explorer",
+    "startHint": "Consultez les ventes, les heures de pointe, les plats populaires et leur disponibilité, avec les justificatifs de chaque chiffre."
   },
   "ask": {
     "label": "Questions sur vos chiffres",

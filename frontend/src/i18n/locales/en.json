@@ -535,7 +535,9 @@
       "days": "days",
       "periods": "periods"
     },
-    "empty": "No source records were found for this business day."
+    "empty": "No source records were found for this business day.",
+    "startTitle": "Choose a day to explore",
+    "startHint": "See sales, busy hours, top dishes and availability, with the records behind every figure."
   },
   "ask": {
     "label": "Ask about your figures",
