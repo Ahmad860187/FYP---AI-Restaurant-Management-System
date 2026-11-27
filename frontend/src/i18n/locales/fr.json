@@ -35,7 +35,8 @@
     "kitchen": "Cuisine",
     "bills": "Additions",
     "brief": "Brief avant service",
-    "evidence": "Rapports et justificatifs"
+    "evidence": "Rapports et justificatifs",
+    "ask": "Demander"
   },
   "status": {
     "unavailable": "Menu indisponible",
@@ -53,7 +54,8 @@
     "bills": "Notes et paiements",
     "billsIntro": "Les additions du jour, les remises et ce que doit chaque table.",
     "brief": "Brief avant service",
-    "evidence": "Rapports et justificatifs"
+    "evidence": "Rapports et justificatifs",
+    "ask": "Interroger votre restaurant"
   },
   "notFound": {
     "title": "Nous n’avons pas trouvé cette page.",
@@ -521,6 +523,72 @@
       "dine_in": "Sur place",
       "takeaway": "À emporter",
       "sold_out": "En rupture"
+    }
+  },
+  "ask": {
+    "label": "Questions sur vos chiffres",
+    "intro": "Posez votre question en français, en anglais ou en arabe. Les réponses viennent des données de ce restaurant, dans la langue de la question.",
+    "privacy": "N’écrivez pas de noms de clients ou d’employés ni d’autres informations personnelles. La question peut être envoyée à un service d’IA externe ; les réponses n’utilisent que des totaux.",
+    "question": "Votre question",
+    "placeholder": "Par exemple : combien avons-nous vendu la semaine dernière ?",
+    "submit": "Demander",
+    "asking": "Recherche de la réponse…",
+    "examples": "Exemples de questions",
+    "empty": "Saisissez une question ou touchez un exemple.",
+    "connecting": "Chargement…",
+    "loadError": "La question n’a pas pu être envoyée. Réessayez.",
+    "connectionFailed": "Impossible de joindre le serveur. Vérifiez la connexion et reposez la question.",
+    "noPermission": "Votre compte ne peut pas consulter les rapports.",
+    "signInTitle": "Connexion du personnel requise",
+    "signInText": "Connectez-vous en tant que propriétaire ou responsable pour interroger vos chiffres.",
+    "signInLink": "Aller à la connexion du personnel",
+    "unavailableTitle": "L’assistant ne peut pas répondre pour le moment",
+    "notSupportedTitle": "Vos données ne permettent pas de répondre à cette question",
+    "unavailable": {
+      "disabled": "L’assistant est désactivé pour ce restaurant. Vos rapports ne sont pas concernés.",
+      "daily_limit": "La limite de questions du jour est atteinte. Réessayez après 4 h.",
+      "budget": "Le budget mensuel de l’assistant est épuisé.",
+      "timeout": "La réponse a pris trop de temps. Réessayez ou posez une question plus courte.",
+      "no_connection": "Le serveur n’a pas pu joindre le service de l’assistant. Réessayez plus tard.",
+      "rate_limited": "L’assistant est occupé. Patientez un instant et reposez la question.",
+      "refused": "L’assistant a refusé cette question. Essayez de la formuler autrement.",
+      "service_error": "Le service de l’assistant a rencontré un problème. Réessayez plus tard."
+    },
+    "notSupported": {
+      "not_in_catalog": "Vos données couvrent les ventes, les commandes, les heures et jours d’affluence, les plats les plus vendus et les ruptures de stock. Cette question demande autre chose.",
+      "personal_data": "Les questions sur un client ou un employé en particulier ne reçoivent pas de réponse.",
+      "other_restaurant": "Seuls les chiffres de ce restaurant peuvent être affichés, pas ceux d’un autre restaurant ou d’une autre succursale.",
+      "change_request": "L’assistant répond aux questions mais ne peut rien modifier.",
+      "not_understood": "La question n’a pas pu être reliée à vos données. Précisez une période et un chiffre, par exemple les ventes de la semaine dernière."
+    },
+    "noData": "Aucune donnée pour cette période : il n’y a donc aucun chiffre à afficher.",
+    "wordedByModel": "Formulé par l’assistant. Chaque chiffre provient de vos données.",
+    "wordedByServer": "Formulation standard. Chaque chiffre provient de vos données.",
+    "basedOn": "Ce que couvre cette réponse",
+    "branch": "Succursale",
+    "period": "Période",
+    "filters": "Filtres",
+    "defaults": "Valeurs par défaut utilisées",
+    "notes": "Remarques",
+    "figures": "Chiffres",
+    "measures": {
+      "orders": "Commandes",
+      "gross_sales": "Ventes brutes",
+      "discounts": "Remises",
+      "net_sales": "Ventes nettes",
+      "average_order_value": "Panier moyen",
+      "business_days": "Jours d’activité",
+      "quantity_sold": "Quantité vendue",
+      "sales": "Ventes",
+      "times_sold_out": "Ruptures",
+      "hours_sold_out": "Heures en rupture"
+    },
+    "units": {
+      "orders": "commandes",
+      "days": "jours",
+      "items": "articles",
+      "periods": "fois",
+      "hours": "heures"
     }
   }
 }

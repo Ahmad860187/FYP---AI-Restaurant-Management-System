@@ -12,6 +12,7 @@ type IconName =
   | 'bag'
   | 'check'
   | 'chevron'
+  | 'ask'
 const paths: Record<IconName, string> = {
   menu: 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z',
   order: 'M6 3h12v18l-3-2-3 2-3-2-3 2z M9 7h6 M9 11h6 M9 15h3',
@@ -27,6 +28,7 @@ const paths: Record<IconName, string> = {
   bag: 'M5 7h14l2 14H3z M8 8V6a4 4 0 0 1 8 0v2',
   check: 'M5 12l4 4L19 6',
   chevron: 'M8 5l7 7-7 7',
+  ask: 'M4 5h16v11H10l-5 4v-4H4z M8 9h8 M8 12h5',
 }
 export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
   return (

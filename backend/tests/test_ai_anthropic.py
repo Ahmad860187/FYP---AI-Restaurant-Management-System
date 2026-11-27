@@ -26,7 +26,7 @@ from app.ai.anthropic_model import (
 from app.ai.config import AiSettings
 from app.ai.model import Choice, ModelUnavailable, ToolSpec, Usage, Wording
 from app.insights.metrics import METRICS, _parameters
-from app.schemas.ask import ModelNotSupportedReason
+from app.schemas.ask import MissingData, ModelNotSupportedReason
 
 KEY = "sk-ant-test-key-not-real-0000"
 CONTEXT = "Today's business date: 2026-11-16 (Monday). Timezone: Asia/Beirut. Currency: USD."
@@ -322,6 +322,48 @@ def test_choose_reads_not_supported() -> None:
     choice, _ = choose(reply(tool_use("not_supported", _not_supported("other_restaurant", "fr"))))
 
     assert choice == Choice(None, {}, "fr", "other_restaurant", Usage(1200, 40))
+
+
+def test_not_supported_offers_the_missing_data_kinds() -> None:
+    tool = not_supported_tool()
+    missing = tool["input_schema"]["properties"]["missing"]
+
+    assert missing["enum"] == list(get_args(MissingData))
+    assert missing["description"] == instructions.NOT_SUPPORTED_MISSING
+    assert tool["input_schema"]["required"] == ["reason", "answer_language"]
+    assert_strict(tool)
+    assert (
+        "set missing" in instructions.CHOOSE and "set missing" in instructions.NOT_SUPPORTED_REASON
+    )
+
+
+@pytest.mark.parametrize(
+    ("missing", "kind"),
+    [
+        ({"missing": "guest_feedback"}, "guest_feedback"),
+        ({"missing": "food_cost"}, "food_cost"),
+        ({"missing": "other"}, "other"),
+        ({"missing": "The guests' Instagram comments"}, "other"),
+        ({"missing": None}, "other"),
+        ({}, "other"),
+    ],
+    ids=["unrecorded", "recorded", "other", "free-text", "null", "absent"],
+)
+def test_choose_reads_the_missing_data_only_from_the_enum(missing: dict, kind: str) -> None:
+    arguments = {**_not_supported("not_in_catalog"), **missing}
+
+    choice, _ = choose(reply(tool_use("not_supported", arguments)))
+
+    assert choice == Choice(None, {}, "en", "not_in_catalog", Usage(1200, 40), kind)
+
+
+@pytest.mark.parametrize("reason", ["personal_data", "other_restaurant", "change_request"])
+def test_missing_data_is_ignored_for_other_reasons(reason: str) -> None:
+    arguments = {**_not_supported(reason), "missing": "labour"}
+
+    choice, _ = choose(reply(tool_use("not_supported", arguments)))
+
+    assert choice == Choice(None, {}, "en", reason, Usage(1200, 40))
 
 
 @pytest.mark.parametrize(
