@@ -68,6 +68,11 @@ const StaffWorkspace = lazy(() =>
     default: module.StaffWorkspace,
   })),
 )
+const AskWorkspace = lazy(() =>
+  import('./components/AskWorkspace').then((module) => ({
+    default: module.AskWorkspace,
+  })),
+)
 const KitchenWorkspace = lazy(() =>
   import('./components/KitchenWorkspace').then((module) => ({
     default: module.KitchenWorkspace,
@@ -137,6 +142,7 @@ function App() {
   const staff = route === '/staff'
   const kitchen = route === '/kitchen'
   const billsRoute = route === '/bills'
+  const askRoute = route === '/ask'
   const evidenceRoute = route === '/insights'
   const briefRoute = route === '/brief'
   const knownRoute = [
@@ -144,6 +150,7 @@ function App() {
     '/orders/new',
     '/kitchen',
     '/bills',
+    '/ask',
     '/staff',
     '/brief',
     '/insights',
@@ -332,6 +339,14 @@ function App() {
             <span>{t('nav.bills')}</span>
           </a>
           <a
+            href="#/ask"
+            aria-label={t('nav.ask')}
+            aria-current={askRoute ? 'page' : undefined}
+          >
+            <Icon name="ask" />
+            <span>{t('nav.ask')}</span>
+          </a>
+          <a
             aria-label={t('staff.nav')}
             href="#/staff"
             aria-current={staff ? 'page' : undefined}
@@ -351,15 +366,17 @@ function App() {
                 ? t('heading.evidence')
                 : briefRoute
                   ? t('heading.brief')
-                  : staff
-                    ? t('staff.nav')
-                    : billsRoute
-                      ? t('nav.bills')
-                      : kitchen
-                        ? t('nav.kitchen')
-                        : route === '/orders/new'
-                          ? t('nav.newOrder')
-                          : t('nav.newOrder')}
+                  : askRoute
+                    ? t('nav.ask')
+                    : staff
+                      ? t('staff.nav')
+                      : billsRoute
+                        ? t('nav.bills')
+                        : kitchen
+                          ? t('nav.kitchen')
+                          : route === '/orders/new'
+                            ? t('nav.newOrder')
+                            : t('nav.newOrder')}
             </strong>
           </div>
           <div className="topbar-actions">
@@ -386,13 +403,15 @@ function App() {
                     ? 'search'
                     : briefRoute
                       ? 'clock'
-                      : kitchen
-                        ? 'kitchen'
-                        : billsRoute
-                          ? 'order'
-                          : staff
-                            ? 'menu'
-                            : 'plus'
+                      : askRoute
+                        ? 'ask'
+                        : kitchen
+                          ? 'kitchen'
+                          : billsRoute
+                            ? 'order'
+                            : staff
+                              ? 'menu'
+                              : 'plus'
                 }
                 size={24}
               />
@@ -403,17 +422,19 @@ function App() {
                   ? t('heading.evidence')
                   : briefRoute
                     ? t('heading.brief')
-                    : staff
-                      ? t('staff.heading')
-                      : billsRoute
-                        ? t('heading.bills')
-                        : !knownRoute
-                          ? t('heading.notFound')
-                          : kitchen
-                            ? t('heading.kitchen')
-                            : route === '/orders/new'
-                              ? t('heading.newOrder')
-                              : t('heading.newOrder')}
+                    : askRoute
+                      ? t('heading.ask')
+                      : staff
+                        ? t('staff.heading')
+                        : billsRoute
+                          ? t('heading.bills')
+                          : !knownRoute
+                            ? t('heading.notFound')
+                            : kitchen
+                              ? t('heading.kitchen')
+                              : route === '/orders/new'
+                                ? t('heading.newOrder')
+                                : t('heading.newOrder')}
               </h1>
             </div>
           </div>
@@ -432,6 +453,10 @@ function App() {
           ) : billsRoute ? (
             <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
               <BillsWorkspace />
+            </Suspense>
+          ) : askRoute ? (
+            <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
+              <AskWorkspace />
             </Suspense>
           ) : !knownRoute ? (
             <section className="empty-route">
@@ -681,6 +706,7 @@ function App() {
         !kitchen &&
         !briefRoute &&
         !evidenceRoute &&
+        !askRoute &&
         knownRoute &&
         quantity > 0 && (
           <button

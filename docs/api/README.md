@@ -112,7 +112,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `GET /api/v1/restaurants/{restaurant_id}/insights/metrics` | Catalog of safe metrics: name, description and JSON Schema of parameters, plus today's business date; `reports.read`. | US-026a |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/metrics/query` | Compute one metric with the interpretation it used and its evidence; `reports.read`, CSRF/Origin. Read-only; audited as `reports.read`. | US-026a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief` | Available pre-shift brief; `reports.read`. | US-027a |
-| `POST /api/v1/restaurants/{restaurant_id}/insights/ask` | Ask in plain language (English, Arabic, Arabizi, French). The model picks one metric and words the answer; the server fills every figure and adds a `basis` sentence (branch, period, filters). `reports.read`, CSRF/Origin; audited as `reports.read`. Returns 200 with `status: "unavailable"` when AI cannot answer. Backend only: no owner screen calls it yet. | US-026a |
+| `POST /api/v1/restaurants/{restaurant_id}/insights/ask` | Ask in plain language (English, Arabic, Arabizi, French). The model picks one metric and words the answer; the server fills every figure and adds a `basis` sentence (branch, period, filters). `reports.read`, CSRF/Origin; audited as `reports.read`. Returns 200 with `status: "unavailable"` when AI cannot answer. The owner screen is `#/ask` (SCRUM-67). | US-026a |
 
 ### Placing an order
 
@@ -188,7 +188,7 @@ Part 1 is the deterministic layer only: no language model, prompt or key. The bo
 
 ### Asking in plain language (SCRUM-65 part 2, ADR-0004)
 
-**Scope.** This is the backend endpoint only (SCRUM-65 part 2). There is no owner "ask" screen yet: that is the next part, so SCRUM-65 stays open. It also covers the backend of SCRUM-66 AC3 (a question the data cannot answer gets no number, and the answer names what is missing; see **Missing data** below), and does part of SCRUM-67 (AC4: the model words answers in Arabic, English or French; fixed sentences are English or Arabic only) and SCRUM-144 (AC2: Arabizi questions are answered in Arabic). Voice notes and asking the owner to confirm an unclear question (SCRUM-144 AC1, AC3) are not done.
+**Scope.** The endpoint is SCRUM-65 part 2. The owner screen is `#/ask` (SCRUM-67): it sends only `{"question"}` (the server detects the language), shows `text` as sent, the `basis` and interpretation, the figure rows, and a translated explanation for every `unavailable_reason`, `not_supported_reason` and `no_data` result. The backend covers SCRUM-66 AC3 (a question the data cannot answer gets no number, and the answer names what is missing; see **Missing data** below; the screen shows that sentence), and does part of SCRUM-67 (AC4: the model words answers in Arabic, English or French; fixed sentences are English or Arabic only) and SCRUM-144 (AC2: Arabizi questions are answered in Arabic). Voice notes and asking the owner to confirm an unclear question (SCRUM-144 AC1, AC3) are not done.
 
 **AI is off by default** (`AI_ENABLED=false`). Turn it on only after the ADR-0004 Rule 6 quality test (60 team-written questions, run by hand against the real model) has passed; that test is not part of this endpoint's PR.
 

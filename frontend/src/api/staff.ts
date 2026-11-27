@@ -18,19 +18,24 @@ export async function staffRequest<T>(
   body?: unknown,
   signal?: AbortSignal,
   headers: Record<string, string> = {},
+  timeoutMs?: number,
 ): Promise<T> {
-  const response = await connectionFetch(base + path, {
-    method,
-    credentials: 'same-origin',
-    cache: 'no-store',
-    signal,
-    headers: {
-      'Content-Type': 'application/json',
-      'X-CSRF-Token': csrf,
-      ...headers,
+  const response = await connectionFetch(
+    base + path,
+    {
+      method,
+      credentials: 'same-origin',
+      cache: 'no-store',
+      signal,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': csrf,
+        ...headers,
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  })
+    { timeoutMs },
+  )
   if (!response.ok) {
     const error = await response.json().catch(() => ({}))
     throw new ApiFailure(

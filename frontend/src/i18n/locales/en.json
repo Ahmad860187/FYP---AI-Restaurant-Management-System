@@ -35,7 +35,8 @@
     "kitchen": "Kitchen",
     "bills": "Bills",
     "brief": "Pre-shift brief",
-    "evidence": "Reports & evidence"
+    "evidence": "Reports & evidence",
+    "ask": "Ask"
   },
   "status": {
     "unavailable": "Menu unavailable",
@@ -53,7 +54,8 @@
     "bills": "Bills & payments",
     "billsIntro": "Today's bills, discounts and what each table owes.",
     "brief": "Pre-shift brief",
-    "evidence": "Reports & evidence"
+    "evidence": "Reports & evidence",
+    "ask": "Ask about your restaurant"
   },
   "notFound": {
     "title": "We couldn’t find that page.",
@@ -518,6 +520,72 @@
       "dine_in": "Dine in",
       "takeaway": "Takeaway",
       "sold_out": "Sold out"
+    }
+  },
+  "ask": {
+    "label": "Ask about your figures",
+    "intro": "Ask in English, Arabic or French. Answers come from this restaurant's own records, in the language you asked in.",
+    "privacy": "Do not type guests' or staff names or other personal details. Questions may be sent to an outside AI service; answers use totals only.",
+    "question": "Your question",
+    "placeholder": "For example: How much did we sell last week?",
+    "submit": "Ask",
+    "asking": "Finding the answer…",
+    "examples": "Example questions",
+    "empty": "Type a question or tap an example.",
+    "connecting": "Loading…",
+    "loadError": "The question could not be sent. Try again.",
+    "connectionFailed": "Could not reach the server. Check the connection and ask again.",
+    "noPermission": "Your account cannot view reports.",
+    "signInTitle": "Staff sign in required",
+    "signInText": "Sign in as an owner or manager to ask about your figures.",
+    "signInLink": "Go to staff sign in",
+    "unavailableTitle": "The assistant cannot answer right now",
+    "notSupportedTitle": "Your data cannot answer this question",
+    "unavailable": {
+      "disabled": "The assistant is switched off for this restaurant. Your reports are not affected.",
+      "daily_limit": "Today's question limit has been reached. Ask again after 4 a.m.",
+      "budget": "This month's assistant budget has been used up.",
+      "timeout": "The answer took too long. Try again or ask a shorter question.",
+      "no_connection": "The server could not reach the assistant service. Try again later.",
+      "rate_limited": "The assistant is busy. Wait a moment and ask again.",
+      "refused": "The assistant declined this question. Try wording it differently.",
+      "service_error": "The assistant service had a problem. Try again later."
+    },
+    "notSupported": {
+      "not_in_catalog": "Your records cover sales, orders, busy hours and weekdays, top dishes and sold-out time. This question needs something else.",
+      "personal_data": "Questions about individual guests or staff are not answered.",
+      "other_restaurant": "Only this restaurant's own figures can be shown, not another restaurant or branch.",
+      "change_request": "The assistant only answers questions; it cannot change anything.",
+      "not_understood": "The question could not be matched to your records. Try naming a period and a figure, such as sales last week."
+    },
+    "noData": "No records match this period, so there is no figure to show.",
+    "wordedByModel": "Worded by the assistant. Every figure comes from your records.",
+    "wordedByServer": "Standard wording. Every figure comes from your records.",
+    "basedOn": "What this answer covers",
+    "branch": "Branch",
+    "period": "Period",
+    "filters": "Filters",
+    "defaults": "Defaults used",
+    "notes": "Notes",
+    "figures": "Figures",
+    "measures": {
+      "orders": "Orders",
+      "gross_sales": "Gross sales",
+      "discounts": "Discounts",
+      "net_sales": "Net sales",
+      "average_order_value": "Average order",
+      "business_days": "Business days",
+      "quantity_sold": "Quantity sold",
+      "sales": "Sales",
+      "times_sold_out": "Times sold out",
+      "hours_sold_out": "Hours sold out"
+    },
+    "units": {
+      "orders": "orders",
+      "days": "days",
+      "items": "items",
+      "periods": "times",
+      "hours": "hours"
     }
   }
 }

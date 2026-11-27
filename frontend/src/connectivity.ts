@@ -66,7 +66,7 @@ export function requireConnection() {
 export async function connectionFetch(
   url: string,
   init: RequestInit = {},
-  options: { guard?: boolean } = {},
+  options: { guard?: boolean; timeoutMs?: number } = {},
 ) {
   const mutation = !['GET', 'HEAD'].includes(
     (init.method || 'GET').toUpperCase(),
@@ -79,7 +79,10 @@ export async function connectionFetch(
   if (init.signal?.aborted) cancel()
   else init.signal?.addEventListener('abort', cancel, { once: true })
   const signal = controller.signal
-  const timer = setTimeout(() => controller.abort(), CONNECTION_TIMEOUT_MS)
+  const timer = setTimeout(
+    () => controller.abort(),
+    options.timeoutMs ?? CONNECTION_TIMEOUT_MS,
+  )
   try {
     const response = await fetch(url, { ...init, signal })
     // Ignore a response from before a later connection change. A response is proof
