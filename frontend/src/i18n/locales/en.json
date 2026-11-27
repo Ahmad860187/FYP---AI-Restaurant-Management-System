@@ -604,6 +604,13 @@
     "delay_one": "Expected delay: about {{count}} minute",
     "delay_other": "Expected delay: about {{count}} minutes",
     "allNormal": "All stations are within their normal level.",
-    "learning": "{{station}}: still learning its normal level, so no warning yet."
+    "learning": "{{station}}: still learning its normal level, so no warning yet.",
+    "tableTitle": "Table {{table}}",
+    "waiting": "{{item}} has waited {{waited}} min (usually up to {{usual}})",
+    "suggest": {
+      "serve_ready": "Take the ready {{item}} to the table now.",
+      "check_station": "Ask {{station}} about {{item}} and tell the guests how long."
+    },
+    "tablesLearning": "Dishes on open tables do not have enough history yet, so tables are not judged."
   }
 }

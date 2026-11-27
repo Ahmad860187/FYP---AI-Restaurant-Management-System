@@ -606,6 +606,13 @@
     "delay_one": "Retard prévu : environ {{count}} minute",
     "delay_other": "Retard prévu : environ {{count}} minutes",
     "allNormal": "Tous les postes sont à leur niveau normal.",
-    "learning": "{{station}} : niveau normal encore en apprentissage, donc pas encore d'alerte."
+    "learning": "{{station}} : niveau normal encore en apprentissage, donc pas encore d'alerte.",
+    "tableTitle": "Table {{table}}",
+    "waiting": "{{item}} attend depuis {{waited}} min (d'habitude jusqu'à {{usual}})",
+    "suggest": {
+      "serve_ready": "Apportez maintenant {{item}}, prêt, à la table.",
+      "check_station": "Demandez à {{station}} où en est {{item}} et dites aux clients combien de temps."
+    },
+    "tablesLearning": "Les plats des tables ouvertes n'ont pas encore assez d'historique, donc les tables ne sont pas évaluées."
   }
 }

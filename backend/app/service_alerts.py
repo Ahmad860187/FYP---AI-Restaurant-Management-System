@@ -1,0 +1,134 @@
+"""Warn the manager on duty about a deteriorating table visit (SCRUM-105).
+
+A visit is a dine-in table's orders in the current business day. It is deteriorating
+when one of its lines has waited longer than the normal range for that dish: the 90th
+percentile of its order-to-served times over the last LOOKBACK_DAYS, once the dish has
+MIN_SAMPLES served orders. Dishes without enough history are not judged.
+
+Detection runs whenever the alerts are read. Each visit is notified at most once (a
+unique key per table and business day), about its line furthest beyond its range, with
+one suggested action. Only waiting time is measured: the product does not record guest
+service requests or remakes yet, so those signals cannot be judged.
+"""
+
+from datetime import datetime, timedelta
+from math import ceil
+from uuid import UUID
+
+from sqlalchemy import select, text
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
+
+from app import models as db
+from app.schemas.alerts import ServiceAlerts, TableAlert
+
+LOOKBACK_DAYS = 30
+MIN_SAMPLES = 20
+NORMAL_PERCENTILE = 0.9
+
+_TODAY = text(
+    f"""
+    SELECT ((now() AT TIME ZONE timezone)
+            - interval '{db.BUSINESS_DAY_ROLLOVER_HOURS} hours')::date
+    FROM restaurants WHERE id = :restaurant
+    """
+)
+
+_OPEN_LINES = text(
+    """
+    SELECT item.id, item.menu_item_id, item.item_name, item.status, orders.table_label,
+           orders.created_at AS ordered_at, station.name AS station_name
+    FROM order_items item
+    JOIN orders ON orders.restaurant_id = item.restaurant_id AND orders.id = item.order_id
+    JOIN kitchen_stations station
+      ON station.restaurant_id = item.restaurant_id AND station.id = item.station_id
+    WHERE item.restaurant_id = :restaurant
+      AND orders.business_date = :today
+      AND orders.channel = 'dine_in'
+      AND item.status <> 'served'
+    ORDER BY orders.created_at, item.id
+    """
+)
+
+_NORMAL = text(
+    """
+    SELECT item.menu_item_id,
+           COUNT(*) AS samples,
+           percentile_cont(:percentile) WITHIN GROUP (
+               ORDER BY EXTRACT(EPOCH FROM served.changed_at - orders.created_at)
+           ) AS seconds
+    FROM order_items item
+    JOIN orders ON orders.restaurant_id = item.restaurant_id AND orders.id = item.order_id
+    JOIN order_item_status_events served
+      ON served.restaurant_id = item.restaurant_id
+     AND served.order_item_id = item.id
+     AND served.to_status = 'served'
+    WHERE item.restaurant_id = :restaurant
+      AND item.menu_item_id = ANY(:items)
+      AND served.changed_at >= :since
+    GROUP BY item.menu_item_id
+    """
+)
+
+
+def check_tables(session: Session, restaurant_id: UUID, now: datetime) -> ServiceAlerts:
+    today = session.execute(_TODAY, {"restaurant": restaurant_id}).scalar_one()
+    lines = session.execute(_OPEN_LINES, {"restaurant": restaurant_id, "today": today}).all()
+    normal = {
+        row.menu_item_id: float(row.seconds)
+        for row in session.execute(
+            _NORMAL,
+            {
+                "restaurant": restaurant_id,
+                "items": list({line.menu_item_id for line in lines}),
+                "since": now - timedelta(days=LOOKBACK_DAYS),
+                "percentile": NORMAL_PERCENTILE,
+            },
+        )
+        if row.samples >= MIN_SAMPLES
+    }
+
+    worst: dict[str, tuple[float, object]] = {}
+    for line in lines:
+        usual = normal.get(line.menu_item_id)
+        if usual is None:
+            continue
+        beyond = (now - line.ordered_at).total_seconds() - usual
+        if beyond > 0 and (line.table_label not in worst or beyond > worst[line.table_label][0]):
+            worst[line.table_label] = (beyond, line)
+
+    for _, line in worst.values():
+        usual_minutes = max(1, ceil(normal[line.menu_item_id] / 60))
+        waited_minutes = max(usual_minutes + 1, int((now - line.ordered_at).total_seconds() // 60))
+        session.execute(
+            insert(db.ServiceAlert)
+            .values(
+                restaurant_id=restaurant_id,
+                business_date=today,
+                table_label=line.table_label,
+                detected_at=now,
+                order_item_id=line.id,
+                item_name=line.item_name,
+                station_name=line.station_name,
+                waited_minutes=waited_minutes,
+                usual_minutes=usual_minutes,
+                suggestion="serve_ready" if line.status == "ready" else "check_station",
+            )
+            .on_conflict_do_nothing(
+                index_elements=["restaurant_id", "business_date", "table_label"]
+            )
+        )
+    session.commit()
+
+    alerts = session.scalars(
+        select(db.ServiceAlert)
+        .where(
+            db.ServiceAlert.restaurant_id == restaurant_id, db.ServiceAlert.business_date == today
+        )
+        .order_by(db.ServiceAlert.detected_at.desc(), db.ServiceAlert.id)
+    ).all()
+    return ServiceAlerts(
+        business_date=today.isoformat(),
+        alerts=[TableAlert.model_validate(alert, from_attributes=True) for alert in alerts],
+        learning=bool(lines) and not normal,
+    )

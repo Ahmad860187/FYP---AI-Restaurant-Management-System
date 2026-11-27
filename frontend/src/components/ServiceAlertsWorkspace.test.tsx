@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
   restoreSession: vi.fn(),
   staffRequest: vi.fn(),
   getStationLoads: vi.fn(),
+  getServiceAlerts: vi.fn(),
 }))
 vi.mock('../api/staff', () => ({
   restoreSession: api.restoreSession,
@@ -16,6 +17,7 @@ vi.mock('../api/staff', () => ({
   tenantPath: '/restaurants/test',
 }))
 vi.mock('../api/kitchen', () => ({ getStationLoads: api.getStationLoads }))
+vi.mock('../api/alerts', () => ({ getServiceAlerts: api.getServiceAlerts }))
 
 const load = (changes: Partial<StationLoad>): StationLoad => ({
   station_id: 'grill',
@@ -111,4 +113,72 @@ test('the warning is translated', async () => {
   const warning = await screen.findByRole('alert')
   expect(warning).toHaveTextContent('Grill مثقلة بالطلبات')
   expect(warning).toHaveTextContent('التأخير المتوقع: نحو 3 دقائق')
+})
+
+const tableAlert = {
+  id: 'alert-1',
+  table_label: 'T4',
+  detected_at: '2026-11-27T19:00:00Z',
+  item_name: 'Hummus',
+  station_name: 'Cold mezze',
+  waited_minutes: 25,
+  usual_minutes: 15,
+  suggestion: 'check_station' as const,
+}
+
+test('the manager on duty sees a table warning: table, what is unusual, one action', async () => {
+  api.staffRequest.mockResolvedValue({
+    owner: false,
+    permissions: ['orders.read', 'kitchen.read'],
+  })
+  api.getStationLoads.mockResolvedValue([load({})])
+  api.getServiceAlerts.mockResolvedValue({
+    business_date: '2026-11-27',
+    alerts: [
+      tableAlert,
+      {
+        ...tableAlert,
+        id: 'alert-2',
+        table_label: 'T9',
+        suggestion: 'serve_ready',
+      },
+    ],
+    learning: false,
+  })
+  render(<ServiceAlertsWorkspace />)
+  const t4 = await screen.findByRole('alert', { name: 'Table T4' })
+  expect(t4).toHaveTextContent('Hummus has waited 25 min (usually up to 15)')
+  expect(t4).toHaveTextContent(
+    'Ask Cold mezze about Hummus and tell the guests how long.',
+  )
+  expect(screen.getByRole('alert', { name: 'Table T9' })).toHaveTextContent(
+    'Take the ready Hummus to the table now.',
+  )
+})
+
+test('kitchen staff without the orders grant see stations but no table warnings', async () => {
+  api.getStationLoads.mockResolvedValue([load({})])
+  render(<ServiceAlertsWorkspace />)
+  await screen.findByText('All stations are within their normal level.')
+  expect(api.getServiceAlerts).not.toHaveBeenCalled()
+})
+
+test('tables are not judged while their dishes have too little history', async () => {
+  api.staffRequest.mockResolvedValue({
+    owner: false,
+    permissions: ['orders.read', 'kitchen.read'],
+  })
+  api.getStationLoads.mockResolvedValue([])
+  api.getServiceAlerts.mockResolvedValue({
+    business_date: '2026-11-27',
+    alerts: [],
+    learning: true,
+  })
+  render(<ServiceAlertsWorkspace />)
+  expect(
+    await screen.findByText(
+      'Dishes on open tables do not have enough history yet, so tables are not judged.',
+    ),
+  ).toBeVisible()
+  expect(screen.queryByRole('alert')).toBeNull()
 })
