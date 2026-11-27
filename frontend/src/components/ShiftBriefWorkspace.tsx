@@ -22,6 +22,7 @@ export function ShiftBriefWorkspace() {
   const evidenceButton = (value: BriefSource) => (
     <button
       className="brief-evidence-link"
+      aria-haspopup="dialog"
       aria-expanded={source === value}
       aria-controls={source === value ? 'brief-source-records' : undefined}
       onClick={(event) => {

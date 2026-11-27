@@ -1,10 +1,13 @@
 .evidence-workspace {
-  max-width: 68rem;
+  inline-size: 100%;
+  max-inline-size: none;
+  min-inline-size: 0;
+  font-family: var(--font-ui);
   overflow-wrap: anywhere;
 }
 .evidence-workspace form {
   display: grid;
-  grid-template-columns: minmax(10rem, 14rem) minmax(12rem, 18rem) auto;
+  grid-template-columns: minmax(10rem, 1fr) minmax(12rem, 1.4fr) auto;
   align-items: end;
   gap: 1rem;
   padding: 1.25rem;

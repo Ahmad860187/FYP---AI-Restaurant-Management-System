@@ -196,8 +196,13 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
     [2, 'sold-out', '3.5'],
   ] as const) {
     await page.getByRole('button', { name: 'View evidence' }).nth(index).click()
-    const evidence = page.getByRole('region', { name: 'Source records' })
+    const evidence = page.getByRole('dialog', { name: 'Source records' })
     await expect(evidence).toContainText(text)
+    const drawerBox = await evidence.boundingBox()
+    expect(drawerBox!.x).toBe(0)
+    expect(drawerBox!.y).toBe(0)
+    expect(drawerBox!.width).toBe(390)
+    expect(drawerBox!.height).toBe(844)
     await expect(evidence).toHaveAttribute('aria-busy', 'false')
     await expect(evidence.getByRole('alert')).toHaveCount(0)
     expect(
@@ -209,6 +214,9 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
       path: `test-results/brief-evidence-${name}.png`,
     })
     await page.getByRole('button', { name: 'Back to brief' }).click()
+    await expect(
+      page.getByRole('button', { name: 'View evidence' }).nth(index),
+    ).toBeFocused()
   }
   for (const [language, title, refresh] of [
     ['ar', 'موجز ما قبل الوردية', 'تحديث الموجز'],
@@ -246,7 +254,7 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
     await page
       .locator('.brief-evidence')
       .screenshot({ path: `test-results/brief-evidence-${language}.png` })
-    await page.locator('.brief-evidence button').last().click()
+    await page.locator('.brief-evidence-close').click()
   }
   await page.locator('.language-picker select').selectOption('en')
   await page.setViewportSize({ width: 1440, height: 1000 })
@@ -256,7 +264,41 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
     path: 'test-results/brief-evidence-desktop.png',
     fullPage: true,
   })
-  await page.locator('.brief-evidence button').last().click()
+  const desktopDrawer = page.getByRole('dialog', { name: 'Source records' })
+  const desktopBox = await desktopDrawer.boundingBox()
+  expect(desktopBox!.x).toBeGreaterThan(800)
+  expect(desktopBox!.x + desktopBox!.width).toBe(1440)
+  expect(desktopBox!.height).toBe(1000)
+  await page.keyboard.press('Tab')
+  await expect(
+    desktopDrawer.getByRole('button', { name: 'Back to brief' }),
+  ).toBeFocused()
+  await page.keyboard.press('Tab')
+  // Native modal dialogs can yield focus to browser chrome when tabbing past
+  // their last control, but must never focus the inert brief behind them.
+  expect(await desktopDrawer.evaluate((el) => el.matches(':modal'))).toBe(true)
+  expect(
+    await page.evaluate(
+      () =>
+        document.activeElement === document.body ||
+        document.activeElement?.closest('.brief-evidence') !== null,
+    ),
+  ).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(desktopDrawer).toHaveCount(0)
+  await expect(page.locator('.brief-evidence-link').first()).toBeFocused()
+  await page.locator('.brief-evidence-link').first().click()
+  await page.mouse.click(desktopBox!.x - 20, 100)
+  await expect(desktopDrawer).toHaveCount(0)
+  await expect(page.locator('.brief-evidence-link').first()).toBeFocused()
+  await page.locator('.language-picker select').selectOption('ar')
+  await page.locator('.brief-evidence-link').first().click()
+  const rtlBox = await page.locator('.brief-evidence').boundingBox()
+  expect(rtlBox!.x).toBe(0)
+  expect(rtlBox!.width).toBe(desktopBox!.width)
+  await page.screenshot({ path: 'test-results/brief-evidence-ar-desktop.png' })
+  await page.keyboard.press('Escape')
+  await page.locator('.language-picker select').selectOption('en')
   empty = true
   await page.getByRole('button', { name: 'Refresh brief' }).click()
   await expect(

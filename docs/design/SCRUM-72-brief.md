@@ -99,3 +99,37 @@ the separate real-API history previews above:
 [desktop report](SCRUM-72-reports-ui-desktop.png),
 [phone report](SCRUM-72-reports-ui-phone.png),
 [phone brief](SCRUM-72-brief-ui-phone.png).
+
+
+## Full-width layout and brief evidence drawer
+
+Reports and the brief now fill the available workspace width, using the shared
+`--font-ui` family. The brief's price and sold-out highlights wrap without a
+two-line clamp.
+
+Each brief evidence action opens a native modal drawer at the inline end of the
+screen (right in English/French, left in Arabic). It is full height with a fixed
+heading/close control and a separate scrolling records area; on phones it fills
+the viewport. The brief remains visible behind it on wider screens. Escape,
+close and backdrop click return focus to the original evidence action. Closing
+the native dialog before returning focus releases the brief from modal inertness.
+The existing dates, scope, paging, retry and current/changed-record notices are
+preserved.
+
+Verification: 168 frontend tests, 31 process checks, contract consistency,
+formatting, lint and production build passed. Both Edge report/brief flows passed,
+including all three evidence sources, 390x844 phone geometry, 1440px desktop,
+Arabic/French, RTL drawer placement, Escape/backdrop close and trigger focus.
+Native modal focus may move to browser chrome after the last control; the brief
+behind it remains inert. The actual Chrome preview was also inspected against
+its real API and synthetic PostgreSQL history: the sales drawer contains the
+brief's 27 orders, USD 324.40 net and 26 Nov business date. Computed body and drawer
+fonts both resolve to the shared Trebuchet MS / Segoe UI / Arial stack.
+
+Backend files are unchanged in this follow-up; the earlier 857-test backend run
+is not presented as a new run. No physical-device verification is claimed.
+
+Updated synthetic intercepted-fixture previews:
+[desktop drawer](SCRUM-72-brief-drawer-desktop.png),
+[phone drawer](SCRUM-72-brief-drawer-phone.png),
+[Arabic drawer](SCRUM-72-brief-drawer-ar.png).

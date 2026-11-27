@@ -79,6 +79,14 @@ const fixture = {
 beforeEach(async () => {
   await i18n.changeLanguage('en')
   vi.resetAllMocks()
+  HTMLDialogElement.prototype.showModal = vi.fn(function (
+    this: HTMLDialogElement,
+  ) {
+    this.setAttribute('open', '')
+  })
+  HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) {
+    this.removeAttribute('open')
+  })
   api.restoreSession.mockResolvedValue({})
   api.staffRequest.mockResolvedValue(fixture)
 })
@@ -262,7 +270,7 @@ test('price evidence pins the brief day, keeps cost precision and warns if the c
     expect.any(AbortSignal),
   )
   expect(
-    screen.getByRole('region', { name: 'Source records' }),
+    screen.getByRole('dialog', { name: 'Source records' }),
   ).toHaveTextContent('0.123456 → 0.234567 USD/g')
 })
 
@@ -294,7 +302,7 @@ test('late evidence cannot reappear after session access is refused', async () =
   )
   expect(screen.queryByText(/private-old-record/)).not.toBeInTheDocument()
   expect(
-    screen.queryByRole('region', { name: 'Source records' }),
+    screen.queryByRole('dialog', { name: 'Source records' }),
   ).not.toBeInTheDocument()
 })
 
@@ -374,7 +382,7 @@ test('a language switch keeps the pending evidence request and original date', a
       ],
     }),
   )
-  const records = await screen.findByRole('region', {
+  const records = await screen.findByRole('dialog', {
     name: i18n.t('evidence.records'),
   })
   expect(records).toHaveTextContent('2026-11-24')
