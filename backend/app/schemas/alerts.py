@@ -28,6 +28,14 @@ class TableAlert(BaseModel):
     )
 
 
+class ServiceNote(BaseModel):
+    """The whole restaurant is slow: one note instead of a warning per table (SCRUM-106)."""
+
+    detected_at: UtcDatetime
+    slow_tables: int = Field(description="Deteriorating tables when it was detected.")
+    open_tables: int = Field(description="Open tables that could be judged then.")
+
+
 class ServiceAlerts(BaseModel):
     business_date: str
     alerts: list[TableAlert] = Field(description="Today's table warnings, newest first.")
@@ -36,4 +44,18 @@ class ServiceAlerts(BaseModel):
             "True when no dish on an open table has enough served orders (20 in 30 days) "
             "to know its normal range yet, so no table can be judged."
         )
+    )
+    service_note: ServiceNote | None = Field(
+        default=None,
+        description=(
+            "Set once per business day when at least 3 tables, and at least half of the "
+            "open tables that can be judged, deteriorate at the same check."
+        ),
+    )
+    not_notified: int = Field(
+        default=0,
+        description=(
+            "Deteriorating tables without a warning right now, because the restaurant is "
+            "slow (the note covers them) or the cap of 5 warnings per service is reached."
+        ),
     )

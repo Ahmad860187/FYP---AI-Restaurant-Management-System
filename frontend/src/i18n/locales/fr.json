@@ -613,6 +613,11 @@
       "serve_ready": "Apportez maintenant {{item}}, prêt, à la table.",
       "check_station": "Demandez à {{station}} où en est {{item}} et dites aux clients combien de temps."
     },
-    "tablesLearning": "Les plats des tables ouvertes n'ont pas encore assez d'historique, donc les tables ne sont pas évaluées."
+    "tablesLearning": "Les plats des tables ouvertes n'ont pas encore assez d'historique, donc les tables ne sont pas évaluées.",
+    "serviceSlow": "Tout le restaurant est lent",
+    "serviceSlowDetail": "{{slow}} tables sur {{open}} attendaient plus longtemps que d'habitude.",
+    "serviceSlowAction": "Faites traiter les commandes les plus anciennes d'abord et dites à chaque table combien de temps.",
+    "heldBack_one": "{{count}} autre table lente n'est pas signalée à part : la limite de 5 alertes pour ce service est atteinte.",
+    "heldBack_other": "{{count}} autres tables lentes ne sont pas signalées à part : la limite de 5 alertes pour ce service est atteinte."
   }
 }

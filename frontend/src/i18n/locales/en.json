@@ -611,6 +611,11 @@
       "serve_ready": "Take the ready {{item}} to the table now.",
       "check_station": "Ask {{station}} about {{item}} and tell the guests how long."
     },
-    "tablesLearning": "Dishes on open tables do not have enough history yet, so tables are not judged."
+    "tablesLearning": "Dishes on open tables do not have enough history yet, so tables are not judged.",
+    "serviceSlow": "The whole restaurant is slow",
+    "serviceSlowDetail": "{{slow}} of {{open}} tables were waiting longer than usual.",
+    "serviceSlowAction": "Have the kitchen work oldest orders first, and tell every table how long.",
+    "heldBack_one": "{{count}} more slow table is not warned separately: the limit of 5 warnings this service is reached.",
+    "heldBack_other": "{{count}} more slow tables are not warned separately: the limit of 5 warnings this service is reached."
   }
 }

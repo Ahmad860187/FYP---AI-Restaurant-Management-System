@@ -182,3 +182,53 @@ test('tables are not judged while their dishes have too little history', async (
   ).toBeVisible()
   expect(screen.queryByRole('alert')).toBeNull()
 })
+
+test('a slow restaurant shows one service-wide note instead of a warning per table', async () => {
+  api.staffRequest.mockResolvedValue({
+    owner: false,
+    permissions: ['orders.read', 'kitchen.read'],
+  })
+  api.getStationLoads.mockResolvedValue([])
+  api.getServiceAlerts.mockResolvedValue({
+    business_date: '2026-11-27',
+    alerts: [],
+    learning: false,
+    service_note: {
+      detected_at: '2026-11-27T19:00:00Z',
+      slow_tables: 3,
+      open_tables: 4,
+    },
+    not_notified: 3,
+  })
+  render(<ServiceAlertsWorkspace />)
+  const note = await screen.findByRole('alert', {
+    name: 'The whole restaurant is slow',
+  })
+  expect(note).toHaveTextContent(
+    '3 of 4 tables were waiting longer than usual.',
+  )
+  expect(screen.getAllByRole('alert')).toHaveLength(1)
+  expect(screen.queryByText(/limit of 5 warnings/)).toBeNull()
+})
+
+test('tables held back by the cap are counted, not warned one by one', async () => {
+  api.staffRequest.mockResolvedValue({
+    owner: false,
+    permissions: ['orders.read', 'kitchen.read'],
+  })
+  api.getStationLoads.mockResolvedValue([])
+  api.getServiceAlerts.mockResolvedValue({
+    business_date: '2026-11-27',
+    alerts: [tableAlert],
+    learning: false,
+    service_note: null,
+    not_notified: 2,
+  })
+  render(<ServiceAlertsWorkspace />)
+  expect(
+    await screen.findByText(
+      '2 more slow tables are not warned separately: the limit of 5 warnings this service is reached.',
+    ),
+  ).toBeVisible()
+  expect(screen.getAllByRole('alert')).toHaveLength(1)
+})

@@ -1774,6 +1774,37 @@ export interface components {
              * @description True when no dish on an open table has enough served orders (20 in 30 days) to know its normal range yet, so no table can be judged.
              */
             learning: boolean;
+            /** @description Set once per business day when at least 3 tables, and at least half of the open tables that can be judged, deteriorate at the same check. */
+            service_note?: components["schemas"]["ServiceNote"] | null;
+            /**
+             * Not Notified
+             * @description Deteriorating tables without a warning right now, because the restaurant is slow (the note covers them) or the cap of 5 warnings per service is reached.
+             * @default 0
+             */
+            not_notified: number;
+        };
+        /**
+         * ServiceNote
+         * @description The whole restaurant is slow: one note instead of a warning per table (SCRUM-106).
+         */
+        ServiceNote: {
+            /**
+             * Detected At
+             * Format: date-time
+             * @description RFC 3339 timestamp in UTC, always ending in Z.
+             * @example 2026-10-18T12:00:00Z
+             */
+            detected_at: string;
+            /**
+             * Slow Tables
+             * @description Deteriorating tables when it was detected.
+             */
+            slow_tables: number;
+            /**
+             * Open Tables
+             * @description Open tables that could be judged then.
+             */
+            open_tables: number;
         };
         /** SessionView */
         SessionView: {
