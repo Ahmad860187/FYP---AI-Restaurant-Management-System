@@ -447,14 +447,27 @@ def test_each_contributor_pages_exactly_its_orders_from_both_periods(staff_api):
         assert page["rows"] == [row]
         assert {r["id"] for r in page["records"]} == expected_ids(placed, row["key"])
         assert page["record_count"] == len(page["records"])
-        if group(row["key"]) in ("total", "channel", "hour"):
-            for side, name in (("explained", "after"), ("compared", "before")):
-                net = sum(
-                    Decimal(r["values"]["net_sales"])
+        # Every row, dishes and discounts too, adds up from its records' own amounts.
+        for side, name in (("explained", "after"), ("compared", "before")):
+            own = sum(
+                (
+                    Decimal(r["values"]["contributor_amount"])
                     for r in page["records"]
                     if r["values"]["period"] == side
+                ),
+                Decimal(0),
+            )
+            assert f"{own:.2f}" == figures(row)[name][0]
+            if group(row["key"]) in ("total", "channel", "hour"):
+                net = sum(
+                    (
+                        Decimal(r["values"]["net_sales"])
+                        for r in page["records"]
+                        if r["values"]["period"] == side
+                    ),
+                    Decimal(0),
                 )
-                assert f"{net:.2f}" == figures(row)[name][0]
+                assert net == own
 
     for key in ("channel:delivery:USD", f"dish:{uuid4()}:USD", "total:LBP", "total"):
         response = client.post(EVIDENCE, params={"contributor": key}, json=body)

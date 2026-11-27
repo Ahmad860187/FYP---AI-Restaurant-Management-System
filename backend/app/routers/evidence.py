@@ -79,7 +79,8 @@ def inspect_evidence(
     reflect current records, not a historical snapshot; later pages can change if
     orders or availability change. reports.read plus CSRF/Origin are required.
     For sales_change, `contributor` is a row key of the result (e.g.
-    `channel:takeaway:USD`) and pages the orders of both periods behind it.
+    `channel:takeaway:USD`) and pages the orders of both periods behind it, each with
+    `contributor_amount`, its own part of that row.
     """
     tenant = access.member.restaurant_id
     # Authorization may commit its audit transaction; start the report snapshot
@@ -162,6 +163,7 @@ def inspect_evidence(
         )
     entries = []
     periods = {sale.id: sale.period for sale in change.sales} if change else {}
+    parts = change.amounts(contributor) if change and contributor else {}
     timezone = ZoneInfo(scope.timezone)
     names = (
         dict(
@@ -185,6 +187,8 @@ def inspect_evidence(
             values["created_at"] = local.isoformat()
             if change is not None:
                 values["period"] = periods[record_id]
+                if contributor is not None:
+                    values["contributor_amount"] = metrics.fixed(parts[record_id])
             if query.metric == "sales_breakdown":
                 values["bucket_key"] = str(
                     local.hour if query.by == "hour" else record.business_date.isoweekday()

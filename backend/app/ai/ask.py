@@ -181,7 +181,7 @@ def _answer(
     session.commit()  # ends the read before the second call
     fixed = _answered(result, fixed_answer(result, language), "server", language)
     remaining = deadline - monotonic()
-    if result.status != "ok" or remaining <= 0:
+    if result.status != "ok" or remaining <= 0 or _no_cause(result):
         return fixed
 
     view = model_view(result, language)
@@ -202,6 +202,18 @@ def _answer(
         logger.info("AI wording rejected; the server's fixed sentence is shown instead.")
         return fixed
     return _answered(result, fill(wording.text, view.placeholders), "model", language)
+
+
+def _no_cause(result: MetricResult) -> bool:
+    """A sales_change the data does not fully explain keeps the server's own sentence.
+
+    The model never words it: a valid figure placeholder next to an invented cause ("because
+    of the rain") would pass ``check``, and SCRUM-143 AC3 says no cause may be invented. Only
+    a change explained in every currency (``explained: "yes"``) is worded by the model.
+    """
+    return (
+        result.metric == "sales_change" and result.interpretation.filters.get("explained") != "yes"
+    )
 
 
 def _context(session: Session, restaurant_id: UUID, catalog: MetricCatalog) -> tuple[str, str]:

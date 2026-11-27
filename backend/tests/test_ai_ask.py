@@ -510,22 +510,33 @@ def test_a_period_in_the_future_gets_a_fixed_sentence(ai):
     assert recorded(engine) == [("answered", "sales_summary", 1, 0, 0)]
 
 
-def test_why_sales_changed_is_worded_with_signed_placeholders(ai):
-    """SCRUM-143 through the ask flow: Friday (22.25 USD) against Thursday (9.00 USD, one
-    order), too few orders to point at a cause, so only the totals are given."""
+def test_an_unexplained_change_keeps_the_servers_no_cause_sentence(ai):
+    """SCRUM-143 AC3 through the ask flow: Friday (22.25 USD) against Thursday (9.00 USD, one
+    order) has too few orders to point at a cause, so only the totals are given and the model
+    never words the answer: a valid placeholder beside an invented cause would pass ``check``.
+    """
     client, engine, orders, fake = ai
     fake.choice = Choice("sales_change", {"period": FRIDAY}, "en")
-    fake.wording = Wording(
-        "On {{period}} compared with {{filter.compared_with}}, net sales changed by "
-        "{{r1.change}} ({{r1.change_percent}}%); the data does not show a single cause."
+    no_cause = (
+        "Fri 13 Nov 2026 compared with Thu 12 Nov 2026: net sales went from 9.00 USD to "
+        "22.25 USD (+13.25 USD, +147.22%); the data does not show a single cause for the "
+        "change."
     )
-    answer = post(client, "Why were sales different on Friday than the day before?")
+    for wording in (
+        "Sales changed by {{r1.change}} because rain kept customers away.",
+        "On {{period}} net sales changed by {{r1.change}}; the data does not show a cause.",
+    ):
+        fake.calls.clear()
+        fake.wording = Wording(wording)
+        answer = post(client, "Why were sales different on Friday than the day before?")
+        assert (answer["status"], answer["worded_by"], answer["text"]) == (
+            "answered",
+            "server",
+            no_cause,
+        )
+        assert "rain" not in answer["text"]
+        assert fake.names == ["choose"]  # the wording call is never made
 
-    assert (answer["status"], answer["worded_by"]) == ("answered", "model")
-    assert answer["text"] == (
-        "On Fri 13 Nov 2026 compared with Thu 12 Nov 2026, net sales changed by 13.25 USD "
-        "(147.22%); the data does not show a single cause."
-    )
     result = answer["result"]
     assert [row["key"] for row in result["rows"]] == ["total:USD"]
     filters = result["interpretation"]["filters"]
@@ -534,18 +545,7 @@ def test_why_sales_changed_is_worded_with_signed_placeholders(ai):
         [orders["thursday"], orders["dinner"], orders["late"]]
     )
     assert "same number of business days just before" in answer["basis"]
-    (_, word) = fake.calls[1]
-    assert json.loads(word["facts"])["rows"][0]["group"] == "total"
-
-    fake.wording = Wording("Net sales rose by 13.25 USD on {{period}}.")
-    fallback = post(client, "Why did sales change on Friday?")
-    assert (fallback["worded_by"], fallback["text"]) == (
-        "server",
-        "Fri 13 Nov 2026 compared with Thu 12 Nov 2026: net sales went from 9.00 USD to "
-        "22.25 USD (+13.25 USD, +147.22%); the data does not show a single cause for the "
-        "change.",
-    )
-    assert recorded(engine)[-1][:2] == ("answered", "sales_change")
+    assert recorded(engine)[-1][:3] == ("answered", "sales_change", 1)
 
 
 def test_a_bad_comparison_period_is_answered_not_raised(ai):

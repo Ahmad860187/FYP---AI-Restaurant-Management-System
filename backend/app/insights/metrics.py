@@ -258,6 +258,16 @@ class Change:
         key, _, currency = contributor.rpartition(":")
         return [sale.id for sale in self.sales if sale.currency == currency and sale.matches(key)]
 
+    def amounts(self, contributor: str) -> dict[UUID, Decimal]:
+        """Each order's own part of a row (its dish lines, its discount, or its net sales),
+        so a contributor's before and after figures add up from its evidence records."""
+        key, behind = contributor.rpartition(":")[0], set(self.records(contributor))
+        return {
+            sale.id: sale.net if key == "total" else sale.parts()[key]
+            for sale in self.sales
+            if sale.id in behind
+        }
+
 
 def _percent(part: Decimal, whole: Decimal) -> str:
     return fixed(part * 100 / whole) if part else "0.00"
