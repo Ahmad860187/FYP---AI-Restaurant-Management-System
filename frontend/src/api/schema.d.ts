@@ -566,6 +566,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Price Evidence
+         * @description Page the recorded cost increases for an explicit restaurant business day.
+         */
+        get: operations["price_evidence_api_v1_restaurants__restaurant_id__insights_brief_price_evidence_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/restaurants/{restaurant_id}/insights/brief": {
         parameters: {
             query?: never;
@@ -774,6 +794,24 @@ export interface components {
              * @example 2026-10-18T12:00:00Z
              */
             created_at: string;
+        };
+        /** BriefPriceEvidence */
+        BriefPriceEvidence: {
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Timezone */
+            timezone: string;
+            /** Record Count */
+            record_count: number;
+            /** Offset */
+            offset: number;
+            /** Next Offset */
+            next_offset: number | null;
+            /** Records */
+            records: components["schemas"]["BriefPriceRise"][];
         };
         /** BriefPriceRise */
         BriefPriceRise: {
@@ -4182,6 +4220,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    price_evidence_api_v1_restaurants__restaurant_id__insights_brief_price_evidence_get: {
+        parameters: {
+            query: {
+                business_date: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefPriceEvidence"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
             /** @description Service Unavailable */

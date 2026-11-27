@@ -112,6 +112,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `GET /api/v1/restaurants/{restaurant_id}/insights/metrics` | Catalog of safe metrics: name, description and JSON Schema of parameters, plus today's business date; `reports.read`. | US-026a |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/metrics/query` | Compute one metric with the interpretation it used and its evidence; `reports.read`, CSRF/Origin. Read-only; audited as `reports.read`. | US-026a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief` | Available pre-shift brief; `reports.read`. | US-027a |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence` | Recorded price rises for an explicit `business_date`, with bounded `offset`/`limit`; `reports.read`, no-store, audited. | US-028 |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/ask` | Ask in plain language (English, Arabic, Arabizi, French). The model picks one metric and words the answer; the server fills every figure and adds a `basis` sentence (branch, period, filters). `reports.read`, CSRF/Origin; audited as `reports.read`. Returns 200 with `status: "unavailable"` when AI cannot answer. Backend only: no owner screen calls it yet. | US-026a |
 
 ### Placing an order
@@ -204,6 +205,18 @@ The response is `AskAnswer`: `status` (`answered`, `not_supported`, `unavailable
 **Settings** (backend environment only, never `VITE_`): `AI_ENABLED` (default `false`), `AI_MODEL_API_KEY` (a product-workspace key, passed to the client explicitly, never logged or returned), `AI_SERVER_BUDGET_USD` (default `15.00`; keep it below the provider workspace's spend limit), `AI_DAILY_QUESTIONS` (default `50`). Each question is recorded in `ai_questions` (restaurant, business date, outcome, metric, model calls, tokens, cost in USD) without its text. Tests use a fake model; CI never calls the real one.
 
 ### Available pre-shift brief (SCRUM-68, partial)
+
+The brief's View evidence controls open records in place, without reselecting
+the date. Sales and sold-out history send the original `evidence.recompute`
+body to the evidence endpoint. Ingredient price rises use
+`GET .../insights/brief/price-evidence?business_date=YYYY-MM-DD&offset=0&limit=50`:
+all increases in that restaurant's 04:00-to-04:00 business day, latest first,
+with exact recorded costs, source IDs, timestamps and a total event count.
+The default page size is 50, maximum 100; offsets must be nonnegative.
+Each page uses a consistent database snapshot after authorization and records
+an `evidence:brief_prices` audit entry. This is cost-change history, not invoice
+evidence. Figures and records are current reads, not saved historical snapshots;
+the screen warns when recomputed rows or counts differ from the original brief.
 
 `GET /restaurants/{restaurant_id}/insights/brief` requires `reports.read` and
 returns yesterday's completed business-day sales, sold-out history and the latest

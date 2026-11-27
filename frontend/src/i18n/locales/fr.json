@@ -434,7 +434,8 @@
     "prep": "Quantités à préparer",
     "problems": "Problèmes et actions du service précédent",
     "delivery": "Envoi programmé avant le service",
-    "noSales": "Aucune commande pendant cette période."
+    "noSales": "Aucune commande pendant cette période.",
+    "closeEvidence": "Retour au brief"
   },
   "metricNotes": {
     "n0": "Les ventes nettes sont les lignes moins les remises, hors pourboires. Les commandes payées ou non sont comptées. Le panier moyen est arrondi au centime.",

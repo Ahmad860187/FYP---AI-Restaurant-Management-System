@@ -120,6 +120,23 @@ def test_price_rises_keep_precision_count_limit_and_tenant_scope(friday, saturda
     assert all(rise["new_unit_cost"] == "0.234567" for rise in brief["price_rises"])
     assert other_id not in str(brief)
     assert brief["price_rises"][0]["changed_at"] == "2026-11-13T13:00:00Z"
+    first = client.get(URL + "/price-evidence?business_date=2026-11-13&limit=2")
+    assert first.status_code == 200, first.text
+    assert first.headers["cache-control"] == "no-store"
+    second = client.get(URL + "/price-evidence?business_date=2026-11-13&limit=2&offset=2").json()
+    page = first.json()
+    assert page["record_count"] == 4 and page["next_offset"] == 2
+    assert second["next_offset"] is None
+    records = page["records"] + second["records"]
+    assert records[:3] == brief["price_rises"]
+    assert len({r["source_id"] for r in records}) == 4
+    assert other_id not in str(records)
+    assert all(r["old_unit_cost"] == "0.123456" for r in records)
+    assert page["timezone"] == "Asia/Beirut"
+    with Session(engine) as session:
+        assert session.scalar(
+            select(db.StaffAudit).where(db.StaffAudit.target == "evidence:brief_prices")
+        )
 
 
 def test_missing_records_produce_no_sales_figures(staff_api, saturday):
@@ -138,3 +155,42 @@ def test_brief_requires_report_permission_and_rejects_another_tenant(staff_api):
     enroll(client)
     login(client, "test.waiter")
     assert client.get(URL).status_code == 403
+
+
+def test_price_evidence_permissions_dates_empty_and_bounds(staff_api, saturday):
+    client, _ = staff_api
+    path = URL + "/price-evidence?business_date=2026-11-13"
+    assert client.get(path).status_code == 401
+    login(client)
+    assert client.get(path).json()["records"] == []
+    for suffix in ("&limit=0", "&limit=101", "&offset=-1"):
+        assert client.get(path + suffix).status_code == 422
+    assert client.get(URL + "/price-evidence?business_date=bad").status_code == 422
+    assert client.get(URL + "/price-evidence?business_date=2027-01-01").status_code == 422
+    assert client.get(path.replace(str(R), str(OTHER_ID))).status_code == 404
+    enroll(client)
+    login(client, "test.waiter")
+    assert client.get(path).status_code == 403
+
+
+def test_brief_metric_evidence_reproduces_its_figures_across_pages(friday, saturday):
+    client, _, _ = friday
+    brief = client.get(URL).json()
+    for key in ("sales", "sold_out"):
+        result = brief[key]
+        body = result["evidence"]["recompute"]
+        assert body["period"]["start_date"] == "2026-11-13"
+        records = []
+        offset = 0
+        while offset is not None:
+            response = client.post(BASE + f"/insights/evidence?limit=1&offset={offset}", json=body)
+            assert response.status_code == 200, response.text
+            page = response.json()
+            assert page["rows"] == result["rows"]
+            records.extend(page["records"])
+            offset = page["next_offset"]
+        assert len(records) == result["evidence"]["record_count"]
+        if key == "sales":
+            assert sum(Decimal(r["values"]["net_sales"]) for r in records) == Decimal("22.25")
+        else:
+            assert sum(Decimal(r["values"]["counted_hours"]) for r in records) == Decimal("3.5")

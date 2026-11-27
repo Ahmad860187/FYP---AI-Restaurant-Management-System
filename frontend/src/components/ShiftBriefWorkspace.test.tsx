@@ -23,6 +23,13 @@ const fixture = {
   missing_inputs: ['Demand forecast', 'Prep quantities'],
   notes: ['On-demand only.'],
   sales: {
+    evidence: {
+      recompute: {
+        metric: 'sales_summary',
+        period: { start_date: '2026-11-24', end_date: '2026-11-24' },
+      },
+      record_count: 2,
+    },
     status: 'ok',
     rows: [
       {
@@ -40,6 +47,13 @@ const fixture = {
     },
   },
   sold_out: {
+    evidence: {
+      recompute: {
+        metric: 'sold_out_time',
+        period: { start_date: '2026-11-24', end_date: '2026-11-24' },
+      },
+      record_count: 1,
+    },
     rows: [
       {
         label: 'Synthetic hummus',
@@ -178,4 +192,100 @@ test('collapsed brief chooses the longest sold-out dish and shows current outage
   expect(region).toHaveTextContent('Zaatar · 9 hours')
   expect(region).toHaveTextContent('Still sold out now: Zaatar')
   expect(region).not.toHaveTextContent('Alphabetical first')
+})
+
+test.each(['sales', 'sold_out'] as const)(
+  'one tap opens %s records with the original dates and paging',
+  async (source) => {
+    const result = fixture[source]
+    const page = {
+      rows: result.rows,
+      record_count: result.evidence.record_count,
+      records: [{ id: 'source-one', values: { net_sales: '22.25' } }],
+      next_offset: 50,
+    }
+    api.staffRequest
+      .mockResolvedValueOnce(fixture)
+      .mockResolvedValueOnce(page)
+      .mockResolvedValueOnce({
+        ...page,
+        records: [{ id: 'source-two', values: {} }],
+        next_offset: null,
+      })
+    render(<ShiftBriefWorkspace />)
+    const buttons = await screen.findAllByRole('button', {
+      name: 'View evidence',
+    })
+    fireEvent.click(buttons[source === 'sales' ? 0 : 2])
+    expect(await screen.findByText(/source-one/)).toBeInTheDocument()
+    expect(api.staffRequest).toHaveBeenLastCalledWith(
+      '/restaurants/test/insights/evidence?offset=0&limit=50',
+      'POST',
+      result.evidence.recompute,
+      expect.any(AbortSignal),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Next records' }))
+    expect(await screen.findByText(/source-two/)).toBeInTheDocument()
+    expect(api.staffRequest).toHaveBeenLastCalledWith(
+      '/restaurants/test/insights/evidence?offset=50&limit=50',
+      'POST',
+      result.evidence.recompute,
+      expect.any(AbortSignal),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Back to brief' }))
+    expect(buttons[source === 'sales' ? 0 : 2]).toHaveFocus()
+  },
+)
+
+test('price evidence pins the brief day, keeps cost precision and warns if the count changed', async () => {
+  api.staffRequest.mockResolvedValueOnce(fixture).mockResolvedValueOnce({
+    record_count: 4,
+    records: fixture.price_rises,
+    next_offset: null,
+  })
+  render(<ShiftBriefWorkspace />)
+  const buttons = await screen.findAllByRole('button', {
+    name: 'View evidence',
+  })
+  fireEvent.click(buttons[1])
+  expect(await screen.findByRole('alert')).toBeInTheDocument()
+  expect(api.staffRequest).toHaveBeenLastCalledWith(
+    '/restaurants/test/insights/brief/price-evidence?business_date=2026-11-24&offset=0&limit=50',
+    'GET',
+    undefined,
+    expect.any(AbortSignal),
+  )
+  expect(
+    screen.getByRole('region', { name: 'Source records' }),
+  ).toHaveTextContent('0.123456 → 0.234567 USD/g')
+})
+
+test('late evidence cannot reappear after session access is refused', async () => {
+  let finish: (value: unknown) => void = () => {}
+  api.staffRequest.mockResolvedValueOnce(fixture).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+  )
+  render(<ShiftBriefWorkspace />)
+  fireEvent.click(
+    (await screen.findAllByRole('button', { name: 'View evidence' }))[0],
+  )
+  await waitFor(() => expect(api.staffRequest).toHaveBeenCalledTimes(2))
+  api.staffRequest.mockRejectedValue(new Error('Report access required'))
+  await act(async () => {
+    window.dispatchEvent(new Event('staff-session-changed'))
+    finish({
+      rows: fixture.sales.rows,
+      records: [{ id: 'private-old-record', values: {} }],
+    })
+  })
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Report access required',
+  )
+  expect(screen.queryByText(/private-old-record/)).not.toBeInTheDocument()
+  expect(
+    screen.queryByRole('region', { name: 'Source records' }),
+  ).not.toBeInTheDocument()
 })

@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { components } from '../api/schema'
 import { restoreSession, staffRequest, tenantPath } from '../api/staff'
 import './ShiftBriefWorkspace.css'
+import { BriefEvidence } from './BriefEvidence'
+import type { BriefSource } from './BriefEvidence'
 
 type Brief = components['schemas']['ShiftBrief']
 
@@ -14,12 +16,27 @@ export function ShiftBriefWorkspace() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [reload, setReload] = useState(0)
+  const [source, setSource] = useState<BriefSource | null>(null)
+  const trigger = useRef<HTMLButtonElement | null>(null)
+  const evidenceButton = (value: BriefSource) => (
+    <button
+      className="brief-evidence-link"
+      aria-expanded={source === value}
+      onClick={(event) => {
+        trigger.current = event.currentTarget
+        setSource(value)
+      }}
+    >
+      {t('evidence.view')}
+    </button>
+  )
   const request = useRef<AbortController | null>(null)
   useEffect(() => {
     const changed = () => {
       // Invalidate immediately, before React batches the session-change render.
       request.current?.abort()
       setBrief(null)
+      setSource(null)
       setError('')
       setLoading(true)
       setReload((value) => value + 1)
@@ -93,7 +110,10 @@ export function ShiftBriefWorkspace() {
           </p>
           {brief.sales.status === 'ok' && (
             <section aria-label={t('brief.yesterdayLabel')}>
-              <h2>{t('brief.yesterday')}</h2>
+              <h2>
+                {t('brief.yesterday')}
+                {evidenceButton('sales')}
+              </h2>
               {brief.sales.rows.map((row, index) => {
                 const get = (name: string) =>
                   row.measures.find((m) => m.name === name)?.value ?? '0.00'
@@ -121,7 +141,10 @@ export function ShiftBriefWorkspace() {
           )}
           {rises.length > 0 && (
             <section aria-label={t('brief.priceLabel')}>
-              <h2>{t('brief.price', { count: brief.price_rise_count })}</h2>
+              <h2>
+                {t('brief.price', { count: brief.price_rise_count })}
+                {evidenceButton('prices')}
+              </h2>
               <p className="brief-highlight">
                 {rises[0].name}: {price(rises[0])}
               </p>
@@ -129,7 +152,10 @@ export function ShiftBriefWorkspace() {
           )}
           {sold.length > 0 && (
             <section aria-label={t('brief.soldLabel')}>
-              <h2>{t('brief.sold', { count: sold.length })}</h2>
+              <h2>
+                {t('brief.sold', { count: sold.length })}
+                {evidenceButton('sold_out')}
+              </h2>
               <p className="brief-highlight">
                 {sold[0].label} · {t('brief.hours', { count: hours(sold[0]) })}
                 {sold.length > 1
@@ -142,6 +168,17 @@ export function ShiftBriefWorkspace() {
                 </p>
               )}
             </section>
+          )}
+          {source && (
+            <BriefEvidence
+              key={source}
+              brief={brief}
+              source={source}
+              close={() => {
+                setSource(null)
+                trigger.current?.focus()
+              }}
+            />
           )}
           <p className="brief-missing">
             {t('brief.missing')}:{' '}
@@ -198,6 +235,7 @@ export function ShiftBriefWorkspace() {
         onClick={() => {
           request.current?.abort()
           setBrief(null)
+          setSource(null)
           setError('')
           setLoading(true)
           setReload((v) => v + 1)

@@ -432,7 +432,8 @@
     "prep": "Preparation quantities",
     "problems": "Previous shift problems and actions",
     "delivery": "Scheduled delivery before shift start",
-    "noSales": "No orders were placed in this period."
+    "noSales": "No orders were placed in this period.",
+    "closeEvidence": "Back to brief"
   },
   "metricNotes": {
     "n0": "Net sales are order lines minus discounts; tips are not sales. Orders count whether or not the bill is paid. Average order value is net sales per order, rounded half up.",
