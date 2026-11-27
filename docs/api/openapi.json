@@ -3369,6 +3369,110 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/service-alerts/{alert_id}/action": {
+      "post": {
+        "tags": [
+          "alerts"
+        ],
+        "summary": "Record what the manager did about a table warning",
+        "description": "One touch, attached to the visit's warning (SCRUM-107). The first record stays,\nso a double tap is safe. 404 `alert_not_found`.",
+        "operationId": "record_alert_action_api_v1_restaurants__restaurant_id__service_alerts__alert_id__action_post",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "alert_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Alert Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertAction"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableAlert"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -3436,6 +3540,26 @@
           "permissions"
         ],
         "title": "AccessView"
+      },
+      "AlertAction": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "serve_ready",
+              "check_station",
+              "other"
+            ],
+            "title": "Action"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "title": "AlertAction",
+        "description": "One touch: the suggested action was done, or the manager handled it another way."
       },
       "AskAnswer": {
         "properties": {
@@ -6160,6 +6284,39 @@
             ],
             "title": "Suggestion",
             "description": "`serve_ready`: the dish is ready at the pass, take it to the table. `check_station`: ask its station and tell the guests how long."
+          },
+          "action": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "serve_ready",
+                  "check_station",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action",
+            "description": "What the manager recorded doing about it, in one touch (SCRUM-107)."
+          },
+          "acted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+                "examples": [
+                  "2026-10-18T12:00:00Z"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acted At"
           }
         },
         "type": "object",

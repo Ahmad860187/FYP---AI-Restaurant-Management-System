@@ -28,7 +28,8 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app import models as db
-from app.schemas.alerts import ServiceAlerts, ServiceNote, TableAlert
+from app.errors import ApiError
+from app.schemas.alerts import AlertAction, ServiceAlerts, ServiceNote, TableAlert
 
 LOOKBACK_DAYS = 30
 MIN_SAMPLES = 20
@@ -79,6 +80,32 @@ _NORMAL = text(
     GROUP BY item.menu_item_id
     """
 )
+
+
+def record_action(
+    session: Session,
+    restaurant_id: UUID,
+    alert_id: UUID,
+    action: AlertAction,
+    staff_user_id: UUID,
+    now: datetime,
+) -> TableAlert:
+    """Attach the manager's action to the visit's warning (SCRUM-107). A second tap, or
+    a second manager, keeps the first record, so a double tap is safe.
+    """
+    alert = session.scalar(
+        select(db.ServiceAlert)
+        .where(db.ServiceAlert.restaurant_id == restaurant_id, db.ServiceAlert.id == alert_id)
+        .with_for_update()
+    )
+    if alert is None:
+        raise ApiError(404, "alert_not_found", "Alert was not found.")
+    if alert.action is None:
+        alert.action = action.action
+        alert.acted_at = now
+        alert.acted_by = staff_user_id
+    session.commit()
+    return TableAlert.model_validate(alert, from_attributes=True)
 
 
 def check_tables(session: Session, restaurant_id: UUID, now: datetime) -> ServiceAlerts:

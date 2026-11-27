@@ -130,7 +130,21 @@ export function ServiceAlertsWorkspace() {
         </p>
       )}
       {tables?.alerts.map((alert) => (
-        <TableAlertCard alert={alert} key={alert.id} />
+        <TableAlertCard
+          alert={alert}
+          key={alert.id}
+          onRecorded={(updated) =>
+            setTables(
+              (current) =>
+                current && {
+                  ...current,
+                  alerts: current.alerts.map((a) =>
+                    a.id === updated.id ? updated : a,
+                  ),
+                },
+            )
+          }
+        />
       ))}
       {tables?.learning && (
         <p className="alerts-learning">{t('alerts.tablesLearning')}</p>

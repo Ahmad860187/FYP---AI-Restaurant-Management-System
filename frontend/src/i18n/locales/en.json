@@ -616,6 +616,9 @@
     "serviceSlowDetail": "{{slow}} of {{open}} tables were waiting longer than usual.",
     "serviceSlowAction": "Have the kitchen work oldest orders first, and tell every table how long.",
     "heldBack_one": "{{count}} more slow table is not warned separately: the limit of 5 warnings this service is reached.",
-    "heldBack_other": "{{count}} more slow tables are not warned separately: the limit of 5 warnings this service is reached."
+    "heldBack_other": "{{count}} more slow tables are not warned separately: the limit of 5 warnings this service is reached.",
+    "handledOtherwise": "Handled another way",
+    "recorded": "Done: {{action}} ({{time}})",
+    "actionFailed": "Could not record that. Try again."
   }
 }

@@ -635,6 +635,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/service-alerts/{alert_id}/action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record what the manager did about a table warning
+         * @description One touch, attached to the visit's warning (SCRUM-107). The first record stays,
+         *     so a double tap is safe. 404 `alert_not_found`.
+         */
+        post: operations["record_alert_action_api_v1_restaurants__restaurant_id__service_alerts__alert_id__action_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -690,6 +711,17 @@ export interface components {
             owner: boolean;
             /** Permissions */
             permissions: string[];
+        };
+        /**
+         * AlertAction
+         * @description One touch: the suggested action was done, or the manager handled it another way.
+         */
+        AlertAction: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "serve_ready" | "check_station" | "other";
         };
         /** AskAnswer */
         AskAnswer: {
@@ -1983,6 +2015,13 @@ export interface components {
              * @enum {string}
              */
             suggestion: "serve_ready" | "check_station";
+            /**
+             * Action
+             * @description What the manager recorded doing about it, in one touch (SCRUM-107).
+             */
+            action?: ("serve_ready" | "check_station" | "other") | null;
+            /** Acted At */
+            acted_at?: string | null;
         };
         /**
          * TakeawayOrderCreate
@@ -4536,6 +4575,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServiceAlerts"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    record_alert_action_api_v1_restaurants__restaurant_id__service_alerts__alert_id__action_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                alert_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertAction"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableAlert"];
                 };
             };
             /** @description Unauthorized */

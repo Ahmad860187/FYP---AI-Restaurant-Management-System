@@ -13,3 +13,14 @@ export const getServiceAlerts = (signal?: AbortSignal) =>
     undefined,
     signal,
   )
+
+/** One touch: what the manager did about a table warning (SCRUM-107). */
+export const recordAlertAction = (
+  alert: string,
+  action: 'serve_ready' | 'check_station' | 'other',
+) =>
+  staffRequest<TableAlert>(
+    tenantPath + `/service-alerts/${alert}/action`,
+    'POST',
+    { action },
+  )

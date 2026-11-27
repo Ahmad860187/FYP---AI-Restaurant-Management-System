@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import i18n from '../i18n'
 import { ApiFailure } from '../api/restaurant'
@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
   staffRequest: vi.fn(),
   getStationLoads: vi.fn(),
   getServiceAlerts: vi.fn(),
+  recordAlertAction: vi.fn(),
 }))
 vi.mock('../api/staff', () => ({
   restoreSession: api.restoreSession,
@@ -17,7 +18,10 @@ vi.mock('../api/staff', () => ({
   tenantPath: '/restaurants/test',
 }))
 vi.mock('../api/kitchen', () => ({ getStationLoads: api.getStationLoads }))
-vi.mock('../api/alerts', () => ({ getServiceAlerts: api.getServiceAlerts }))
+vi.mock('../api/alerts', () => ({
+  getServiceAlerts: api.getServiceAlerts,
+  recordAlertAction: api.recordAlertAction,
+}))
 
 const load = (changes: Partial<StationLoad>): StationLoad => ({
   station_id: 'grill',
@@ -231,4 +235,66 @@ test('tables held back by the cap are counted, not warned one by one', async () 
     ),
   ).toBeVisible()
   expect(screen.getAllByRole('alert')).toHaveLength(1)
+})
+
+test('one touch on the suggested action records it on the visit warning', async () => {
+  api.staffRequest.mockResolvedValue({
+    owner: false,
+    permissions: ['orders.read', 'kitchen.read'],
+  })
+  api.getStationLoads.mockResolvedValue([])
+  api.getServiceAlerts.mockResolvedValue({
+    business_date: '2026-11-27',
+    alerts: [tableAlert],
+    learning: false,
+    service_note: null,
+    not_notified: 0,
+  })
+  api.recordAlertAction.mockResolvedValue({
+    ...tableAlert,
+    action: 'check_station',
+    acted_at: '2026-11-27T19:05:00Z',
+  })
+  render(<ServiceAlertsWorkspace />)
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Ask Cold mezze about Hummus and tell the guests how long.',
+    }),
+  )
+  expect(
+    await screen.findByText(
+      /^Done: Ask Cold mezze about Hummus and tell the guests how long\./,
+    ),
+  ).toBeVisible()
+  expect(api.recordAlertAction).toHaveBeenCalledExactlyOnceWith(
+    'alert-1',
+    'check_station',
+  )
+  expect(
+    screen.queryByRole('button', { name: 'Handled another way' }),
+  ).toBeNull()
+})
+
+test('the manager can record that they handled it another way', async () => {
+  api.staffRequest.mockResolvedValue({
+    owner: false,
+    permissions: ['orders.read', 'kitchen.read'],
+  })
+  api.getStationLoads.mockResolvedValue([])
+  api.getServiceAlerts.mockResolvedValue({
+    business_date: '2026-11-27',
+    alerts: [tableAlert],
+    learning: false,
+    service_note: null,
+    not_notified: 0,
+  })
+  api.recordAlertAction.mockRejectedValueOnce(new Error('offline'))
+  render(<ServiceAlertsWorkspace />)
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Handled another way' }),
+  )
+  expect(
+    await screen.findByText('Could not record that. Try again.'),
+  ).toBeVisible()
+  expect(api.recordAlertAction).toHaveBeenCalledWith('alert-1', 'other')
 })

@@ -30,3 +30,16 @@
 .alert-action {
   font-size: 1.05rem;
 }
+
+.alert-buttons {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+.alert-buttons .primary-button {
+  min-height: 3rem;
+  font-size: 1.05rem;
+}
+.alert-done {
+  font-weight: 600;
+}

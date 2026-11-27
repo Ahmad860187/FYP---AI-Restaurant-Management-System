@@ -116,6 +116,8 @@ def test_a_table_beyond_its_normal_range_is_one_short_warning(staff_api):
         "waited_minutes": 25,
         "usual_minutes": 15,
         "suggestion": "check_station",
+        "action": None,
+        "acted_at": None,
     }
     # One notification per visit, however often the screen checks.
     assert alerts(client)["alerts"] == first["alerts"]
@@ -221,3 +223,43 @@ def test_two_slow_tables_are_still_warned_one_by_one(staff_api):
     result = alerts(client)
     assert result["service_note"] is None
     assert sorted(a["table_label"] for a in result["alerts"]) == ["T1", "T2"]
+
+
+def test_one_touch_records_the_managers_action_on_the_visit(staff_api):
+    from app.models import StaffUser
+
+    client, engine = staff_api
+    login(client)
+    served_history(engine, station(client, "Cold mezze"))
+    backdate(engine, place(client, "T4", 25))
+    [alert] = alerts(client)["alerts"]
+    assert alert["action"] is None and alert["acted_at"] is None
+
+    path = BASE + f"/service-alerts/{alert['id']}/action"
+    done = client.post(path, json={"action": "check_station"})
+    assert done.status_code == 200, done.text
+    assert done.json()["action"] == "check_station" and done.json()["acted_at"]
+    # A double tap, or another choice afterwards, keeps the first record.
+    again = client.post(path, json={"action": "other"})
+    assert again.status_code == 200 and again.json() == done.json()
+    # AC4: attached to the visit's warning, and listed with it.
+    assert alerts(client)["alerts"][0]["action"] == "check_station"
+    with Session(engine) as session:
+        owner = session.scalar(select(StaffUser.id).where(StaffUser.login == "test.owner"))
+        assert session.scalar(select(ServiceAlert.acted_by)) == owner
+
+    assert client.post(path, json={"action": "comped"}).status_code == 422
+    missing = BASE + f"/service-alerts/{uuid4()}/action"
+    assert client.post(missing, json={"action": "other"}).json()["code"] == "alert_not_found"
+
+
+def test_only_the_manager_on_duty_records_actions(staff_api):
+    client, engine = staff_api
+    login(client)
+    served_history(engine, station(client, "Cold mezze"))
+    backdate(engine, place(client, "T4", 25))
+    [alert] = alerts(client)["alerts"]
+    enroll(client, "Waiter")
+    login(client, "test.waiter")
+    path = BASE + f"/service-alerts/{alert['id']}/action"
+    assert client.post(path, json={"action": "other"}).status_code == 403
