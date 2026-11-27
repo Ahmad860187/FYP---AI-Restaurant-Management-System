@@ -578,6 +578,110 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/menu-items/{menu_item_id}/default-prep-time": {
+      "put": {
+        "tags": [
+          "kitchen"
+        ],
+        "summary": "Set a dish's default preparation time",
+        "description": "Used for start times while the dish has too little history (SCRUM-145 AC3).\n\n404 `restaurant_not_found` or `menu_item_not_found`.",
+        "operationId": "set_default_prep_time_api_v1_restaurants__restaurant_id__menu_items__menu_item_id__default_prep_time_put",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefaultPrepTime"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultPrepTimeSet"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/staff/session": {
       "get": {
         "tags": [
@@ -3699,6 +3803,57 @@
         "title": "Currency",
         "description": "ISO 4217 codes supported by the first slice (ADR-0001 H1)."
       },
+      "DefaultPrepTime": {
+        "properties": {
+          "minutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 240.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minutes",
+            "description": "Whole minutes; null removes the default (10 minutes is used)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "minutes"
+        ],
+        "title": "DefaultPrepTime",
+        "description": "The head chef's default preparation time for a dish with too little history."
+      },
+      "DefaultPrepTimeSet": {
+        "properties": {
+          "menu_item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Item Id"
+          },
+          "minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minutes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "menu_item_id",
+          "minutes"
+        ],
+        "title": "DefaultPrepTimeSet"
+      },
       "DineInOrderCreate": {
         "properties": {
           "channel": {
@@ -5829,6 +5984,11 @@
             "format": "uuid",
             "title": "Order Line Id"
           },
+          "menu_item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Item Id"
+          },
           "name": {
             "type": "string",
             "title": "Name"
@@ -5874,11 +6034,35 @@
           },
           "status": {
             "$ref": "#/components/schemas/LineStatus"
+          },
+          "start_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+                "examples": [
+                  "2026-10-18T12:00:00Z"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start At",
+            "description": "When to start this line so the order's lines are ready together (SCRUM-145). Only for lines not started yet; recalculated on every read, so a late start elsewhere in the order moves it. Advice only: any line can be started at any time."
+          },
+          "start_time_estimated": {
+            "type": "boolean",
+            "title": "Start Time Estimated",
+            "description": "True when the dish has too little preparation history, so the head chef's default time (or 10 minutes when none is set) is used instead of its measured time.",
+            "default": false
           }
         },
         "type": "object",
         "required": [
           "order_line_id",
+          "menu_item_id",
           "name",
           "quantity",
           "status"

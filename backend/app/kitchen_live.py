@@ -89,6 +89,21 @@ def line_changed(session: Session, restaurant: UUID, change) -> None:
             status=change.status,
         )
         hub.publish(restaurant, line.station_id, event.model_dump(mode="json"))
+        if change.status == "preparing":
+            # A start moves the order's other start times (SCRUM-145): tell the other
+            # stations with open lines in the order, so their screens reload at once.
+            others = set(
+                session.scalars(
+                    select(db.OrderItem.station_id).where(
+                        db.OrderItem.restaurant_id == restaurant,
+                        db.OrderItem.order_id == line.order_id,
+                        db.OrderItem.status.in_(("queued", "preparing")),
+                        db.OrderItem.station_id != line.station_id,
+                    )
+                )
+            )
+            for station in others:
+                hub.publish(restaurant, station, event.model_dump(mode="json"))
     except Exception:
         logging.getLogger(__name__).exception(
             "Kitchen notification failed; REST reconciliation remains available"

@@ -89,6 +89,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `GET /api/v1/restaurants/{restaurant_id}/stations` | Stations a kitchen screen can choose; `kitchen.read`. | US-019 |
 | `GET /api/v1/restaurants/{restaurant_id}/stations/{station_id}/queue` | Authoritative open tickets for one station, oldest first; `kitchen.read`. | US-019 |
 | `PATCH /api/v1/restaurants/{restaurant_id}/order-lines/{order_line_id}` | One-touch status advance; `kitchen.update` plus CSRF/Origin. | US-019 |
+| `PUT /api/v1/restaurants/{restaurant_id}/menu-items/{menu_item_id}/default-prep-time` | The head chef's default preparation time for a dish (`minutes`, 1–240, or `null`); `kitchen.update` plus CSRF/Origin. 404 `menu_item_not_found`. | SCRUM-145 |
 | `POST /api/v1/staff/session` | Sign in; allowed Origin required. Returns session metadata and CSRF token, sets session cookie. | US-014 |
 | `GET /api/v1/staff/session` | Restore current session and CSRF token. | US-014 |
 | `DELETE /api/v1/staff/session` | Sign out; session, CSRF and Origin required. | US-014 |
@@ -141,6 +142,8 @@ Idempotency-Key: 6f1c2a3e-8a4b-4c1d-9e2f-0a1b2c3d4e5f
 
 **Routing:** each order line goes to the station of its menu item. The queue shows only lines for that station that are not yet `served`. Ticket lines carry the allergen labels **captured when the order was placed**, so a menu edit during service never changes what the kitchen sees for an existing order. They also carry the guest's `allergen_requirements` for that line, which stay on the ticket in every state until the line is served (SCRUM-39). Ticket lines also list the line's `modifiers` in the order chosen, and their `allergens` already include the modifiers' effect.
 
+**Start times (SCRUM-145):** each line not started yet carries `start_at`, when to start it so the order's lines across all stations are ready together. A dish's usual time is the median of its started-to-ready times over the last 30 days. With fewer than 5 of them, the head chef's default for the dish is used (10 minutes when none is set) and `start_time_estimated` is true. The plan is computed on every queue read: a started line is expected ready at its start plus its usual time, a line not started can be ready at the earliest now plus its usual time, the order's target is the latest of those, and each line not started starts at the target minus its usual time. Start times are advice only; any line can be started at any time.
+
 ### Real-time channel
 
 `WebSocket /ws/v1/restaurants/{restaurant_id}/stations/{station_id}` pushes JSON messages defined in [`kitchen-events.schema.json`](kitchen-events.schema.json), discriminated by `type`:
@@ -156,6 +159,8 @@ for that station; publication reads only the new order rather than its entire
 station backlog. The bounded per-connection queue holds 100 notifications; an
 overflow or publication failure drops a notification, never a committed order.
 SCRUM-37 publishes `order_line.status_changed` after the status transaction commits; the display reconciles over REST.
+When a line is started, the same event also goes to every other station with an open
+line in that order, because the start moves their start times (SCRUM-145).
 
 The same-origin connection requires the staff session cookie, an explicitly
 allowed Origin, active restaurant membership and `kitchen.read`. No receipt key
