@@ -1,5 +1,12 @@
 import i18n from '../i18n'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { EvidenceWorkspace } from './EvidenceWorkspace'
 
@@ -37,6 +44,14 @@ const result = {
 beforeEach(async () => {
   await i18n.changeLanguage('en')
   vi.resetAllMocks()
+  HTMLDialogElement.prototype.showModal = vi.fn(function (
+    this: HTMLDialogElement,
+  ) {
+    this.setAttribute('open', '')
+  })
+  HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) {
+    this.removeAttribute('open')
+  })
   api.restoreSession.mockResolvedValue({})
   api.staffRequest.mockImplementation((path: string) =>
     Promise.resolve(
@@ -48,11 +63,14 @@ beforeEach(async () => {
 })
 afterEach(cleanup)
 
-async function showFigures() {
+async function showFigures(metric = 'sales_summary') {
   render(<EvidenceWorkspace />)
   await screen.findByText('Show figures')
   fireEvent.change(screen.getByLabelText('Business date'), {
     target: { value: '2026-11-13' },
+  })
+  fireEvent.change(screen.getByLabelText('Figure'), {
+    target: { value: metric },
   })
   fireEvent.click(screen.getByText('Show figures'))
 }
@@ -114,6 +132,8 @@ test('source errors clear previously shown figures', async () => {
   fireEvent.click(screen.getByText('View evidence'))
   expect(await screen.findByText(/Permission revoked/)).toBeInTheDocument()
   expect(screen.queryByText(/USD\s*22.25/)).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Back to report' }))
+  expect(screen.getByRole('button', { name: 'Show figures' })).toHaveFocus()
 })
 
 test('Arabic labels and RTL apply to the rendered evidence page', async () => {
@@ -160,4 +180,110 @@ test('elapsed sold-out time alone does not report changed records; paging keeps 
     await Promise.resolve()
   })
   expect(screen.getByText('Next records')).toHaveFocus()
+})
+
+test('closing a loading drawer aborts the read and returns focus without losing the report', async () => {
+  await showFigures()
+  await screen.findByText(/USD\s*22.25/)
+  let finish: (value: unknown) => void = () => {}
+  api.staffRequest.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+  )
+  const trigger = screen.getByRole('button', { name: 'View evidence' })
+  fireEvent.click(trigger)
+  expect(
+    screen.getByRole('dialog', { name: 'Source records' }),
+  ).toHaveAttribute('aria-busy', 'true')
+  const signal = api.staffRequest.mock.calls.at(-1)![3] as AbortSignal
+  fireEvent.click(screen.getByRole('button', { name: 'Back to report' }))
+  expect(signal.aborted).toBe(true)
+  expect(trigger).toHaveFocus()
+  await act(async () =>
+    finish({ records: [{ id: 'late-record', values: {} }] }),
+  )
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(screen.queryByText(/late-record/)).not.toBeInTheDocument()
+  expect(screen.getByText(/USD\s*22.25/)).toBeInTheDocument()
+})
+
+test('each top-dish drawer keeps the original query and selected dish', async () => {
+  const dishes = {
+    ...result,
+    rows: ['hummus', 'falafel'].map((key) => ({ ...rows[0], key, label: key })),
+    evidence: {
+      ...result.evidence,
+      recompute: { ...result.evidence.recompute, metric: 'top_dishes' },
+    },
+  }
+  api.staffRequest.mockImplementation((path: string) =>
+    Promise.resolve(
+      path.endsWith('/staff/access')
+        ? { permissions: ['reports.read'] }
+        : dishes,
+    ),
+  )
+  await showFigures('top_dishes')
+  const triggers = await screen.findAllByRole('button', {
+    name: 'View evidence',
+  })
+  // Editing the form must not change the evidence query for the shown report.
+  fireEvent.change(screen.getByLabelText('Business date'), {
+    target: { value: '2026-11-14' },
+  })
+  fireEvent.change(screen.getByLabelText('Figure'), {
+    target: { value: 'sold_out_time' },
+  })
+  for (const [index, dish] of ['hummus', 'falafel'].entries()) {
+    api.staffRequest.mockResolvedValueOnce({
+      rows,
+      record_count: 1,
+      offset: 0,
+      next_offset: null,
+      record_kind: 'order_item',
+      records: [{ id: `line-${dish}`, values: {} }],
+    })
+    fireEvent.click(triggers[index])
+    expect(
+      await screen.findByText(`Order line · line-${dish}`),
+    ).toBeInTheDocument()
+    expect(api.staffRequest).toHaveBeenLastCalledWith(
+      `/restaurants/test/insights/evidence?offset=0&limit=50&menu_item_id=${dish}`,
+      'POST',
+      dishes.evidence.recompute,
+      expect.any(AbortSignal),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Back to report' }))
+    expect(triggers[index]).toHaveFocus()
+  }
+})
+
+test('an account change closes the drawer and rejects a late source response', async () => {
+  await showFigures()
+  await screen.findByText(/USD\s*22.25/)
+  let finish: (value: unknown) => void = () => {}
+  api.staffRequest.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'View evidence' }))
+  const signal = api.staffRequest.mock.calls.at(-1)![3] as AbortSignal
+  api.staffRequest.mockResolvedValue({ permissions: [] })
+  fireEvent(window, new Event('staff-session-changed'))
+  await waitFor(() =>
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Report access is required.',
+    ),
+  )
+  await act(async () =>
+    finish({ records: [{ id: 'previous-account-record', values: {} }] }),
+  )
+  expect(signal.aborted).toBe(true)
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(screen.queryByText(/previous-account-record/)).not.toBeInTheDocument()
+  expect(screen.queryByText(/USD\s*22.25/)).not.toBeInTheDocument()
 })

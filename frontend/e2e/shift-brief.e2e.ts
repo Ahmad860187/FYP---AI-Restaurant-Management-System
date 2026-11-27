@@ -254,7 +254,7 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
     await page
       .locator('.brief-evidence')
       .screenshot({ path: `test-results/brief-evidence-${language}.png` })
-    await page.locator('.brief-evidence-close').click()
+    await page.locator('.evidence-drawer-close').click()
   }
   await page.locator('.language-picker select').selectOption('en')
   await page.setViewportSize({ width: 1440, height: 1000 })

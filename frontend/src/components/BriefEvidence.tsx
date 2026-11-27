@@ -5,7 +5,7 @@ import { staffRequest, tenantPath } from '../api/staff'
 import { metricText } from '../domain/metricText'
 import { cents, formatCents } from '../domain/menu'
 import { ApiFailure } from '../api/restaurant'
-import { Icon } from './Icon'
+import { EvidenceDrawer } from './EvidenceDrawer'
 
 type S = components['schemas']
 export type BriefSource = 'sales' | 'sold_out' | 'prices'
@@ -26,23 +26,12 @@ export function BriefEvidence({
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(true)
   const [retry, setRetry] = useState(0)
-  const dialog = useRef<HTMLDialogElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const previousButton = useRef<HTMLButtonElement>(null)
   const nextButton = useRef<HTMLButtonElement>(null)
   const retryButton = useRef<HTMLButtonElement>(null)
   const moved = useRef<'previous' | 'next' | null>(null)
   const original = source === 'prices' ? null : brief[source]
-  const closePanel = () => {
-    dialog.current?.close()
-    close()
-  }
-  useEffect(() => {
-    const panel = dialog.current
-    panel?.showModal()
-    heading.current?.focus()
-    return () => panel?.close()
-  }, [])
   useEffect(() => {
     const controller = new AbortController()
     async function load() {
@@ -156,182 +145,158 @@ export function BriefEvidence({
     return String(value)
   }
   return (
-    <dialog
-      ref={dialog}
-      className="brief-evidence"
+    <EvidenceDrawer
       id="brief-source-records"
-      aria-labelledby="brief-evidence-title"
-      aria-busy={busy}
-      aria-modal="true"
-      onCancel={(event) => {
-        event.preventDefault()
-        closePanel()
-      }}
-      onClick={(event) => {
-        if (event.target === event.currentTarget) closePanel()
-      }}
+      className="brief-evidence"
+      title={t('evidence.records')}
+      context={t(
+        source === 'sales'
+          ? 'brief.yesterdayLabel'
+          : source === 'prices'
+            ? 'brief.priceLabel'
+            : 'brief.soldLabel',
+      )}
+      closeLabel={t('brief.closeEvidence')}
+      onClose={close}
+      busy={busy}
+      headingRef={heading}
     >
-      <header className="brief-evidence-heading">
-        <div>
-          <p>
-            {t(
-              source === 'sales'
-                ? 'brief.yesterdayLabel'
-                : source === 'prices'
-                  ? 'brief.priceLabel'
-                  : 'brief.soldLabel',
-            )}
-          </p>
-          <h2 id="brief-evidence-title" ref={heading} tabIndex={-1}>
-            {t('evidence.records')}
-          </h2>
-        </div>
-        <button
-          className="brief-evidence-close"
-          onClick={closePanel}
-          aria-label={t('brief.closeEvidence')}
-        >
-          <Icon name="close" />
-        </button>
-      </header>
-      <div className="brief-evidence-body">
-        <p>
-          {brief.restaurant_name} ·{' '}
-          {t('brief.covers', {
-            date: brief.business_date,
-            timezone: brief.timezone,
-          })}
+      <p>
+        {brief.restaurant_name} ·{' '}
+        {t('brief.covers', {
+          date: brief.business_date,
+          timezone: brief.timezone,
+        })}
+      </p>
+      <p>{t('evidence.current')}</p>
+      {changed && <p role="alert">{t('brief.evidenceChanged')}</p>}
+      {busy && <p role="status">{t('app.loading')}</p>}
+      {error && (
+        <p role="alert">
+          {t(error as 'evidence.failure')}{' '}
+          <button
+            ref={retryButton}
+            onClick={() => {
+              moved.current = 'next'
+              setBusy(true)
+              setRetry((value) => value + 1)
+            }}
+          >
+            {t('evidence.retry')}
+          </button>
         </p>
-        <p>{t('evidence.current')}</p>
-        {changed && <p role="alert">{t('brief.evidenceChanged')}</p>}
-        {busy && <p role="status">{t('app.loading')}</p>}
-        {error && (
-          <p role="alert">
-            {t(error as 'evidence.failure')}{' '}
-            <button
-              ref={retryButton}
-              onClick={() => {
+      )}
+      {count !== undefined && <p>{t('evidence.total', { count })}</p>}
+      {count === 0 && !busy && !error && (
+        <p role="status">{t('evidence.empty')}</p>
+      )}
+      {page?.unavailable_reason && (
+        <p role="status">{metricText(page.unavailable_reason, t)}</p>
+      )}
+      {page && !busy && !error && (
+        <dl>
+          {page.rows.flatMap((row, index) =>
+            row.measures.map((measure) => (
+              <div key={`${index}:${measure.name}`}>
+                <dt>
+                  {row.label} · {label(measure.name)}
+                </dt>
+                <dd>
+                  <bdi>
+                    {/^(USD|LBP)$/.test(measure.unit)
+                      ? money(measure.value, measure.unit)
+                      : `${measure.value} ${unit(measure.unit ?? '')}`}
+                  </bdi>
+                </dd>
+              </div>
+            )),
+          )}
+        </dl>
+      )}
+      {original && (
+        <ul>
+          {original.interpretation.notes.map((note, i) => (
+            <li key={i}>{metricText(note, t)}</li>
+          ))}
+          {Object.entries(original.interpretation.filters ?? {}).map(
+            ([key, value]) => (
+              <li key={key}>
+                {label(key)}:{' '}
+                {t(`evidence.filters.${value}` as 'evidence.filters.all', {
+                  defaultValue: value,
+                })}
+              </li>
+            ),
+          )}
+        </ul>
+      )}
+      {source === 'prices' && <p>{t('brief.priceEvidenceBasis')}</p>}
+      {page && !busy && !error && (
+        <ul className="brief-evidence-records">
+          {page.records.map((record) => (
+            <li key={record.id}>
+              <strong>
+                {label(page.record_kind)} · {record.id}
+              </strong>
+              <dl>
+                {Object.entries(record.values).map(([key, value]) => (
+                  <div key={key}>
+                    <dt>{label(key)}</dt>
+                    <dd>
+                      <bdi>{valueText(key, value, record.values)}</bdi>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </li>
+          ))}
+        </ul>
+      )}
+      {prices && !busy && !error && (
+        <ul className="brief-evidence-records">
+          {prices.records.map((rise) => (
+            <li key={rise.source_id}>
+              <strong>{rise.name}</strong> ·{' '}
+              <bdi dir="ltr">
+                {rise.old_unit_cost} → {rise.new_unit_cost} {rise.currency}/
+                {unit(rise.base_unit)}
+              </bdi>
+              <p>
+                {t('brief.history', { id: rise.source_id })} ·{' '}
+                <bdi>{valueText('changed_at', rise.changed_at)}</bdi>
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+      {paged && (
+        <>
+          <button
+            ref={previousButton}
+            disabled={busy || offset === 0}
+            onClick={() => {
+              moved.current = 'previous'
+              setBusy(true)
+              setOffset(Math.max(0, offset - 50))
+            }}
+          >
+            {t('evidence.previous')}
+          </button>
+          <button
+            ref={nextButton}
+            disabled={busy || next == null || !!error}
+            onClick={() => {
+              if (next != null) {
                 moved.current = 'next'
                 setBusy(true)
-                setRetry((value) => value + 1)
-              }}
-            >
-              {t('evidence.retry')}
-            </button>
-          </p>
-        )}
-        {count !== undefined && <p>{t('evidence.total', { count })}</p>}
-        {count === 0 && !busy && !error && (
-          <p role="status">{t('evidence.empty')}</p>
-        )}
-        {page?.unavailable_reason && (
-          <p role="status">{metricText(page.unavailable_reason, t)}</p>
-        )}
-        {page && !busy && !error && (
-          <dl>
-            {page.rows.flatMap((row, index) =>
-              row.measures.map((measure) => (
-                <div key={`${index}:${measure.name}`}>
-                  <dt>
-                    {row.label} · {label(measure.name)}
-                  </dt>
-                  <dd>
-                    <bdi>
-                      {/^(USD|LBP)$/.test(measure.unit)
-                        ? money(measure.value, measure.unit)
-                        : `${measure.value} ${unit(measure.unit ?? '')}`}
-                    </bdi>
-                  </dd>
-                </div>
-              )),
-            )}
-          </dl>
-        )}
-        {original && (
-          <ul>
-            {original.interpretation.notes.map((note, i) => (
-              <li key={i}>{metricText(note, t)}</li>
-            ))}
-            {Object.entries(original.interpretation.filters ?? {}).map(
-              ([key, value]) => (
-                <li key={key}>
-                  {label(key)}:{' '}
-                  {t(`evidence.filters.${value}` as 'evidence.filters.all', {
-                    defaultValue: value,
-                  })}
-                </li>
-              ),
-            )}
-          </ul>
-        )}
-        {source === 'prices' && <p>{t('brief.priceEvidenceBasis')}</p>}
-        {page && !busy && !error && (
-          <ul className="brief-evidence-records">
-            {page.records.map((record) => (
-              <li key={record.id}>
-                <strong>
-                  {label(page.record_kind)} · {record.id}
-                </strong>
-                <dl>
-                  {Object.entries(record.values).map(([key, value]) => (
-                    <div key={key}>
-                      <dt>{label(key)}</dt>
-                      <dd>
-                        <bdi>{valueText(key, value, record.values)}</bdi>
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              </li>
-            ))}
-          </ul>
-        )}
-        {prices && !busy && !error && (
-          <ul className="brief-evidence-records">
-            {prices.records.map((rise) => (
-              <li key={rise.source_id}>
-                <strong>{rise.name}</strong> ·{' '}
-                <bdi dir="ltr">
-                  {rise.old_unit_cost} → {rise.new_unit_cost} {rise.currency}/
-                  {unit(rise.base_unit)}
-                </bdi>
-                <p>
-                  {t('brief.history', { id: rise.source_id })} ·{' '}
-                  <bdi>{valueText('changed_at', rise.changed_at)}</bdi>
-                </p>
-              </li>
-            ))}
-          </ul>
-        )}
-        {paged && (
-          <>
-            <button
-              ref={previousButton}
-              disabled={busy || offset === 0}
-              onClick={() => {
-                moved.current = 'previous'
-                setBusy(true)
-                setOffset(Math.max(0, offset - 50))
-              }}
-            >
-              {t('evidence.previous')}
-            </button>
-            <button
-              ref={nextButton}
-              disabled={busy || next == null || !!error}
-              onClick={() => {
-                if (next != null) {
-                  moved.current = 'next'
-                  setBusy(true)
-                  setOffset(next)
-                }
-              }}
-            >
-              {t('evidence.next')}
-            </button>
-          </>
-        )}
-      </div>
-    </dialog>
+                setOffset(next)
+              }
+            }}
+          >
+            {t('evidence.next')}
+          </button>
+        </>
+      )}
+    </EvidenceDrawer>
   )
 }

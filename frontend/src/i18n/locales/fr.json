@@ -539,7 +539,8 @@
     },
     "empty": "Aucun enregistrement source pour cette journée de service.",
     "startTitle": "Choisissez une journée à explorer",
-    "startHint": "Consultez les ventes, les heures de pointe, les plats populaires et leur disponibilité, avec les justificatifs de chaque chiffre."
+    "startHint": "Consultez les ventes, les heures de pointe, les plats populaires et leur disponibilité, avec les justificatifs de chaque chiffre.",
+    "close": "Retour au rapport"
   },
   "ask": {
     "label": "Questions sur vos chiffres",

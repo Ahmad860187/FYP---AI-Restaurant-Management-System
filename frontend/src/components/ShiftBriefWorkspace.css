@@ -99,66 +99,6 @@
 .shift-brief button:hover:not(:disabled) {
   border-color: var(--accent, var(--green));
 }
-.brief-evidence {
-  position: fixed;
-  inset-block: 0;
-  inset-inline-start: auto;
-  inset-inline-end: 0;
-  inline-size: min(36rem, 100%);
-  max-inline-size: 100%;
-  block-size: 100dvh;
-  max-block-size: 100dvh;
-  margin: 0;
-  padding: 0;
-  color: var(--ink);
-  font-family: var(--font-ui);
-  background: var(--surface, var(--paper));
-  border: 0;
-  border-inline-start: 1px solid var(--border);
-  border-radius: 0;
-  overflow: hidden;
-  box-shadow: 0 0 40px #182e2426;
-}
-.brief-evidence[open] {
-  display: flex;
-  flex-direction: column;
-}
-.brief-evidence::backdrop {
-  background: #182e242b;
-}
-.brief-evidence-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 1.25rem 1.5rem;
-  border-block-end: 1px solid var(--border);
-}
-.brief-evidence-heading p {
-  color: var(--muted);
-  font-size: 0.75rem;
-  margin: 0 0 0.25rem;
-}
-.brief-evidence-heading h2 {
-  font-size: 1.25rem;
-  margin: 0;
-}
-.brief-evidence .brief-evidence-close {
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
-  inline-size: 40px;
-  padding: 0;
-}
-.brief-evidence-body {
-  flex: 1;
-  min-block-size: 0;
-  padding: 1.25rem 1.5rem;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  overflow-wrap: anywhere;
-  background: var(--canvas, var(--tone-f7f8f2));
-}
 .brief-evidence-records {
   list-style: none;
   padding: 0;
@@ -184,9 +124,6 @@
 .brief-evidence dd {
   margin: 0;
   font-variant-numeric: tabular-nums;
-}
-.brief-evidence-body > button + button {
-  margin-inline-start: 0.5rem;
 }
 @media (max-width: 600px) {
   .shift-brief {
@@ -214,9 +151,5 @@
     padding: 0;
     background: transparent;
     font-size: 0.72rem;
-  }
-  .brief-evidence-heading,
-  .brief-evidence-body {
-    padding: 1rem;
   }
 }

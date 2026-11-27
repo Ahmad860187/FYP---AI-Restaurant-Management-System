@@ -133,3 +133,33 @@ Updated synthetic intercepted-fixture previews:
 [desktop drawer](SCRUM-72-brief-drawer-desktop.png),
 [phone drawer](SCRUM-72-brief-drawer-phone.png),
 [Arabic drawer](SCRUM-72-brief-drawer-ar.png).
+
+
+## Shared report and brief evidence drawer
+
+The report's View evidence action now uses the same drawer component and styles
+as the brief. The report stays in place behind the drawer, and each top-dish
+action retains its selected dish. Scope is taken from the displayed result,
+including after the form is edited. The drawer opens while records load, has an
+independent scroll area and a persistent close control, and prevents background
+page scrolling. Close, Escape and backdrop click return focus after the report
+controls are re-enabled. Closing an unfinished read aborts it; account changes
+clear both report and drawer and reject late responses. Source failures clear
+previous figures/records and return focus to Show figures when closing.
+
+Verification: 171 frontend tests, 31 process tests, API consistency, formatting,
+lint and production build passed. Both Edge report/brief browser flows passed,
+including all brief sources, report phone/880px/1440px geometry, Arabic RTL,
+French, Escape/backdrop closing and focus restoration. Focused report tests cover
+top-dish filters with edited form values, close during loading, and late reads
+after account changes. The actual Chrome preview used the real API and synthetic
+PostgreSQL history: the 26 Nov sales report and drawer contain the same 27 orders,
+USD 324.40 net and Asia/Beirut scope. Scrolling records kept the heading at the
+top and the background page locked. The preview is left open on the report drawer.
+
+Backend files and contract are unchanged by this frontend follow-up. The earlier
+857-test backend run is not a new result; no physical-device test is claimed.
+New intercepted synthetic-fixture previews:
+[report drawer](SCRUM-72-report-drawer-desktop.png),
+[phone drawer](SCRUM-72-report-drawer-phone.png),
+[Arabic drawer](SCRUM-72-report-drawer-ar.png).

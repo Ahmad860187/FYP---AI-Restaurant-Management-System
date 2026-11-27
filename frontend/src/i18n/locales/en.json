@@ -537,7 +537,8 @@
     },
     "empty": "No source records were found for this business day.",
     "startTitle": "Choose a day to explore",
-    "startHint": "See sales, busy hours, top dishes and availability, with the records behind every figure."
+    "startHint": "See sales, busy hours, top dishes and availability, with the records behind every figure.",
+    "close": "Back to report"
   },
   "ask": {
     "label": "Ask about your figures",
