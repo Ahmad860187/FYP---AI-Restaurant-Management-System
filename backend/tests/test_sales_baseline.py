@@ -110,8 +110,8 @@ def test_learns_different_normal_for_each_hour_and_restaurant():
 
 
 @pytest.mark.parametrize("actual", ["94.00", "100.00", "108.00"])
-def test_natural_variation_and_exact_fence_boundaries_are_not_findings(actual):
-    # Q1=99.25, Q3=102.75, IQR=3.50 -> fences 94.00 and 108.00.
+def test_natural_variation_is_not_a_finding(actual):
+    # Q1=99.25, Q3=102.75. The learned median's relative floor can widen these fences.
     values = ["98", "99", "99.50", "100", "101", "102.50", "103", "104"]
     previous = [
         result(TARGET - timedelta(weeks=n), {12: value}) for n, value in enumerate(values, 1)
@@ -120,17 +120,95 @@ def test_natural_variation_and_exact_fence_boundaries_are_not_findings(actual):
     assert found.complete and found.candidates == ()
 
 
-def test_missing_history_or_target_hour_is_not_imputed_as_zero_or_normal():
-    previous = history({12: "100.00", 20: "100.00"})
-    previous[0] = result(TARGET - timedelta(weeks=1), {12: "100.00"})
-    found = check(result(TARGET, {12: "25.00", 20: "25.00"}), previous)
-    assert not found.complete and [c.hour for c in found.candidates] == [12]
+@pytest.mark.parametrize("missing_day", ["absent", "unavailable"])
+def test_missing_or_unavailable_whole_days_are_not_imputed_as_zero(missing_day):
+    previous = history()
+    if missing_day == "absent":
+        previous.pop(0)
+    else:
+        previous[0] = result(TARGET - timedelta(weeks=1), {})
+    found = check(result(TARGET, {12: "25.00"}), previous)
+    assert not found.complete and found.candidates == ()
     assert found.missing[0].dates == (TARGET - timedelta(weeks=1),)
-    missing_target = check(result(TARGET), history({12: "100.00", 20: "100.00"}))
-    assert not missing_target.complete and missing_target.missing[0].dates == (TARGET,)
     assert not check(result(TARGET), []).complete
     empty = check(result(TARGET, {}))
     assert not empty.complete and empty.unavailable_reason and empty.candidates == ()
+
+
+def test_unlisted_target_hour_on_a_recorded_day_is_a_drop_to_zero():
+    found = check(result(TARGET, {12: "10.00"}), history({12: "10.00", 20: "100.00"}))
+    assert found.complete and len(found.candidates) == 1
+    candidate = found.candidates[0]
+    assert (candidate.hour, candidate.observed, candidate.expected, candidate.difference) == (
+        20,
+        Decimal("0.00"),
+        Decimal("100.00"),
+        Decimal("-100.00"),
+    )
+
+
+def test_quiet_hours_in_recorded_history_are_zero_and_not_missing():
+    previous = history({12: "10.00", 20: "100.00"})
+    quiet = TARGET - timedelta(weeks=1)
+    previous[0] = result(quiet, {12: "10.00"})
+    found = check(result(TARGET, {12: "10.00", 20: "25.00"}), previous)
+    assert found.complete and found.missing == ()
+    assert dict(found.candidates[0].history)[quiet] == Decimal("0.00")
+
+
+def test_new_activity_in_a_historically_unlisted_hour_has_a_zero_baseline():
+    found = check(result(TARGET, {12: "100.00", 20: "10.00"}))
+    assert found.complete and len(found.candidates) == 1
+    candidate = found.candidates[0]
+    assert (candidate.hour, candidate.expected, candidate.lower, candidate.upper) == (
+        20,
+        Decimal(0),
+        Decimal(0),
+        Decimal(0),
+    )
+
+
+def test_a_day_recorded_only_in_another_currency_stays_unavailable():
+    previous = history()
+    previous[0] = result(TARGET - timedelta(weeks=1), {12: "9000000.00"}, currency="LBP")
+    found = check(result(TARGET, {12: "25.00"}), previous)
+    assert not found.complete and found.candidates == ()
+    assert found.missing[0].dates == (TARGET - timedelta(weeks=1),)
+
+
+@pytest.mark.parametrize(
+    ("actual", "unusual"),
+    [
+        ("105.00", False),
+        ("75.00", False),
+        ("125.00", False),
+        ("74.99", True),
+        ("125.01", True),
+    ],
+)
+def test_flat_nonzero_history_has_a_relative_band_and_inclusive_bounds(actual, unusual):
+    found = check(result(TARGET, {12: actual}))
+    assert found.complete and bool(found.candidates) is unusual
+    if unusual:
+        assert (found.candidates[0].lower, found.candidates[0].upper) == (
+            Decimal("75.00"),
+            Decimal("125.00"),
+        )
+
+
+@pytest.mark.parametrize(("actual", "unusual"), [("220.00", False), ("220.01", True)])
+def test_relative_floor_does_not_narrow_a_wider_learned_band(actual, unusual):
+    values = ["40", "60", "80", "90", "110", "120", "140", "160"]
+    previous = [
+        result(TARGET - timedelta(weeks=n), {12: value}) for n, value in enumerate(values, 1)
+    ]
+    found = check(result(TARGET, {12: actual}), previous)
+    assert found.complete and bool(found.candidates) is unusual
+    if unusual:
+        assert (found.candidates[0].lower, found.candidates[0].upper) == (
+            Decimal("-20"),
+            Decimal("220"),
+        )
 
 
 def test_explicit_zero_is_a_value_and_decimal_estimates_keep_precision():

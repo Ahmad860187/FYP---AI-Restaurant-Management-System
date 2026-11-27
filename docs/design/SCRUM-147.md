@@ -15,11 +15,13 @@ currency at a time; never add or rank USD against LBP amounts.
 
 The provisional method uses Tukey fences: Q1/Q3 are medians of the sorted lower
 and upper four samples; IQR = Q3 - Q1. Ordinary values lie inclusively within
-`Q1 - 1.5*IQR` and `Q3 + 1.5*IQR`. The expected value is the historical median.
-Bounds are learned from that restaurant's matching observations. There is no
-fixed money or percentage cutoff. Decimal arithmetic retains exact values;
-estimated medians can contain fractional cents and need labelled formatting in
-a future public response.
+`Q1 - 1.5*IQR` and `Q3 + 1.5*IQR`, widened to at least median +/- 25% of its
+absolute value (`MIN_RELATIVE_BAND`). This avoids a zero-width band for flat,
+nonzero history without narrowing wider learned variation. The expected value
+is the historical median. There is no global absolute money cutoff; bounds
+scale with that restaurant's matching observations. Decimal arithmetic retains
+exact values; estimated medians can contain fractional cents. A future public
+response must label estimates and format money through `metrics.fixed`.
 
 Candidates are ordered by absolute deviation from the median within the selected
 currency, ties by hour; default maximum three. A candidate states the observation,
@@ -28,25 +30,32 @@ calculation objects, not a new API contract or a claim about the cause.
 
 ## Missing data and limits
 
-- A missing day/hour is not a zero. It is reported as missing, including an hour
-  present in history but absent from the target. Other fully supported hours can
-  still yield candidates; callers must retain the incomplete-check state.
+- For the own-POS catalog, a day with `status: ok` and net sales in the requested
+  currency is recorded: omitted hours mean `0.00`, both in history and on the
+  target day. For example, eight weeks of 100 at 20:00 followed by no orders at
+  20:00 on a day recorded at other hours yields a zero-sales candidate, delta -100.
+- An absent whole comparison date, an `unavailable` day, or a day without any
+  net sales in the requested currency stays missing. Do not infer one currency's
+  coverage from another. No candidate is calculated from an incomplete history.
 - No target records for the requested currency means unavailable, not normal.
   A reported exact zero remains a valid observation.
 - Reject mixed tenants/timezones/channels, duplicate comparison days or buckets,
   invalid money and multi-day input. Check completed business days only; never
   train on the target, future dates, other weekdays or history older than eight weeks.
-- No inference about imported-data completeness, closed days, holidays, promotions
-  or structural changes. The first iteration only checks reported hourly net sales.
-- Eight weeks and the fence multiplier are provisional choices to review against
-  SCRUM-155. Zero historical spread yields a zero-width band and can over-alert;
-  these controlled tests establish behavior, not a pilot false-alarm rate.
+- Do not pass incomplete external imports as recorded POS days. No inference about
+  closed days, holidays, promotions or structural changes is added. The first
+  iteration only checks hourly net sales from trusted catalog results.
+- Eight weeks, the fence multiplier and the 25% minimum band are provisional
+  choices to evaluate against SCRUM-155. A zero median with zero historical spread
+  still has a zero-width band, so any new activity is a novelty candidate. These
+  controlled tests establish behavior, not a pilot false-alarm rate.
 
 ## Still required before end-to-end delivery
 
-- SCRUM-143/#61: integrate verified causes and their source records. Its comparison
-  period and the learned baseline must be distinguished; a day-over-day explanation
-  must not be presented as explaining the eight-week median deviation.
+- SCRUM-143/#61: integrate verified causes and their source records. Ask for the
+  target day versus the same weekday one week earlier (or a representative median
+  week's actual date). Label the actual date comparison; a period comparison must
+  not be presented as explaining the eight-week median deviation.
 - SCRUM-72: attach actual one-action evidence for target and comparison inputs.
 - SCRUM-155: evaluate planted problems and ordinary days on independent synthetic
   history; record precision/recall and tune the method before making quality claims.
@@ -69,12 +78,16 @@ independently; merging it does not complete or unblock all of SCRUM-147.
 
 ## Validation — 27 Nov 2026
 
-- 25 new tests: 24 controlled catalog-result cases and one real PostgreSQL catalog
-  integration. The latter checks exact net sales after a discount and 01:30 orders
-  belonging to the previous business day, including history across time offsets.
-- Full backend suite on isolated PostgreSQL 18: 746 passed, 0 skipped.
-- Root process checks: 31 passed. Ruff formatting/lint and staged whitespace checks pass.
-- No frontend, API schema, model prompt or catalog registration changed. Browser
-  and frontend checks were not repeated for this calculation-only slice.
-- No official SCRUM-155 precision/recall result, remote CI run or deployed feature
-  is claimed by these tests.
+- 39 calculation tests: 36 controlled catalog-result cases and three real PostgreSQL
+  catalog integrations. These cover omitted zero-sales hours, quiet history,
+  unavailable whole days, currency coverage, relative-band boundaries and wider
+  learned variation, plus exact discounts and 01:30 business-date assignment.
+- Full backend suite on fresh isolated PostgreSQL 18: 853 passed, 0 skipped.
+  Ruff formatting and lint passed.
+- Root process checks: 31 passed. Frontend API type check, formatting, lint,
+  152 tests and production build passed. Local Python 3.14.4 and Node 25.9.0;
+  hosted CI separately validates the project's Python 3.13 and Node 24 versions.
+- No frontend source, API schema, model prompt or catalog registration is changed
+  by this calculation correction. No local browser/container rerun.
+- No official SCRUM-155 precision/recall result or deployed feature is claimed by
+  these tests. Hosted CI is separate evidence, reported in the PR.

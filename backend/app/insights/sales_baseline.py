@@ -2,7 +2,8 @@
 
 Inputs are the existing catalog's single-day sales_breakdown results (by=hour).
 Compare each hour with the same hour on the previous eight matching weekdays,
-for one tenant, timezone, channel selection and currency. Missing rows are not zero.
+for one tenant, timezone, channel selection and currency. On recorded POS days,
+omitted hours are zero; absent/unavailable days or currencies remain unknown.
 No database/model call, scheduling, cause attribution or app integration lives here.
 """
 
@@ -16,7 +17,9 @@ from app.schemas.insights import MetricResult
 
 BASELINE_WEEKS = 8
 FENCE = Decimal("1.5")
+MIN_RELATIVE_BAND = Decimal("0.25")
 CENT = Decimal("0.01")
+ZERO = Decimal("0.00")
 
 
 @dataclass(frozen=True)
@@ -37,7 +40,7 @@ class SalesCandidate:
 @dataclass(frozen=True)
 class MissingSales:
     hour: int
-    dates: tuple[date, ...]  # target and/or comparison dates without a reported value
+    dates: tuple[date, ...]  # comparison dates without recorded sales in this currency
 
 
 @dataclass(frozen=True)
@@ -67,9 +70,9 @@ def _day(result: MetricResult, reference: MetricResult) -> date:
     return meaning.period.start_date
 
 
-def _amounts(result: MetricResult, currency: Currency) -> dict[int, Decimal]:
+def _amounts(result: MetricResult, currency: Currency) -> dict[int, Decimal] | None:
     if result.status == "unavailable":
-        return {}
+        return None
     found = {}
     for row in result.rows:
         try:
@@ -92,7 +95,7 @@ def _amounts(result: MetricResult, currency: Currency) -> dict[int, Decimal]:
             if hour in found:
                 raise ValueError("Duplicate hourly net-sales value for this currency.")
             found[hour] = amount
-    return found
+    return found or None  # another currency's recorded day does not establish this one
 
 
 def detect_hourly_sales(
@@ -103,11 +106,13 @@ def detect_hourly_sales(
     currency: Currency,
     limit: int = 3,
 ) -> SalesCheck:
-    """Tukey fences from eight weekly samples; equality with a fence is ordinary.
+    """Eight weekly samples with Tukey fences and a median-relative minimum band.
 
     Q1/Q3 are medians of the sorted lower/upper four samples; bounds are
-    Q1 - 1.5*IQR and Q3 + 1.5*IQR. The expected value is the eight-sample median.
-    These are learned monetary bounds, not a global money/percentage cutoff.
+    Q1 - 1.5*IQR and Q3 + 1.5*IQR, widened to at least +/-25% of the median.
+    Equality with a bound is ordinary. A zero median/spread still flags new activity.
+    On recorded catalog POS days, an omitted hour is zero; missing days/currencies
+    remain unknown. Do not pass incomplete external imports as recorded POS days.
     Return the largest absolute deviations within the requested currency, ties by hour.
     Candidates still require SCRUM-143 causes and evidence before publication.
     """
@@ -127,26 +132,28 @@ def detect_hourly_sales(
             raise ValueError("Duplicate history for a business day.")
         days[day] = _amounts(previous, currency)
     observed = _amounts(current, currency)
-    if not observed:
+    if observed is None:
         return SalesCheck(unavailable_reason="No target-day net-sales values for this currency.")
-    hours = sorted(set(observed).union(*(set(values) for values in days.values())))
+    hours = sorted(
+        set(observed).union(*(set(values) for values in days.values() if values is not None))
+    )
     candidates, missing = [], []
     for hour in hours:
-        gaps = [day for day in dates if hour not in days.get(day, {})]
-        if hour not in observed:
-            gaps.append(target)
+        gaps = [day for day in dates if days.get(day) is None]
         if gaps:
             missing.append(MissingSales(hour, tuple(gaps)))
             continue
-        samples = tuple((day, days[day][hour]) for day in dates)
+        samples = tuple((day, days[day].get(hour, ZERO)) for day in dates)
         values = sorted(amount for _, amount in samples)
         q1, q3 = median(values[:4]), median(values[4:])
         lower, upper = q1 - FENCE * (q3 - q1), q3 + FENCE * (q3 - q1)
-        if observed[hour] < lower or observed[hour] > upper:
+        expected = median(values)
+        minimum_width = abs(expected) * MIN_RELATIVE_BAND
+        lower, upper = min(lower, expected - minimum_width), max(upper, expected + minimum_width)
+        actual = observed.get(hour, ZERO)
+        if actual < lower or actual > upper:
             candidates.append(
-                SalesCandidate(
-                    hour, currency, observed[hour], median(values), lower, upper, samples
-                )
+                SalesCandidate(hour, currency, actual, expected, lower, upper, samples)
             )
     candidates.sort(key=lambda candidate: (-abs(candidate.difference), candidate.hour))
     return SalesCheck(tuple(candidates[:limit]), tuple(missing))
