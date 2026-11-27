@@ -9,6 +9,7 @@ import {
 } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { EvidenceWorkspace } from './EvidenceWorkspace'
+import { ApiFailure } from '../api/restaurant'
 
 const api = vi.hoisted(() => ({
   restoreSession: vi.fn(),
@@ -125,15 +126,19 @@ test('staff without reports permission cannot request figures', async () => {
   expect(screen.queryByText('Show figures')).not.toBeInTheDocument()
 })
 
-test('source errors clear previously shown figures', async () => {
+test('access refusal clears prior figures and restores focus to sign-in', async () => {
   await showFigures()
   await screen.findByText(/USD\s*22.25/)
-  api.staffRequest.mockRejectedValue(new Error('Permission revoked'))
+  api.staffRequest.mockRejectedValue(
+    new ApiFailure(403, 'permission_denied', 'Permission revoked'),
+  )
   fireEvent.click(screen.getByText('View evidence'))
-  expect(await screen.findByText(/Permission revoked/)).toBeInTheDocument()
+  expect(
+    await screen.findByText('Report access is required.'),
+  ).toBeInTheDocument()
   expect(screen.queryByText(/USD\s*22.25/)).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Back to report' }))
-  expect(screen.getByRole('button', { name: 'Show figures' })).toHaveFocus()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Staff sign-in' })).toHaveFocus()
 })
 
 test('Arabic labels and RTL apply to the rendered evidence page', async () => {
@@ -145,7 +150,7 @@ test('Arabic labels and RTL apply to the rendered evidence page', async () => {
   expect(container.firstElementChild).toHaveAttribute('dir', 'rtl')
 })
 
-test('elapsed sold-out time alone does not report changed records; paging keeps focus', async () => {
+test('changed monetary figures warn with unchanged record IDs; paging keeps focus', async () => {
   await showFigures()
   await screen.findByText(/USD\s*22.25/)
   const page = {
@@ -164,7 +169,9 @@ test('elapsed sold-out time alone does not report changed records; paging keeps 
   api.staffRequest.mockResolvedValue(page)
   fireEvent.click(screen.getByText('View evidence'))
   const next = await screen.findByText('Next records')
-  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(screen.getByRole('alert')).toHaveTextContent(
+    i18n.t('evidence.changed'),
+  )
   let finish: (value: unknown) => void = () => {}
   api.staffRequest.mockImplementation(
     () =>
@@ -287,3 +294,134 @@ test('an account change closes the drawer and rejects a late source response', a
   expect(screen.queryByText(/previous-account-record/)).not.toBeInTheDocument()
   expect(screen.queryByText(/USD\s*22.25/)).not.toBeInTheDocument()
 })
+
+test.each([false, true])(
+  'sold-out figure changes use the server period-complete flag: %s',
+  async (complete) => {
+    const original = {
+      ...result,
+      rows: [
+        {
+          key: 'dish',
+          label: 'Hummus',
+          measures: [{ name: 'hours_sold_out', value: '1.00', unit: 'hours' }],
+        },
+      ],
+      evidence: {
+        ...result.evidence,
+        recompute: { ...result.evidence.recompute, metric: 'sold_out_time' },
+      },
+    }
+    api.staffRequest.mockImplementation((path: string) =>
+      Promise.resolve(
+        path.endsWith('/staff/access')
+          ? { permissions: ['reports.read'] }
+          : original,
+      ),
+    )
+    await showFigures('sold_out_time')
+    await screen.findByText('1.00 hours')
+    api.staffRequest.mockResolvedValue({
+      rows: [
+        {
+          ...original.rows[0],
+          measures: [{ name: 'hours_sold_out', value: '1.01', unit: 'hours' }],
+        },
+      ],
+      period_complete: complete,
+      record_count: 1,
+      offset: 0,
+      next_offset: null,
+      record_kind: 'unavailability_period',
+      records: [{ id: 'synthetic-order', values: {} }],
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'View evidence' }))
+    await screen.findByText('Sold-out period · synthetic-order')
+    expect(screen.queryAllByRole('alert')).toHaveLength(complete ? 1 : 0)
+  },
+)
+
+test('a transient later-page failure preserves the report and retries the pinned offset with usable focus', async () => {
+  api.staffRequest.mockImplementation((path: string) =>
+    Promise.resolve(
+      path.endsWith('/staff/access')
+        ? { permissions: ['reports.read'] }
+        : {
+            ...result,
+            evidence: {
+              ...result.evidence,
+              record_count: 51,
+              ids_truncated: true,
+            },
+          },
+    ),
+  )
+  await showFigures()
+  await screen.findByText(/USD\s*22.25/)
+  const first = {
+    rows,
+    record_count: 51,
+    offset: 0,
+    next_offset: 50,
+    record_kind: 'order',
+    records: [{ id: 'first-record', values: {} }],
+  }
+  api.staffRequest
+    .mockResolvedValueOnce(first)
+    .mockRejectedValueOnce(
+      new ApiFailure(503, 'database_unavailable', 'raw English server error'),
+    )
+    .mockResolvedValueOnce({
+      ...first,
+      offset: 50,
+      next_offset: null,
+      records: [{ id: 'last-record', values: {} }],
+    })
+  fireEvent.click(screen.getByRole('button', { name: 'View evidence' }))
+  await screen.findByText('Order · first-record')
+  fireEvent.click(screen.getByRole('button', { name: 'Next records' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    i18n.t('evidence.failure'),
+  )
+  expect(screen.queryByText(/raw English/)).not.toBeInTheDocument()
+  expect(screen.queryByText('51 total')).not.toBeInTheDocument()
+  expect(screen.getByText(/USD\s*22.25/)).toBeInTheDocument()
+  const retry = screen.getByRole('button', { name: 'Try again' })
+  expect(retry).toHaveFocus()
+  fireEvent.click(retry)
+  await screen.findByText('Order · last-record')
+  expect(api.staffRequest).toHaveBeenLastCalledWith(
+    '/restaurants/test/insights/evidence?offset=50&limit=50',
+    'POST',
+    result.evidence.recompute,
+    expect.any(AbortSignal),
+  )
+  expect(screen.getByRole('button', { name: 'Next records' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Previous records' })).toHaveFocus()
+  fireEvent.click(screen.getByRole('button', { name: 'Back to report' }))
+  expect(screen.getByRole('button', { name: 'View evidence' })).toHaveFocus()
+})
+
+test.each(['ar', 'fr'])(
+  'temporary evidence failures are translated into %s',
+  async (language) => {
+    await showFigures()
+    await screen.findByText(/USD\s*22.25/)
+    await act(async () => {
+      await i18n.changeLanguage(language)
+    })
+    api.staffRequest.mockRejectedValue(
+      new ApiFailure(503, 'database_unavailable', 'English transport detail'),
+    )
+    fireEvent.click(
+      screen.getByRole('button', { name: i18n.t('evidence.view') }),
+    )
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      i18n.t('evidence.failure'),
+    )
+    expect(
+      screen.getByRole('button', { name: i18n.t('evidence.retry') }),
+    ).toBeVisible()
+    expect(screen.queryByText(/English transport/)).not.toBeInTheDocument()
+  },
+)

@@ -6,6 +6,7 @@ import type { components } from '../api/schema'
 import { restoreSession, staffRequest, tenantPath } from '../api/staff'
 import type { StaffAccess } from '../api/staff'
 import { EvidenceDrawer } from './EvidenceDrawer'
+import { ApiFailure } from '../api/restaurant'
 import './EvidenceWorkspace.css'
 
 type S = components['schemas']
@@ -71,6 +72,13 @@ export function EvidenceWorkspace() {
   const [drawerResult, setDrawerResult] = useState<Result | null>(null)
   const trigger = useRef<HTMLButtonElement | null>(null)
   const showButton = useRef<HTMLButtonElement>(null)
+  const signInLink = useRef<HTMLAnchorElement>(null)
+  const evidenceHeading = useRef<HTMLHeadingElement>(null)
+  const previousButton = useRef<HTMLButtonElement>(null)
+  const nextButton = useRef<HTMLButtonElement>(null)
+  const retryButton = useRef<HTMLButtonElement>(null)
+  const moved = useRef<'previous' | 'next' | null>(null)
+  const [evidenceOffset, setEvidenceOffset] = useState(0)
   const restoreFocus = useRef(false)
   const displayedMetric = result?.evidence.recompute.metric ?? metric
   const request = useRef<AbortController | null>(null)
@@ -79,8 +87,49 @@ export function EvidenceWorkspace() {
     if (drawerResult || busy || !restoreFocus.current) return
     restoreFocus.current = false
     if (trigger.current?.isConnected) trigger.current.focus()
-    else showButton.current?.focus()
+    else if (showButton.current) showButton.current.focus()
+    else signInLink.current?.focus()
   }, [drawerResult, busy])
+
+  useLayoutEffect(() => {
+    if (busy || !drawerResult || !moved.current) return
+    const preferred = error
+      ? retryButton.current
+      : moved.current === 'next'
+        ? nextButton.current
+        : previousButton.current
+    const fallback =
+      moved.current === 'next' ? previousButton.current : nextButton.current
+    if (preferred && !preferred.disabled) preferred.focus()
+    else if (fallback && !fallback.disabled) fallback.focus()
+    else evidenceHeading.current?.focus()
+    moved.current = null
+  }, [busy, drawerResult, error, page])
+
+  const paging =
+    (page?.record_count ?? 0) > 50 ||
+    evidenceOffset > 0 ||
+    page?.next_offset != null
+  const originalRows = dish
+    ? drawerResult?.rows.filter((row) => row.key === dish)
+    : drawerResult?.rows
+  const figuresChanged =
+    page &&
+    drawerResult &&
+    (drawerResult.evidence.recompute.metric !== 'sold_out_time' ||
+      page.period_complete) &&
+    JSON.stringify(page.rows) !== JSON.stringify(originalRows)
+
+  const recordsChanged =
+    page &&
+    drawerResult &&
+    !dish &&
+    (page.record_count !== drawerResult.evidence.record_count ||
+      (!drawerResult.evidence.ids_truncated &&
+        page.offset === 0 &&
+        page.next_offset === null &&
+        JSON.stringify(page.records.map((record) => record.id)) !==
+          JSON.stringify(drawerResult.evidence.record_ids)))
 
   useEffect(() => {
     const controller = new AbortController()
@@ -134,6 +183,7 @@ export function EvidenceWorkspace() {
     request.current = controller
     setBusy(true)
     setError('')
+    if (offset !== undefined) setEvidenceOffset(offset)
     if (offset === undefined) {
       setDrawerResult(null)
       setPage(null)
@@ -166,11 +216,22 @@ export function EvidenceWorkspace() {
       }
     } catch (failure) {
       if (!controller.signal.aborted) {
-        setResult(null)
-        setPage(null)
+        const refused =
+          failure instanceof ApiFailure && [401, 403].includes(failure.status)
         setError(
-          failure instanceof Error ? failure.message : t('evidence.failure'),
+          failure instanceof ApiFailure && failure.status === 401
+            ? 'evidence.signinRequired'
+            : refused
+              ? 'evidence.permission'
+              : 'evidence.failure',
         )
+        if (offset === undefined || refused) setResult(null)
+        if (refused) {
+          setPage(null)
+          setDrawerResult(null)
+          setAllowed(false)
+          restoreFocus.current = true
+        }
       }
     } finally {
       if (!controller.signal.aborted) setBusy(false)
@@ -190,6 +251,7 @@ export function EvidenceWorkspace() {
   }
 
   function closeEvidence() {
+    setError('')
     request.current?.abort()
     setBusy(false)
     restoreFocus.current = true
@@ -206,11 +268,10 @@ export function EvidenceWorkspace() {
       {checking && <p role="status">{t('evidence.checking')}</p>}
       {error && !drawerResult && (
         <p role="alert">
-          {error === 'evidence.permission' ||
-          error === 'evidence.signinRequired'
-            ? t(error)
-            : error}{' '}
-          <a href="#/staff">{t('evidence.signin')}</a>
+          {t(error as 'evidence.failure')}{' '}
+          <a ref={signInLink} href="#/staff">
+            {t('evidence.signin')}
+          </a>
         </p>
       )}
       {allowed && (
@@ -369,6 +430,7 @@ export function EvidenceWorkspace() {
               closeLabel={t('evidence.close')}
               onClose={closeEvidence}
               busy={busy}
+              headingRef={evidenceHeading}
             >
               <p>
                 {drawerResult.interpretation.restaurant_name} ·{' '}
@@ -380,19 +442,26 @@ export function EvidenceWorkspace() {
               </p>
               <p>{t('evidence.current')}</p>
               {busy && <p role="status">{t('app.loading')}</p>}
-              {error && <p role="alert">{error}</p>}
-              {page && (
+              {error && (
+                <p role="alert">
+                  {t(error as 'evidence.failure')}{' '}
+                  <button
+                    ref={retryButton}
+                    onClick={() => {
+                      moved.current = 'next'
+                      void load(evidenceOffset)
+                    }}
+                  >
+                    {t('evidence.retry')}
+                  </button>
+                </p>
+              )}
+              {page && !busy && !error && (
                 <>
                   <p>{t('evidence.total', { count: page.record_count })}</p>
-                  {!dish &&
-                    (page.record_count !== drawerResult.evidence.record_count ||
-                      (!drawerResult.evidence.ids_truncated &&
-                        page.offset === 0 &&
-                        page.next_offset === null &&
-                        JSON.stringify(page.records.map((r) => r.id)) !==
-                          JSON.stringify(
-                            drawerResult.evidence.record_ids,
-                          ))) && <p role="alert">{t('evidence.changed')}</p>}
+                  {(figuresChanged || recordsChanged) && (
+                    <p role="alert">{t('evidence.changed')}</p>
+                  )}
                   {page.unavailable_reason && (
                     <p role="status">
                       {metricText(page.unavailable_reason, t)}
@@ -415,22 +484,32 @@ export function EvidenceWorkspace() {
                       </li>
                     ))}
                   </ul>
-                  {page.offset > 0 && (
-                    <button
-                      disabled={busy}
-                      onClick={() => void load(Math.max(0, page.offset - 50))}
-                    >
-                      {t('evidence.previous')}
-                    </button>
-                  )}
-                  {page.next_offset !== null && (
-                    <button
-                      disabled={busy}
-                      onClick={() => void load(page.next_offset!)}
-                    >
-                      {t('evidence.next')}
-                    </button>
-                  )}
+                </>
+              )}
+              {paging && (
+                <>
+                  <button
+                    ref={previousButton}
+                    disabled={busy || evidenceOffset === 0}
+                    onClick={() => {
+                      moved.current = 'previous'
+                      void load(Math.max(0, evidenceOffset - 50))
+                    }}
+                  >
+                    {t('evidence.previous')}
+                  </button>
+                  <button
+                    ref={nextButton}
+                    disabled={busy || !!error || page?.next_offset == null}
+                    onClick={() => {
+                      if (page?.next_offset != null) {
+                        moved.current = 'next'
+                        void load(page.next_offset)
+                      }
+                    }}
+                  >
+                    {t('evidence.next')}
+                  </button>
                 </>
               )}
             </EvidenceDrawer>

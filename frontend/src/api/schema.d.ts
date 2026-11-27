@@ -1042,6 +1042,12 @@ export interface components {
         EvidencePage: {
             /** Timezone */
             timezone: string;
+            /**
+             * Period Complete
+             * @description The business-day window has ended at the server's recomputation time.
+             * @default false
+             */
+            period_complete: boolean;
             /** Metric */
             metric: string;
             /**

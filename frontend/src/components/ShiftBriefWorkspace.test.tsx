@@ -412,6 +412,10 @@ test('a failed later page can be retried at the same pinned query', async () => 
   await screen.findByText(/first-source/)
   fireEvent.click(screen.getByRole('button', { name: 'Next records' }))
   await screen.findByRole('alert')
+  expect(screen.queryByText('51 total')).not.toBeInTheDocument()
+  expect(
+    screen.queryByText(i18n.t('brief.evidenceChanged')),
+  ).not.toBeInTheDocument()
   const retry = screen.getByRole('button', { name: 'Try again' })
   retry.focus()
   fireEvent.click(retry)

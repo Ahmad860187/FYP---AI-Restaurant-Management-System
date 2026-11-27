@@ -169,7 +169,9 @@ export function BriefEvidence({
         })}
       </p>
       <p>{t('evidence.current')}</p>
-      {changed && <p role="alert">{t('brief.evidenceChanged')}</p>}
+      {!busy && !error && changed && (
+        <p role="alert">{t('brief.evidenceChanged')}</p>
+      )}
       {busy && <p role="status">{t('app.loading')}</p>}
       {error && (
         <p role="alert">
@@ -186,11 +188,13 @@ export function BriefEvidence({
           </button>
         </p>
       )}
-      {count !== undefined && <p>{t('evidence.total', { count })}</p>}
+      {count !== undefined && !busy && !error && (
+        <p>{t('evidence.total', { count })}</p>
+      )}
       {count === 0 && !busy && !error && (
         <p role="status">{t('evidence.empty')}</p>
       )}
-      {page?.unavailable_reason && (
+      {page?.unavailable_reason && !busy && !error && (
         <p role="status">{metricText(page.unavailable_reason, t)}</p>
       )}
       {page && !busy && !error && (

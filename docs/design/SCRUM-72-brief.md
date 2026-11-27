@@ -163,3 +163,44 @@ New intercepted synthetic-fixture previews:
 [report drawer](SCRUM-72-report-drawer-desktop.png),
 [phone drawer](SCRUM-72-report-drawer-phone.png),
 [Arabic drawer](SCRUM-72-report-drawer-ar.png).
+
+
+## Review follow-up
+
+This section supersedes the older source-failure behavior above. A transient
+report evidence error now preserves the displayed report and offers localized
+retry at the requested offset. Prior records/totals are hidden during loading
+and errors; permission refusals still clear protected content. Report figure
+changes are detected with unchanged record IDs/count. The server supplies a
+`period_complete` flag so naturally rolling sold-out time is treated honestly.
+Both paging controls remain mounted and focus returns to a usable control.
+Brief totals, change warnings and unavailable states are hidden while busy/error.
+Generic evidence offsets now reject values beyond 2147483647.
+
+Current checks: **858 backend PostgreSQL tests, zero skipped; 176 frontend tests;
+31 root process checks**. Contract generation/type check, Ruff, Prettier, ESLint,
+production build and whitespace checks passed.
+
+Actual Chrome and the real API, using a new isolated v2 synthetic history, showed
+24 orders and USD 292.00 net for 26 Nov 2026 / Asia/Beirut in both the report and
+brief evidence. Both computed fonts match the shared Trebuchet MS / Segoe UI /
+Arial stack. Arabic evidence opened on the left. Ask reached the real disabled
+endpoint in English and Arabic; no live-model result is claimed.
+
+Separate fixed-clock synthetic browser QA used 51 orders and 51 price events.
+Changing a discount after report load triggered a warning with unchanged IDs and
+counts. An intentionally injected second-page 503 retained the original report,
+hid old records/totals and focused Retry. Keyboard and pointer retry recovered the
+same requested offset; the final page contained one record and focused Previous.
+Arabic/French messages were localized. Brief prices paged 50+1 and the sold-out
+drawer reproduced 3.50 hours from two periods. The failure injection and fixed
+clock belong only to the isolated QA harness, not application code or the user
+preview.
+
+New actual-preview captures: [report](SCRUM-72-review-report.jpg),
+[report drawer](SCRUM-72-review-drawer.jpg),
+[Arabic brief drawer](SCRUM-72-review-ar.jpg).
+The [retry capture](SCRUM-72-review-retry.jpg) uses the isolated fault-injection
+fixture. The attempted new 390px viewport check was blocked by stale browser
+control; earlier phone screenshots remain historical evidence. No new physical
+phone, Compose, Wi-Fi/outage or real-model evaluation is claimed.

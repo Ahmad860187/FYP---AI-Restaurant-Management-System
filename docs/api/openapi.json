@@ -2981,6 +2981,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 2147483647,
               "minimum": 0,
               "default": 0,
               "title": "Offset"
@@ -4251,6 +4252,12 @@
           "timezone": {
             "type": "string",
             "title": "Timezone"
+          },
+          "period_complete": {
+            "type": "boolean",
+            "title": "Period Complete",
+            "description": "The business-day window has ended at the server's recomputation time.",
+            "default": false
           },
           "metric": {
             "type": "string",

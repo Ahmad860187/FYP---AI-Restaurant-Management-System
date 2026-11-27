@@ -177,3 +177,13 @@ def test_empty_reason_matches_catalog_and_long_period_is_refused(friday):
     body["period"]["end_date"] = "2020-02-01"
     response = client.post(URL, json=body)
     assert response.status_code == 422
+
+
+def test_evidence_bounds_offsets_and_marks_closed_periods(friday):
+    client, _, _ = friday
+    for offset in (-1, 2**31, 2**80):
+        assert client.post(URL + f"?offset={offset}", json=BODY).status_code == 422
+    page = client.post(URL + f"?offset={2**31 - 1}", json=BODY)
+    assert page.status_code == 200
+    assert page.json()["records"] == []
+    assert page.json()["period_complete"] is True

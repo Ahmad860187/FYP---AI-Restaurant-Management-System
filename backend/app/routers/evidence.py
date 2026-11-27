@@ -6,7 +6,7 @@ from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Body, Depends, Query, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from app import models as db
@@ -30,6 +30,10 @@ class EvidenceRecord(BaseModel):
 
 class EvidencePage(BaseModel):
     timezone: str
+    period_complete: bool = Field(
+        default=False,
+        description="The business-day window has ended at the server's recomputation time.",
+    )
     metric: str
     status: Literal["ok", "unavailable"]
     unavailable_reason: str | None
@@ -69,7 +73,7 @@ def inspect_evidence(
     access: Annotated[Access, Depends(require("reports.read"))],
     session: DatabaseSession,
     response: Response,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     menu_item_id: Annotated[UUID | None, Query()] = None,
 ) -> EvidencePage:
@@ -204,6 +208,7 @@ def inspect_evidence(
     session.commit()
     return EvidencePage(
         timezone=scope.timezone,
+        period_complete=scope.ends_at <= scope.now,
         metric=query.metric,
         status="ok" if outcome.rows else "unavailable",
         unavailable_reason=None if outcome.rows else metric.unavailable(query),
