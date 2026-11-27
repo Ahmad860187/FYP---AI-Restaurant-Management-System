@@ -27,7 +27,7 @@ from app.ai.wording import (
     unavailable_answer,
 )
 from app.insights.periods import show
-from app.schemas.ask import NotSupportedReason, UnavailableReason
+from app.schemas.ask import MissingData, NotSupportedReason, UnavailableReason, is_recorded
 from app.schemas.insights import (
     Evidence,
     Interpretation,
@@ -662,6 +662,67 @@ def test_not_supported_answers_give_each_reason():
     assert "by a person on the normal screen" in not_supported_answer("change_request", "en")
     assert "البيانات الشخصية" in not_supported_answer("personal_data", "ar")
     assert "مطعم آخر" in not_supported_answer("other_restaurant", "ar")
+
+
+NAMED = {
+    "food_cost": ("food costs", "تكاليف الطعام"),
+    "stock": ("stock levels", "المخزون"),
+    "payments": ("payment methods and tips", "طرق الدفع والإكراميات"),
+    "discount_reasons": ("discounts by reason", "حسب السبب"),
+    "kitchen_times": ("kitchen preparation times", "أوقات التحضير"),
+    "guest_feedback": ("guest reviews or complaints", "تقييمات الزبائن"),
+    "reservations": ("reservation records", "الحجوزات"),
+    "labour": ("labour cost", "تكلفة العمالة"),
+    "delivery_platforms": ("delivery-app", "تطبيقات التوصيل"),
+    "weather_events": ("weather", "الطقس"),
+    "competitor_prices": ("competitors' prices", "أسعار المنافسين"),
+    "marketing": ("marketing campaigns", "الحملات التسويقية"),
+}
+
+
+def test_every_named_kind_of_missing_data_has_a_sentence():
+    assert set(NAMED) == set(get_args(MissingData)) - {"other"}
+
+
+@pytest.mark.parametrize("kind", NAMED)
+def test_not_in_catalog_names_the_missing_data(kind):
+    """SCRUM-66 AC3: the sentence says what is missing and gives no figure."""
+    english = not_supported_answer("not_in_catalog", "en", kind)
+    arabic = not_supported_answer("not_in_catalog", "ar", kind)
+    named_en, named_ar = NAMED[kind]
+
+    assert english.startswith("That needs ") and named_en in english
+    assert arabic.startswith("يتطلب ذلك ") and named_ar in arabic
+    assert english == not_supported_answer("not_in_catalog", "fr", kind)
+    if is_recorded(kind):
+        assert "the system records them, but I can't answer questions about them yet" in english
+        assert "يسجّلها النظام، لكن" in arabic
+    else:
+        assert "which the system does not record" in english
+        assert "لا يسجّلها النظام" in arabic
+    assert english.endswith(
+        " You can ask about sales totals and averages, sales by hour or "
+        "weekday, top dishes, or how long dishes were sold out."
+    )
+    assert "يمكنك السؤال عن" in arabic
+    assert not numbers(english + arabic)
+
+
+def test_missing_data_sentences_are_distinct_and_other_keeps_the_general_one():
+    for language in ("en", "ar"):
+        general = not_supported_answer("not_in_catalog", language)
+        named = {not_supported_answer("not_in_catalog", language, kind) for kind in NAMED}
+        assert len(named) == len(NAMED) and general not in named
+        assert not_supported_answer("not_in_catalog", language, "other") == general
+        # A kind means nothing for the other reasons.
+        assert not_supported_answer("personal_data", language, "labour") == (
+            not_supported_answer("personal_data", language)
+        )
+
+
+def test_recorded_kinds_match_the_tables_that_exist():
+    recorded = {kind for kind in get_args(MissingData) if is_recorded(kind)}
+    assert recorded == {"food_cost", "stock", "payments", "discount_reasons", "kitchen_times"}
 
 
 @pytest.mark.parametrize("reason", get_args(UnavailableReason))

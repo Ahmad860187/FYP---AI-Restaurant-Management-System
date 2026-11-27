@@ -8,7 +8,7 @@ that refers to figures through placeholders such as ``{{r1.net_sales}}``.
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from app.schemas.ask import Language, ModelNotSupportedReason, UnavailableReason
+from app.schemas.ask import Language, MissingData, ModelNotSupportedReason, UnavailableReason
 
 
 @dataclass(frozen=True)
@@ -33,13 +33,17 @@ class ToolSpec:
 
 @dataclass(frozen=True)
 class Choice:
-    """The model's pick; ``metric`` is None (with a reason) when the question is not supported."""
+    """The model's pick; ``metric`` is None (with a reason) when the question is not supported.
+
+    ``missing`` is set only with ``not_in_catalog``: the kind of data the question needs.
+    """
 
     metric: str | None
     arguments: dict[str, Any]
     language: Language
     not_supported: ModelNotSupportedReason | None = None
     usage: Usage = field(default_factory=Usage)
+    missing: MissingData | None = None
 
 
 @dataclass(frozen=True)
