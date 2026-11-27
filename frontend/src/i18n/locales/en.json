@@ -435,7 +435,9 @@
     "problems": "Previous shift problems and actions",
     "delivery": "Scheduled delivery before shift start",
     "noSales": "No orders were placed in this period.",
-    "closeEvidence": "Back to brief"
+    "closeEvidence": "Back to brief",
+    "evidenceChanged": "The records changed since this brief was loaded. Refresh the brief before comparing totals.",
+    "priceEvidenceBasis": "Ingredient costs are per base unit, not dish selling prices, and keep their recorded precision. These pages include all recorded increases for this business day."
   },
   "metricNotes": {
     "n0": "Net sales are order lines minus discounts; tips are not sales. Orders count whether or not the bill is paid. Average order value is net sales per order, rounded half up.",
@@ -521,7 +523,19 @@
       "dine_in": "Dine in",
       "takeaway": "Takeaway",
       "sold_out": "Sold out"
-    }
+    },
+    "retry": "Try again",
+    "units": {
+      "g": "g",
+      "ml": "ml",
+      "piece": "piece",
+      "hours": "hours",
+      "orders": "orders",
+      "items": "items",
+      "days": "days",
+      "periods": "periods"
+    },
+    "empty": "No source records were found for this business day."
   },
   "ask": {
     "label": "Ask about your figures",

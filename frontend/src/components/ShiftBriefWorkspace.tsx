@@ -7,6 +7,7 @@ import { restoreSession, staffRequest, tenantPath } from '../api/staff'
 import './ShiftBriefWorkspace.css'
 import { BriefEvidence } from './BriefEvidence'
 import type { BriefSource } from './BriefEvidence'
+import { ApiFailure } from '../api/restaurant'
 
 type Brief = components['schemas']['ShiftBrief']
 
@@ -22,6 +23,7 @@ export function ShiftBriefWorkspace() {
     <button
       className="brief-evidence-link"
       aria-expanded={source === value}
+      aria-controls={source === value ? 'brief-source-records' : undefined}
       onClick={(event) => {
         trigger.current = event.currentTarget
         setSource(value)
@@ -62,7 +64,11 @@ export function ShiftBriefWorkspace() {
         if (!controller.signal.aborted) {
           setBrief(null)
           setError(
-            failure instanceof Error ? failure.message : t('brief.failure'),
+            failure instanceof ApiFailure && failure.status === 401
+              ? 'evidence.signinRequired'
+              : failure instanceof ApiFailure && failure.status === 403
+                ? 'evidence.permission'
+                : 'brief.failure',
           )
         }
       } finally {
@@ -71,7 +77,7 @@ export function ShiftBriefWorkspace() {
     }
     void load()
     return () => controller.abort()
-  }, [reload, t])
+  }, [reload])
   const rises = brief?.price_rises ?? []
   const hours = (row: Brief['sold_out']['rows'][number]) =>
     Number(row.measures.find((m) => m.name === 'hours_sold_out')?.value ?? 0)
@@ -87,7 +93,9 @@ export function ShiftBriefWorkspace() {
   const price = (rise: Brief['price_rises'][number]) => (
     <bdi dir="ltr">
       {rise.old_unit_cost} → {rise.new_unit_cost} {rise.currency}/
-      {rise.base_unit}
+      {t(`evidence.units.${rise.base_unit}` as 'evidence.units.g', {
+        defaultValue: rise.base_unit,
+      })}
     </bdi>
   )
   return (
@@ -100,7 +108,8 @@ export function ShiftBriefWorkspace() {
       {loading && <p role="status">{t('brief.loading')}</p>}
       {error && (
         <p role="alert">
-          {error} <a href="#/staff">{t('staff.nav')}</a>
+          {t(error as 'brief.failure', { defaultValue: error })}{' '}
+          <a href="#/staff">{t('staff.nav')}</a>
         </p>
       )}
       {brief && (

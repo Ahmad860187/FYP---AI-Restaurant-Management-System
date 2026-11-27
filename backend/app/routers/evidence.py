@@ -5,7 +5,7 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Body, Depends, Query
+from fastapi import APIRouter, Body, Depends, Query, Response
 from pydantic import BaseModel
 from sqlalchemy import func, select
 
@@ -68,6 +68,7 @@ def inspect_evidence(
     query: Annotated[MetricQuery, Body(discriminator="metric")],
     access: Annotated[Access, Depends(require("reports.read"))],
     session: DatabaseSession,
+    response: Response,
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     menu_item_id: Annotated[UUID | None, Query()] = None,
@@ -83,6 +84,7 @@ def inspect_evidence(
     # afterwards, otherwise the first catalog read falls back to READ COMMITTED.
     session.commit()
     session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+    response.headers["Cache-Control"] = "no-store"
     restaurant, period, scope = metrics.resolve_scope(session, tenant, query)
     if (period.end - period.start).days >= 31:
         raise ApiError(422, "evidence_period_too_long", "Evidence covers at most 31 business days.")

@@ -231,7 +231,9 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
       fullPage: true,
     })
     await page.locator('.brief-evidence-link').first().click()
-    await expect(page.locator('.brief-evidence')).toContainText('14.25')
+    await expect(page.locator('.brief-evidence')).toContainText(
+      language === 'fr' ? '14,25' : '14.25',
+    )
     await expect(page.locator('.brief-evidence')).toHaveAttribute(
       'aria-busy',
       'false',

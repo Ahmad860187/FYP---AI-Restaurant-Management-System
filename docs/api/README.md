@@ -214,7 +214,7 @@ body to the evidence endpoint. Ingredient price rises use
 `GET .../insights/brief/price-evidence?business_date=YYYY-MM-DD&offset=0&limit=50`:
 all increases in that restaurant's 04:00-to-04:00 business day, latest first,
 with exact recorded costs, source IDs, timestamps and a total event count.
-The default page size is 50, maximum 100; offsets must be nonnegative.
+The default page size is 50, maximum 100; offsets must be 0–2147483647.
 Each page uses a consistent database snapshot after authorization and records
 an `evidence:brief_prices` audit entry. This is cost-change history, not invoice
 evidence. Figures and records are current reads, not saved historical snapshots;
@@ -268,7 +268,8 @@ are not accepted. Pages include exact source values, fresh aggregate rows,
 assumptions and a next offset. Limits are 1–100; offsets are non-negative.
 Each request uses one repeatable-read database snapshot, while later requests
 reflect later changes. Pin explicit business dates when paging. No source data
-returns `unavailable` with a reason and no figures. Successful access is audited.
+returns `unavailable` with a reason and no figures. Successful access is audited;
+responses explicitly set `Cache-Control: no-store`.
 See [the screen and acceptance scope](../design/SCRUM-72.md).
 
 Evidence requests are capped at 31 inclusive business days. Each page recomputes

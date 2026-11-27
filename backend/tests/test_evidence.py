@@ -52,7 +52,9 @@ def test_record_projection_keeps_exact_money_and_excludes_private_notes():
 def test_sales_records_reproduce_figure_and_page_without_foreign_rows(friday):
     client, _, orders = friday
     result = ask(client, **BODY)
-    first = client.post(URL + "?limit=1", json=BODY).json()
+    response = client.post(URL + "?limit=1", json=BODY)
+    assert response.headers["cache-control"] == "no-store"
+    first = response.json()
     second = client.post(URL + "?limit=1&offset=1", json=BODY).json()
     assert first["rows"] == second["rows"] == result["rows"]
     records = first["records"] + second["records"]

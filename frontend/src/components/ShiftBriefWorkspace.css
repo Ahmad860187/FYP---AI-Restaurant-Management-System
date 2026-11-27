@@ -1,7 +1,7 @@
 .shift-brief {
   max-width: 38rem;
   border: 1px solid var(--border, #d9dfd4);
-  padding: 1rem;
+  padding: 0.75rem 1rem;
   border-radius: 1rem;
   overflow-wrap: anywhere;
 }

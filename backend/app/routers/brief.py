@@ -64,7 +64,7 @@ def price_evidence(
     access: Annotated[Access, Depends(require("reports.read"))],
     session: DatabaseSession,
     response: Response,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    offset: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> BriefPriceEvidence:
     """Page the recorded cost increases for an explicit restaurant business day."""

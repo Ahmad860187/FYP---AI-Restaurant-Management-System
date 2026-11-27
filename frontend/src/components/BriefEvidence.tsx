@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { components } from '../api/schema'
 import { staffRequest, tenantPath } from '../api/staff'
 import { metricText } from '../domain/metricText'
+import { cents, formatCents } from '../domain/menu'
+import { ApiFailure } from '../api/restaurant'
 
 type S = components['schemas']
 export type BriefSource = 'sales' | 'sold_out' | 'prices'
@@ -22,7 +24,12 @@ export function BriefEvidence({
   const [prices, setPrices] = useState<S['BriefPriceEvidence'] | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(true)
+  const [retry, setRetry] = useState(0)
   const heading = useRef<HTMLHeadingElement>(null)
+  const previousButton = useRef<HTMLButtonElement>(null)
+  const nextButton = useRef<HTMLButtonElement>(null)
+  const retryButton = useRef<HTMLButtonElement>(null)
+  const moved = useRef<'previous' | 'next' | null>(null)
   const original = source === 'prices' ? null : brief[source]
   useEffect(() => {
     heading.current?.focus()
@@ -34,8 +41,6 @@ export function BriefEvidence({
       if (controller.signal.aborted) return
       setBusy(true)
       setError('')
-      setPage(null)
-      setPrices(null)
       try {
         if (source === 'prices') {
           const next = await staffRequest<S['BriefPriceEvidence']>(
@@ -56,19 +61,39 @@ export function BriefEvidence({
           if (!controller.signal.aborted) setPage(next)
         }
       } catch (failure) {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted) {
           setError(
-            failure instanceof Error ? failure.message : 'evidence.failure',
+            failure instanceof ApiFailure && failure.status === 401
+              ? 'evidence.signinRequired'
+              : failure instanceof ApiFailure && failure.status === 403
+                ? 'evidence.permission'
+                : 'evidence.failure',
           )
+        }
       } finally {
         if (!controller.signal.aborted) setBusy(false)
       }
     }
     void load()
     return () => controller.abort()
-  }, [brief, source, original, offset])
+  }, [brief, source, original, offset, retry])
+  useLayoutEffect(() => {
+    if (busy || !moved.current) return
+    const preferred = error
+      ? retryButton.current
+      : moved.current === 'next'
+        ? nextButton.current
+        : previousButton.current
+    const fallback =
+      moved.current === 'next' ? previousButton.current : nextButton.current
+    if (preferred && !preferred.disabled) preferred.focus()
+    else if (fallback && !fallback.disabled) fallback.focus()
+    else heading.current?.focus()
+    moved.current = null
+  }, [busy, page, prices, error])
   const count = page?.record_count ?? prices?.record_count
   const next = page?.next_offset ?? prices?.next_offset
+  const paged = (count ?? 0) > 50 || offset > 0 || next != null
   const changed =
     page && original
       ? JSON.stringify(page.rows) !== JSON.stringify(original.rows) ||
@@ -82,7 +107,17 @@ export function BriefEvidence({
     t(`evidence.fields.${key}` as 'evidence.fields.net_sales', {
       defaultValue: key,
     })
-  const valueText = (key: string, value: unknown) => {
+  const money = (value: string, currency: string) =>
+    formatCents(cents(value), currency, i18n.language)
+  const unit = (value: string) =>
+    t(`evidence.units.${value}` as 'evidence.units.hours', {
+      defaultValue: value,
+    })
+  const valueText = (
+    key: string,
+    value: unknown,
+    values: Record<string, unknown> = {},
+  ) => {
     if (value === null) return t('evidence.open')
     if (
       typeof value === 'string' &&
@@ -99,11 +134,22 @@ export function BriefEvidence({
         timeZone: brief.timezone,
       })
     }
+    if (
+      ['net_sales', 'gross_sales', 'discounts', 'unit_price'].includes(key) &&
+      typeof value === 'string' &&
+      typeof values.currency === 'string'
+    )
+      return money(value, values.currency)
+    if (['channel', 'reason'].includes(key) && typeof value === 'string')
+      return t(`evidence.filters.${value}` as 'evidence.filters.dine_in', {
+        defaultValue: value,
+      })
     return String(value)
   }
   return (
     <section
       className="brief-evidence"
+      id="brief-source-records"
       aria-label={t('evidence.records')}
       aria-busy={busy}
     >
@@ -111,19 +157,38 @@ export function BriefEvidence({
         {t('evidence.records')}
       </h2>
       <p>
-        {brief.restaurant_name} · {brief.business_date} · {brief.timezone}
+        {brief.restaurant_name} ·{' '}
+        {t('brief.covers', {
+          date: brief.business_date,
+          timezone: brief.timezone,
+        })}
       </p>
       <p>{t('evidence.current')}</p>
-      {changed && <p role="alert">{t('evidence.changed')}</p>}
+      {changed && <p role="alert">{t('brief.evidenceChanged')}</p>}
       {busy && <p role="status">{t('app.loading')}</p>}
       {error && (
-        <p role="alert">{error === 'evidence.failure' ? t(error) : error}</p>
+        <p role="alert">
+          {t(error as 'evidence.failure')}{' '}
+          <button
+            ref={retryButton}
+            onClick={() => {
+              moved.current = 'next'
+              setBusy(true)
+              setRetry((value) => value + 1)
+            }}
+          >
+            {t('evidence.retry')}
+          </button>
+        </p>
       )}
       {count !== undefined && <p>{t('evidence.total', { count })}</p>}
+      {count === 0 && !busy && !error && (
+        <p role="status">{t('evidence.empty')}</p>
+      )}
       {page?.unavailable_reason && (
         <p role="status">{metricText(page.unavailable_reason, t)}</p>
       )}
-      {page && (
+      {page && !busy && !error && (
         <dl>
           {page.rows.flatMap((row, index) =>
             row.measures.map((measure) => (
@@ -133,7 +198,9 @@ export function BriefEvidence({
                 </dt>
                 <dd>
                   <bdi>
-                    {measure.value} {measure.unit}
+                    {/^(USD|LBP)$/.test(measure.unit)
+                      ? money(measure.value, measure.unit)
+                      : `${measure.value} ${unit(measure.unit ?? '')}`}
                   </bdi>
                 </dd>
               </div>
@@ -146,16 +213,20 @@ export function BriefEvidence({
           {original.interpretation.notes.map((note, i) => (
             <li key={i}>{metricText(note, t)}</li>
           ))}
+          {Object.entries(original.interpretation.filters ?? {}).map(
+            ([key, value]) => (
+              <li key={key}>
+                {label(key)}:{' '}
+                {t(`evidence.filters.${value}` as 'evidence.filters.all', {
+                  defaultValue: value,
+                })}
+              </li>
+            ),
+          )}
         </ul>
       )}
-      {source === 'prices' && (
-        <ul>
-          {brief.notes.map((note, i) => (
-            <li key={i}>{metricText(note, t)}</li>
-          ))}
-        </ul>
-      )}
-      {page && (
+      {source === 'prices' && <p>{t('brief.priceEvidenceBasis')}</p>}
+      {page && !busy && !error && (
         <ul>
           {page.records.map((record) => (
             <li key={record.id}>
@@ -167,7 +238,7 @@ export function BriefEvidence({
                   <div key={key}>
                     <dt>{label(key)}</dt>
                     <dd>
-                      <bdi>{valueText(key, value)}</bdi>
+                      <bdi>{valueText(key, value, record.values)}</bdi>
                     </dd>
                   </div>
                 ))}
@@ -176,14 +247,14 @@ export function BriefEvidence({
           ))}
         </ul>
       )}
-      {prices && (
+      {prices && !busy && !error && (
         <ul>
           {prices.records.map((rise) => (
             <li key={rise.source_id}>
               <strong>{rise.name}</strong> ·{' '}
               <bdi dir="ltr">
                 {rise.old_unit_cost} → {rise.new_unit_cost} {rise.currency}/
-                {rise.base_unit}
+                {unit(rise.base_unit)}
               </bdi>
               <p>
                 {t('brief.history', { id: rise.source_id })} ·{' '}
@@ -193,18 +264,33 @@ export function BriefEvidence({
           ))}
         </ul>
       )}
-      {offset > 0 && (
-        <button
-          disabled={busy}
-          onClick={() => setOffset(Math.max(0, offset - 50))}
-        >
-          {t('evidence.previous')}
-        </button>
-      )}
-      {next != null && (
-        <button disabled={busy} onClick={() => setOffset(next)}>
-          {t('evidence.next')}
-        </button>
+      {paged && (
+        <>
+          <button
+            ref={previousButton}
+            disabled={busy || offset === 0}
+            onClick={() => {
+              moved.current = 'previous'
+              setBusy(true)
+              setOffset(Math.max(0, offset - 50))
+            }}
+          >
+            {t('evidence.previous')}
+          </button>
+          <button
+            ref={nextButton}
+            disabled={busy || next == null || !!error}
+            onClick={() => {
+              if (next != null) {
+                moved.current = 'next'
+                setBusy(true)
+                setOffset(next)
+              }
+            }}
+          >
+            {t('evidence.next')}
+          </button>
+        </>
       )}
       <button onClick={close}>{t('brief.closeEvidence')}</button>
     </section>
