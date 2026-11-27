@@ -33,12 +33,13 @@ not qualify for that initialization path.
 
 Keep the JSON output as the dataset receipt. It contains the seed, generator
 version, date range, restaurant ID, record counts, a SHA-256 of the generated
-facts, and the planted-event ground truth. The receipt is also stored atomically
+facts, the planted-event ground truth, and the two known setup price rises with
+their exact timestamps and an `in_period` flag. The receipt is also stored atomically
 in `staff_access_events` as `demo.history`.
 
-The [verified seed-42 example](../design/SCRUM-155-example.json) contains 2,491
-orders, 4,982 order lines, 19,928 kitchen status events and 2,491 settled payments
-for the example date range. Its 388 discounts include the planted give-away week.
+The [verified seed-42 example](../design/SCRUM-155-example.json) contains 2,477
+orders, 4,954 order lines, 19,816 kitchen status events and 2,477 settled payments
+for the example date range. Its 392 discounts include the planted give-away week.
 
 ## Rerun or reset
 
@@ -51,8 +52,20 @@ empty `_demo` database; there is no destructive reset option.
 Reproduction means the same **seed + end date + generator version**, using the
 same PostgreSQL timezone rules. UUIDs, facts and receipt hash are reproducible
 on fresh databases. PostgreSQL identity sequence values on status/cost events,
-password hashes and the pre-existing SCRUM-153 setup's clock timestamps are not
-part of that hash. Identity values identify records, not business facts.
+password hashes and live catalog/recipe state are not part of the archive
+hash. Identity values identify records, not business facts. Fresh history setup
+pins the two baseline cost changes before the archive window. An existing setup
+keeps its real timestamps: recognized baseline rises are listed in
+`setup_price_rises`, and any within the archive enter the hash. A pre-existing
+baseline therefore may have a different receipt/hash from a fresh database.
+
+Version 2 changes the timing samples and archive hash. A version-1 manifest is
+refused without modifying it; use a new dedicated database for version 2. Live
+availability, current ingredient costs and closing the original bowl price for a
+new price do not invalidate unchanged historical observations. Editing an archived
+payment still causes a safe refusal. The hash does not certify today's recipe or
+current catalog after a rehearsal edit; use a fresh controlled dataset before
+evaluating current cost/margin results against the planted ground truth.
 
 For held-out data, repeat on a different fresh database with `--seed 73` and the
 same end date. Dates/types of planted events remain fixed; orders, quantities,
@@ -85,13 +98,35 @@ Dates below are relative to the receipt's inclusive end date, in Asia/Beirut:
 | Event | Stored records and expected fact |
 |---|---|
 | Ingredient rise | At end − 13 days, synthetic chicken rises from 0.020000 to 0.028000 USD/g (+40%). A bowl uses 250 g chicken plus 0.20 USD rice. At a fixed 20 USD selling price, cost rises from 5.20 to 7.20 USD and gross margin falls from 74% to 64%, crossing the **assumed** 70% evaluation target. |
-| Slow station | From end − 13 days, Grill preparation takes 35–45 minutes on Friday/Saturday/Sunday at 19:00–22:59; other samples take 7–12 minutes. Queue wait and served delay are separate timestamps. |
+| Slow station | From end − 13 days, Grill preparation takes 35–45 minutes on Saturday/Sunday at 20:00–21:59, matching the busier generated evening hours; normal Grill samples take 8–14 minutes. Queue wait and served delay vary independently for each line. |
 | Peak sell-out | On the last Saturday in the window, the synthetic bowl is sold out 20:00–22:00. No bowl is ordered during that interval; availability is restored afterwards. |
 | Give-away week | On the final seven days, every order has a 60% `Manager goodwill` discount, versus a 10% `Regular guest` discount on approximately one normal order in twelve. Payments settle the discounted balance exactly. |
 
 The 70% target is labelled in the receipt; it is not an invented persistent
 restaurant setting. Cost-change records are not invoices or supplier records.
 Those integrations remain the relevant producers' work.
+
+Fresh-history setup dates Demo chicken +20% and Demo flatbread +2% at noon on
+the day before the archive starts. The receipt explicitly lists both with
+`in_period: false`. Existing recognized setup events are preserved and listed as
+known non-planted rises, including any inside the requested window. Other
+pre-existing in-window cost changes are refused. Setup, history and receipt use
+one transaction: an overlapping earlier-day plain seed or any later failure
+leaves the previous table contents unchanged.
+
+| Station | Normal preparation minutes | Queue wait minutes |
+|---|---|---|
+| Cold mezze | 4–8 | 1–2 |
+| Grill | 8–14 | 2–5 |
+| Fryer | 5–9 | 1–4 |
+| Bar | 1–4 | 1–2 |
+| Pastry | 2–5 | 1–3 |
+
+Each line has its own seeded sample; ready-to-served delay is 1–3 minutes.
+Discounts follow the application's Decimal `ROUND_HALF_UP` rule. If an older
+seed's exchange rate spans the archive, its period is split around the bounded
+historical rate. Before/after values and existing payment rate snapshots are
+preserved, so a lookup by time has only one applicable rate.
 
 ## Consumer handoff and limits
 
@@ -120,25 +155,26 @@ docker compose run --rm -e DEMO_PASSWORD backend python -m scripts.demo_history 
 databases/tenants/accounts are refused before migrations. Stop rehearsal use
 while loading the fixture. This is an operator command, never application startup.
 
-## Local verification — 27 Nov 2026
+## Review verification
 
-Based on main `f54bc33`, using Python 3.14.4, PostgreSQL 18.6 and Node 24.22.1:
+Includes main `df88e6a`, using Python 3.14.4, PostgreSQL 18 and Node 24.22.0.
 
-- Full backend suite on a fresh isolated PostgreSQL database: **878 passed,
-  zero skipped**, including 25 history cases. These cover all four planted
-  events, exact payments, monotonic station times, weekend/rollover behavior,
-  identical fresh-database fingerprints, a different held-out seed, original-seed
-  compatibility, concurrent loads, rollback and refusals that preserve records.
-- Authenticated reporting/evidence API test: the complete paginated source
-  records reproduce the generated sales figure; guests and a foreign restaurant
-  are refused.
-- Frontend: **152 passed**; API type consistency, formatting, lint and production
-  build passed. Root process checks: **31 passed**. Backend Ruff/format and Git
+- Full backend suite on a new dedicated PostgreSQL database: **886
+  passed, zero skipped**, including 33 history cases. New regressions cover the
+  receipt's baseline rises, fresh/existing setup, unknown cost overlaps, an
+  earlier-day plain seed refused with the entire database snapshot unchanged,
+  initial setup rollback, preserved live catalog edits, rate-period splitting,
+  per-station times, busy-hour slowdown and half-cent discount rounding.
+- Frontend: **161 passed**; API type consistency, formatting, lint and production
+  build passed. Root process checks: **31 passed**. Backend Ruff/format and
   whitespace checks passed.
-- Actual CLI on a new empty `_demo` database: migrations, demo setup and the
-  90-day load succeeded in 25.58 seconds while other checks were running.
-  Running it again returned `created: false` and the example receipt's identical
-  hash, without changing records.
+- Actual CLI on a new `_demo` database: migrations and the 90-day version-2 load
+  succeeded. The second command returned `created: false`, identical counts and
+  SHA-256 `53834dae328a7dc722017ea96bd31f1be024d6dead360436900e23a2d5fdb1de`.
+- Combined local preview with the SCRUM-72 frontend: actual Chrome owner sign-in
+  → reports and brief → evidence showed the same 26 Nov 2026 / Asia/Beirut scope,
+  24 orders and USD 292.00 net. Arabic drawer placement and the shared font were
+  checked. This combined preview is not a claim that PR #63 contains PR #64.
 
-No remote CI, new browser/Compose rehearsal or real-model evaluation is claimed.
+No new Compose/outage run, physical-device or real-model evaluation is claimed.
 Independent review and the approved event-build selection remain separate.

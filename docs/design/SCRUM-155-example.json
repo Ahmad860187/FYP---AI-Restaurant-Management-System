@@ -1,11 +1,11 @@
 {
   "counts": {
     "days": 90,
-    "discounts": 388,
-    "lines": 4982,
-    "orders": 2491,
-    "payments": 2491,
-    "status_events": 19928
+    "discounts": 392,
+    "lines": 4954,
+    "orders": 2477,
+    "payments": 2477,
+    "status_events": 19816
   },
   "end": "2026-11-26",
   "planted_events": {
@@ -40,14 +40,12 @@
     "slow_station": {
       "from": "2026-11-13",
       "hours": [
-        19,
         20,
-        21,
-        22
+        21
       ],
       "normal_preparation_minutes": [
-        7,
-        12
+        8,
+        14
       ],
       "planted_preparation_minutes": [
         35,
@@ -56,7 +54,6 @@
       "station": "Grill",
       "through": "2026-11-26",
       "weekdays": [
-        "Friday",
         "Saturday",
         "Sunday"
       ]
@@ -65,10 +62,30 @@
   "restaurant_id": "c8fc168c-b516-5055-8a32-7ab06d0332f6",
   "scope": "Synthetic archived sales/kitchen/payment facts; current stock is preserved. No real-model quality result.",
   "seed": 42,
-  "sha256": "9f31a8c14c8763bf1e9e95e01ae1cb5211b9f59c304a8925d608fb2cc24931c9",
+  "setup_price_rises": [
+    {
+      "changed_at": "2026-08-28T09:00:00+00:00",
+      "in_period": false,
+      "ingredient": "Demo chicken",
+      "ingredient_id": "2a7eb569-f8a7-5846-8f98-01b28c76e81d",
+      "new_unit_cost_usd": "0.0144",
+      "old_unit_cost_usd": "0.012",
+      "rise_percent": "20"
+    },
+    {
+      "changed_at": "2026-08-28T09:00:00+00:00",
+      "in_period": false,
+      "ingredient": "Demo flatbread",
+      "ingredient_id": "52d9062a-2867-5481-b200-3814fe911c2e",
+      "new_unit_cost_usd": "0.306",
+      "old_unit_cost_usd": "0.3",
+      "rise_percent": "2"
+    }
+  ],
+  "sha256": "53834dae328a7dc722017ea96bd31f1be024d6dead360436900e23a2d5fdb1de",
   "start": "2026-08-29",
   "synthetic": true,
   "timezone": "Asia/Beirut",
-  "version": 1,
+  "version": 2,
   "created": true
 }

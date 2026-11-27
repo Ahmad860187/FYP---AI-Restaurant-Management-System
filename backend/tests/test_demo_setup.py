@@ -157,7 +157,7 @@ def test_unrecognized_tenant_and_short_password_leave_database_unchanged(empty_d
 
 
 def test_failed_setup_rolls_back_all_seed_data(empty_demo, monkeypatch):
-    def fail(_):
+    def fail(_, **_kwargs):
         raise ValueError("synthetic setup failure")
 
     monkeypatch.setattr("scripts.demo_setup._kitchen", fail)

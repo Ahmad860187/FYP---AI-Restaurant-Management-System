@@ -2,6 +2,7 @@
 
 import json
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
@@ -16,13 +17,13 @@ from app.db import get_engine, get_session
 from app.insights import metrics
 from app.insights.sales_baseline import detect_hourly_sales
 from app.main import app
-from app.recipes import recipe_cost
+from app.recipes import change_ingredient_cost, recipe_cost
 from app.schemas.common import Currency
 from app.schemas.insights import Period, SalesBreakdownQuery, SalesSummaryQuery, SoldOutTimeQuery
 from scripts import demo_history
 from scripts.demo_history import generate
-from scripts.demo_setup import setup
-from scripts.history_plan import DAYS, History, checksum, history_id
+from scripts.demo_setup import demo_id, setup
+from scripts.history_plan import DAYS, STATION_TIMES, History, checksum, history_id
 from scripts.quality_test import fingerprint as database_fingerprint
 from scripts.seed import RESTAURANT_ID as R
 from scripts.seed import seed, seed_id
@@ -187,6 +188,8 @@ def test_kitchen_history_is_monotonic_with_a_real_station_slowdown(history):
             {"start": SPEC.start, "end": END},
         ).all()
         slow_count = normal_count = 0
+        waits = set()
+        durations = {}
         for row in rows:
             assert row.status == "served" and row.states == [
                 "queued",
@@ -197,19 +200,28 @@ def test_kitchen_history_is_monotonic_with_a_real_station_slowdown(history):
             assert all(a < b for a, b in zip(row.times, row.times[1:], strict=False))
             assert row.status_changed_at == row.times[-1]
             minutes = (row.times[2] - row.times[1]).total_seconds() / 60
+            waits.add((row.times[1] - row.times[0]).total_seconds() / 60)
             slow = (
                 row.station_id == seed_id("station:grill")
                 and row.business_date >= SPEC.price_day
-                and row.business_date.weekday() >= 4
-                and row.hour in (19, 20, 21, 22)
+                and row.business_date.weekday() >= 5
+                and row.hour in (20, 21)
             )
             if slow:
                 assert 35 <= minutes <= 45
                 slow_count += 1
             else:
-                assert 7 <= minutes <= 12
+                station = next(
+                    key for key in STATION_TIMES if row.station_id == seed_id("station:" + key)
+                )
+                lo, hi = STATION_TIMES[station][0]
+                assert lo <= minutes <= hi
+                durations.setdefault(station, set()).add(minutes)
                 normal_count += 1
         assert slow_count > 0 and normal_count > slow_count
+        assert len(waits) >= 4 and len(durations) == 5
+        assert all(len(values) > 1 for values in durations.values())
+        assert max(durations["bar"]) < min(durations["grill"])
 
 
 def test_price_rise_and_peak_sellout_match_real_records_and_catalog(history):
@@ -448,3 +460,143 @@ def test_catalog_and_baseline_consume_the_history(history):
         # Report is clearly labelled synthetic and is not an official model evaluation.
         manifest = session.get(db.StaffAudit, demo_history.MANIFEST)
         assert json.loads(manifest.detail)["synthetic"] is True
+
+
+def test_fresh_setup_cost_rises_are_outside_archive_and_receipt_accounts_for_all(history):
+    engine, report = history
+    assert {row["rise_percent"] for row in report["setup_price_rises"]} == {"20", "2"}
+    assert all(not row["in_period"] for row in report["setup_price_rises"])
+    with Session(engine) as session:
+        changes = list(
+            session.scalars(
+                select(db.IngredientCostChange).where(
+                    db.IngredientCostChange.changed_at
+                    >= demo_history.local(session, SPEC.start, 4),
+                    db.IngredientCostChange.changed_at
+                    < demo_history.local(session, END + timedelta(days=1), 4),
+                )
+            )
+        )
+        assert len(changes) == 1 and changes[0].ingredient_id == history_id("chicken")
+
+
+def test_existing_setup_rises_inside_archive_are_explicit_ground_truth(empty_history):
+    setup(empty_history, PASSWORD)
+    with Session(empty_history) as session, session.begin():
+        for change in session.scalars(select(db.IngredientCostChange)):
+            change.changed_at = demo_history.local(session, END, 12)
+    report = generate(empty_history, end=END)
+    assert len(report["setup_price_rises"]) == 2
+    assert all(row["in_period"] for row in report["setup_price_rises"])
+    assert not generate(empty_history, end=END)["created"]
+
+
+def test_overlapping_cost_changes_are_refused_without_writes(empty_history):
+    setup(empty_history, PASSWORD)
+    with Session(empty_history) as session, session.begin():
+        changed = change_ingredient_cost(session, R, demo_id("chicken"), Decimal("0.019"))
+        changed.change.changed_at = demo_history.local(session, END, 13)
+    before = snapshot(empty_history)
+    with pytest.raises(ValueError, match="overlaps existing ingredient cost"):
+        generate(empty_history, end=END)
+    assert snapshot(empty_history) == before
+
+
+def test_earlier_plain_seed_overlap_is_refused_before_setup_and_preserves_entire_database(
+    empty_history,
+):
+    with Session(empty_history) as session, session.begin():
+        seed(session)
+        order = session.get(db.Order, seed_id("order:sample-1"))
+        order.business_date = END - timedelta(days=1)
+        order.created_at = demo_history.local(session, order.business_date, 12)
+    before = snapshot(empty_history)
+    with pytest.raises(ValueError, match="overlaps existing records"):
+        generate(empty_history, end=END, password=PASSWORD)
+    assert snapshot(empty_history) == before
+    with Session(empty_history) as session:
+        assert session.scalar(select(func.count()).select_from(db.StaffUser)) == 0
+
+
+def test_failure_rolls_back_initial_setup_too(empty_history, monkeypatch):
+    before = snapshot(empty_history)
+
+    def broken(*_):
+        raise RuntimeError("deliberate initial failure")
+
+    monkeypatch.setattr(demo_history, "_facts", broken)
+    with pytest.raises(RuntimeError, match="deliberate initial"):
+        generate(empty_history, end=END, password=PASSWORD)
+    assert snapshot(empty_history) == before
+
+
+def test_live_catalog_edits_do_not_invalidate_archived_history(history):
+    engine, first = history
+    with Session(engine) as session, session.begin():
+        at = demo_history.local(session, END + timedelta(days=1), 12)
+        bowl = session.get(db.MenuItem, history_id("bowl"))
+        bowl.is_available = False
+        bowl.updated_at = at
+        original = session.get(db.MenuItemPrice, history_id("bowl-price"))
+        original.valid_to = at
+        session.add(
+            db.MenuItemPrice(
+                restaurant_id=R,
+                menu_item_id=bowl.id,
+                amount=Decimal("22"),
+                currency="USD",
+                valid_from=at,
+                created_at=at,
+            )
+        )
+        changed = change_ingredient_cost(session, R, history_id("chicken"), Decimal("0.03"))
+        changed.change.changed_at = at
+    before = snapshot(engine)
+    rerun = generate(engine, end=END)
+    assert not rerun["created"] and rerun["sha256"] == first["sha256"]
+    assert snapshot(engine) == before
+
+
+def test_older_seed_rate_is_split_without_ambiguous_lookups(empty_history):
+    with Session(empty_history) as session, session.begin():
+        seed(session)
+        sample = session.get(db.Order, seed_id("order:sample-1"))
+        sample.business_date = SPEC.start - timedelta(days=10)
+        sample.created_at = demo_history.local(session, sample.business_date, 12)
+        rate = session.get(db.ExchangeRate, seed_id("exchange-rate:initial"))
+        rate.valid_from = demo_history.local(session, sample.business_date, 4)
+        original_rate = rate.lbp_per_usd
+    report = generate(empty_history, end=END, password=PASSWORD)
+    with Session(empty_history) as session:
+        rates = list(session.scalars(select(db.ExchangeRate)))
+        for day in [SPEC.start - timedelta(days=1), SPEC.start, END, END + timedelta(days=1)]:
+            at = demo_history.local(session, day, 12)
+            matches = [
+                r for r in rates if r.valid_from <= at and (r.valid_to is None or r.valid_to > at)
+            ]
+            assert len(matches) == 1
+            assert matches[0].lbp_per_usd == (
+                demo_history.RATE if SPEC.start <= day <= END else original_rate
+            )
+        assert next(r for r in rates if r.valid_to is None).lbp_per_usd == original_rate
+        assert all(
+            p.exchange_rate == demo_history.RATE
+            for p in session.scalars(select(db.Payment).where(db.Payment.currency == "LBP"))
+        )
+    assert generate(empty_history, end=END)["sha256"] == report["sha256"]
+
+
+def test_discount_half_cent_uses_the_app_half_up_rule(empty_history, monkeypatch):
+    fact = next(SPEC.orders())
+    fact.update(lines=[("hummus", 1)], discount_percent=10, currency="USD")
+    monkeypatch.setattr(History, "orders", lambda self: iter([fact]))
+    monkeypatch.setitem(
+        demo_history.MENU, "hummus", replace(demo_history.MENU["hummus"], price="0.05")
+    )
+    generate(empty_history, end=END, password=PASSWORD)
+    with Session(empty_history) as session:
+        discount = session.scalar(select(db.OrderDiscount))
+        payment = session.scalar(select(db.Payment))
+        assert discount.amount == Decimal("0.01")
+        assert payment.applied == Decimal("0.04")
+        assert bills.get_bill(session, R, payment.order_id).balance.amount == 0

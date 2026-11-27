@@ -10,6 +10,7 @@ import getpass
 import json
 import os
 import subprocess
+from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -123,7 +124,7 @@ def _check_existing(session: Session, *, allow_plain_seed: bool = False) -> bool
     return True
 
 
-def _kitchen(session: Session) -> None:
+def _kitchen(session: Session, *, cost_change_at: datetime | None = None) -> None:
     for key, (name, unit, cost, allergens, quantity) in INGREDIENTS.items():
         session.add(
             db.Ingredient(
@@ -189,7 +190,7 @@ def _kitchen(session: Session) -> None:
     _, _, scope = metrics.resolve_scope(
         session, R, SalesSummaryQuery(metric="sales_summary", period=Period(preset="yesterday"))
     )
-    recorded_at = scope.starts_at + (scope.ends_at - scope.starts_at) / 2
+    recorded_at = cost_change_at or scope.starts_at + (scope.ends_at - scope.starts_at) / 2
     for key, multiplier in [("chicken", Decimal("1.20")), ("bread", Decimal("1.02"))]:
         changed = change_ingredient_cost(
             session,
@@ -203,52 +204,64 @@ def _kitchen(session: Session) -> None:
         changed.change.changed_at = recorded_at
 
 
+def setup_in_session(
+    session: Session,
+    password: str,
+    *,
+    allow_plain_seed: bool = False,
+    cost_change_at: datetime | None = None,
+) -> bool:
+    """Join an operator's transaction; setup and archive either commit together or not at all."""
+    if not 12 <= len(password) <= 128:
+        raise ValueError("Provide a demo-only password of 12-128 characters.")
+    # Serialize setup, including the empty-database check and initial stock.
+    session.execute(text("SELECT pg_advisory_xact_lock(153, 1)"))
+    existing = _check_existing(session, allow_plain_seed=allow_plain_seed)
+    if not existing:
+        seed(session)
+        for name, permissions in DEFAULT_ROLES.items():
+            session.add(
+                db.StaffRole(
+                    id=demo_id("role:" + name),
+                    restaurant_id=R,
+                    name=name,
+                    permissions=sorted(permissions),
+                )
+            )
+        session.flush()
+        for name, role in ACCOUNTS.items():
+            user_id = demo_id("user:" + name)
+            session.add(
+                db.StaffUser(id=user_id, login="demo." + name, password_hash=HASHER.hash(password))
+            )
+            session.flush()
+            session.add(
+                db.StaffMember(
+                    id=demo_id("member:" + name),
+                    restaurant_id=R,
+                    user_id=user_id,
+                    is_owner=role is None,
+                    role_id=demo_id("role:" + role) if role else None,
+                )
+            )
+        _kitchen(session, cost_change_at=cost_change_at)
+        session.add(
+            db.StaffAudit(
+                restaurant_id=R,
+                actor_id=demo_id("user:owner"),
+                action="demo.setup",
+                outcome="allowed",
+            )
+        )
+    return existing
+
+
 def setup(engine: Engine, password: str, *, allow_plain_seed: bool = False) -> dict:
     validate_target(engine)
     if not 12 <= len(password) <= 128:
         raise ValueError("Provide a demo-only password of 12–128 characters.")
     with Session(engine) as session, session.begin():
-        # Serialize setup, including the empty-database check and initial stock.
-        session.execute(text("SELECT pg_advisory_xact_lock(153, 1)"))
-        existing = _check_existing(session, allow_plain_seed=allow_plain_seed)
-        if not existing:
-            seed(session)
-            for name, permissions in DEFAULT_ROLES.items():
-                session.add(
-                    db.StaffRole(
-                        id=demo_id("role:" + name),
-                        restaurant_id=R,
-                        name=name,
-                        permissions=sorted(permissions),
-                    )
-                )
-            session.flush()
-            for name, role in ACCOUNTS.items():
-                user_id = demo_id("user:" + name)
-                session.add(
-                    db.StaffUser(
-                        id=user_id, login="demo." + name, password_hash=HASHER.hash(password)
-                    )
-                )
-                session.flush()
-                session.add(
-                    db.StaffMember(
-                        id=demo_id("member:" + name),
-                        restaurant_id=R,
-                        user_id=user_id,
-                        is_owner=role is None,
-                        role_id=demo_id("role:" + role) if role else None,
-                    )
-                )
-            _kitchen(session)
-            session.add(
-                db.StaffAudit(
-                    restaurant_id=R,
-                    actor_id=demo_id("user:owner"),
-                    action="demo.setup",
-                    outcome="allowed",
-                )
-            )
+        existing = setup_in_session(session, password, allow_plain_seed=allow_plain_seed)
     return {
         "synthetic": True,
         "restaurant_id": str(R),

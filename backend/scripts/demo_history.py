@@ -10,11 +10,11 @@ import json
 import os
 from collections import Counter
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 from alembic.config import Config
-from sqlalchemy import Engine, insert, inspect, select, text
+from sqlalchemy import Engine, insert, inspect, or_, select, text
 from sqlalchemy.orm import Session
 
 from alembic import command
@@ -22,7 +22,13 @@ from app import models as db
 from app.bills import convert
 from app.db import get_engine
 from app.recipes import change_ingredient_cost, recipe_cost
-from scripts.demo_setup import _check_existing, demo_id, setup, validate_target
+from scripts.demo_setup import (
+    INGREDIENTS,
+    _check_existing,
+    demo_id,
+    setup_in_session,
+    validate_target,
+)
 from scripts.history_plan import (
     BOWL,
     BOWL_PRICE,
@@ -219,15 +225,15 @@ def _facts(session: Session, spec: History) -> dict:
             slow = (
                 menu.station == "grill"
                 and day >= spec.price_day
-                and day.weekday() >= 4
-                and hour in (19, 20, 21, 22)
+                and day.weekday() >= 5
+                and hour in (20, 21)
             )
-            minutes = fact["slow_minutes"] if slow else fact["preparation_minutes"]
+            queued, minutes, service = spec.timing(key, position, menu.station, slow=slow)
             times = [
                 at,
-                at + timedelta(minutes=1),
-                at + timedelta(minutes=1 + minutes),
-                at + timedelta(minutes=3 + minutes),
+                at + timedelta(minutes=queued),
+                at + timedelta(minutes=queued + minutes),
+                at + timedelta(minutes=queued + minutes + service),
             ]
             served_at = max(served_at, times[-1])
             items.append(
@@ -265,7 +271,7 @@ def _facts(session: Session, spec: History) -> dict:
                 )
             gross += price * quantity
         percent = fact["discount_percent"]
-        off = (gross * Decimal(percent) / 100).quantize(Decimal("0.01"))
+        off = (gross * Decimal(percent) / 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         if off:
             label = "Manager goodwill" if percent == 60 else "Regular guest"
             discounts.append(
@@ -352,22 +358,116 @@ def fingerprint(session: Session, spec: History) -> str:
         (db.Payment, db.Payment.order_id.in_(orders)),
         (db.OrderNumberCounter, db.OrderNumberCounter.business_date.between(spec.start, spec.end)),
         (db.MenuItemUnavailability, db.MenuItemUnavailability.id == history_id("sold-out")),
-        (db.IngredientCostChange, db.IngredientCostChange.ingredient_id == history_id("chicken")),
-        (db.MenuItem, db.MenuItem.id == history_id("bowl")),
+        (
+            db.IngredientCostChange,
+            (db.IngredientCostChange.changed_at >= local(session, spec.start, 4))
+            & (
+                db.IngredientCostChange.changed_at < local(session, spec.end + timedelta(days=1), 4)
+            ),
+        ),
         (db.MenuItemPrice, db.MenuItemPrice.id == history_id("bowl-price")),
-        (db.Ingredient, db.Ingredient.id.in_([history_id("chicken"), history_id("rice")])),
-        (db.Recipe, db.Recipe.id == history_id("recipe")),
-        (db.RecipeComponent, db.RecipeComponent.recipe_id == history_id("recipe")),
         (db.ExchangeRate, db.ExchangeRate.id == history_id("rate")),
     ]
     facts = {}
     for model, criterion in sources:
-        columns = [column for column in model.__table__.columns if column.identity is None]
+        # Live catalog edits and closing an old menu price do not rewrite archived sales.
+        columns = [
+            column
+            for column in model.__table__.columns
+            if column.identity is None
+            and not (model is db.MenuItemPrice and column.name == "valid_to")
+        ]
         rows = session.execute(
             select(*columns).where(model.restaurant_id == R, criterion)
         ).mappings()
         facts[model.__tablename__] = sorted(canonical(dict(row)) for row in rows)
     return checksum(facts)
+
+
+def _setup_rises(session: Session, spec: History) -> list[dict]:
+    """Recognize the two baseline setup events; refuse any other overlapping cost history."""
+    start, end = local(session, spec.start, 4), local(session, spec.end + timedelta(days=1), 4)
+    known = set()
+    report = []
+    for key, multiplier in [("chicken", Decimal("1.20")), ("bread", Decimal("1.02"))]:
+        change = session.scalar(
+            select(db.IngredientCostChange)
+            .where(
+                db.IngredientCostChange.restaurant_id == R,
+                db.IngredientCostChange.ingredient_id == demo_id(key),
+            )
+            .order_by(db.IngredientCostChange.id)
+            .limit(1)
+        )
+        old = Decimal(INGREDIENTS[key][2])
+        if change and (change.old_unit_cost, change.new_unit_cost, change.changed_by) == (
+            old,
+            old * multiplier,
+            OWNER,
+        ):
+            known.add(change.id)
+            report.append(
+                dict(
+                    ingredient_id=demo_id(key),
+                    ingredient=INGREDIENTS[key][0],
+                    old_unit_cost_usd=change.old_unit_cost,
+                    new_unit_cost_usd=change.new_unit_cost,
+                    rise_percent=(multiplier - 1) * 100,
+                    changed_at=change.changed_at,
+                    in_period=start <= change.changed_at < end,
+                )
+            )
+    overlapping = session.scalar(
+        select(db.IngredientCostChange.id)
+        .where(
+            db.IngredientCostChange.restaurant_id == R,
+            db.IngredientCostChange.changed_at >= start,
+            db.IngredientCostChange.changed_at < end,
+            db.IngredientCostChange.id.not_in(known),
+        )
+        .limit(1)
+    )
+    if overlapping is not None:
+        raise ValueError(
+            "Requested history overlaps existing ingredient cost changes; "
+            "use a fresh demo database."
+        )
+    return report
+
+
+def _reserve_rate_window(session: Session, spec: History) -> None:
+    """Keep seed rate lookups unambiguous before, during and after the archive."""
+    start, end = local(session, spec.start, 4), local(session, spec.end + timedelta(days=1), 4)
+    rates = list(
+        session.scalars(
+            select(db.ExchangeRate).where(
+                db.ExchangeRate.restaurant_id == R,
+                db.ExchangeRate.valid_from < end,
+                or_(db.ExchangeRate.valid_to.is_(None), db.ExchangeRate.valid_to > start),
+            )
+        )
+    )
+    for rate in rates:
+        if rate.id != seed_id("exchange-rate:initial") or rate.valid_from >= start:
+            raise ValueError(
+                "Requested history overlaps existing exchange rates; use a fresh demo database."
+            )
+        old_end = rate.valid_to
+        rate.valid_to = start
+        session.flush()  # Close an open rate before inserting its current continuation.
+        if old_end is None or old_end > end:
+            session.add(
+                db.ExchangeRate(
+                    id=history_id("rate:resume"),
+                    restaurant_id=R,
+                    lbp_per_usd=rate.lbp_per_usd,
+                    set_by=rate.set_by,
+                    valid_from=end,
+                    valid_to=old_end,
+                    created_at=end,
+                )
+            )
+    session.flush()
 
 
 def generate(
@@ -388,13 +488,11 @@ def generate(
     )
     if spec.end >= today:
         raise ValueError("History must end before the current restaurant business day.")
-    if not existing:
-        if password is None:
-            raise ValueError("Provide DEMO_PASSWORD for the initial demo-only accounts.")
-        setup(engine, password, allow_plain_seed=True)
+    if not existing and password is None:
+        raise ValueError("Provide DEMO_PASSWORD for the initial demo-only accounts.")
     with Session(engine) as session, session.begin():
         session.execute(text("SELECT pg_advisory_xact_lock(153, 1)"))
-        _check_existing(session)
+        existing = _check_existing(session, allow_plain_seed=True)
         manifest = session.get(db.StaffAudit, MANIFEST)
         if manifest:
             saved = json.loads(manifest.detail)
@@ -418,6 +516,16 @@ def generate(
             raise ValueError(
                 "Requested history overlaps existing records; use a fresh demo database."
             )
+        setup_rises = _setup_rises(session, spec)
+        if not existing:
+            setup_in_session(
+                session,
+                password,
+                allow_plain_seed=True,
+                cost_change_at=local(session, spec.start - timedelta(days=1), 12),
+            )
+            setup_rises = _setup_rises(session, spec)
+        _reserve_rate_window(session, spec)
         _fixture(session, spec)
         counts = _facts(session, spec)
         session.flush()
@@ -430,6 +538,7 @@ def generate(
                     "timezone": db.DEFAULT_TIMEZONE,
                     "counts": counts,
                     "planted_events": spec.events(),
+                    "setup_price_rises": setup_rises,
                     "sha256": fingerprint(session, spec),
                     "scope": (
                         "Synthetic archived sales/kitchen/payment facts; "

@@ -10,7 +10,7 @@ from uuid import UUID
 
 from scripts.seed import MENU, seed_id
 
-VERSION = 1
+VERSION = 2
 DAYS = 90
 HOURS = (12, 13, 14, 19, 20, 21, 22, 1)
 BOWL = "history_bowl"
@@ -18,6 +18,13 @@ BOWL_PRICE = Decimal("20.00")
 OLD_COST = Decimal("0.020000")
 NEW_COST = Decimal("0.028000")
 MARGIN_TARGET = Decimal("70")
+STATION_TIMES = {
+    "cold": ((4, 8), (1, 2)),
+    "grill": ((8, 14), (2, 5)),
+    "fryer": ((5, 9), (1, 4)),
+    "bar": ((1, 4), (1, 2)),
+    "pastry": ((2, 5), (1, 3)),
+}
 RATE = Decimal("89500")  # Synthetic LBP per USD, never a live exchange-rate claim.
 
 
@@ -101,9 +108,9 @@ class History:
                 "from": str(self.price_day),
                 "through": str(self.end),
                 "station": "Grill",
-                "weekdays": ["Friday", "Saturday", "Sunday"],
-                "hours": [19, 20, 21, 22],
-                "normal_preparation_minutes": [7, 12],
+                "weekdays": ["Saturday", "Sunday"],
+                "hours": [20, 21],
+                "normal_preparation_minutes": list(STATION_TIMES["grill"][0]),
                 "planted_preparation_minutes": [35, 45],
             },
             "peak_sell_out": {
@@ -121,6 +128,16 @@ class History:
                 "normal_discount": "10% on approximately one order in twelve",
             },
         }
+
+    def timing(self, key: str, position: int, station: str, *, slow: bool) -> tuple[int, int, int]:
+        """Independent deterministic queue/preparation/service times for each station line."""
+        rng = random.Random(f"history155:v{VERSION}:{self.seed}:{key}:{position}:{station}")
+        preparation, queue = STATION_TIMES[station]
+        return (
+            rng.randint(*queue),
+            rng.randint(*((35, 45) if slow else preparation)),
+            rng.randint(1, 3),
+        )
 
     def orders(self):
         """Balanced service hours with small seeded variation; Saturday/Sunday are busier."""
@@ -156,6 +173,4 @@ class History:
                         else (10 if rng.randrange(12) == 0 else 0),
                         "currency": "LBP" if serial % 3 == 0 else "USD",
                         "method": "card" if serial % 3 == 1 else "cash",
-                        "preparation_minutes": rng.randint(7, 12),
-                        "slow_minutes": rng.randint(35, 45),
                     }
