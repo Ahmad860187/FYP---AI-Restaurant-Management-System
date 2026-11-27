@@ -580,14 +580,22 @@
       "quantity_sold": "Quantité vendue",
       "sales": "Ventes",
       "times_sold_out": "Ruptures",
-      "hours_sold_out": "Heures en rupture"
+      "hours_sold_out": "Heures en rupture",
+      "before": "Avant",
+      "after": "Après",
+      "change": "Variation",
+      "change_percent": "Variation",
+      "share_of_change_percent": "Part de la variation",
+      "points": "Points des ventes précédentes"
     },
     "units": {
       "orders": "commandes",
       "days": "jours",
       "items": "articles",
       "periods": "fois",
-      "hours": "heures"
+      "hours": "heures",
+      "percent": "%",
+      "points": "points"
     }
   }
 }
