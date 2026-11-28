@@ -686,10 +686,14 @@ def test_only_the_redacted_question_and_aggregates_reach_the_model(ai, metric, a
     fake.wording = Wording("On {{period}}: {{r1.label}}.")
     answer = post(client, question)
 
-    assert (answer["status"], answer["worded_by"]) == ("answered", "model")
+    # A change with no cause found keeps the server's sentence (no wording call).
+    filters = answer["result"]["interpretation"]["filters"]
+    no_cause = metric == "sales_change" and filters.get("explained") != "yes"
+    worded_by, calls = ("server", 1) if no_cause else ("model", 2)
+    assert (answer["status"], answer["worded_by"]) == ("answered", worded_by)
     redacted = redact(question)
     assert redacted == "Friday figures? Call [phone] or [phone], or mail [email]"
-    assert [call["question"] for _, call in fake.calls] == [redacted, redacted]
+    assert [call["question"] for _, call in fake.calls] == [redacted] * calls
     sent = json.dumps(fake.calls, default=repr, ensure_ascii=False)
     with Session(engine) as session:
         ids = [

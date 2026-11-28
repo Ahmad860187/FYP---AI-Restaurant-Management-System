@@ -2966,7 +2966,7 @@
           "insights"
         ],
         "summary": "Inspect Evidence",
-        "description": "Recompute a metric and page its actual contributing records, not caller IDs.\n\nSend the finding's evidence.recompute body to pin its business dates. Results\nreflect current records, not a historical snapshot; later pages can change if\norders or availability change. reports.read plus CSRF/Origin are required.\nFor sales_change, `contributor` is a row key of the result (e.g.\n`channel:takeaway:USD`) and pages the orders of both periods behind it.",
+        "description": "Recompute a metric and page its actual contributing records, not caller IDs.\n\nSend the finding's evidence.recompute body to pin its business dates. Results\nreflect current records, not a historical snapshot; later pages can change if\norders or availability change. reports.read plus CSRF/Origin are required.\nFor sales_change, `contributor` is a row key of the result (e.g.\n`channel:takeaway:USD`) and pages the orders of both periods behind it, each with\n`contributor_amount`, its own part of that row.",
         "operationId": "inspect_evidence_api_v1_restaurants__restaurant_id__insights_evidence_post",
         "parameters": [
           {

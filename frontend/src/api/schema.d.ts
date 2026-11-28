@@ -559,7 +559,8 @@ export interface paths {
          *     reflect current records, not a historical snapshot; later pages can change if
          *     orders or availability change. reports.read plus CSRF/Origin are required.
          *     For sales_change, `contributor` is a row key of the result (e.g.
-         *     `channel:takeaway:USD`) and pages the orders of both periods behind it.
+         *     `channel:takeaway:USD`) and pages the orders of both periods behind it, each with
+         *     `contributor_amount`, its own part of that row.
          */
         post: operations["inspect_evidence_api_v1_restaurants__restaurant_id__insights_evidence_post"];
         delete?: never;
