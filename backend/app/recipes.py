@@ -244,15 +244,7 @@ def change_ingredient_cost(
         return IngredientCostUpdate(change=None, dishes=[])
 
     costing = _Costing(session, restaurant_id)
-    dishes = sorted(
-        (
-            recipe
-            for recipe in costing.recipes.values()
-            if recipe.menu_item_id is not None
-            and _uses_ingredient(costing, recipe.id, ingredient_id)
-        ),
-        key=lambda recipe: (recipe.name, recipe.id),
-    )
+    dishes = _dishes_using(costing, ingredient_id)
     currency = _menu_currency(session, restaurant_id)
     before = {recipe.id: _priced(costing, recipe, currency) for recipe in dishes}
 
@@ -281,6 +273,29 @@ def change_ingredient_cost(
             for recipe in dishes
         ],
     )
+
+
+def _dishes_using(costing: _Costing, ingredient_id: uuid.UUID) -> list[Recipe]:
+    return sorted(
+        (
+            recipe
+            for recipe in costing.recipes.values()
+            if recipe.menu_item_id is not None
+            and _uses_ingredient(costing, recipe.id, ingredient_id)
+        ),
+        key=lambda recipe: (recipe.name, recipe.id),
+    )
+
+
+def dishes_using_ingredients(
+    session: Session, restaurant_id: uuid.UUID, ingredient_ids: set[uuid.UUID]
+) -> dict[uuid.UUID, list[Recipe]]:
+    """Dish recipes that use each ingredient today, directly or through sub-recipes, by name."""
+
+    costing = _Costing(session, restaurant_id) if ingredient_ids else None
+    return {
+        ingredient_id: _dishes_using(costing, ingredient_id) for ingredient_id in ingredient_ids
+    }
 
 
 def recipe_allergens(session: Session, restaurant_id: uuid.UUID, recipe_id: uuid.UUID) -> list[str]:

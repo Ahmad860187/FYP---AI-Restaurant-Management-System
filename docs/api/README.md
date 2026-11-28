@@ -115,6 +115,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief` | Available pre-shift brief; `reports.read`. | US-027a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence` | Recorded price rises for an explicit `business_date`, with bounded `offset`/`limit`; `reports.read`, no-store, audited. | US-028 |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/ask` | Ask in plain language (English, Arabic, Arabizi, French). The model picks one metric and words the answer; the server fills every figure and adds a `basis` sentence (branch, period, filters). `reports.read`, CSRF/Origin; audited as `reports.read`. Returns 200 with `status: "unavailable"` when AI cannot answer. The owner screen is `#/ask` (SCRUM-67). | US-026a |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/price-rises` | Ingredient cost rises above the restaurant's tolerance, newest first, each with the dishes affected; `reports.read`. Read-only, `no-store`; audited as `reports.read`. Backend only: no screen calls it yet. | US-036a |
 
 ### Placing an order
 
@@ -211,13 +212,26 @@ The response is `AskAnswer`: `status` (`answered`, `not_supported`, `unavailable
 
 **Settings** (backend environment only, never `VITE_`): `AI_ENABLED` (default `false`), `AI_MODEL_API_KEY` (a product-workspace key, passed to the client explicitly, never logged or returned), `AI_SERVER_BUDGET_USD` (default `15.00`; keep it below the provider workspace's spend limit), `AI_DAILY_QUESTIONS` (default `50`). Each question is recorded in `ai_questions` (restaurant, business date, outcome, metric, model calls, tokens, cost in USD) without its text. Tests use a fake model; CI never calls the real one.
 
+## Ingredient price rises (SCRUM-88)
+
+`GET …/insights/price-rises` returns one finding per recorded ingredient cost change (`ingredient_cost_changes`, SCRUM-42) whose rise is above `restaurants.price_rise_tolerance_percent` (default `5.00`).
+
+- **Period:** the metric period fields as query parameters (`preset`, `weekday` + `weeks_back`, or `start_date` + `end_date`), with the same rules and errors. With none, the last 7 complete business days are used and `defaults_applied` says so; use `preset=today` to include today's changes.
+- **Rule:** exact, `(new - old) × 100 > tolerance × old`. A rise equal to the tolerance and a fall are not reported; a rise from a zero cost is reported with `rise_percent: null`.
+- **Finding:** `kind` (`ingredient_price_rise`), `source_id` (the cost-change record, as evidence), the ingredient, `old_unit_cost` and `new_unit_cost` as exact decimal strings per `base_unit`, `currency`, `rise_percent` (rounded up to 0.01, so it never shows as equal to the tolerance), `changed_at` and `dishes` (`menu_item_id`, `name`).
+- **Dishes** are those whose recipe uses the ingredient now, directly or through a sub-recipe. The tolerance is also today's. Neither is a snapshot from the time of the change.
+- An empty `findings` list means no recorded rise was above the tolerance in the period.
+
+**Covers part of US-036a AC1 only.** There is no supplier or invoice model yet (SCRUM-83), so `supplier` is always `null` and the trigger is any recorded cost change, not a confirmed invoice. There is no endpoint that changes an ingredient's cost or the tolerance yet; both are set in the database. The pre-shift brief uses this same rule for its price-rise count, its latest three and `brief/price-evidence`, so the two can never disagree; the brief does not show the percentage or the dishes yet.
+
 ### Available pre-shift brief (SCRUM-68, partial)
 
 The brief's View evidence controls open records in place, without reselecting
 the date. Sales and sold-out history send the original `evidence.recompute`
 body to the evidence endpoint. Ingredient price rises use
 `GET .../insights/brief/price-evidence?business_date=YYYY-MM-DD&offset=0&limit=50`:
-all increases in that restaurant's 04:00-to-04:00 business day, latest first,
+all rises above the restaurant's tolerance (the SCRUM-88 rule) in that
+restaurant's 04:00-to-04:00 business day, latest first,
 with exact recorded costs, source IDs, timestamps and a total event count.
 The default page size is 50, maximum 100; offsets must be 0–2147483647.
 Each page uses a consistent database snapshot after authorization and records
@@ -227,7 +241,7 @@ the screen warns when recomputed rows or counts differ from the original brief.
 
 `GET /restaurants/{restaurant_id}/insights/brief` requires `reports.read` and
 returns yesterday's completed business-day sales, sold-out history and the latest
-three recorded ingredient price-rise events with their total count. Money stays
+three recorded ingredient price rises above the tolerance with their total count. Money stays
 in exact strings and separate currencies; input gaps are listed explicitly.
 Response is `no-store`; each report uses a database snapshot started after
 authorization and records its successful access. This is on-demand, not scheduled
