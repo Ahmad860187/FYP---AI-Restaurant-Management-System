@@ -4,10 +4,11 @@ An ingredient cost rise above ``restaurants.price_rise_tolerance_percent`` is re
 as a finding by app/insights/price_rises.py. Existing restaurants get the default, 5%.
 Written to match app/models.py; tests/test_schema.py checks they stay equal.
 
-Follows 0020 (AI question log, SCRUM-65), main's head when this was written.
+Follows 0022 (default preparation time, SCRUM-145), which merged first and left 0021
+to this PR.
 
 Revision ID: 0021
-Revises: 0020
+Revises: 0022
 Create Date: 2026-11-26 10:00:00
 """
 
@@ -18,7 +19,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0021"
-down_revision: str | None = "0020"
+down_revision: str | None = "0022"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

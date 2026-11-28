@@ -46,7 +46,7 @@ def test_rise_above_tolerance_names_the_ingredient_the_rise_and_the_dishes(sessi
 @pytest.mark.parametrize(
     ("new_cost", "reported"),
     [
-        ("0.315001", ["5.00"]),  # just above 5%: reported, percentage rounded half up
+        ("0.315001", ["5.01"]),  # just above 5%: reported, rounded up so it never shows 5.00
         ("0.315000", []),  # exactly the tolerance is not above it
         ("0.310000", []),  # a small rise
         ("0.200000", []),  # a fall

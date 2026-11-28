@@ -51,6 +51,10 @@
   border-radius: 12px;
   overflow: hidden;
 }
+.kitchen-ticket:only-child {
+  inline-size: 100%;
+  max-inline-size: 30rem;
+}
 .kitchen-ticket header {
   display: flex;
   gap: 16px;
@@ -161,4 +165,23 @@
   padding: 18px;
   font-size: 20px;
   border-radius: 8px;
+}
+
+.kitchen-start {
+  margin-block: 0.25rem;
+}
+.kitchen-start p {
+  margin: 0;
+}
+.kitchen-estimate {
+  font-style: italic;
+}
+.kitchen-start form {
+  display: flex;
+  gap: 0.5rem;
+  align-items: end;
+  flex-wrap: wrap;
+}
+.kitchen-start input {
+  width: 5rem;
 }

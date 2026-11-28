@@ -39,7 +39,7 @@ class PriceRiseFinding(BaseModel):
     currency: str
     base_unit: str
     rise_percent: str | None = Field(
-        description="Rounded half up to 0.01. Null when the old cost was zero."
+        description="Rounded up to 0.01. Null when the old cost was zero."
     )
     changed_at: UtcDatetime
     dishes: list[AffectedDish] = Field(

@@ -12,9 +12,9 @@ whoever entered it.
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import ROUND_UP, Decimal
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
 from app.models import Ingredient, IngredientCostChange, Recipe, Restaurant
@@ -38,32 +38,44 @@ def tolerance_percent(session: Session, restaurant_id: uuid.UUID) -> Decimal:
     )
 
 
+def above_tolerance(query: Select) -> Select:
+    """Keep only the cost changes that rise above their restaurant's tolerance.
+
+    The one rule for a price rise, shared by the findings and the pre-shift brief. Exact:
+    ``(new - old) * 100 > tolerance * old``, so a rise equal to the tolerance is not
+    reported and a rise from a zero cost always is. ``query`` selects from
+    ``IngredientCostChange``.
+    """
+    change = IngredientCostChange
+    return query.join(Restaurant, Restaurant.id == change.restaurant_id).where(
+        (change.new_unit_cost - change.old_unit_cost) * 100
+        > Restaurant.price_rise_tolerance_percent * change.old_unit_cost
+    )
+
+
 def find(
     session: Session, restaurant_id: uuid.UUID, starts_at: datetime, ends_at: datetime
 ) -> list[PriceRise]:
     """Rises above the tolerance recorded in ``[starts_at, ends_at)``, newest first.
 
-    The comparison is exact: ``(new - old) * 100 > tolerance * old``, so a rise equal to
-    the tolerance is not reported and a rise from a zero cost always is.
+    See ``above_tolerance`` for the rule.
     """
 
     change, ingredient = IngredientCostChange, Ingredient
     rows = session.execute(
-        select(change, ingredient)
-        .join(
-            ingredient,
-            (ingredient.restaurant_id == change.restaurant_id)
-            & (ingredient.id == change.ingredient_id),
-        )
-        .join(Restaurant, Restaurant.id == change.restaurant_id)
-        .where(
-            change.restaurant_id == restaurant_id,
-            change.changed_at >= starts_at,
-            change.changed_at < ends_at,
-            (change.new_unit_cost - change.old_unit_cost) * 100
-            > Restaurant.price_rise_tolerance_percent * change.old_unit_cost,
-        )
-        .order_by(change.changed_at.desc(), change.id.desc())
+        above_tolerance(
+            select(change, ingredient)
+            .join(
+                ingredient,
+                (ingredient.restaurant_id == change.restaurant_id)
+                & (ingredient.id == change.ingredient_id),
+            )
+            .where(
+                change.restaurant_id == restaurant_id,
+                change.changed_at >= starts_at,
+                change.changed_at < ends_at,
+            )
+        ).order_by(change.changed_at.desc(), change.id.desc())
     ).all()
     dishes = dishes_using_ingredients(session, restaurant_id, {item.id for _, item in rows})
     return [
@@ -78,6 +90,7 @@ def find(
 
 
 def _percent(old: Decimal, new: Decimal) -> Decimal | None:
+    """Rounded up to 0.01, so a reported rise never shows as equal to the tolerance."""
     if old == 0:
         return None
-    return ((new - old) * 100 / old).quantize(PERCENT_STEP, ROUND_HALF_UP)
+    return ((new - old) * 100 / old).quantize(PERCENT_STEP, ROUND_UP)

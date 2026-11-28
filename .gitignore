@@ -6,6 +6,7 @@
 !**/.env.example
 
 # Python
+quality_results/
 __pycache__/
 *.py[cod]
 .pytest_cache/

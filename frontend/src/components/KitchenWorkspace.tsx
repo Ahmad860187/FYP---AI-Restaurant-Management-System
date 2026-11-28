@@ -17,6 +17,7 @@ import {
   stationSocket,
 } from '../api/kitchen'
 import type { Station, StationQueue, TicketLine } from '../api/kitchen'
+import { KitchenStartTime } from './KitchenStartTime'
 import './KitchenWorkspace.css'
 
 const nextStatus = {
@@ -408,6 +409,13 @@ export function KitchenWorkspace() {
                       <span className="kitchen-state">
                         {t(statusLabel[line.status])}
                       </span>
+                      <KitchenStartTime
+                        line={line}
+                        checkedAt={currentQueue.generated_at}
+                        canSetDefault={
+                          !!access?.permissions.includes('kitchen.update')
+                        }
+                      />
                       {(line.modifiers || []).length > 0 && (
                         <p className="kitchen-notes kitchen-modifiers">
                           {t('kitchenDisplay.modifiers', {

@@ -28,7 +28,7 @@ from app.ai.config import (
     AiSettings,
 )
 from app.ai.model import Choice, ModelUnavailable, ToolSpec, Usage, Wording
-from app.schemas.ask import Language, ModelNotSupportedReason, UnavailableReason
+from app.schemas.ask import Language, MissingData, ModelNotSupportedReason, UnavailableReason
 
 logger = logging.getLogger(__name__)
 
@@ -36,6 +36,7 @@ NOT_SUPPORTED_TOOL = "not_supported"
 WRITE_ANSWER_TOOL = "write_answer"
 LANGUAGES: tuple[str, ...] = get_args(Language)
 NOT_SUPPORTED_REASONS: tuple[str, ...] = get_args(ModelNotSupportedReason)
+MISSING_DATA: tuple[str, ...] = get_args(MissingData)
 LANGUAGE_NAMES = {"en": "English", "ar": "Arabic", "fr": "French"}
 # Keywords strict tool use accepts. Others are dropped; limits and defaults stay readable in
 # the description, and the server validates the arguments again with ``parse_query``.
@@ -165,9 +166,18 @@ def not_supported_tool() -> dict[str, Any]:
         "enum": list(NOT_SUPPORTED_REASONS),
         "description": instructions.NOT_SUPPORTED_REASON,
     }
+    missing = {
+        "type": "string",
+        "enum": list(MISSING_DATA),
+        "description": instructions.NOT_SUPPORTED_MISSING,
+    }
     schema = {
         "type": "object",
-        "properties": {"reason": reason, "answer_language": _language_property()},
+        "properties": {
+            "reason": reason,
+            "missing": missing,
+            "answer_language": _language_property(),
+        },
         "required": ["reason", "answer_language"],
         "additionalProperties": False,
     }
@@ -210,6 +220,17 @@ def unavailable_reason(error: Exception) -> UnavailableReason:
         if error.status_code == 529 or getattr(error, "type", None) == "overloaded_error":
             return "rate_limited"
     return "service_error"
+
+
+def _missing(reason: str, arguments: dict[str, Any]) -> MissingData | None:
+    """The data a ``not_in_catalog`` question needs: a known kind, else ``other``.
+
+    Only an enum value is kept, never the model's text; other reasons carry no kind.
+    """
+    if reason != "not_in_catalog":
+        return None
+    missing = arguments.get("missing")
+    return missing if missing in MISSING_DATA else "other"
 
 
 def _framed(question: str) -> str:
@@ -333,7 +354,7 @@ class AnthropicModel:
             reason = arguments.get("reason")
             if reason not in NOT_SUPPORTED_REASONS:
                 raise _unusable(response, usage, "service_error")
-            return Choice(None, {}, language, reason, usage)
+            return Choice(None, {}, language, reason, usage, _missing(reason, arguments))
         if call.name not in {tool.name for tool in tools}:
             raise _unusable(response, usage, "service_error")
         return Choice(call.name, arguments, language, usage=usage)
