@@ -1,6 +1,7 @@
 """SCRUM-93: what was given away in money, with the discounts behind every figure."""
 
 from datetime import date
+from types import SimpleNamespace
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -10,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.dependencies import DatabaseSession
 from app.errors import error_responses
-from app.insights import giveaways, metrics, periods
+from app.insights import giveaways, metrics
 from app.models import StaffAudit
 from app.schemas.common import UtcDatetime
 from app.schemas.insights import Period, PeriodUsed
@@ -91,7 +92,7 @@ class DiscountRecords(BaseModel):
     )
     offset: int
     next_offset: int | None
-    records: list[DiscountRecord] = Field(description="Oldest first.")
+    records: list[DiscountRecord] = Field(description="By order time, then when applied.")
 
 
 class DiscountRecordsQuery(Period):
@@ -106,15 +107,13 @@ def _percent(amount: Any, gross_sales: Any) -> str | None:
 
 
 def _period(session: Session, tenant: UUID, period: Period) -> tuple[Any, PeriodUsed]:
-    restaurant = metrics._restaurant(session, tenant)
-    resolved = periods.resolve(period, restaurant.today)
-    bounds = {"start": resolved.start, "end": resolved.end, "tz": restaurant.timezone}
-    starts_at, ends_at = session.execute(metrics._WINDOW, bounds).one()
+    """The period rule shared with the metrics and the evidence screen."""
+    _, resolved, scope = metrics.resolve_scope(session, tenant, SimpleNamespace(period=period))
     used = PeriodUsed(
         start_date=resolved.start,
         end_date=resolved.end,
-        starts_at=starts_at,
-        ends_at=ends_at,
+        starts_at=scope.starts_at,
+        ends_at=scope.ends_at,
         description=resolved.description,
     )
     return resolved, used
@@ -200,6 +199,8 @@ def read_giveaways(
             "Only discounts are recorded today. Voids, comps and refunds are not recorded "
             "yet, so the total is discounts only.",
             "Share of sales is of gross sales: order lines before discounts, paid or not.",
+            "Gross sales and the order count are the sales_summary metric for the same "
+            "period; its records open through the evidence endpoint.",
             "Not broken down by shift, item or employee: shifts are not recorded, a "
             "discount applies to the whole order, and no figure is shown per employee.",
         ],
@@ -220,9 +221,9 @@ def list_giveaway_discounts(
     response: Response,
 ) -> DiscountRecords:
     """Read-only, `reports.read`, no-store. The discounts counted by `…/giveaways` for the
-    same period, optionally for one reason, oldest first. `totals` is the sum of every
-    matching discount and equals the reported figure. Who applied a discount is not
-    returned.
+    same period, optionally for one reason, by order time, then when applied. `totals` is
+    the sum of every matching discount and equals the reported figure. Who applied a
+    discount is not returned.
     """
     tenant = access.member.restaurant_id
     response.headers["Cache-Control"] = "no-store"

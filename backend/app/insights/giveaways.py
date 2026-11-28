@@ -122,7 +122,7 @@ def totals(
 class DiscountPage:
     count: int
     amounts: dict[str, Decimal]  # sum of every matching discount, per currency
-    rows: list[tuple[OrderDiscount, Order]]  # one page, oldest first
+    rows: list[tuple[OrderDiscount, Order]]  # one page, by order time, then when applied
 
 
 def discounts(
@@ -148,7 +148,7 @@ def discounts(
     ).all()
     rows = session.execute(
         matching(select(OrderDiscount, Order))
-        .order_by(OrderDiscount.created_at, OrderDiscount.id)
+        .order_by(Order.created_at, OrderDiscount.created_at, OrderDiscount.id)
         .offset(offset)
         .limit(limit)
     ).all()

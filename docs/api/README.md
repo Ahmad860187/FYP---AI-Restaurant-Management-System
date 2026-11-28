@@ -89,6 +89,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `GET /api/v1/restaurants/{restaurant_id}/stations` | Stations a kitchen screen can choose; `kitchen.read`. | US-019 |
 | `GET /api/v1/restaurants/{restaurant_id}/stations/{station_id}/queue` | Authoritative open tickets for one station, oldest first; `kitchen.read`. | US-019 |
 | `PATCH /api/v1/restaurants/{restaurant_id}/order-lines/{order_line_id}` | One-touch status advance; `kitchen.update` plus CSRF/Origin. | US-019 |
+| `PUT /api/v1/restaurants/{restaurant_id}/menu-items/{menu_item_id}/default-prep-time` | The head chef's default preparation time for a dish (`minutes`, 1–240, or `null`); `kitchen.update` plus CSRF/Origin. 404 `menu_item_not_found`. | SCRUM-145 |
 | `POST /api/v1/staff/session` | Sign in; allowed Origin required. Returns session metadata and CSRF token, sets session cookie. | US-014 |
 | `GET /api/v1/staff/session` | Restore current session and CSRF token. | US-014 |
 | `DELETE /api/v1/staff/session` | Sign out; session, CSRF and Origin required. | US-014 |
@@ -111,7 +112,9 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `POST /api/v1/restaurants/{restaurant_id}/orders/{order_id}/discounts` | Give a discount (`percent` or `amount`) with a mandatory reason; `discounts.apply`, CSRF/Origin and `Idempotency-Key`. The server computes the amount. | US-003a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/metrics` | Catalog of safe metrics: name, description and JSON Schema of parameters, plus today's business date; `reports.read`. | US-026a |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/metrics/query` | Compute one metric with the interpretation it used and its evidence; `reports.read`, CSRF/Origin. Read-only; audited as `reports.read`. | US-026a |
-| `POST /api/v1/restaurants/{restaurant_id}/insights/ask` | Ask in plain language (English, Arabic, Arabizi, French). The model picks one metric and words the answer; the server fills every figure and adds a `basis` sentence (branch, period, filters). `reports.read`, CSRF/Origin; audited as `reports.read`. Returns 200 with `status: "unavailable"` when AI cannot answer. Backend only: no owner screen calls it yet. | US-026a |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief` | Available pre-shift brief; `reports.read`. | US-027a |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence` | Recorded price rises for an explicit `business_date`, with bounded `offset`/`limit`; `reports.read`, no-store, audited. | US-028 |
+| `POST /api/v1/restaurants/{restaurant_id}/insights/ask` | Ask in plain language (English, Arabic, Arabizi, French). The model picks one metric and words the answer; the server fills every figure and adds a `basis` sentence (branch, period, filters). `reports.read`, CSRF/Origin; audited as `reports.read`. Returns 200 with `status: "unavailable"` when AI cannot answer. The owner screen is `#/ask` (SCRUM-67). | US-026a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/giveaways` | What was given away in a period, in money and as a share of gross sales, by reason. Discounts only for now; voids, comps and refunds are `not_recorded`. `reports.read`; read-only, `no-store`; audited as `reports.read`. Backend only: no screen calls it yet. | US-038 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/giveaways/discounts` | The discounts behind a giveaway figure, paged, with the sum of all of them; optional `reason_id`. `reports.read`; read-only, `no-store`. | US-038 |
 
@@ -142,6 +145,8 @@ Idempotency-Key: 6f1c2a3e-8a4b-4c1d-9e2f-0a1b2c3d4e5f
 
 **Routing:** each order line goes to the station of its menu item. The queue shows only lines for that station that are not yet `served`. Ticket lines carry the allergen labels **captured when the order was placed**, so a menu edit during service never changes what the kitchen sees for an existing order. They also carry the guest's `allergen_requirements` for that line, which stay on the ticket in every state until the line is served (SCRUM-39). Ticket lines also list the line's `modifiers` in the order chosen, and their `allergens` already include the modifiers' effect.
 
+**Start times (SCRUM-145):** each line not started yet carries `start_at`, when to start it so the order's lines across all stations are ready together. A dish's usual time is the median of its started-to-ready times over the last 30 days. With fewer than 5 of them, the head chef's default for the dish is used (10 minutes when none is set) and `start_time_estimated` is true. The plan is computed on every queue read: a started line is expected ready at its start plus its usual time, a line not started can be ready at the earliest now plus its usual time, the order's target is the latest of those, and each line not started starts at the target minus its usual time. Start times are advice only; any line can be started at any time.
+
 ### Real-time channel
 
 `WebSocket /ws/v1/restaurants/{restaurant_id}/stations/{station_id}` pushes JSON messages defined in [`kitchen-events.schema.json`](kitchen-events.schema.json), discriminated by `type`:
@@ -157,6 +162,8 @@ for that station; publication reads only the new order rather than its entire
 station backlog. The bounded per-connection queue holds 100 notifications; an
 overflow or publication failure drops a notification, never a committed order.
 SCRUM-37 publishes `order_line.status_changed` after the status transaction commits; the display reconciles over REST.
+When a line is started, the same event also goes to every other station with an open
+line in that order, because the start moves their start times (SCRUM-145).
 
 The same-origin connection requires the staff session cookie, an explicitly
 allowed Origin, active restaurant membership and `kitchen.read`. No receipt key
@@ -189,7 +196,7 @@ Part 1 is the deterministic layer only: no language model, prompt or key. The bo
 
 ### Asking in plain language (SCRUM-65 part 2, ADR-0004)
 
-**Scope.** This is the backend endpoint only (SCRUM-65 part 2). There is no owner "ask" screen yet: that is the next part, so SCRUM-65 stays open. It also does part of the backend for SCRUM-66 (AC3: an `unavailable` result or a `not_supported` reason instead of a number), SCRUM-67 (AC4: the model words answers in Arabic, English or French; fixed sentences are English or Arabic only) and SCRUM-144 (AC2: Arabizi questions are answered in Arabic). Voice notes and asking the owner to confirm an unclear question (SCRUM-144 AC1, AC3) are not done.
+**Scope.** The endpoint is SCRUM-65 part 2. The owner screen is `#/ask` (SCRUM-67): it sends only `{"question"}` (the server detects the language), shows `text` as sent, the `basis` and interpretation, the figure rows, and a translated explanation for every `unavailable_reason`, `not_supported_reason` and `no_data` result. The backend covers SCRUM-66 AC3 (a question the data cannot answer gets no number, and the answer names what is missing; see **Missing data** below; the screen shows that sentence), and does part of SCRUM-67 (AC4: the model words answers in Arabic, English or French; fixed sentences are English or Arabic only) and SCRUM-144 (AC2: Arabizi questions are answered in Arabic). Voice notes and asking the owner to confirm an unclear question (SCRUM-144 AC1, AC3) are not done.
 
 **AI is off by default** (`AI_ENABLED=false`). Turn it on only after the ADR-0004 Rule 6 quality test (60 team-written questions, run by hand against the real model) has passed; that test is not part of this endpoint's PR.
 
@@ -198,7 +205,9 @@ Part 1 is the deterministic layer only: no language model, prompt or key. The bo
 1. **Choose:** the model gets the question (phone numbers and emails removed), the catalog above, today's business date, the timezone and the currency. It picks one metric and its parameters, or says the question is not supported (outside the catalog, personal data, another restaurant or branch, or a change request). It never sees the restaurant's id or name; the server runs the metric for the session's restaurant. A question about another restaurant or branch is answered `not_supported` (`other_restaurant`), never with this restaurant's figures; arguments the catalog rejects give `not_understood`.
 2. **Word:** the model gets the aggregated rows (dish names, hours, weekdays, figures) and writes 1–3 sentences that refer to the period and every figure through placeholders such as `{{period}}`, `{{r1.net_sales}}` and, for a filter holding a number such as the top-dishes limit, `{{filter.limit}}`. The server fills them in. The reply is rejected, and the server's fixed sentence used instead (`worded_by: "server"`), when it has an unknown placeholder, any number (any script) outside placeholders (not even one equal to a filter value or typed in the question), a placeholder joined to a digit, a separator, a sign or another placeholder, or an invisible format character.
 
-The response is `AskAnswer`: `status` (`answered`, `not_supported`, `unavailable`), `text`, `language` (the language of `text`: Arabic for Arabic script and Arabizi, French when the model worded it, otherwise English; fixed sentences are English or Arabic, so a French question answered with them gets `en`), `worded_by` (`model` or `server`), the reason when not answered, `basis` and `result`. `basis` is set on every answered response, whoever worded the text: the server's sentence naming the branch, the period as dates with how it was read, the filters and any default used (AC1, AC2), also for a period that has not started yet. `result` is the full metric result with its interpretation, rows and evidence for the chart and table.
+The response is `AskAnswer`: `status` (`answered`, `not_supported`, `unavailable`), `text`, `language` (the language of `text`: Arabic for Arabic script and Arabizi, French when the model worded it, otherwise English; fixed sentences are English or Arabic, so a French question answered with them gets `en`), `worded_by` (`model` or `server`), the reason when not answered, `missing`, `basis` and `result`. `basis` is set on every answered response, whoever worded the text: the server's sentence naming the branch, the period as dates with how it was read, the filters and any default used (AC1, AC2), also for a period that has not started yet. `result` is the full metric result with its interpretation, rows and evidence for the chart and table.
+
+**Missing data** (SCRUM-66 AC3). With `not_supported_reason: not_in_catalog` the model also picks, from a fixed list, the kind of data the question needs; free text from the model is never kept or shown, and an unknown or absent kind becomes `other`. The answer then carries `missing: {kind, recorded}` and its fixed sentence names that data, with no figure. `recorded: true` means the system records the data but questions about it cannot be answered yet: `food_cost` (ingredients, recipes, ingredient cost changes), `stock` (stock movements), `payments` (payment methods and tips), `discount_reasons` (discounts by reason), `kitchen_times` (kitchen status history). `recorded: false` means no table holds it: `guest_feedback`, `reservations`, `labour` (staff hours, labour cost, payroll), `delivery_platforms`, `weather_events`, `competitor_prices`, `marketing`, and `other`, which keeps the general sentence. `missing` is null for every other reason. A metric with no rows is different: the answer is `answered` with `result.status: unavailable` (`no_data`) and a message saying what is missing for that period, never a zero.
 
 **Unavailable** (HTTP 200, `status: "unavailable"`, a fixed sentence and `unavailable_reason`): `disabled` (AI is off, no key, or `ANTHROPIC_CUSTOM_HEADERS` is set in the backend environment), `daily_limit` (50 questions per restaurant per business day, 04:00 to 04:00), `budget` (this month's recorded AI cost reached the server cap, or the provider's spend limit), `timeout` (20 s per question), `no_connection`, `rate_limited` (the provider is busy, or 4 questions are already being answered by this server), `refused`, `service_error`. There are no retries. Ordering, kitchen, payments and sign-in never import or wait for the AI code, and at most 4 questions use request workers at once.
 
@@ -213,9 +222,31 @@ The response is `AskAnswer`: `status` (`answered`, `not_supported`, `unavailable
 - **Figures:** exact decimal strings. `gross_sales` is order lines before discounts, paid or not. `share_of_sales_percent` is of gross sales, rounded half up to 0.01. A discount counts on the business day of its order, so `gross_sales`, `orders` and the discount total equal the `sales_summary` metric for the same period.
 - **By reason:** `reason_id`, the `reason_label` recorded on the discounts (a renamed reason gives two rows), amount, share, and how many discounts and orders. Largest amount first.
 - **No orders in the period:** `currencies` is empty and `notes` says there are no orders.
-- **Evidence (AC2):** `GET …/insights/giveaways/discounts` lists the discounts counted for the same period, oldest first, optionally for one `reason_id`, with `offset` and `limit` (1 to 100, default 50). `totals` is the sum of every matching discount, not only the page, and equals the reported figure. Each record gives the order (`order_id`, `business_date`, `display_number`, `channel`), the reason, `kind`, `percent`, `amount` and when it was applied.
+- **Evidence (AC2):** `GET …/insights/giveaways/discounts` lists the discounts counted for the same period, by order time and then when applied, optionally for one `reason_id`, with `offset` and `limit` (1 to 100, default 50). `totals` is the sum of every matching discount, not only the page, and equals the reported figure. Each record gives the order (`order_id`, `business_date`, `display_number`, `channel`), the reason, `kind`, `percent`, `amount` and when it was applied. `gross_sales` and `orders`, which every share is calculated from, are the `sales_summary` metric for the same period; open their records with `POST …/insights/evidence` for `sales_summary`.
 
 **Covers part of US-038.** Not done: voids, comps and refunds (no records exist); the breakdown by shift (no shift model) and by item (a discount is on the whole order). The breakdown by employee is left out on purpose: no figure is shown per employee and who applied a discount is not returned, until SCRUM-95 defines how to state such figures fairly (product rule: no employee ranking). There is no report screen yet.
+
+### Available pre-shift brief (SCRUM-68, partial)
+
+The brief's View evidence controls open records in place, without reselecting
+the date. Sales and sold-out history send the original `evidence.recompute`
+body to the evidence endpoint. Ingredient price rises use
+`GET .../insights/brief/price-evidence?business_date=YYYY-MM-DD&offset=0&limit=50`:
+all increases in that restaurant's 04:00-to-04:00 business day, latest first,
+with exact recorded costs, source IDs, timestamps and a total event count.
+The default page size is 50, maximum 100; offsets must be 0–2147483647.
+Each page uses a consistent database snapshot after authorization and records
+an `evidence:brief_prices` audit entry. This is cost-change history, not invoice
+evidence. Figures and records are current reads, not saved historical snapshots;
+the screen warns when recomputed rows or counts differ from the original brief.
+
+`GET /restaurants/{restaurant_id}/insights/brief` requires `reports.read` and
+returns yesterday's completed business-day sales, sold-out history and the latest
+three recorded ingredient price-rise events with their total count. Money stays
+in exact strings and separate currencies; input gaps are listed explicitly.
+Response is `no-store`; each report uses a database snapshot started after
+authorization and records its successful access. This is on-demand, not scheduled
+shift delivery. See [scope and missing integrations](../design/SCRUM-68.md).
 
 ## Impact on other tickets
 
@@ -247,3 +278,24 @@ Migration 0018 adds tips to payments and permits zero bill credit only for a pos
 Downgrade refuses when recorded tips exist rather than discarding their financial history.
 Staff distribution, guest-phone tipping (SCRUM-58), refunds and aggregate tip reporting are outside
 this implementation. Card entries record a payment; they do not authorize a bank card.
+# Inspecting metric evidence (SCRUM-72)
+
+`POST /restaurants/{restaurant_id}/insights/evidence?offset=0&limit=50`
+accepts the metric query body, including a finding's `evidence.recompute` value.
+Requires `reports.read`, staff session, CSRF token and allowed Origin. The server
+derives contributors from that restaurant's metric query; arbitrary source IDs
+are not accepted. Pages include exact source values, fresh aggregate rows,
+assumptions and a next offset. Limits are 1–100; offsets are non-negative.
+Each request uses one repeatable-read database snapshot, while later requests
+reflect later changes. Pin explicit business dates when paging. No source data
+returns `unavailable` with a reason and no figures. Successful access is audited;
+responses explicitly set `Cache-Control: no-store`.
+See [the screen and acceptance scope](../design/SCRUM-72.md).
+
+Evidence requests are capped at 31 inclusive business days. Each page recomputes
+the bounded period, then selects at most 100 projected records. This caps time range,
+not row count. Top-dish drill-down accepts `menu_item_id` for a returned ranked dish.
+Orders include restaurant-local `created_at` and `bucket_key`; sold-out records
+include tenant-joined `dish_name`, clipped `counted_from`/`counted_until` and exact
+`counted_hours` (sum then round once to two decimals). The UI compares source IDs
+and counts, not elapsed live hours; these are current records, not saved snapshots.

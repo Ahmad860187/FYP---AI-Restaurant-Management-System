@@ -307,8 +307,8 @@ def catalog(session: Session, restaurant_id: UUID) -> s.MetricCatalog:
     return s.MetricCatalog(today=restaurant.today, timezone=restaurant.timezone, metrics=specs)
 
 
-def run(session: Session, restaurant_id: UUID, query: Any) -> s.MetricResult:
-    """Compute one metric for ``restaurant_id``; callers take it from the signed-in session."""
+def resolve_scope(session: Session, restaurant_id: UUID, query: Any) -> tuple[Any, Any, Scope]:
+    """Shared business-date, timezone and clipping bounds for metrics and evidence."""
     restaurant = _restaurant(session, restaurant_id)
     period = periods.resolve(query.period, restaurant.today)
     bounds = {"start": period.start, "end": period.end, "tz": restaurant.timezone}
@@ -322,6 +322,12 @@ def run(session: Session, restaurant_id: UUID, query: Any) -> s.MetricResult:
         starts_at,
         ends_at,
     )
+    return restaurant, period, scope
+
+
+def run(session: Session, restaurant_id: UUID, query: Any) -> s.MetricResult:
+    """Compute one metric for the authorized restaurant."""
+    restaurant, period, scope = resolve_scope(session, restaurant_id, query)
     metric = METRICS[query.metric]
     outcome = metric.compute(session, scope, query)
     ids = [str(record_id) for record_id in outcome.record_ids]
@@ -341,8 +347,8 @@ def run(session: Session, restaurant_id: UUID, query: Any) -> s.MetricResult:
             period=s.PeriodUsed(
                 start_date=period.start,
                 end_date=period.end,
-                starts_at=starts_at,
-                ends_at=ends_at,
+                starts_at=scope.starts_at,
+                ends_at=scope.ends_at,
                 description=description,
             ),
             filters=outcome.filters,

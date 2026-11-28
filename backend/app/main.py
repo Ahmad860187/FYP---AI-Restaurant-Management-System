@@ -11,6 +11,8 @@ from app.insights.metrics import METRICS
 from app.routers import (
     ask,
     bills,
+    brief,
+    evidence,
     giveaways,
     insights,
     kitchen,
@@ -41,7 +43,7 @@ install_error_handlers(
     app, body_variant_tags=[*(channel.value for channel in OrderChannel), *METRICS]
 )
 app.include_router(kitchen_events.router)
-for module in (menu, orders, kitchen, staff, bills, insights, ask, giveaways):
+for module in (menu, orders, kitchen, staff, bills, insights, ask, evidence, brief, giveaways):
     app.include_router(module.router, prefix=API_PREFIX)
 
 

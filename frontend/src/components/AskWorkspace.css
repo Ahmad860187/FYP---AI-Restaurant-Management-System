@@ -1,0 +1,126 @@
+.ask-workspace {
+  display: grid;
+  gap: 16px;
+  max-inline-size: 760px;
+}
+.ask-panel {
+  background: var(--surface, var(--tone-fffefa));
+  border: 1px solid var(--tone-dce2d2);
+  border-radius: 16px;
+  padding: 16px;
+}
+.ask-form {
+  display: grid;
+  gap: 10px;
+}
+.ask-form label,
+.ask-panel h2 {
+  font-weight: 600;
+  margin: 0;
+}
+.ask-form textarea {
+  padding: 12px;
+  border: 1px solid var(--tone-cbd4c4);
+  border-radius: 10px;
+  font: inherit;
+  resize: vertical;
+}
+.ask-form .primary-button {
+  justify-self: start;
+}
+.ask-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ask-examples button {
+  min-block-size: 44px;
+  padding-block: 8px;
+  padding-inline: 14px;
+  border: 1px solid var(--tone-b8c5b1);
+  border-radius: 999px;
+  background: var(--tone-fff);
+  font: inherit;
+  cursor: pointer;
+}
+.ask-hint {
+  margin: 0;
+  font-size: 0.9em;
+  color: var(--tone-5d6657);
+}
+.ask-privacy {
+  margin: 0;
+  padding-block: 8px;
+  padding-inline: 12px;
+  border-inline-start: 4px solid var(--tone-7a4b1f);
+  font-size: 0.9em;
+}
+.ask-answer {
+  display: grid;
+  gap: 12px;
+}
+.ask-answer p {
+  margin: 0;
+}
+.ask-text {
+  font-size: 1.15em;
+  font-weight: 600;
+}
+.ask-reason {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border-inline-start: 4px solid var(--tone-7a4b1f);
+  border-radius: 8px;
+  background: var(--tone-fff);
+}
+.ask-error {
+  color: var(--tone-9b2c1c);
+}
+.ask-basis h3 {
+  margin: 0 0 6px;
+  font-size: 1em;
+}
+.ask-basis dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 8px 0 0;
+}
+.ask-basis dt {
+  color: var(--tone-5d6657);
+}
+.ask-basis dd {
+  margin: 0;
+}
+.ask-rows {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+.ask-rows caption {
+  text-align: start;
+  font-weight: 600;
+  padding-block-end: 6px;
+}
+.ask-rows th,
+.ask-rows td {
+  padding-block: 8px;
+  border-block-end: 1px solid var(--tone-eef1ea);
+  text-align: start;
+  vertical-align: top;
+}
+.ask-rows td {
+  padding-inline-start: 12px;
+}
+.ask-rows td span {
+  display: inline-block;
+  margin-inline-end: 16px;
+}
+@media (max-width: 520px) {
+  .ask-basis dl {
+    grid-template-columns: 1fr;
+  }
+  .ask-basis dd {
+    margin-block-end: 6px;
+  }
+}
