@@ -589,5 +589,16 @@
       "periods": "fois",
       "hours": "heures"
     }
+  },
+  "kitchenTiming": {
+    "startNow": "Commencer maintenant",
+    "startIn_one": "Commencer dans {{count}} min ({{time}})",
+    "startIn_other": "Commencer dans {{count}} min ({{time}})",
+    "estimate": "estimation",
+    "setUsual": "Définir le temps habituel",
+    "usualMinutes": "Minutes habituelles pour {{name}}",
+    "save": "Enregistrer",
+    "saved": "Temps habituel enregistré.",
+    "failed": "Impossible d'enregistrer le temps habituel. Réessayez."
   }
 }

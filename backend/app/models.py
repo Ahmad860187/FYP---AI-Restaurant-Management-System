@@ -49,6 +49,7 @@ from sqlalchemy import (
     Integer,
     MetaData,
     Numeric,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -216,6 +217,9 @@ class MenuItem(Base):
     # Restaurant-entered labels (US-019), not verified dietary claims.
     allergens: Mapped[list[str]] = _allergens()
     is_available: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    # Head chef's default preparation time, used while the dish has too little history
+    # (SCRUM-145). NULL: not set.
+    default_prep_minutes: Mapped[int | None] = mapped_column(SmallInteger)
     created_at: Mapped[datetime] = _created_at()
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -236,6 +240,10 @@ class MenuItem(Base):
         CheckConstraint("btrim(name) <> ''", name="name_not_blank"),
         CheckConstraint("sort_order >= 0", name="sort_order_not_negative"),
         CheckConstraint("array_position(allergens, NULL) IS NULL", name="allergens_no_nulls"),
+        CheckConstraint(
+            "default_prep_minutes IS NULL OR default_prep_minutes BETWEEN 1 AND 240",
+            name="default_prep_minutes_range",
+        ),
     )
 
 

@@ -587,5 +587,16 @@
       "periods": "times",
       "hours": "hours"
     }
+  },
+  "kitchenTiming": {
+    "startNow": "Start now",
+    "startIn_one": "Start in {{count}} min ({{time}})",
+    "startIn_other": "Start in {{count}} min ({{time}})",
+    "estimate": "estimate",
+    "setUsual": "Set usual time",
+    "usualMinutes": "Usual minutes for {{name}}",
+    "save": "Save",
+    "saved": "Usual time saved.",
+    "failed": "Could not save the usual time. Try again."
   }
 }

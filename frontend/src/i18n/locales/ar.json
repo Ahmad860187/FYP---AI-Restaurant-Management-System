@@ -619,5 +619,20 @@
       "periods": "مرات",
       "hours": "ساعات"
     }
+  },
+  "kitchenTiming": {
+    "startNow": "ابدأ الآن",
+    "startIn_zero": "ابدأ بعد {{count}} دقيقة ({{time}})",
+    "startIn_one": "ابدأ بعد دقيقة واحدة ({{time}})",
+    "startIn_two": "ابدأ بعد دقيقتين ({{time}})",
+    "startIn_few": "ابدأ بعد {{count}} دقائق ({{time}})",
+    "startIn_many": "ابدأ بعد {{count}} دقيقة ({{time}})",
+    "startIn_other": "ابدأ بعد {{count}} دقيقة ({{time}})",
+    "estimate": "تقدير",
+    "setUsual": "حدّد الوقت المعتاد",
+    "usualMinutes": "الدقائق المعتادة لـ {{name}}",
+    "save": "حفظ",
+    "saved": "تم حفظ الوقت المعتاد.",
+    "failed": "تعذّر حفظ الوقت المعتاد. حاول مرة أخرى."
   }
 }

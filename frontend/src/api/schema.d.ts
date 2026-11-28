@@ -143,6 +143,28 @@ export interface paths {
         patch: operations["update_line_status_api_v1_restaurants__restaurant_id__order_lines__order_line_id__patch"];
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/menu-items/{menu_item_id}/default-prep-time": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set a dish's default preparation time
+         * @description Used for start times while the dish has too little history (SCRUM-145 AC3).
+         *
+         *     404 `restaurant_not_found` or `menu_item_not_found`.
+         */
+        put: operations["set_default_prep_time_api_v1_restaurants__restaurant_id__menu_items__menu_item_id__default_prep_time_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/staff/session": {
         parameters: {
             query?: never;
@@ -825,6 +847,27 @@ export interface components {
          * @enum {string}
          */
         Currency: "USD" | "LBP";
+        /**
+         * DefaultPrepTime
+         * @description The head chef's default preparation time for a dish with too little history.
+         */
+        DefaultPrepTime: {
+            /**
+             * Minutes
+             * @description Whole minutes; null removes the default (10 minutes is used).
+             */
+            minutes: number | null;
+        };
+        /** DefaultPrepTimeSet */
+        DefaultPrepTimeSet: {
+            /**
+             * Menu Item Id
+             * Format: uuid
+             */
+            menu_item_id: string;
+            /** Minutes */
+            minutes: number | null;
+        };
         /**
          * DineInOrderCreate
          * @description Order served at a table; `table_label` is required.
@@ -1831,6 +1874,11 @@ export interface components {
              * Format: uuid
              */
             order_line_id: string;
+            /**
+             * Menu Item Id
+             * Format: uuid
+             */
+            menu_item_id: string;
             /** Name */
             name: string;
             /** Quantity */
@@ -1853,6 +1901,17 @@ export interface components {
              */
             modifiers?: components["schemas"]["ChosenModifier"][];
             status: components["schemas"]["LineStatus"];
+            /**
+             * Start At
+             * @description When to start this line so the order's lines are ready together (SCRUM-145). Only for lines not started yet; recalculated on every read, so a late start elsewhere in the order moves it. Advice only: any line can be started at any time.
+             */
+            start_at?: string | null;
+            /**
+             * Start Time Estimated
+             * @description True when the dish has too little preparation history, so the head chef's default time (or 10 minutes when none is set) is used instead of its measured time.
+             * @default false
+             */
+            start_time_estimated: boolean;
         };
         /**
          * TopDishesQuery
@@ -2270,6 +2329,78 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_default_prep_time_api_v1_restaurants__restaurant_id__menu_items__menu_item_id__default_prep_time_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                menu_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefaultPrepTime"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefaultPrepTimeSet"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

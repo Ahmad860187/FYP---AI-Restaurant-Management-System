@@ -8,7 +8,14 @@ from fastapi import APIRouter, Depends
 from app import kitchen_live, ordering
 from app.dependencies import DatabaseSession
 from app.errors import error_responses
-from app.schemas.kitchen import LineStatusChange, LineStatusUpdate, Station, StationQueue
+from app.schemas.kitchen import (
+    DefaultPrepTime,
+    DefaultPrepTimeSet,
+    LineStatusChange,
+    LineStatusUpdate,
+    Station,
+    StationQueue,
+)
 from app.staff_auth import require
 
 router = APIRouter(
@@ -74,4 +81,26 @@ def update_line_status(
     result = ordering.update_line_status(session, restaurant_id, order_line_id, update)
     session.commit()
     kitchen_live.line_changed(session, restaurant_id, result)
+    return result
+
+
+@router.put(
+    "/menu-items/{menu_item_id}/default-prep-time",
+    dependencies=[Depends(require("kitchen.update"))],
+    response_model=DefaultPrepTimeSet,
+    responses=error_responses(HTTPStatus.NOT_FOUND, HTTPStatus.UNPROCESSABLE_ENTITY),
+    summary="Set a dish's default preparation time",
+)
+def set_default_prep_time(
+    restaurant_id: UUID,
+    menu_item_id: UUID,
+    update: DefaultPrepTime,
+    session: DatabaseSession,
+) -> DefaultPrepTimeSet:
+    """Used for start times while the dish has too little history (SCRUM-145 AC3).
+
+    404 `restaurant_not_found` or `menu_item_not_found`.
+    """
+    result = ordering.set_default_prep_time(session, restaurant_id, menu_item_id, update)
+    session.commit()
     return result

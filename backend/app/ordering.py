@@ -11,8 +11,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app import kitchen_timing, modifiers, order_numbers, stock
 from app import models as db
-from app import modifiers, order_numbers, stock
 from app.errors import ApiError
 from app.order_validation import validate_order
 from app.schemas import kitchen, menu, orders
@@ -420,6 +420,8 @@ def get_station_queue(
         statement = statement.where(db.Order.id == order_id)
     rows = session.execute(statement).all()
     chosen = _chosen_modifiers(session, restaurant_id, [line.id for _, line in rows])
+    now = datetime.now(UTC)
+    plans = kitchen_timing.plan_orders(session, restaurant_id, {order.id for order, _ in rows}, now)
     tickets: dict[UUID, kitchen.KitchenTicket] = {}
     for order, line in rows:
         if order.id not in tickets:
@@ -434,6 +436,7 @@ def get_station_queue(
         tickets[order.id].lines.append(
             kitchen.TicketLine(
                 order_line_id=line.id,
+                menu_item_id=line.menu_item_id,
                 name=line.item_name,
                 quantity=line.quantity,
                 notes=line.notes,
@@ -441,11 +444,31 @@ def get_station_queue(
                 allergen_requirements=line.allergen_requirements,
                 modifiers=chosen.get(line.id, []),
                 status=line.status,
+                start_at=plans[line.id].start_at,
+                start_time_estimated=plans[line.id].estimated,
             )
         )
     return kitchen.StationQueue(
-        station_id=station_id, generated_at=datetime.now(UTC), tickets=list(tickets.values())
+        station_id=station_id, generated_at=now, tickets=list(tickets.values())
     )
+
+
+def set_default_prep_time(
+    session: Session, restaurant_id: UUID, menu_item_id: UUID, update: kitchen.DefaultPrepTime
+) -> kitchen.DefaultPrepTimeSet:
+    with session.begin_nested() if session.in_transaction() else session.begin():
+        _restaurant(session, restaurant_id)
+        item = session.scalar(
+            select(db.MenuItem)
+            .where(db.MenuItem.restaurant_id == restaurant_id, db.MenuItem.id == menu_item_id)
+            .with_for_update()
+        )
+        if item is None:
+            raise ApiError(404, "menu_item_not_found", "Menu item was not found.")
+        item.default_prep_minutes = update.minutes
+        session.flush()
+        result = kitchen.DefaultPrepTimeSet(menu_item_id=item.id, minutes=item.default_prep_minutes)
+    return result
 
 
 def update_line_status(
