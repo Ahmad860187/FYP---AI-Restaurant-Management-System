@@ -89,6 +89,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `GET /api/v1/restaurants/{restaurant_id}/stations` | Stations a kitchen screen can choose; `kitchen.read`. | US-019 |
 | `GET /api/v1/restaurants/{restaurant_id}/stations/{station_id}/queue` | Authoritative open tickets for one station, oldest first; `kitchen.read`. | US-019 |
 | `PATCH /api/v1/restaurants/{restaurant_id}/order-lines/{order_line_id}` | One-touch status advance; `kitchen.update` plus CSRF/Origin. | US-019 |
+| `PUT /api/v1/restaurants/{restaurant_id}/menu-items/{menu_item_id}/default-prep-time` | The head chef's default preparation time for a dish (`minutes`, 1–240, or `null`); `kitchen.update` plus CSRF/Origin. 404 `menu_item_not_found`. | SCRUM-145 |
 | `POST /api/v1/staff/session` | Sign in; allowed Origin required. Returns session metadata and CSRF token, sets session cookie. | US-014 |
 | `GET /api/v1/staff/session` | Restore current session and CSRF token. | US-014 |
 | `DELETE /api/v1/staff/session` | Sign out; session, CSRF and Origin required. | US-014 |
@@ -112,6 +113,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `GET /api/v1/restaurants/{restaurant_id}/insights/metrics` | Catalog of safe metrics: name, description and JSON Schema of parameters, plus today's business date; `reports.read`. | US-026a |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/metrics/query` | Compute one metric with the interpretation it used and its evidence; `reports.read`, CSRF/Origin. Read-only; audited as `reports.read`. | US-026a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief` | Available pre-shift brief; `reports.read`. | US-027a |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence` | Recorded price rises for an explicit `business_date`, with bounded `offset`/`limit`; `reports.read`, no-store, audited. | US-028 |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/ask` | Ask in plain language (English, Arabic, Arabizi, French). The model picks one metric and words the answer; the server fills every figure and adds a `basis` sentence (branch, period, filters). `reports.read`, CSRF/Origin; audited as `reports.read`. Returns 200 with `status: "unavailable"` when AI cannot answer. The owner screen is `#/ask` (SCRUM-67). | US-026a |
 
 ### Placing an order
@@ -141,6 +143,8 @@ Idempotency-Key: 6f1c2a3e-8a4b-4c1d-9e2f-0a1b2c3d4e5f
 
 **Routing:** each order line goes to the station of its menu item. The queue shows only lines for that station that are not yet `served`. Ticket lines carry the allergen labels **captured when the order was placed**, so a menu edit during service never changes what the kitchen sees for an existing order. They also carry the guest's `allergen_requirements` for that line, which stay on the ticket in every state until the line is served (SCRUM-39). Ticket lines also list the line's `modifiers` in the order chosen, and their `allergens` already include the modifiers' effect.
 
+**Start times (SCRUM-145):** each line not started yet carries `start_at`, when to start it so the order's lines across all stations are ready together. A dish's usual time is the median of its started-to-ready times over the last 30 days. With fewer than 5 of them, the head chef's default for the dish is used (10 minutes when none is set) and `start_time_estimated` is true. The plan is computed on every queue read: a started line is expected ready at its start plus its usual time, a line not started can be ready at the earliest now plus its usual time, the order's target is the latest of those, and each line not started starts at the target minus its usual time. Start times are advice only; any line can be started at any time.
+
 ### Real-time channel
 
 `WebSocket /ws/v1/restaurants/{restaurant_id}/stations/{station_id}` pushes JSON messages defined in [`kitchen-events.schema.json`](kitchen-events.schema.json), discriminated by `type`:
@@ -156,6 +160,8 @@ for that station; publication reads only the new order rather than its entire
 station backlog. The bounded per-connection queue holds 100 notifications; an
 overflow or publication failure drops a notification, never a committed order.
 SCRUM-37 publishes `order_line.status_changed` after the status transaction commits; the display reconciles over REST.
+When a line is started, the same event also goes to every other station with an open
+line in that order, because the start moves their start times (SCRUM-145).
 
 The same-origin connection requires the staff session cookie, an explicitly
 allowed Origin, active restaurant membership and `kitchen.read`. No receipt key
@@ -222,6 +228,18 @@ The response is `AskAnswer`: `status` (`answered`, `not_supported`, `unavailable
 
 ### Available pre-shift brief (SCRUM-68, partial)
 
+The brief's View evidence controls open records in place, without reselecting
+the date. Sales and sold-out history send the original `evidence.recompute`
+body to the evidence endpoint. Ingredient price rises use
+`GET .../insights/brief/price-evidence?business_date=YYYY-MM-DD&offset=0&limit=50`:
+all increases in that restaurant's 04:00-to-04:00 business day, latest first,
+with exact recorded costs, source IDs, timestamps and a total event count.
+The default page size is 50, maximum 100; offsets must be 0–2147483647.
+Each page uses a consistent database snapshot after authorization and records
+an `evidence:brief_prices` audit entry. This is cost-change history, not invoice
+evidence. Figures and records are current reads, not saved historical snapshots;
+the screen warns when recomputed rows or counts differ from the original brief.
+
 `GET /restaurants/{restaurant_id}/insights/brief` requires `reports.read` and
 returns yesterday's completed business-day sales, sold-out history and the latest
 three recorded ingredient price-rise events with their total count. Money stays
@@ -270,7 +288,8 @@ are not accepted. Pages include exact source values, fresh aggregate rows,
 assumptions and a next offset. Limits are 1–100; offsets are non-negative.
 Each request uses one repeatable-read database snapshot, while later requests
 reflect later changes. Pin explicit business dates when paging. No source data
-returns `unavailable` with a reason and no figures. Successful access is audited.
+returns `unavailable` with a reason and no figures. Successful access is audited;
+responses explicitly set `Cache-Control: no-store`.
 See [the screen and acceptance scope](../design/SCRUM-72.md).
 
 Evidence requests are capped at 31 inclusive business days. Each page recomputes

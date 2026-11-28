@@ -5,8 +5,8 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Body, Depends, Query
-from pydantic import BaseModel
+from fastapi import APIRouter, Body, Depends, Query, Response
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from app import models as db
@@ -30,6 +30,10 @@ class EvidenceRecord(BaseModel):
 
 class EvidencePage(BaseModel):
     timezone: str
+    period_complete: bool = Field(
+        default=False,
+        description="The business-day window has ended at the server's recomputation time.",
+    )
     metric: str
     status: Literal["ok", "unavailable"]
     unavailable_reason: str | None
@@ -68,7 +72,8 @@ def inspect_evidence(
     query: Annotated[MetricQuery, Body(discriminator="metric")],
     access: Annotated[Access, Depends(require("reports.read"))],
     session: DatabaseSession,
-    offset: Annotated[int, Query(ge=0)] = 0,
+    response: Response,
+    offset: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     menu_item_id: Annotated[UUID | None, Query()] = None,
     contributor: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
@@ -87,6 +92,7 @@ def inspect_evidence(
     # afterwards, otherwise the first catalog read falls back to READ COMMITTED.
     session.commit()
     session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+    response.headers["Cache-Control"] = "no-store"
     restaurant, period, scope = metrics.resolve_scope(session, tenant, query)
     if (period.end - period.start).days >= 31:
         raise ApiError(422, "evidence_period_too_long", "Evidence covers at most 31 business days.")
@@ -226,6 +232,7 @@ def inspect_evidence(
     session.commit()
     return EvidencePage(
         timezone=scope.timezone,
+        period_complete=scope.ends_at <= scope.now,
         metric=query.metric,
         status="ok" if outcome.rows else "unavailable",
         unavailable_reason=None if outcome.rows else metric.unavailable(query),

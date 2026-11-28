@@ -4,7 +4,7 @@ from datetime import date
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel
 from sqlalchemy import func, select
 
@@ -47,6 +47,85 @@ class ShiftBrief(BaseModel):
     missing_inputs: list[str]
     still_sold_out: list[str]
     notes: list[str]
+
+
+class BriefPriceEvidence(BaseModel):
+    business_date: date
+    timezone: str
+    record_count: int
+    offset: int
+    next_offset: int | None
+    records: list[BriefPriceRise]
+
+
+@router.get("/brief/price-evidence", response_model=BriefPriceEvidence)
+def price_evidence(
+    business_date: date,
+    access: Annotated[Access, Depends(require("reports.read"))],
+    session: DatabaseSession,
+    response: Response,
+    offset: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> BriefPriceEvidence:
+    """Page the recorded cost increases for an explicit restaurant business day."""
+    tenant = access.member.restaurant_id
+    session.commit()
+    session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+    response.headers["Cache-Control"] = "no-store"
+    _, _, scope = metrics.resolve_scope(
+        session,
+        tenant,
+        SalesSummaryQuery(metric="sales_summary", period=Period(start_date=business_date)),
+    )
+    change, ingredient = db.IngredientCostChange, db.Ingredient
+    query = (
+        select(change, ingredient)
+        .join(
+            ingredient,
+            (ingredient.id == change.ingredient_id)
+            & (ingredient.restaurant_id == change.restaurant_id),
+        )
+        .where(
+            change.restaurant_id == tenant,
+            change.changed_at >= scope.starts_at,
+            change.changed_at < scope.ends_at,
+            change.new_unit_cost > change.old_unit_cost,
+        )
+    )
+    count = session.scalar(select(func.count()).select_from(query.subquery()))
+    records = [
+        BriefPriceRise(
+            source_id=event.id,
+            ingredient_id=item.id,
+            name=item.name,
+            old_unit_cost=format(event.old_unit_cost, "f"),
+            new_unit_cost=format(event.new_unit_cost, "f"),
+            currency=item.currency,
+            base_unit=item.base_unit,
+            changed_at=event.changed_at,
+        )
+        for event, item in session.execute(
+            query.order_by(change.changed_at.desc(), change.id.desc()).offset(offset).limit(limit)
+        )
+    ]
+    session.add(
+        db.StaffAudit(
+            restaurant_id=tenant,
+            actor_id=access.user_id,
+            action="reports.read",
+            outcome="allowed",
+            target="evidence:brief_prices",
+        )
+    )
+    session.commit()
+    return BriefPriceEvidence(
+        business_date=business_date,
+        timezone=scope.timezone,
+        record_count=count,
+        offset=offset,
+        next_offset=offset + limit if offset + limit < count else None,
+        records=records,
+    )
 
 
 @router.get("/brief", response_model=ShiftBrief, summary="Read the available pre-shift brief")

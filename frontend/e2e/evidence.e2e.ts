@@ -76,13 +76,18 @@ test('one-tap evidence shows exact synthetic records on desktop and phone', asyn
     }
     await route.fulfill({ json })
   })
+  await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto('/#/insights')
   await page.getByLabel('Business date').fill('2026-11-13')
   await page.getByRole('button', { name: 'Show figures' }).click()
   await expect(page.getByText(/USD\s*22.25/)).toBeVisible()
+  await page.screenshot({
+    path: 'test-results/report-page-desktop.png',
+    fullPage: true,
+  })
   await page.getByRole('button', { name: 'View evidence' }).click()
   await expect(
-    page.getByRole('region', { name: 'Source records' }),
+    page.getByRole('dialog', { name: 'Source records' }),
   ).toContainText('15.75')
   for (const width of [1440, 880, 390]) {
     await page.setViewportSize({ width, height: 1000 })
@@ -91,18 +96,34 @@ test('one-tap evidence shows exact synthetic records on desktop and phone', asyn
         () => document.documentElement.scrollWidth <= window.innerWidth,
       ),
     ).toBe(true)
+    const drawer = page.getByRole('dialog', { name: 'Source records' })
+    const box = await drawer.boundingBox()
+    expect(box!.x).toBe(width - Math.min(576, width))
+    expect(box!.y).toBe(0)
+    expect(box!.height).toBe(1000)
     await page.screenshot({
       path: `test-results/evidence-${width}.png`,
-      fullPage: true,
+      fullPage: false,
     })
   }
+  await page.getByRole('button', { name: 'Back to report' }).click()
+  await expect(
+    page.getByRole('button', { name: 'View evidence' }),
+  ).toBeFocused()
+  await page.screenshot({
+    path: 'test-results/report-page-phone.png',
+    fullPage: true,
+  })
   for (const [language, heading, action] of [
     ['ar', 'التقارير والأدلة', 'عرض الأدلة'],
     ['fr', 'Rapports et justificatifs', 'Voir les justificatifs'],
   ]) {
     await page.locator('.language-picker select').selectOption(language)
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(heading)
-    await expect(page.getByRole('button', { name: action })).toBeVisible()
+    await page.getByRole('button', { name: action }).click()
+    await expect(page.locator('.evidence-sources')).toContainText(
+      language === 'fr' ? '15,75' : '15.75',
+    )
     await expect(page.locator('.evidence-workspace')).toHaveAttribute(
       'dir',
       language === 'ar' ? 'rtl' : 'ltr',
@@ -114,7 +135,25 @@ test('one-tap evidence shows exact synthetic records on desktop and phone', asyn
     ).toBe(true)
     await page.screenshot({
       path: `test-results/evidence-${language}.png`,
-      fullPage: true,
+      fullPage: false,
     })
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: action })).toBeFocused()
   }
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.locator('.language-picker select').selectOption('ar')
+  await page.locator('.evidence-report button[aria-haspopup="dialog"]').click()
+  const rtlBox = await page.locator('.evidence-sources').boundingBox()
+  expect(rtlBox!.x).toBe(0)
+  await page.screenshot({ path: 'test-results/report-drawer-ar-desktop.png' })
+  await page.keyboard.press('Escape')
+  await page.locator('.language-picker select').selectOption('en')
+  await page.getByRole('button', { name: 'View evidence' }).click()
+  const drawerBox = await page.getByRole('dialog').boundingBox()
+  await page.mouse.click(drawerBox!.x - 20, 100)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(
+    page.getByRole('button', { name: 'View evidence' }),
+  ).toBeFocused()
 })
