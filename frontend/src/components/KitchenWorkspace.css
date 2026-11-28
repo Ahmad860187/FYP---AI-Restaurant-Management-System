@@ -51,6 +51,10 @@
   border-radius: 12px;
   overflow: hidden;
 }
+.kitchen-ticket:only-child {
+  inline-size: 100%;
+  max-inline-size: 30rem;
+}
 .kitchen-ticket header {
   display: flex;
   gap: 16px;

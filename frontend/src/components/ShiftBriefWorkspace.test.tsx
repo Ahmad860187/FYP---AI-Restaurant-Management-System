@@ -9,6 +9,7 @@ import {
 import i18n from '../i18n'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { ShiftBriefWorkspace } from './ShiftBriefWorkspace'
+import { ApiFailure } from '../api/restaurant'
 
 const api = vi.hoisted(() => ({
   restoreSession: vi.fn(),
@@ -23,27 +24,42 @@ const fixture = {
   missing_inputs: ['Demand forecast', 'Prep quantities'],
   notes: ['On-demand only.'],
   sales: {
+    evidence: {
+      recompute: {
+        metric: 'sales_summary',
+        period: { start_date: '2026-11-24', end_date: '2026-11-24' },
+      },
+      record_count: 2,
+    },
     status: 'ok',
     rows: [
       {
         label: 'USD',
         measures: [
-          { name: 'net_sales', value: '22.25' },
-          { name: 'orders', value: '2' },
-          { name: 'discounts', value: '1.75' },
+          { name: 'net_sales', value: '22.25', unit: 'USD' },
+          { name: 'orders', value: '2', unit: 'orders' },
+          { name: 'discounts', value: '1.75', unit: 'USD' },
         ],
       },
     ],
     interpretation: {
       notes: ['Tips excluded.'],
+      filters: { channel: 'all' },
       period: { description: 'Yesterday 04:00 to 04:00' },
     },
   },
   sold_out: {
+    evidence: {
+      recompute: {
+        metric: 'sold_out_time',
+        period: { start_date: '2026-11-24', end_date: '2026-11-24' },
+      },
+      record_count: 1,
+    },
     rows: [
       {
         label: 'Synthetic hummus',
-        measures: [{ name: 'hours_sold_out', value: '3.50' }],
+        measures: [{ name: 'hours_sold_out', value: '3.50', unit: 'hours' }],
       },
     ],
     interpretation: { notes: [] },
@@ -63,6 +79,14 @@ const fixture = {
 beforeEach(async () => {
   await i18n.changeLanguage('en')
   vi.resetAllMocks()
+  HTMLDialogElement.prototype.showModal = vi.fn(function (
+    this: HTMLDialogElement,
+  ) {
+    this.setAttribute('open', '')
+  })
+  HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) {
+    this.removeAttribute('open')
+  })
   api.restoreSession.mockResolvedValue({})
   api.staffRequest.mockResolvedValue(fixture)
 })
@@ -108,10 +132,12 @@ test('omits empty event sections without inventing zero sales', async () => {
 test('a session change clears the previous brief when access is refused', async () => {
   render(<ShiftBriefWorkspace />)
   await screen.findByText(/USD\s*22.25/)
-  api.staffRequest.mockRejectedValue(new Error('Report access required'))
+  api.staffRequest.mockRejectedValue(
+    new ApiFailure(403, 'forbidden', 'Report access required'),
+  )
   fireEvent(window, new Event('staff-session-changed'))
   expect(await screen.findByRole('alert')).toHaveTextContent(
-    'Report access required',
+    'Report access is required.',
   )
   expect(screen.queryByText(/USD\s*22.25/)).not.toBeInTheDocument()
 })
@@ -126,14 +152,16 @@ test('a late response from the previous session cannot restore its brief', async
   )
   render(<ShiftBriefWorkspace />)
   await waitFor(() => expect(api.staffRequest).toHaveBeenCalledTimes(1))
-  api.staffRequest.mockRejectedValue(new Error('Report access required'))
+  api.staffRequest.mockRejectedValue(
+    new ApiFailure(403, 'forbidden', 'Report access required'),
+  )
   await act(async () => {
     window.dispatchEvent(new Event('staff-session-changed'))
     finish(fixture)
     await Promise.resolve()
   })
   expect(await screen.findByRole('alert')).toHaveTextContent(
-    'Report access required',
+    'Report access is required.',
   )
   expect(screen.queryByText(/USD\s*22.25/)).not.toBeInTheDocument()
 })
@@ -178,4 +206,229 @@ test('collapsed brief chooses the longest sold-out dish and shows current outage
   expect(region).toHaveTextContent('Zaatar · 9 hours')
   expect(region).toHaveTextContent('Still sold out now: Zaatar')
   expect(region).not.toHaveTextContent('Alphabetical first')
+})
+
+test.each(['sales', 'sold_out'] as const)(
+  'one tap opens %s records with the original dates and paging',
+  async (source) => {
+    const result = fixture[source]
+    const page = {
+      rows: result.rows,
+      record_count: result.evidence.record_count,
+      records: [{ id: 'source-one', values: { net_sales: '22.25' } }],
+      next_offset: 50,
+    }
+    api.staffRequest
+      .mockResolvedValueOnce(fixture)
+      .mockResolvedValueOnce(page)
+      .mockResolvedValueOnce({
+        ...page,
+        records: [{ id: 'source-two', values: {} }],
+        next_offset: null,
+      })
+    render(<ShiftBriefWorkspace />)
+    const buttons = await screen.findAllByRole('button', {
+      name: 'View evidence',
+    })
+    fireEvent.click(buttons[source === 'sales' ? 0 : 2])
+    expect(await screen.findByText(/source-one/)).toBeInTheDocument()
+    expect(api.staffRequest).toHaveBeenLastCalledWith(
+      '/restaurants/test/insights/evidence?offset=0&limit=50',
+      'POST',
+      result.evidence.recompute,
+      expect.any(AbortSignal),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Next records' }))
+    expect(await screen.findByText(/source-two/)).toBeInTheDocument()
+    expect(api.staffRequest).toHaveBeenLastCalledWith(
+      '/restaurants/test/insights/evidence?offset=50&limit=50',
+      'POST',
+      result.evidence.recompute,
+      expect.any(AbortSignal),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Back to brief' }))
+    expect(buttons[source === 'sales' ? 0 : 2]).toHaveFocus()
+  },
+)
+
+test('price evidence pins the brief day, keeps cost precision and warns if the count changed', async () => {
+  api.staffRequest.mockResolvedValueOnce(fixture).mockResolvedValueOnce({
+    record_count: 4,
+    records: fixture.price_rises,
+    next_offset: null,
+  })
+  render(<ShiftBriefWorkspace />)
+  const buttons = await screen.findAllByRole('button', {
+    name: 'View evidence',
+  })
+  fireEvent.click(buttons[1])
+  expect(await screen.findByRole('alert')).toBeInTheDocument()
+  expect(api.staffRequest).toHaveBeenLastCalledWith(
+    '/restaurants/test/insights/brief/price-evidence?business_date=2026-11-24&offset=0&limit=50',
+    'GET',
+    undefined,
+    expect.any(AbortSignal),
+  )
+  expect(
+    screen.getByRole('dialog', { name: 'Source records' }),
+  ).toHaveTextContent('0.123456 → 0.234567 USD/g')
+})
+
+test('late evidence cannot reappear after session access is refused', async () => {
+  let finish: (value: unknown) => void = () => {}
+  api.staffRequest.mockResolvedValueOnce(fixture).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+  )
+  render(<ShiftBriefWorkspace />)
+  fireEvent.click(
+    (await screen.findAllByRole('button', { name: 'View evidence' }))[0],
+  )
+  await waitFor(() => expect(api.staffRequest).toHaveBeenCalledTimes(2))
+  api.staffRequest.mockRejectedValue(
+    new ApiFailure(403, 'forbidden', 'Report access required'),
+  )
+  await act(async () => {
+    window.dispatchEvent(new Event('staff-session-changed'))
+    finish({
+      rows: fixture.sales.rows,
+      records: [{ id: 'private-old-record', values: {} }],
+    })
+  })
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Report access is required.',
+  )
+  expect(screen.queryByText(/private-old-record/)).not.toBeInTheDocument()
+  expect(
+    screen.queryByRole('dialog', { name: 'Source records' }),
+  ).not.toBeInTheDocument()
+})
+
+const firstPage = {
+  timezone: fixture.timezone,
+  metric: 'sales_summary',
+  status: 'ok',
+  unavailable_reason: null,
+  record_kind: 'order',
+  record_count: 51,
+  offset: 0,
+  rows: fixture.sales.rows,
+  notes: [],
+  records: [{ id: 'first-source', values: { channel: 'dine_in' } }],
+  next_offset: 50,
+}
+
+test('paging keeps its controls mounted and restores usable focus on the last page', async () => {
+  let finish: (value: unknown) => void = () => {}
+  api.staffRequest
+    .mockResolvedValueOnce(fixture)
+    .mockResolvedValueOnce(firstPage)
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+  render(<ShiftBriefWorkspace />)
+  fireEvent.click(
+    (await screen.findAllByRole('button', { name: 'View evidence' }))[0],
+  )
+  await screen.findByText(/first-source/)
+  const next = screen.getByRole('button', { name: 'Next records' })
+  next.focus()
+  fireEvent.click(next)
+  await waitFor(() => expect(api.staffRequest).toHaveBeenCalledTimes(3))
+  expect(next).toBeInTheDocument()
+  await act(async () =>
+    finish({
+      ...firstPage,
+      offset: 50,
+      records: [{ id: 'last-source', values: {} }],
+      next_offset: null,
+    }),
+  )
+  await screen.findByText(/last-source/)
+  expect(screen.getByRole('button', { name: 'Previous records' })).toHaveFocus()
+})
+
+test('a language switch keeps the pending evidence request and original date', async () => {
+  let finish: (value: unknown) => void = () => {}
+  api.staffRequest.mockResolvedValueOnce(fixture).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+  )
+  render(<ShiftBriefWorkspace />)
+  fireEvent.click(
+    (await screen.findAllByRole('button', { name: 'View evidence' }))[0],
+  )
+  await waitFor(() => expect(api.staffRequest).toHaveBeenCalledTimes(2))
+  const signal = api.staffRequest.mock.calls[1][3] as AbortSignal
+  await act(async () => {
+    await i18n.changeLanguage('fr')
+  })
+  expect(api.staffRequest).toHaveBeenCalledTimes(2)
+  expect(signal.aborted).toBe(false)
+  await act(async () =>
+    finish({
+      ...firstPage,
+      notes: [
+        "Filters: {'channel': 'all'}.",
+        'Business dates 2026-11-24 through 2026-11-24; Asia/Beirut.',
+        'Current records, not a saved snapshot. Keep the same explicit dates when paging.',
+      ],
+    }),
+  )
+  const records = await screen.findByRole('dialog', {
+    name: i18n.t('evidence.records'),
+  })
+  expect(records).toHaveTextContent('2026-11-24')
+  expect(records).toHaveTextContent(i18n.t('evidence.filters.dine_in'))
+  expect(records).not.toHaveTextContent('dine_in')
+  expect(records).toHaveTextContent(i18n.t('evidence.filters.all'))
+  expect(records).not.toHaveTextContent('Filters:')
+  expect(records).not.toHaveTextContent('Business dates')
+  expect(records).not.toHaveTextContent('Keep the same explicit dates')
+})
+
+test('a failed later page can be retried at the same pinned query', async () => {
+  api.staffRequest
+    .mockResolvedValueOnce(fixture)
+    .mockResolvedValueOnce(firstPage)
+    .mockRejectedValueOnce(new Error('Network unavailable'))
+    .mockResolvedValueOnce({
+      ...firstPage,
+      offset: 50,
+      records: [{ id: 'recovered-source', values: {} }],
+      next_offset: null,
+    })
+  render(<ShiftBriefWorkspace />)
+  fireEvent.click(
+    (await screen.findAllByRole('button', { name: 'View evidence' }))[0],
+  )
+  await screen.findByText(/first-source/)
+  fireEvent.click(screen.getByRole('button', { name: 'Next records' }))
+  await screen.findByRole('alert')
+  expect(screen.queryByText('51 total')).not.toBeInTheDocument()
+  expect(
+    screen.queryByText(i18n.t('brief.evidenceChanged')),
+  ).not.toBeInTheDocument()
+  const retry = screen.getByRole('button', { name: 'Try again' })
+  retry.focus()
+  fireEvent.click(retry)
+  await screen.findByText(/recovered-source/)
+  await waitFor(() =>
+    expect(
+      screen.getByRole('button', { name: 'Previous records' }),
+    ).toHaveFocus(),
+  )
+  expect(api.staffRequest).toHaveBeenLastCalledWith(
+    '/restaurants/test/insights/evidence?offset=50&limit=50',
+    'POST',
+    fixture.sales.evidence.recompute,
+    expect.any(AbortSignal),
+  )
 })

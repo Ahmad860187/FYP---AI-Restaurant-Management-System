@@ -436,7 +436,10 @@
     "prep": "Quantités à préparer",
     "problems": "Problèmes et actions du service précédent",
     "delivery": "Envoi programmé avant le service",
-    "noSales": "Aucune commande pendant cette période."
+    "noSales": "Aucune commande pendant cette période.",
+    "closeEvidence": "Retour au brief",
+    "evidenceChanged": "Les enregistrements ont changé depuis le chargement de ce résumé. Actualisez-le avant de comparer les totaux.",
+    "priceEvidenceBasis": "Les coûts des ingrédients sont indiqués par unité de base, avec leur précision d’origine, et ne sont pas les prix de vente des plats. Ces pages couvrent toutes les hausses enregistrées pour cette journée de service."
   },
   "metricNotes": {
     "n0": "Les ventes nettes sont les lignes moins les remises, hors pourboires. Les commandes payées ou non sont comptées. Le panier moyen est arrondi au centime.",
@@ -522,7 +525,22 @@
       "dine_in": "Sur place",
       "takeaway": "À emporter",
       "sold_out": "En rupture"
-    }
+    },
+    "retry": "Réessayer",
+    "units": {
+      "g": "g",
+      "ml": "ml",
+      "piece": "pièce",
+      "hours": "heures",
+      "orders": "commandes",
+      "items": "articles",
+      "days": "jours",
+      "periods": "périodes"
+    },
+    "empty": "Aucun enregistrement source pour cette journée de service.",
+    "startTitle": "Choisissez une journée à explorer",
+    "startHint": "Consultez les ventes, les heures de pointe, les plats populaires et leur disponibilité, avec les justificatifs de chaque chiffre.",
+    "close": "Retour au rapport"
   },
   "ask": {
     "label": "Questions sur vos chiffres",

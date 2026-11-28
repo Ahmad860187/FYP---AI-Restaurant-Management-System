@@ -113,6 +113,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `GET /api/v1/restaurants/{restaurant_id}/insights/metrics` | Catalog of safe metrics: name, description and JSON Schema of parameters, plus today's business date; `reports.read`. | US-026a |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/metrics/query` | Compute one metric with the interpretation it used and its evidence; `reports.read`, CSRF/Origin. Read-only; audited as `reports.read`. | US-026a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief` | Available pre-shift brief; `reports.read`. | US-027a |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence` | Recorded price rises for an explicit `business_date`, with bounded `offset`/`limit`; `reports.read`, no-store, audited. | US-028 |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/ask` | Ask in plain language (English, Arabic, Arabizi, French). The model picks one metric and words the answer; the server fills every figure and adds a `basis` sentence (branch, period, filters). `reports.read`, CSRF/Origin; audited as `reports.read`. Returns 200 with `status: "unavailable"` when AI cannot answer. The owner screen is `#/ask` (SCRUM-67). | US-026a |
 
 ### Placing an order
@@ -212,6 +213,18 @@ The response is `AskAnswer`: `status` (`answered`, `not_supported`, `unavailable
 
 ### Available pre-shift brief (SCRUM-68, partial)
 
+The brief's View evidence controls open records in place, without reselecting
+the date. Sales and sold-out history send the original `evidence.recompute`
+body to the evidence endpoint. Ingredient price rises use
+`GET .../insights/brief/price-evidence?business_date=YYYY-MM-DD&offset=0&limit=50`:
+all increases in that restaurant's 04:00-to-04:00 business day, latest first,
+with exact recorded costs, source IDs, timestamps and a total event count.
+The default page size is 50, maximum 100; offsets must be 0–2147483647.
+Each page uses a consistent database snapshot after authorization and records
+an `evidence:brief_prices` audit entry. This is cost-change history, not invoice
+evidence. Figures and records are current reads, not saved historical snapshots;
+the screen warns when recomputed rows or counts differ from the original brief.
+
 `GET /restaurants/{restaurant_id}/insights/brief` requires `reports.read` and
 returns yesterday's completed business-day sales, sold-out history and the latest
 three recorded ingredient price-rise events with their total count. Money stays
@@ -260,7 +273,8 @@ are not accepted. Pages include exact source values, fresh aggregate rows,
 assumptions and a next offset. Limits are 1–100; offsets are non-negative.
 Each request uses one repeatable-read database snapshot, while later requests
 reflect later changes. Pin explicit business dates when paging. No source data
-returns `unavailable` with a reason and no figures. Successful access is audited.
+returns `unavailable` with a reason and no figures. Successful access is audited;
+responses explicitly set `Cache-Control: no-store`.
 See [the screen and acceptance scope](../design/SCRUM-72.md).
 
 Evidence requests are capped at 31 inclusive business days. Each page recomputes
