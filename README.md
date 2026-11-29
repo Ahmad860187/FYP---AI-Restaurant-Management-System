@@ -49,7 +49,7 @@ before opening the frontend; `up` alone does not initialize the database:
 
 ```bash
 docker compose up -d db
-docker compose run --rm backend alembic upgrade head
+docker compose run --rm migrate
 docker compose run --rm backend python -m scripts.seed
 docker compose up --build -d backend frontend
 ```
@@ -97,7 +97,7 @@ With Docker only (from the repository root):
 
 ```bash
 docker compose up -d db
-docker compose run --rm backend alembic upgrade head
+docker compose run --rm migrate
 docker compose run --rm backend python -m scripts.seed
 docker compose up --build -d backend frontend
 ```
@@ -106,9 +106,9 @@ With a local Python environment (`backend/.venv` as above) and the database from
 
 ```bash
 cd backend
-# PowerShell: $env:DATABASE_URL = "postgresql+psycopg://restaurant_app:local_dev_only@127.0.0.1:5432/restaurant_dev"
-export DATABASE_URL=postgresql+psycopg://restaurant_app:local_dev_only@127.0.0.1:5432/restaurant_dev
-alembic upgrade head          # create or update the schema
+DATABASE_URL=postgresql+psycopg://restaurant_app:local_dev_only@127.0.0.1:5432/restaurant_dev \
+  APP_DB_PASSWORD=runtime_dev_only python -m scripts.migrate_database
+export DATABASE_URL=postgresql+psycopg://restaurant_runtime:runtime_dev_only@127.0.0.1:5432/restaurant_dev
 python -m scripts.seed        # load the demo restaurant; safe to run repeatedly
 ```
 

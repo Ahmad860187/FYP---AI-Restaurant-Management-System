@@ -55,6 +55,14 @@ def alembic_config(url: str) -> Config:
     return config
 
 
+def reset_test_schema(engine: Engine) -> None:
+    """Start from an empty synthetic database, including after an irreversible migration."""
+    assert (engine.url.database or "").endswith("_test")
+    with engine.begin() as connection:
+        connection.execute(text("DROP SCHEMA public CASCADE"))
+        connection.execute(text("CREATE SCHEMA public"))
+
+
 @pytest.fixture(scope="session")
 def database_url() -> str:
     url = _test_database_url()
@@ -67,11 +75,13 @@ def migrated_engine(database_url: str) -> Iterator[Engine]:
     """Engine on a schema built from an empty database by the migrations."""
 
     config = alembic_config(database_url)
-    command.downgrade(config, "base")
-    command.upgrade(config, "head")
     engine = create_engine(database_url)
-    yield engine
-    engine.dispose()
+    try:
+        reset_test_schema(engine)
+        command.upgrade(config, "head")
+        yield engine
+    finally:
+        engine.dispose()
 
 
 @pytest.fixture
