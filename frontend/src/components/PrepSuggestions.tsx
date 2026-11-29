@@ -145,7 +145,9 @@ export function PrepSuggestions() {
                               {basis.sold_out_dates.length > 0 && (
                                 <p>
                                   {t('prep.soldOutExcluded', {
-                                    dates: basis.sold_out_dates.map(formatDate).join(', '),
+                                    dates: basis.sold_out_dates
+                                      .map(formatDate)
+                                      .join(', '),
                                   })}
                                 </p>
                               )}
