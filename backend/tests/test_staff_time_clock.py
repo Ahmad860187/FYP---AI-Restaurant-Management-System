@@ -74,7 +74,9 @@ def test_clock_retries_are_idempotent_and_payroll_requires_a_grant(staff_api):
     with engine.connect() as conn:
         actions = list(
             conn.scalars(
-                select(StaffSensitiveAudit.action).where(StaffSensitiveAudit.target == employee["id"])
+                select(StaffSensitiveAudit.action).where(
+                    StaffSensitiveAudit.target == employee["id"]
+                )
             )
         )
     assert actions.count("staff.time_clock.read") == 1
