@@ -5,21 +5,23 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from app import models as db
 from app.dependencies import DatabaseSession
 from app.errors import error_responses
-from app.insights import metrics, price_rises
+from app.insights import daily_findings, metrics, prep_suggestions, price_rises
+from app.invoices import price_source
 from app.schemas.common import UtcDatetime
 from app.schemas.insights import MetricResult, Period, SalesSummaryQuery, SoldOutTimeQuery
+from app.schemas.invoices import InvoicePriceSource
 from app.staff_auth import Access, require
 
 router = APIRouter(
     prefix="/restaurants/{restaurant_id}/insights",
     tags=["insights"],
-    responses=error_responses(401, 403, 404, 503),
+    responses=error_responses(401, 403, 404, 422, 503),
 )
 
 
@@ -32,6 +34,9 @@ class BriefPriceRise(BaseModel):
     currency: str
     base_unit: str
     changed_at: UtcDatetime
+    invoice: InvoicePriceSource | None = Field(
+        default=None, exclude_if=lambda source: source is None
+    )
 
 
 class ShiftBrief(BaseModel):
@@ -47,6 +52,7 @@ class ShiftBrief(BaseModel):
     missing_inputs: list[str]
     still_sold_out: list[str]
     notes: list[str]
+    daily_findings: daily_findings.DailyFindings
 
 
 class BriefPriceEvidence(BaseModel):
@@ -56,6 +62,25 @@ class BriefPriceEvidence(BaseModel):
     offset: int
     next_offset: int | None
     records: list[BriefPriceRise]
+
+
+def _price_record(
+    event: db.IngredientCostChange,
+    item: db.Ingredient,
+    invoice: db.SupplierInvoice | None,
+    line: db.SupplierInvoiceLine | None,
+) -> BriefPriceRise:
+    return BriefPriceRise(
+        source_id=event.id,
+        ingredient_id=item.id,
+        name=item.name,
+        old_unit_cost=format(event.old_unit_cost, "f"),
+        new_unit_cost=format(event.new_unit_cost, "f"),
+        currency=item.currency,
+        base_unit=item.base_unit,
+        changed_at=event.changed_at,
+        invoice=price_source(invoice, line),
+    )
 
 
 @router.get("/brief/price-evidence", response_model=BriefPriceEvidence)
@@ -77,34 +102,12 @@ def price_evidence(
         tenant,
         SalesSummaryQuery(metric="sales_summary", period=Period(start_date=business_date)),
     )
-    change, ingredient = db.IngredientCostChange, db.Ingredient
-    query = (
-        select(change, ingredient)
-        .join(
-            ingredient,
-            (ingredient.id == change.ingredient_id)
-            & (ingredient.restaurant_id == change.restaurant_id),
-        )
-        .where(
-            change.restaurant_id == tenant,
-            change.changed_at >= scope.starts_at,
-            change.changed_at < scope.ends_at,
-        )
-    )
-    query = price_rises.above_tolerance(query)
+    change = db.IngredientCostChange
+    query = price_rises.evidence_query(tenant, scope.starts_at, scope.ends_at)
     count = session.scalar(select(func.count()).select_from(query.subquery()))
     records = [
-        BriefPriceRise(
-            source_id=event.id,
-            ingredient_id=item.id,
-            name=item.name,
-            old_unit_cost=format(event.old_unit_cost, "f"),
-            new_unit_cost=format(event.new_unit_cost, "f"),
-            currency=item.currency,
-            base_unit=item.base_unit,
-            changed_at=event.changed_at,
-        )
-        for event, item in session.execute(
+        _price_record(*row)
+        for row in session.execute(
             query.order_by(change.changed_at.desc(), change.id.desc()).offset(offset).limit(limit)
         )
     ]
@@ -126,6 +129,35 @@ def price_evidence(
         next_offset=offset + limit if offset + limit < count else None,
         records=records,
     )
+
+
+@router.get("/brief/daily-sales-evidence", response_model=daily_findings.DailySalesEvidence)
+def daily_sales_evidence(
+    business_date: date,
+    hour: Annotated[int, Query(ge=0, le=23)],
+    access: Annotated[Access, Depends(require("reports.read"))],
+    session: DatabaseSession,
+    response: Response,
+    offset: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> daily_findings.DailySalesEvidence:
+    """Open one finding onto its target-hour and matching-weekday orders."""
+    response.headers["Cache-Control"] = "no-store"
+    session.commit()
+    session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+    tenant = access.member.restaurant_id
+    result = daily_findings.evidence(session, tenant, business_date, hour, offset, limit)
+    session.add(
+        db.StaffAudit(
+            restaurant_id=tenant,
+            actor_id=access.user_id,
+            action="reports.read",
+            outcome="allowed",
+            target="evidence:daily_sales",
+        )
+    )
+    session.commit()
+    return result
 
 
 @router.get("/brief", response_model=ShiftBrief, summary="Read the available pre-shift brief")
@@ -176,40 +208,17 @@ def read_brief(
             .order_by(db.MenuItem.name)
         )
     )
-    change, ingredient = db.IngredientCostChange, db.Ingredient
+    change = db.IngredientCostChange
     scope = sales.interpretation.period
-    query = (
-        select(change, ingredient)
-        .join(
-            ingredient,
-            (
-                (ingredient.id == change.ingredient_id)
-                & (ingredient.restaurant_id == change.restaurant_id)
-            ),
-        )
-        .where(
-            change.restaurant_id == tenant,
-            change.changed_at >= scope.starts_at,
-            change.changed_at < scope.ends_at,
-        )
-    )
-    query = price_rises.above_tolerance(query)
+    query = price_rises.evidence_query(tenant, scope.starts_at, scope.ends_at)
     count = session.scalar(select(func.count()).select_from(query.subquery()))
     prices = [
-        BriefPriceRise(
-            source_id=event.id,
-            ingredient_id=item.id,
-            name=item.name,
-            old_unit_cost=format(event.old_unit_cost, "f"),
-            new_unit_cost=format(event.new_unit_cost, "f"),
-            currency=item.currency,
-            base_unit=item.base_unit,
-            changed_at=event.changed_at,
-        )
-        for event, item in session.execute(
+        _price_record(*row)
+        for row in session.execute(
             query.order_by(change.changed_at.desc(), change.id.desc()).limit(3)
         )
     ]
+    hourly_findings = daily_findings.for_brief(session, tenant, scope.start_date)
     session.add(
         db.StaffAudit(
             restaurant_id=tenant,
@@ -230,6 +239,7 @@ def read_brief(
         still_sold_out=still_sold_out,
         price_rise_count=count,
         price_rises=prices,
+        daily_findings=hourly_findings,
         missing_inputs=[
             "Demand forecast",
             "Preparation quantities",
@@ -245,3 +255,63 @@ def read_brief(
             "their recorded precision.",
         ],
     )
+
+
+@router.get(
+    "/prep-suggestions",
+    response_model=prep_suggestions.PrepPlan,
+    summary="Suggest preparation quantities",
+)
+def prep_plan(
+    business_date: date,
+    morning_bookings: Annotated[int, Query(ge=0, le=1000)],
+    lunch_bookings: Annotated[int, Query(ge=0, le=1000)],
+    evening_bookings: Annotated[int, Query(ge=0, le=1000)],
+    access: Annotated[Access, Depends(require("kitchen.read"))],
+    session: DatabaseSession,
+    response: Response,
+) -> prep_suggestions.PrepPlan:
+    """Use completed matching weekdays and the head chef's bookings by daypart."""
+    response.headers["Cache-Control"] = "no-store"
+    session.commit()
+    session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+    return prep_suggestions.suggest(
+        session,
+        access.member.restaurant_id,
+        business_date,
+        (morning_bookings, lunch_bookings, evening_bookings),
+    )
+
+
+@router.get("/prep-suggestions/evidence", response_model=prep_suggestions.PrepEvidence)
+def prep_evidence(
+    business_date: date,
+    item_id: UUID,
+    part: prep_suggestions.Part,
+    bookings: Annotated[int, Query(ge=0, le=1000)],
+    access: Annotated[Access, Depends(require("kitchen.read"))],
+    session: DatabaseSession,
+    response: Response,
+    offset: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    as_of: date | None = None,
+) -> prep_suggestions.PrepEvidence:
+    """Read the comparable daypart's order quantities and booking inputs for one dish."""
+    response.headers["Cache-Control"] = "no-store"
+    session.commit()
+    session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+    tenant = access.member.restaurant_id
+    result = prep_suggestions.evidence(
+        session, tenant, business_date, item_id, part, bookings, offset, limit, as_of
+    )
+    session.add(
+        db.StaffAudit(
+            restaurant_id=tenant,
+            actor_id=access.user_id,
+            action="kitchen.read",
+            outcome="allowed",
+            target="evidence:prep_suggestions",
+        )
+    )
+    session.commit()
+    return result

@@ -573,7 +573,8 @@ class StaffRole(Base):
         CheckConstraint(
             "permissions <@ ARRAY['discounts.apply','orders.void','payments.refund',"
             "'menu.prices.update','reports.read','orders.read','orders.create',"
-            "'kitchen.read','kitchen.update']::varchar[]",
+            "'kitchen.read','kitchen.update','staff.schedule.manage',"
+            "'staff.payroll.read']::varchar[]",
             name="permissions_known",
         ),
     )
@@ -596,7 +597,101 @@ class StaffMember(Base):
             ondelete="RESTRICT",
         ),
         UniqueConstraint("restaurant_id", "user_id"),
+        UniqueConstraint("restaurant_id", "id"),
         CheckConstraint("is_owner OR role_id IS NOT NULL", name="role_required"),
+    )
+
+
+class StaffWeek(Base):
+    __tablename__ = "staff_weeks"
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    week_start: Mapped[date] = mapped_column(Date, primary_key=True)
+    version: Mapped[int] = mapped_column(Integer)
+    published_at: Mapped[datetime] = _created_at()
+    __table_args__ = (
+        ForeignKeyConstraint(["restaurant_id"], ["restaurants.id"], ondelete="RESTRICT"),
+        CheckConstraint("version > 0", name="version_positive"),
+        CheckConstraint("extract(isodow from week_start) = 1", name="starts_monday"),
+    )
+
+
+class StaffShift(Base):
+    __tablename__ = "staff_shifts"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    week_start: Mapped[date] = mapped_column(Date)
+    member_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["restaurant_id", "week_start"],
+            ["staff_weeks.restaurant_id", "staff_weeks.week_start"],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "member_id"],
+            ["staff_memberships.restaurant_id", "staff_memberships.id"],
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint("ends_at > starts_at", name="end_after_start"),
+        Index("ix_staff_shifts_restaurant_week", "restaurant_id", "week_start"),
+        Index("ix_staff_shifts_restaurant_member", "restaurant_id", "member_id", "starts_at"),
+    )
+
+
+class StaffScheduleNotice(Base):
+    __tablename__ = "staff_schedule_notices"
+
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    member_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    week_start: Mapped[date] = mapped_column(Date, primary_key=True)
+    version: Mapped[int] = mapped_column(Integer)
+    seen_version: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["restaurant_id", "week_start"],
+            ["staff_weeks.restaurant_id", "staff_weeks.week_start"],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "member_id"],
+            ["staff_memberships.restaurant_id", "staff_memberships.id"],
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "version > 0 AND seen_version >= 0 AND seen_version <= version",
+            name="valid_versions",
+        ),
+    )
+
+
+class StaffClockEntry(Base):
+    __tablename__ = "staff_clock_entries"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    member_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    version: Mapped[int] = mapped_column(Integer)
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["restaurant_id", "member_id"],
+            ["staff_memberships.restaurant_id", "staff_memberships.id"],
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("restaurant_id", "member_id", "version"),
+        CheckConstraint("ends_at IS NULL OR ends_at >= starts_at", name="end_after_start"),
+        CheckConstraint("version > 0", name="version_positive"),
+        Index(
+            "ix_staff_clock_entries_open",
+            "restaurant_id",
+            "member_id",
+            unique=True,
+            postgresql_where=text("ends_at IS NULL"),
+        ),
+        Index("ix_staff_clock_entries_tenant_start", "restaurant_id", "starts_at"),
     )
 
 
@@ -611,8 +706,7 @@ class StaffSession(Base):
     __table_args__ = (ForeignKeyConstraint(["user_id"], ["staff_users.id"], ondelete="CASCADE"),)
 
 
-class StaffAudit(Base):
-    __tablename__ = "staff_access_events"
+class _StaffAuditFields:
     id: Mapped[uuid.UUID] = _uuid_pk()
     restaurant_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     actor_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
@@ -621,10 +715,23 @@ class StaffAudit(Base):
     target: Mapped[str | None] = mapped_column(String(100))
     detail: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _created_at()
+
+
+class StaffAudit(_StaffAuditFields, Base):
+    __tablename__ = "staff_access_events"
     __table_args__ = (
         ForeignKeyConstraint(["restaurant_id"], ["restaurants.id"], ondelete="RESTRICT"),
         ForeignKeyConstraint(["actor_id"], ["staff_users.id"], ondelete="RESTRICT"),
         Index("ix_staff_access_events_tenant_time", "restaurant_id", "created_at"),
+    )
+
+
+class StaffSensitiveAudit(_StaffAuditFields, Base):
+    """Append-only history keeps actor and restaurant IDs if the originals are retired."""
+
+    __tablename__ = "staff_sensitive_events"
+    __table_args__ = (
+        Index("ix_staff_sensitive_events_tenant_time", "restaurant_id", "created_at"),
     )
 
 
@@ -670,6 +777,74 @@ class Ingredient(Base):
     )
 
 
+class SupplierInvoice(Base):
+    """A confirmed supplier invoice in the restaurant's costing currency."""
+
+    __tablename__ = "supplier_invoices"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    supplier: Mapped[str] = mapped_column(String(200))
+    supplier_reference: Mapped[str | None] = mapped_column(String(100))
+    invoice_date: Mapped[date] = mapped_column(Date)
+    currency: Mapped[str] = mapped_column(String(3))
+    idempotency_key: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    request_hash: Mapped[str] = mapped_column(String(64))
+    confirmed_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    confirmed_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["restaurant_id", "currency"],
+            ["restaurants.id", "restaurants.menu_currency"],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(["confirmed_by"], ["staff_users.id"], ondelete="RESTRICT"),
+        UniqueConstraint("restaurant_id", "id"),
+        UniqueConstraint("restaurant_id", "idempotency_key"),
+        UniqueConstraint(
+            "restaurant_id",
+            "supplier",
+            "supplier_reference",
+            name="uq_supplier_invoices_supplier_reference",
+        ),
+        CheckConstraint("btrim(supplier) <> ''", name="supplier_not_blank"),
+        CheckConstraint("request_hash ~ '^[0-9a-f]{64}$'", name="request_hash_sha256_hex"),
+    )
+
+
+class SupplierInvoiceLine(Base):
+    """The confirmed quantity and unit cost in the unit used by the invoice."""
+
+    __tablename__ = "supplier_invoice_lines"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    invoice_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    ingredient_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    base_unit: Mapped[str] = mapped_column(String(10))
+    unit: Mapped[str] = mapped_column(String(10))
+    quantity: Mapped[Decimal] = mapped_column(STOCK_QUANTITY)
+    unit_cost: Mapped[Decimal] = mapped_column(UNIT_COST)
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["restaurant_id", "invoice_id"],
+            ["supplier_invoices.restaurant_id", "supplier_invoices.id"],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "ingredient_id"],
+            ["ingredients.restaurant_id", "ingredients.id"],
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("restaurant_id", "invoice_id", "ingredient_id"),
+        UniqueConstraint("restaurant_id", "ingredient_id", "id"),
+        CheckConstraint(_in("base_unit", BASE_UNITS), name="base_unit_known"),
+        CheckConstraint(_in("unit", RECIPE_UNITS), name="unit_known"),
+        CheckConstraint("quantity > 0", name="quantity_positive"),
+        CheckConstraint("unit_cost >= 0", name="unit_cost_not_negative"),
+    )
+
+
 class IngredientCostChange(Base):
     """Append-only history of an ingredient's unit cost (SCRUM-42).
 
@@ -687,6 +862,7 @@ class IngredientCostChange(Base):
     new_unit_cost: Mapped[Decimal] = mapped_column(UNIT_COST)
     # NULL when the change is not made by a signed-in staff member (seed, script).
     changed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    invoice_line_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     changed_at: Mapped[datetime] = _created_at()
 
     __table_args__ = (
@@ -698,6 +874,16 @@ class IngredientCostChange(Base):
             ondelete="CASCADE",
         ),
         ForeignKeyConstraint(["changed_by"], ["staff_users.id"], ondelete="RESTRICT"),
+        ForeignKeyConstraint(
+            ["restaurant_id", "ingredient_id", "invoice_line_id"],
+            [
+                "supplier_invoice_lines.restaurant_id",
+                "supplier_invoice_lines.ingredient_id",
+                "supplier_invoice_lines.id",
+            ],
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("invoice_line_id"),
         CheckConstraint("old_unit_cost >= 0", name="old_unit_cost_not_negative"),
         CheckConstraint("new_unit_cost >= 0", name="new_unit_cost_not_negative"),
         CheckConstraint("old_unit_cost <> new_unit_cost", name="cost_changes"),
