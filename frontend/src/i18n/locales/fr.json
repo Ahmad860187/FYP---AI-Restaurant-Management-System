@@ -36,7 +36,8 @@
     "bills": "Additions",
     "brief": "Brief avant service",
     "evidence": "Rapports et justificatifs",
-    "ask": "Demander"
+    "ask": "Demander",
+    "alerts": "Alertes"
   },
   "status": {
     "unavailable": "Menu indisponible",
@@ -55,7 +56,8 @@
     "billsIntro": "Les additions du jour, les remises et ce que doit chaque table.",
     "brief": "Brief avant service",
     "evidence": "Rapports et justificatifs",
-    "ask": "Interroger votre restaurant"
+    "ask": "Interroger votre restaurant",
+    "alerts": "Alertes de service"
   },
   "notFound": {
     "title": "Nous n’avons pas trouvé cette page.",
@@ -286,6 +288,7 @@
     "permissionDenied": "Vous n’avez plus l’autorisation de modifier les articles en cuisine."
   },
   "guest": {
+    "priceChanged": "Le prix a changé. Vérifiez le nouveau total avant de passer commande.",
     "title": "Notre menu",
     "intro": "Découvrez les plats du jour. Pour commander, demandez à votre serveur.",
     "table": "Table {{table}}",
@@ -619,7 +622,52 @@
     "saved": "Temps habituel enregistré.",
     "failed": "Impossible d'enregistrer le temps habituel. Réessayez."
   },
+  "alerts": {
+    "label": "Alertes de service",
+    "checking": "Vérification des postes…",
+    "loadError": "Impossible de vérifier les postes. Nouvel essai.",
+    "signInTitle": "Connectez-vous pour voir les alertes de service",
+    "signInLink": "Aller à la connexion du personnel",
+    "noPermission": "Votre rôle ne permet pas de voir les postes de cuisine.",
+    "stationOverloaded": "{{station}} est surchargé",
+    "openItems_one": "{{count}} article en cours, normalement jusqu'à {{normal}}",
+    "openItems_other": "{{count}} articles en cours, normalement jusqu'à {{normal}}",
+    "tables": "Tables en attente : {{tables}}",
+    "delay_one": "Retard prévu : environ {{count}} minute",
+    "delay_other": "Retard prévu : environ {{count}} minutes",
+    "allNormal": "Tous les postes sont à leur niveau normal.",
+    "learning": "{{station}} : niveau normal encore en apprentissage, donc pas encore d'alerte.",
+    "accessError": "Impossible de vérifier votre accès.",
+    "retry": "Réessayer",
+    "measuredNormal": "Les postes avec assez de données sont à leur niveau normal.",
+    "tableTitle": "Table {{table}}",
+    "waiting": "{{item}} attend depuis {{waited}} min (d'habitude jusqu'à {{usual}})",
+    "suggest": {
+      "serve_ready": "Apportez maintenant {{item}}, prêt, à la table.",
+      "check_station": "Demandez à {{station}} où en est {{item}} et dites aux clients combien de temps."
+    },
+    "tablesLearning": "Les plats des tables ouvertes n'ont pas encore assez d'historique, donc les tables ne sont pas évaluées.",
+    "serviceSlow": "Tout le restaurant est lent",
+    "serviceSlowDetail": "{{slow}} tables sur {{open}} attendent plus longtemps que d'habitude.",
+    "serviceSlowAction": "Faites traiter les commandes les plus anciennes d'abord et dites à chaque table combien de temps.",
+    "heldBack_one": "{{count}} autre table lente n'est pas signalée à part : la limite de 5 alertes pour ce service est atteinte.",
+    "heldBack_other": "{{count}} autres tables lentes ne sont pas signalées à part : la limite de 5 alertes pour ce service est atteinte.",
+    "serviceSlowSince": "Premier ralentissement constaté aujourd'hui à {{time}}.",
+    "handledOtherwise": "Réglé autrement",
+    "recorded": "Fait : {{action}} ({{time}})",
+    "actionFailed": "Impossible d'enregistrer. Réessayez."
+  },
   "schedule": {
+    "personal": "Mon planning",
+    "roster": "Gérer les plannings",
+    "started": "Déjà commencé",
+    "errors": {
+      "failed": "Impossible de charger ou d’enregistrer le planning. Réessayez.",
+      "ambiguous_shift_time": "Choisissez une heure en dehors du changement d’heure.",
+      "shift_has_started": "Un service déjà commencé ne peut pas être ajouté, modifié ou supprimé.",
+      "stale_schedule": "Le planning a changé. Rouvrez la semaine avant de publier.",
+      "week_must_start_monday": "Choisissez un lundi pour le début de la semaine."
+    },
     "heading": "Planning de la semaine",
     "week": "Semaine commençant le lundi",
     "open": "Ouvrir la semaine",

@@ -41,6 +41,10 @@ cp .env.example .env          # then fill in every value
 docker compose up -d --build  # starts db, runs migrations, backend, then the HTTPS front door
 ```
 
+For an existing installation, add a distinct `APP_DB_PASSWORD` to its `.env` before updating.
+The migration service uses `POSTGRES_PASSWORD`. The HTTP backend runs as
+`restaurant_runtime` and can only read the sensitive audit archive.
+
 First time only, create the restaurant data and its owner (synthetic demo data for now):
 
 ```bash

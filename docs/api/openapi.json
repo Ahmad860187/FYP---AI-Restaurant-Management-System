@@ -66,7 +66,7 @@
           "orders"
         ],
         "summary": "Place an order",
-        "description": "The server prices every line from its own menu and routes lines to stations.\n\n- 201: created. 200: replay of the same key and body, returning the order's current state.\n- 409 `idempotency_key_reused`: same key, different body.\n- 422 `validation_error`: the body breaks the schema (all problems listed together).\n  A rejected request does not consume its Idempotency-Key.\n- 422 `menu_item_not_found` / `menu_item_unavailable`: one detail per failing line,\n  located at `[\"body\", \"lines\", <index>, \"menu_item_id\"]`.\n- 404 `restaurant_not_found`.\n\nBodies are compared after validation (canonical JSON of the validated request), so\nwhitespace and key order never cause a false 409. Concurrent retries with one key\nall receive the single order that was created.",
+        "description": "The server prices every line from its own menu and routes lines to stations.\n\n- 201: created. 200: replay of the same key and body, returning the order's current state.\n- 409 `idempotency_key_reused`: same key, different body.\n- 409 `order_price_changed`: a dine-in order's reviewed total no longer matches the menu.\n  No order is created and the key stays available.\n- 422 `validation_error`: the body breaks the schema (all problems listed together).\n  A rejected request does not consume its Idempotency-Key.\n- 422 `menu_item_not_found` / `menu_item_unavailable`: one detail per failing line,\n  located at `[\"body\", \"lines\", <index>, \"menu_item_id\"]`.\n- 404 `restaurant_not_found`.\n\nBodies are compared after validation (canonical JSON of the validated request), so\nwhitespace and key order never cause a false 409. Concurrent retries with one key\nall receive the single order that was created.",
         "operationId": "create_order_api_v1_restaurants__restaurant_id__orders_post",
         "parameters": [
           {
@@ -118,8 +118,8 @@
           }
         },
         "responses": {
-          "201": {
-            "description": "Successful Response",
+          "200": {
+            "description": "Replay: this Idempotency-Key already created this order.",
             "content": {
               "application/json": {
                 "schema": {
@@ -128,8 +128,8 @@
               }
             }
           },
-          "200": {
-            "description": "Replay: this Idempotency-Key already created this order.",
+          "201": {
+            "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
@@ -249,16 +249,6 @@
               }
             }
           },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -271,6 +261,16 @@
           },
           "422": {
             "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -337,8 +337,86 @@
               }
             }
           },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "503": {
             "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/stations/load": {
+      "get": {
+        "tags": [
+          "kitchen"
+        ],
+        "summary": "Warn about overloaded kitchen stations",
+        "description": "Every station's open items against its measured normal level (SCRUM-108).\n\nOne entry per station, so an overloaded station gives one warning naming its tables\nand the expected delay. 404 `restaurant_not_found`.",
+        "operationId": "get_station_loads_api_v1_restaurants__restaurant_id__stations_load_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StationLoad"
+                  },
+                  "title": "Response Get Station Loads Api V1 Restaurants  Restaurant Id  Stations Load Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -359,6 +437,16 @@
           },
           "422": {
             "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -431,16 +519,6 @@
               }
             }
           },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -453,6 +531,16 @@
           },
           "422": {
             "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -535,16 +623,6 @@
               }
             }
           },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -567,6 +645,16 @@
           },
           "422": {
             "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -649,16 +737,6 @@
               }
             }
           },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -671,6 +749,16 @@
           },
           "422": {
             "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -829,6 +917,16 @@
               }
             }
           },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Too Many Requests",
             "content": {
@@ -845,16 +943,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1004,6 +1092,16 @@
               }
             }
           },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Too Many Requests",
             "content": {
@@ -1020,16 +1118,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1111,6 +1199,16 @@
               }
             }
           },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Too Many Requests",
             "content": {
@@ -1127,16 +1225,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1234,6 +1322,16 @@
               }
             }
           },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Too Many Requests",
             "content": {
@@ -1250,16 +1348,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1341,6 +1429,16 @@
               }
             }
           },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Too Many Requests",
             "content": {
@@ -1357,16 +1455,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1452,6 +1540,16 @@
               }
             }
           },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Too Many Requests",
             "content": {
@@ -1468,16 +1566,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1575,6 +1663,16 @@
               }
             }
           },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Too Many Requests",
             "content": {
@@ -1591,16 +1689,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1692,6 +1780,16 @@
               }
             }
           },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Too Many Requests",
             "content": {
@@ -1708,16 +1806,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1815,6 +1903,16 @@
               }
             }
           },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Too Many Requests",
             "content": {
@@ -1831,16 +1929,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -1920,6 +2008,16 @@
               }
             }
           },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Too Many Requests",
             "content": {
@@ -1936,16 +2034,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -2014,6 +2102,16 @@
               }
             }
           },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
           "429": {
             "description": "Too Many Requests",
             "content": {
@@ -2033,6 +2131,788 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/discount-reasons": {
+      "get": {
+        "tags": [
+          "bills"
+        ],
+        "summary": "List the restaurant's discount reasons",
+        "description": "Active reasons in the restaurant's order. 404 `restaurant_not_found`.",
+        "operationId": "list_discount_reasons_api_v1_restaurants__restaurant_id__discount_reasons_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DiscountReason"
+                  },
+                  "title": "Response List Discount Reasons Api V1 Restaurants  Restaurant Id  Discount Reasons Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/bills": {
+      "get": {
+        "tags": [
+          "bills"
+        ],
+        "summary": "List today's bills",
+        "description": "Orders of the current business day, newest first (at most 100).\n\n404 `restaurant_not_found`.",
+        "operationId": "list_bills_api_v1_restaurants__restaurant_id__bills_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BillSummary"
+                  },
+                  "title": "Response List Bills Api V1 Restaurants  Restaurant Id  Bills Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/orders/{order_id}/bill": {
+      "get": {
+        "tags": [
+          "bills"
+        ],
+        "summary": "Get an order's bill",
+        "description": "404 `restaurant_not_found` or `order_not_found`.",
+        "operationId": "get_bill_api_v1_restaurants__restaurant_id__orders__order_id__bill_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bill"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/orders/{order_id}/discounts": {
+      "post": {
+        "tags": [
+          "bills"
+        ],
+        "summary": "Give a discount with a reason",
+        "description": "A reason from the restaurant's list is mandatory. Returns the updated bill.\n\n- 201: given. 200: replay of the same key and body.\n- 422 `validation_error`: missing reason, or not exactly one of percent/amount.\n- 422 `discount_reason_unknown`: not one of the restaurant's active reasons.\n- 422 `discount_too_small`: a percentage that rounds to 0.00 on this bill.\n- 409 `discount_exceeds_total`: more than the guest still owes.\n- 409 `bill_closed`: the bill is already settled.\n- 409 `idempotency_key_reused`: same key, different body or order.\n- 404 `restaurant_not_found` or `order_not_found`.",
+        "operationId": "give_discount_api_v1_restaurants__restaurant_id__orders__order_id__discounts_post",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Client-generated UUID, one per discount attempt, reused for every retry. The same key and body return the bill instead of a second discount.",
+              "title": "Idempotency-Key"
+            },
+            "description": "Client-generated UUID, one per discount attempt, reused for every retry. The same key and body return the bill instead of a second discount."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiscountCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Replay: this Idempotency-Key already gave this discount.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bill"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bill"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/exchange-rate": {
+      "get": {
+        "tags": [
+          "bills"
+        ],
+        "summary": "Get the current LBP-per-USD rate",
+        "description": "404 `restaurant_not_found` or `exchange_rate_not_set`.",
+        "operationId": "get_exchange_rate_api_v1_restaurants__restaurant_id__exchange_rate_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeRateView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "bills"
+        ],
+        "summary": "Set the LBP-per-USD rate",
+        "description": "New payments use the new rate; past payments keep the rate stored on them.\n\nSetting the current value again changes nothing. 404 `restaurant_not_found`.",
+        "operationId": "set_exchange_rate_api_v1_restaurants__restaurant_id__exchange_rate_put",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExchangeRateUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExchangeRateView"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/orders/{order_id}/payments": {
+      "post": {
+        "tags": [
+          "bills"
+        ],
+        "summary": "Take a payment in cash or card, in USD or LBP",
+        "description": "Returns the bill with its new balance; the bill closes only at zero.\n\nA payment in the bill's other currency is converted at the current rate (half up to\nthe cent) and stores that rate. Cash above the balance settles the bill and records\nthe change in the tendered currency.\n\n- 201: recorded. 200: replay of the same key and body.\n- 409 `bill_closed`: nothing is owed.\n- 409 `payment_exceeds_balance`: a card payment above the balance.\n- 409 `exchange_rate_not_set`: other-currency payment before a rate is set.\n- 409 `idempotency_key_reused`: same key, different body or order.\n- 422 `payment_too_small`: worth less than one cent in the bill's currency.\n- 404 `restaurant_not_found` or `order_not_found`.",
+        "operationId": "take_payment_api_v1_restaurants__restaurant_id__orders__order_id__payments_post",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Client-generated UUID, one per payment attempt, reused for every retry. The same key and body return the bill instead of charging twice.",
+              "title": "Idempotency-Key"
+            },
+            "description": "Client-generated UUID, one per payment attempt, reused for every retry. The same key and body return the bill instead of charging twice."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Replay: this Idempotency-Key already recorded this payment.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bill"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Bill"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/insights/metrics": {
+      "get": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "List the metrics a question can use",
+        "description": "Name, description and JSON Schema of each metric's parameters, for a future model's\ntool list. `reports.read`. The restaurant is never a parameter.",
+        "operationId": "list_metrics_api_v1_restaurants__restaurant_id__insights_metrics_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricCatalog"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -2040,6 +2920,997 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/insights/metrics/query": {
+      "post": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "Compute one metric with its interpretation and evidence",
+        "description": "Read-only. `reports.read` plus CSRF/Origin. Figures are exact decimal strings per\ncurrency; `status` is `unavailable` (with a reason) instead of a made-up zero.\n\n- 422 `validation_error`: unknown metric or field (a `restaurant_id` is rejected).\n- 422 `period_in_future`: the period starts after today's business day.\n- 404 `not_found`: the caller is not active staff of this restaurant (the same\n  answer whether or not it exists).\n- 403 `permission_denied`: staff without `reports.read`.",
+        "operationId": "query_metric_api_v1_restaurants__restaurant_id__insights_metrics_query_post",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/SalesSummaryQuery"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SalesBreakdownQuery"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TopDishesQuery"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SoldOutTimeQuery"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "metric",
+                  "mapping": {
+                    "sales_summary": "#/components/schemas/SalesSummaryQuery",
+                    "sales_breakdown": "#/components/schemas/SalesBreakdownQuery",
+                    "top_dishes": "#/components/schemas/TopDishesQuery",
+                    "sold_out_time": "#/components/schemas/SoldOutTimeQuery"
+                  }
+                },
+                "title": "Query"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/insights/ask": {
+      "post": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "Ask a question about the restaurant's figures in plain language",
+        "description": "`reports.read` plus CSRF/Origin. The model picks one metric and words the answer;\nthe server runs the metric for the signed-in restaurant and fills in every figure.\n\nAI being off, a limit, the budget or a model failure is still HTTP 200, with\n`status: \"unavailable\"`, `unavailable_reason` and a fixed sentence the page shows.\n\n- 422 `validation_error`: an empty question or one over 500 characters.",
+        "operationId": "ask_question_api_v1_restaurants__restaurant_id__insights_ask_post",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AskRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AskAnswer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/insights/evidence": {
+      "post": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "Inspect Evidence",
+        "description": "Recompute a metric and page its actual contributing records, not caller IDs.\n\nSend the finding's evidence.recompute body to pin its business dates. Results\nreflect current records, not a historical snapshot; later pages can change if\norders or availability change. reports.read plus CSRF/Origin are required.",
+        "operationId": "inspect_evidence_api_v1_restaurants__restaurant_id__insights_evidence_post",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "menu_item_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Menu Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/SalesSummaryQuery"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SalesBreakdownQuery"
+                  },
+                  {
+                    "$ref": "#/components/schemas/TopDishesQuery"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SoldOutTimeQuery"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "metric",
+                  "mapping": {
+                    "sales_summary": "#/components/schemas/SalesSummaryQuery",
+                    "sales_breakdown": "#/components/schemas/SalesBreakdownQuery",
+                    "top_dishes": "#/components/schemas/TopDishesQuery",
+                    "sold_out_time": "#/components/schemas/SoldOutTimeQuery"
+                  }
+                },
+                "title": "Query"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvidencePage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence": {
+      "get": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "Price Evidence",
+        "description": "Page the cost rises above the tolerance for an explicit restaurant business day.",
+        "operationId": "price_evidence_api_v1_restaurants__restaurant_id__insights_brief_price_evidence_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "business_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Business Date"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BriefPriceEvidence"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/insights/brief": {
+      "get": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "Read the available pre-shift brief",
+        "description": "Yesterday's completed restaurant business day (04:00 rollover).\n\nreports.read. Read-only and no-store. Produces a brief when opened, not a scheduled\ndelivery. Missing demand/prep/shift sources are explicit; no generated estimates.\nPrice rises are the latest three above the restaurant's tolerance (the SCRUM-88\nrule), with a total count and original costs.",
+        "operationId": "read_brief_api_v1_restaurants__restaurant_id__insights_brief_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShiftBrief"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/insights/price-rises": {
+      "get": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "List ingredient price rises above the tolerance",
+        "description": "Read-only, `reports.read`, no-store. One finding per recorded ingredient cost change\nwhose rise is above the restaurant's tolerance, newest first, with the dishes affected.\n\nThe period is given as query parameters with the same rules as a metric period; with\nnone, the last 7 complete business days are used and `defaults_applied` says so. An\nempty `findings` list means no recorded rise was above the tolerance.\n\n- 422 `validation_error` / `period_in_future`: as for a metric query.\n- 404 `not_found`, 403 `permission_denied`: as for every staff report.",
+        "operationId": "list_price_rises_api_v1_restaurants__restaurant_id__insights_price_rises_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "preset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "today",
+                    "yesterday",
+                    "this_week",
+                    "last_week",
+                    "last_7_days",
+                    "this_month",
+                    "last_month"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Preset"
+            }
+          },
+          {
+            "name": "weekday",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "monday",
+                    "tuesday",
+                    "wednesday",
+                    "thursday",
+                    "friday",
+                    "saturday",
+                    "sunday"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The most recent completed business day on this weekday.",
+              "title": "Weekday"
+            },
+            "description": "The most recent completed business day on this weekday."
+          },
+          {
+            "name": "weeks_back",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 52,
+              "minimum": 0,
+              "description": "With `weekday`: 1 is the same weekday one week earlier.",
+              "default": 0,
+              "title": "Weeks Back"
+            },
+            "description": "With `weekday`: 1 is the same weekday one week earlier."
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start Date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceRiseFindings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/service-alerts": {
+      "get": {
+        "tags": [
+          "alerts"
+        ],
+        "summary": "Check tables and list today's table warnings",
+        "description": "Judges every open dine-in table, records a warning the first time a visit leaves\nits normal range, and lists today's warnings (SCRUM-105). Repeating the request never\nwarns twice about the same visit. 404 `restaurant_not_found`.",
+        "operationId": "get_service_alerts_api_v1_restaurants__restaurant_id__service_alerts_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceAlerts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/service-alerts/{alert_id}/action": {
+      "post": {
+        "tags": [
+          "alerts"
+        ],
+        "summary": "Record what the manager did about a table warning",
+        "description": "One touch, attached to the visit's warning (SCRUM-107). The first record stays,\nso a double tap is safe. 404 `alert_not_found`.",
+        "operationId": "record_alert_action_api_v1_restaurants__restaurant_id__service_alerts__alert_id__action_post",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "alert_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Alert Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertAction"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableAlert"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/health": {
+      "get": {
+        "summary": "Health",
+        "description": "Confirm that the API process is ready to receive requests.",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/": {
+      "get": {
+        "summary": "Health",
+        "description": "Confirm that the API process is ready to receive requests.",
+        "operationId": "health__get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
                 }
               }
             }
@@ -2226,6 +4097,113 @@
                 }
               }
             }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/staff/schedule/seen": {
+      "post": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "Acknowledge an employee's own schedule update",
+        "description": "Only the viewed version can be acknowledged by the employee it belongs to.",
+        "operationId": "acknowledge_schedule_api_v1_restaurants__restaurant_id__staff_schedule_seen_post",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScheduleSeen"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "401": {
             "description": "Unauthorized",
@@ -2639,1601 +4617,6 @@
           }
         }
       }
-    },
-    "/api/v1/restaurants/{restaurant_id}/discount-reasons": {
-      "get": {
-        "tags": [
-          "bills"
-        ],
-        "summary": "List the restaurant's discount reasons",
-        "description": "Active reasons in the restaurant's order. 404 `restaurant_not_found`.",
-        "operationId": "list_discount_reasons_api_v1_restaurants__restaurant_id__discount_reasons_get",
-        "parameters": [
-          {
-            "name": "restaurant_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Restaurant Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/DiscountReason"
-                  },
-                  "title": "Response List Discount Reasons Api V1 Restaurants  Restaurant Id  Discount Reasons Get"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/restaurants/{restaurant_id}/bills": {
-      "get": {
-        "tags": [
-          "bills"
-        ],
-        "summary": "List today's bills",
-        "description": "Orders of the current business day, newest first (at most 100).\n\n404 `restaurant_not_found`.",
-        "operationId": "list_bills_api_v1_restaurants__restaurant_id__bills_get",
-        "parameters": [
-          {
-            "name": "restaurant_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Restaurant Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/BillSummary"
-                  },
-                  "title": "Response List Bills Api V1 Restaurants  Restaurant Id  Bills Get"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/restaurants/{restaurant_id}/orders/{order_id}/bill": {
-      "get": {
-        "tags": [
-          "bills"
-        ],
-        "summary": "Get an order's bill",
-        "description": "404 `restaurant_not_found` or `order_not_found`.",
-        "operationId": "get_bill_api_v1_restaurants__restaurant_id__orders__order_id__bill_get",
-        "parameters": [
-          {
-            "name": "restaurant_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Restaurant Id"
-            }
-          },
-          {
-            "name": "order_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Order Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Bill"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/restaurants/{restaurant_id}/orders/{order_id}/discounts": {
-      "post": {
-        "tags": [
-          "bills"
-        ],
-        "summary": "Give a discount with a reason",
-        "description": "A reason from the restaurant's list is mandatory. Returns the updated bill.\n\n- 201: given. 200: replay of the same key and body.\n- 422 `validation_error`: missing reason, or not exactly one of percent/amount.\n- 422 `discount_reason_unknown`: not one of the restaurant's active reasons.\n- 422 `discount_too_small`: a percentage that rounds to 0.00 on this bill.\n- 409 `discount_exceeds_total`: more than the guest still owes.\n- 409 `bill_closed`: the bill is already settled.\n- 409 `idempotency_key_reused`: same key, different body or order.\n- 404 `restaurant_not_found` or `order_not_found`.",
-        "operationId": "give_discount_api_v1_restaurants__restaurant_id__orders__order_id__discounts_post",
-        "parameters": [
-          {
-            "name": "restaurant_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Restaurant Id"
-            }
-          },
-          {
-            "name": "order_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Order Id"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "description": "Client-generated UUID, one per discount attempt, reused for every retry. The same key and body return the bill instead of a second discount.",
-              "title": "Idempotency-Key"
-            },
-            "description": "Client-generated UUID, one per discount attempt, reused for every retry. The same key and body return the bill instead of a second discount."
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/DiscountCreate"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Bill"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Replay: this Idempotency-Key already gave this discount.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Bill"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/restaurants/{restaurant_id}/exchange-rate": {
-      "get": {
-        "tags": [
-          "bills"
-        ],
-        "summary": "Get the current LBP-per-USD rate",
-        "description": "404 `restaurant_not_found` or `exchange_rate_not_set`.",
-        "operationId": "get_exchange_rate_api_v1_restaurants__restaurant_id__exchange_rate_get",
-        "parameters": [
-          {
-            "name": "restaurant_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Restaurant Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExchangeRateView"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "bills"
-        ],
-        "summary": "Set the LBP-per-USD rate",
-        "description": "New payments use the new rate; past payments keep the rate stored on them.\n\nSetting the current value again changes nothing. 404 `restaurant_not_found`.",
-        "operationId": "set_exchange_rate_api_v1_restaurants__restaurant_id__exchange_rate_put",
-        "parameters": [
-          {
-            "name": "restaurant_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Restaurant Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ExchangeRateUpdate"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ExchangeRateView"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/restaurants/{restaurant_id}/orders/{order_id}/payments": {
-      "post": {
-        "tags": [
-          "bills"
-        ],
-        "summary": "Take a payment in cash or card, in USD or LBP",
-        "description": "Returns the bill with its new balance; the bill closes only at zero.\n\nA payment in the bill's other currency is converted at the current rate (half up to\nthe cent) and stores that rate. Cash above the balance settles the bill and records\nthe change in the tendered currency.\n\n- 201: recorded. 200: replay of the same key and body.\n- 409 `bill_closed`: nothing is owed.\n- 409 `payment_exceeds_balance`: a card payment above the balance.\n- 409 `exchange_rate_not_set`: other-currency payment before a rate is set.\n- 409 `idempotency_key_reused`: same key, different body or order.\n- 422 `payment_too_small`: worth less than one cent in the bill's currency.\n- 404 `restaurant_not_found` or `order_not_found`.",
-        "operationId": "take_payment_api_v1_restaurants__restaurant_id__orders__order_id__payments_post",
-        "parameters": [
-          {
-            "name": "restaurant_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Restaurant Id"
-            }
-          },
-          {
-            "name": "order_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Order Id"
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "description": "Client-generated UUID, one per payment attempt, reused for every retry. The same key and body return the bill instead of charging twice.",
-              "title": "Idempotency-Key"
-            },
-            "description": "Client-generated UUID, one per payment attempt, reused for every retry. The same key and body return the bill instead of charging twice."
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PaymentCreate"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Bill"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "200": {
-            "description": "Replay: this Idempotency-Key already recorded this payment.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Bill"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Conflict",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/restaurants/{restaurant_id}/insights/metrics": {
-      "get": {
-        "tags": [
-          "insights"
-        ],
-        "summary": "List the metrics a question can use",
-        "description": "Name, description and JSON Schema of each metric's parameters, for a future model's\ntool list. `reports.read`. The restaurant is never a parameter.",
-        "operationId": "list_metrics_api_v1_restaurants__restaurant_id__insights_metrics_get",
-        "parameters": [
-          {
-            "name": "restaurant_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Restaurant Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MetricCatalog"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/restaurants/{restaurant_id}/insights/metrics/query": {
-      "post": {
-        "tags": [
-          "insights"
-        ],
-        "summary": "Compute one metric with its interpretation and evidence",
-        "description": "Read-only. `reports.read` plus CSRF/Origin. Figures are exact decimal strings per\ncurrency; `status` is `unavailable` (with a reason) instead of a made-up zero.\n\n- 422 `validation_error`: unknown metric or field (a `restaurant_id` is rejected).\n- 422 `period_in_future`: the period starts after today's business day.\n- 404 `not_found`: the caller is not active staff of this restaurant (the same\n  answer whether or not it exists).\n- 403 `permission_denied`: staff without `reports.read`.",
-        "operationId": "query_metric_api_v1_restaurants__restaurant_id__insights_metrics_query_post",
-        "parameters": [
-          {
-            "name": "restaurant_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Restaurant Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "oneOf": [
-                  {
-                    "$ref": "#/components/schemas/SalesSummaryQuery"
-                  },
-                  {
-                    "$ref": "#/components/schemas/SalesBreakdownQuery"
-                  },
-                  {
-                    "$ref": "#/components/schemas/TopDishesQuery"
-                  },
-                  {
-                    "$ref": "#/components/schemas/SoldOutTimeQuery"
-                  }
-                ],
-                "discriminator": {
-                  "propertyName": "metric",
-                  "mapping": {
-                    "sales_summary": "#/components/schemas/SalesSummaryQuery",
-                    "sales_breakdown": "#/components/schemas/SalesBreakdownQuery",
-                    "top_dishes": "#/components/schemas/TopDishesQuery",
-                    "sold_out_time": "#/components/schemas/SoldOutTimeQuery"
-                  }
-                },
-                "title": "Query"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/MetricResult"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/restaurants/{restaurant_id}/insights/ask": {
-      "post": {
-        "tags": [
-          "insights"
-        ],
-        "summary": "Ask a question about the restaurant's figures in plain language",
-        "description": "`reports.read` plus CSRF/Origin. The model picks one metric and words the answer;\nthe server runs the metric for the signed-in restaurant and fills in every figure.\n\nAI being off, a limit, the budget or a model failure is still HTTP 200, with\n`status: \"unavailable\"`, `unavailable_reason` and a fixed sentence the page shows.\n\n- 422 `validation_error`: an empty question or one over 500 characters.",
-        "operationId": "ask_question_api_v1_restaurants__restaurant_id__insights_ask_post",
-        "parameters": [
-          {
-            "name": "restaurant_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Restaurant Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AskRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AskAnswer"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/restaurants/{restaurant_id}/insights/evidence": {
-      "post": {
-        "tags": [
-          "insights"
-        ],
-        "summary": "Inspect Evidence",
-        "description": "Recompute a metric and page its actual contributing records, not caller IDs.\n\nSend the finding's evidence.recompute body to pin its business dates. Results\nreflect current records, not a historical snapshot; later pages can change if\norders or availability change. reports.read plus CSRF/Origin are required.",
-        "operationId": "inspect_evidence_api_v1_restaurants__restaurant_id__insights_evidence_post",
-        "parameters": [
-          {
-            "name": "restaurant_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Restaurant Id"
-            }
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 2147483647,
-              "minimum": 0,
-              "default": 0,
-              "title": "Offset"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 100,
-              "minimum": 1,
-              "default": 50,
-              "title": "Limit"
-            }
-          },
-          {
-            "name": "menu_item_id",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "uuid"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Menu Item Id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "oneOf": [
-                  {
-                    "$ref": "#/components/schemas/SalesSummaryQuery"
-                  },
-                  {
-                    "$ref": "#/components/schemas/SalesBreakdownQuery"
-                  },
-                  {
-                    "$ref": "#/components/schemas/TopDishesQuery"
-                  },
-                  {
-                    "$ref": "#/components/schemas/SoldOutTimeQuery"
-                  }
-                ],
-                "discriminator": {
-                  "propertyName": "metric",
-                  "mapping": {
-                    "sales_summary": "#/components/schemas/SalesSummaryQuery",
-                    "sales_breakdown": "#/components/schemas/SalesBreakdownQuery",
-                    "top_dishes": "#/components/schemas/TopDishesQuery",
-                    "sold_out_time": "#/components/schemas/SoldOutTimeQuery"
-                  }
-                },
-                "title": "Query"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EvidencePage"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence": {
-      "get": {
-        "tags": [
-          "insights"
-        ],
-        "summary": "Price Evidence",
-        "description": "Page the cost rises above the tolerance for an explicit restaurant business day.",
-        "operationId": "price_evidence_api_v1_restaurants__restaurant_id__insights_brief_price_evidence_get",
-        "parameters": [
-          {
-            "name": "restaurant_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Restaurant Id"
-            }
-          },
-          {
-            "name": "business_date",
-            "in": "query",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "date",
-              "title": "Business Date"
-            }
-          },
-          {
-            "name": "offset",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 2147483647,
-              "minimum": 0,
-              "default": 0,
-              "title": "Offset"
-            }
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 100,
-              "minimum": 1,
-              "default": 50,
-              "title": "Limit"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BriefPriceEvidence"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/restaurants/{restaurant_id}/insights/brief": {
-      "get": {
-        "tags": [
-          "insights"
-        ],
-        "summary": "Read the available pre-shift brief",
-        "description": "Yesterday's completed restaurant business day (04:00 rollover).\n\nreports.read. Read-only and no-store. Produces a brief when opened, not a scheduled\ndelivery. Missing demand/prep/shift sources are explicit; no generated estimates.\nPrice rises are the latest three above the restaurant's tolerance (the SCRUM-88\nrule), with a total count and original costs.",
-        "operationId": "read_brief_api_v1_restaurants__restaurant_id__insights_brief_get",
-        "parameters": [
-          {
-            "name": "restaurant_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Restaurant Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ShiftBrief"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/restaurants/{restaurant_id}/insights/price-rises": {
-      "get": {
-        "tags": [
-          "insights"
-        ],
-        "summary": "List ingredient price rises above the tolerance",
-        "description": "Read-only, `reports.read`, no-store. One finding per recorded ingredient cost change\nwhose rise is above the restaurant's tolerance, newest first, with the dishes affected.\n\nThe period is given as query parameters with the same rules as a metric period; with\nnone, the last 7 complete business days are used and `defaults_applied` says so. An\nempty `findings` list means no recorded rise was above the tolerance.\n\n- 422 `validation_error` / `period_in_future`: as for a metric query.\n- 404 `not_found`, 403 `permission_denied`: as for every staff report.",
-        "operationId": "list_price_rises_api_v1_restaurants__restaurant_id__insights_price_rises_get",
-        "parameters": [
-          {
-            "name": "restaurant_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Restaurant Id"
-            }
-          },
-          {
-            "name": "preset",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "today",
-                    "yesterday",
-                    "this_week",
-                    "last_week",
-                    "last_7_days",
-                    "this_month",
-                    "last_month"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Preset"
-            }
-          },
-          {
-            "name": "weekday",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "monday",
-                    "tuesday",
-                    "wednesday",
-                    "thursday",
-                    "friday",
-                    "saturday",
-                    "sunday"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The most recent completed business day on this weekday.",
-              "title": "Weekday"
-            },
-            "description": "The most recent completed business day on this weekday."
-          },
-          {
-            "name": "weeks_back",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "type": "integer",
-              "maximum": 52,
-              "minimum": 0,
-              "description": "With `weekday`: 1 is the same weekday one week earlier.",
-              "default": 0,
-              "title": "Weeks Back"
-            },
-            "description": "With `weekday`: 1 is the same weekday one week earlier."
-          },
-          {
-            "name": "start_date",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "date"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Start Date"
-            }
-          },
-          {
-            "name": "end_date",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "format": "date"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "End Date"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PriceRiseFindings"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Unauthorized",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Forbidden",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Unprocessable Content",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Service Unavailable",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/health": {
-      "get": {
-        "summary": "Health",
-        "description": "Confirm that the API process is ready to receive requests.",
-        "operationId": "health_health_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HealthResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/": {
-      "get": {
-        "summary": "Health",
-        "description": "Confirm that the API process is ready to receive requests.",
-        "operationId": "health__get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HealthResponse"
-                }
-              }
-            }
-          }
-        }
-      }
     }
   },
   "components": {
@@ -4283,6 +4666,26 @@
           "name"
         ],
         "title": "AffectedDish"
+      },
+      "AlertAction": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "serve_ready",
+              "check_station",
+              "other"
+            ],
+            "title": "Action"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "title": "AlertAction",
+        "description": "One touch: the suggested action was done, or the manager handled it another way."
       },
       "AskAnswer": {
         "properties": {
@@ -4758,70 +5161,6 @@
         ],
         "title": "ChosenModifier"
       },
-      "ClockChange": {
-        "properties": {
-          "clocked_in": {
-            "type": "boolean",
-            "title": "Clocked In"
-          },
-          "version": {
-            "type": "integer",
-            "minimum": 0,
-            "title": "Version"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "clocked_in",
-          "version"
-        ],
-        "title": "ClockChange"
-      },
-      "ClockView": {
-        "properties": {
-          "version": {
-            "type": "integer",
-            "title": "Version"
-          },
-          "clocked_in": {
-            "type": "boolean",
-            "title": "Clocked In"
-          },
-          "starts_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Starts At"
-          },
-          "ends_at": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date-time"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ends At"
-          }
-        },
-        "type": "object",
-        "required": [
-          "version",
-          "clocked_in",
-          "starts_at",
-          "ends_at"
-        ],
-        "title": "ClockView"
-      },
       "Currency": {
         "type": "string",
         "enum": [
@@ -4837,8 +5176,8 @@
             "anyOf": [
               {
                 "type": "integer",
-                "maximum": 240.0,
-                "minimum": 1.0
+                "maximum": 240,
+                "minimum": 1
               },
               {
                 "type": "null"
@@ -4906,6 +5245,17 @@
             "maxItems": 50,
             "minItems": 1,
             "title": "Lines"
+          },
+          "expected_total": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total shown in review. The server still prices each line."
           }
         },
         "additionalProperties": false,
@@ -5437,7 +5787,7 @@
           },
           "version": {
             "type": "integer",
-            "minimum": 1.0,
+            "minimum": 1,
             "title": "Version"
           }
         },
@@ -6329,8 +6679,8 @@
           },
           "quantity": {
             "type": "integer",
-            "maximum": 99.0,
-            "minimum": 1.0,
+            "maximum": 99,
+            "minimum": 1,
             "title": "Quantity"
           },
           "notes": {
@@ -6526,67 +6876,6 @@
         ],
         "title": "PaymentMethod"
       },
-      "PayrollReport": {
-        "properties": {
-          "start_date": {
-            "type": "string",
-            "format": "date",
-            "title": "Start Date"
-          },
-          "end_date": {
-            "type": "string",
-            "format": "date",
-            "title": "End Date"
-          },
-          "timezone": {
-            "type": "string",
-            "title": "Timezone"
-          },
-          "rows": {
-            "items": {
-              "$ref": "#/components/schemas/PayrollRow"
-            },
-            "type": "array",
-            "title": "Rows"
-          }
-        },
-        "type": "object",
-        "required": [
-          "start_date",
-          "end_date",
-          "timezone",
-          "rows"
-        ],
-        "title": "PayrollReport"
-      },
-      "PayrollRow": {
-        "properties": {
-          "login": {
-            "type": "string",
-            "title": "Login"
-          },
-          "scheduled_seconds": {
-            "type": "integer",
-            "title": "Scheduled Seconds"
-          },
-          "actual_seconds": {
-            "type": "integer",
-            "title": "Actual Seconds"
-          },
-          "open_punch": {
-            "type": "boolean",
-            "title": "Open Punch"
-          }
-        },
-        "type": "object",
-        "required": [
-          "login",
-          "scheduled_seconds",
-          "actual_seconds",
-          "open_punch"
-        ],
-        "title": "PayrollRow"
-      },
       "Period": {
         "properties": {
           "preset": {
@@ -6632,8 +6921,8 @@
           },
           "weeks_back": {
             "type": "integer",
-            "maximum": 52.0,
-            "minimum": 0.0,
+            "maximum": 52,
+            "minimum": 0,
             "title": "Weeks Back",
             "description": "With `weekday`: 1 is the same weekday one week earlier.",
             "default": 0
@@ -6987,148 +7276,81 @@
         "title": "SalesSummaryQuery",
         "description": "Orders, gross sales, discounts, net sales and average order value, per currency."
       },
-      "ScheduleMember": {
+      "ServiceAlerts": {
         "properties": {
-          "id": {
+          "business_date": {
             "type": "string",
-            "format": "uuid",
-            "title": "Id"
+            "title": "Business Date"
           },
-          "login": {
-            "type": "string",
-            "title": "Login"
-          },
-          "active": {
-            "type": "boolean",
-            "title": "Active"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id",
-          "login",
-          "active"
-        ],
-        "title": "ScheduleMember"
-      },
-      "SchedulePublish": {
-        "properties": {
-          "week_start": {
-            "type": "string",
-            "format": "date",
-            "title": "Week Start"
-          },
-          "version": {
-            "type": "integer",
-            "minimum": 0,
-            "title": "Version"
-          },
-          "shifts": {
+          "alerts": {
             "items": {
-              "$ref": "#/components/schemas/ScheduleShift"
+              "$ref": "#/components/schemas/TableAlert"
             },
             "type": "array",
-            "maxItems": 500,
-            "title": "Shifts"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "week_start",
-          "version",
-          "shifts"
-        ],
-        "title": "SchedulePublish"
-      },
-      "ScheduleShift": {
-        "properties": {
-          "member_id": {
-            "type": "string",
-            "format": "uuid",
-            "title": "Member Id"
+            "title": "Alerts",
+            "description": "Today's table warnings, newest first."
           },
-          "starts_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Starts At"
+          "learning": {
+            "type": "boolean",
+            "title": "Learning",
+            "description": "True when no dish on an open table has enough served orders (20 in 30 days) to know its normal range yet, so no table can be judged."
           },
-          "ends_at": {
-            "type": "string",
-            "format": "date-time",
-            "title": "Ends At"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "member_id",
-          "starts_at",
-          "ends_at"
-        ],
-        "title": "ScheduleShift"
-      },
-      "ScheduleView": {
-        "properties": {
-          "week_start": {
-            "type": "string",
-            "format": "date",
-            "title": "Week Start"
-          },
-          "timezone": {
-            "type": "string",
-            "title": "Timezone"
-          },
-          "version": {
-            "type": "integer",
-            "title": "Version"
-          },
-          "published_at": {
+          "service_note": {
             "anyOf": [
               {
-                "type": "string",
-                "format": "date-time"
+                "$ref": "#/components/schemas/ServiceNote"
               },
               {
                 "type": "null"
               }
             ],
-            "title": "Published At"
+            "description": "Only while this check finds the whole restaurant slow: at least 3 tables, and at least half of the open tables that can be judged, deteriorating at once. Recorded once per business day."
           },
-          "published_weeks": {
-            "items": {
-              "type": "string",
-              "format": "date"
-            },
-            "type": "array",
-            "title": "Published Weeks"
-          },
-          "members": {
-            "items": {
-              "$ref": "#/components/schemas/ScheduleMember"
-            },
-            "type": "array",
-            "title": "Members"
-          },
-          "shifts": {
-            "items": {
-              "$ref": "#/components/schemas/ScheduleShift"
-            },
-            "type": "array",
-            "title": "Shifts"
+          "not_notified": {
+            "type": "integer",
+            "title": "Not Notified",
+            "description": "Deteriorating tables without a warning right now, because the restaurant is slow (the note covers them) or the cap of 5 warnings per service is reached.",
+            "default": 0
           }
         },
         "type": "object",
         "required": [
-          "week_start",
-          "timezone",
-          "version",
-          "published_at",
-          "published_weeks",
-          "members",
-          "shifts"
+          "business_date",
+          "alerts",
+          "learning"
         ],
-        "title": "ScheduleView"
+        "title": "ServiceAlerts"
+      },
+      "ServiceNote": {
+        "properties": {
+          "detected_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Detected At",
+            "description": "When the whole restaurant was first found slow this business day; a later slowdown the same day keeps this time, so the screen labels it as the first.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          },
+          "slow_tables": {
+            "type": "integer",
+            "title": "Slow Tables",
+            "description": "Deteriorating tables at this check."
+          },
+          "open_tables": {
+            "type": "integer",
+            "title": "Open Tables",
+            "description": "Open tables that could be judged at this check."
+          }
+        },
+        "type": "object",
+        "required": [
+          "detected_at",
+          "slow_tables",
+          "open_tables"
+        ],
+        "title": "ServiceNote",
+        "description": "The whole restaurant is slow: one note instead of a warning per table (SCRUM-106)."
       },
       "SessionView": {
         "properties": {
@@ -7294,6 +7516,75 @@
         ],
         "title": "Station"
       },
+      "StationLoad": {
+        "properties": {
+          "station_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Station Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "learning",
+              "normal",
+              "overloaded"
+            ],
+            "title": "State",
+            "description": "`learning`: too little timing data (fewer than 50 finished lines in 30 days), so no warning is raised. `overloaded`: more open items than its normal level."
+          },
+          "open_items": {
+            "type": "integer",
+            "title": "Open Items",
+            "description": "Lines at this station not ready yet, on orders of the current business day."
+          },
+          "normal_items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Normal Items",
+            "description": "Measured normal level: the 90th percentile of the open lines counted each time a line reached the station in the last 30 days. Null while learning."
+          },
+          "tables": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tables",
+            "description": "Tables (or `#<order number>` for takeaway) with open lines here, oldest order first. Empty unless overloaded or learning."
+          },
+          "expected_delay_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Delay Minutes",
+            "description": "Only when overloaded: extra waiting from the lines above the normal level, by Little's law with the station's median arrival-to-ready time."
+          }
+        },
+        "type": "object",
+        "required": [
+          "station_id",
+          "name",
+          "state",
+          "open_items"
+        ],
+        "title": "StationLoad",
+        "description": "One station's open items against its measured normal level (SCRUM-108)."
+      },
       "StationQueue": {
         "properties": {
           "station_id": {
@@ -7326,6 +7617,102 @@
         ],
         "title": "StationQueue",
         "description": "Authoritative snapshot of a station's open tickets, oldest first.\n\nKitchen screens reload this after (re)connecting, so a missed event never loses an order."
+      },
+      "TableAlert": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "table_label": {
+            "type": "string",
+            "title": "Table Label"
+          },
+          "detected_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Detected At",
+            "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          },
+          "item_name": {
+            "type": "string",
+            "title": "Item Name",
+            "description": "The dish that waits longest beyond its normal range."
+          },
+          "station_name": {
+            "type": "string",
+            "title": "Station Name"
+          },
+          "waited_minutes": {
+            "type": "integer",
+            "title": "Waited Minutes",
+            "description": "Minutes since it was ordered, when detected."
+          },
+          "usual_minutes": {
+            "type": "integer",
+            "title": "Usual Minutes",
+            "description": "The top of the dish's normal range: 90% of its orders are served within it."
+          },
+          "suggestion": {
+            "type": "string",
+            "enum": [
+              "serve_ready",
+              "check_station"
+            ],
+            "title": "Suggestion",
+            "description": "`serve_ready`: the dish is ready at the pass, take it to the table. `check_station`: ask its station and tell the guests how long."
+          },
+          "action": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "serve_ready",
+                  "check_station",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action",
+            "description": "What the manager recorded doing about it, in one touch (SCRUM-107)."
+          },
+          "acted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+                "examples": [
+                  "2026-10-18T12:00:00Z"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acted At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "table_label",
+          "detected_at",
+          "item_name",
+          "station_name",
+          "waited_minutes",
+          "usual_minutes",
+          "suggestion"
+        ],
+        "title": "TableAlert",
+        "description": "One deteriorating table visit, worded on the screen as table, one line, one action."
       },
       "TakeawayOrderCreate": {
         "properties": {
@@ -7476,8 +7863,8 @@
           },
           "limit": {
             "type": "integer",
-            "maximum": 20.0,
-            "minimum": 1.0,
+            "maximum": 20,
+            "minimum": 1,
             "title": "Limit",
             "default": 5
           }
@@ -7548,6 +7935,366 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "ScheduleMember": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "login": {
+            "type": "string",
+            "title": "Login"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "login",
+          "active"
+        ],
+        "title": "ScheduleMember"
+      },
+      "SchedulePublish": {
+        "properties": {
+          "week_start": {
+            "type": "string",
+            "format": "date",
+            "title": "Week Start"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Version"
+          },
+          "shifts": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduleShiftInput"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Shifts"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "week_start",
+          "version",
+          "shifts"
+        ],
+        "title": "SchedulePublish"
+      },
+      "ScheduleSeen": {
+        "properties": {
+          "week_start": {
+            "type": "string",
+            "format": "date",
+            "title": "Week Start"
+          },
+          "version": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "title": "Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "week_start",
+          "version"
+        ],
+        "title": "ScheduleSeen"
+      },
+      "ScheduleShift": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "member_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Member Id"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ends At"
+          },
+          "has_started": {
+            "type": "boolean",
+            "title": "Has Started"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "member_id",
+          "starts_at",
+          "ends_at",
+          "has_started"
+        ],
+        "title": "ScheduleShift"
+      },
+      "ScheduleShiftInput": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "member_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Member Id"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At"
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ends At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "member_id",
+          "starts_at",
+          "ends_at"
+        ],
+        "title": "ScheduleShiftInput"
+      },
+      "ScheduleView": {
+        "properties": {
+          "week_start": {
+            "type": "string",
+            "format": "date",
+            "title": "Week Start"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "published_weeks": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Published Weeks"
+          },
+          "unread_weeks": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Unread Weeks"
+          },
+          "notice_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notice Version"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduleMember"
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "shifts": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduleShift"
+            },
+            "type": "array",
+            "title": "Shifts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "week_start",
+          "timezone",
+          "version",
+          "published_at",
+          "published_weeks",
+          "unread_weeks",
+          "notice_version",
+          "members",
+          "shifts"
+        ],
+        "title": "ScheduleView"
+      },
+      "ClockChange": {
+        "properties": {
+          "clocked_in": {
+            "type": "boolean",
+            "title": "Clocked In"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0,
+            "title": "Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "clocked_in",
+          "version"
+        ],
+        "title": "ClockChange"
+      },
+      "ClockView": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "clocked_in": {
+            "type": "boolean",
+            "title": "Clocked In"
+          },
+          "starts_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts At"
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "clocked_in",
+          "starts_at",
+          "ends_at"
+        ],
+        "title": "ClockView"
+      },
+      "PayrollReport": {
+        "properties": {
+          "start_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "type": "string",
+            "format": "date",
+            "title": "End Date"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/PayrollRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start_date",
+          "end_date",
+          "timezone",
+          "rows"
+        ],
+        "title": "PayrollReport"
+      },
+      "PayrollRow": {
+        "properties": {
+          "login": {
+            "type": "string",
+            "title": "Login"
+          },
+          "scheduled_seconds": {
+            "type": "integer",
+            "title": "Scheduled Seconds"
+          },
+          "actual_seconds": {
+            "type": "integer",
+            "title": "Actual Seconds"
+          },
+          "open_punch": {
+            "type": "boolean",
+            "title": "Open Punch"
+          }
+        },
+        "type": "object",
+        "required": [
+          "login",
+          "scheduled_seconds",
+          "actual_seconds",
+          "open_punch"
+        ],
+        "title": "PayrollRow"
       }
     }
   }

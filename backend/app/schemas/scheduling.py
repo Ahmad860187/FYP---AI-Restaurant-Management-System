@@ -8,16 +8,27 @@ from pydantic import BaseModel, Field, NaiveDatetime
 from app.schemas.staff import Input
 
 
-class ScheduleShift(Input):
+class ScheduleShiftInput(Input):
+    id: UUID | None = None
     member_id: UUID
     starts_at: NaiveDatetime
     ends_at: NaiveDatetime
 
 
+class ScheduleShift(ScheduleShiftInput):
+    id: UUID
+    has_started: bool
+
+
 class SchedulePublish(Input):
     week_start: date
     version: int = Field(ge=0)
-    shifts: list[ScheduleShift] = Field(max_length=500)
+    shifts: list[ScheduleShiftInput] = Field(max_length=500)
+
+
+class ScheduleSeen(Input):
+    week_start: date
+    version: int = Field(gt=0)
 
 
 class ScheduleMember(BaseModel):
@@ -32,5 +43,7 @@ class ScheduleView(BaseModel):
     version: int
     published_at: datetime | None
     published_weeks: list[date]
+    unread_weeks: list[date]
+    notice_version: int | None
     members: list[ScheduleMember]
     shifts: list[ScheduleShift]

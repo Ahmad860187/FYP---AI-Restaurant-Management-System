@@ -28,7 +28,7 @@ from app.models import (
 )
 from app.permissions import PAYROLL_READ, SCHEDULE_MANAGE
 from app.schemas.common import Money
-from app.schemas.scheduling import SchedulePublish, ScheduleView
+from app.schemas.scheduling import SchedulePublish, ScheduleSeen, ScheduleView
 from app.schemas.staff import (
     AccessView,
     Enroll,
@@ -225,17 +225,17 @@ def members(restaurant_id: UUID, access: OwnerAccess, session: DatabaseSession) 
             .order_by(StaffUser.login)
         )
     ]
-    session.add_all(
-        StaffAudit(
-            restaurant_id=restaurant_id,
-            actor_id=access.user_id,
-            action="staff.memberships.read",
-            outcome="allowed",
-            target=str(person.id),
+    if people:
+        session.add(
+            StaffAudit(
+                restaurant_id=restaurant_id,
+                actor_id=access.user_id,
+                action="staff.memberships.read",
+                outcome="allowed",
+                detail=json.dumps({"members": [str(person.id) for person in people]}),
+            )
         )
-        for person in people
-    )
-    session.commit()
+        session.commit()
     return people
 
 
@@ -481,6 +481,19 @@ def publish_schedule(
 ) -> ScheduleView:
     """Publish one restaurant's weekly roster using a version to protect concurrent edits."""
     return scheduling.publish(session, access, body)
+
+
+@router.post(
+    "/restaurants/{restaurant_id}/staff/schedule/seen",
+    status_code=204,
+    summary="Acknowledge an employee's own schedule update",
+)
+def acknowledge_schedule(
+    body: ScheduleSeen, access: ReadAccess, session: DatabaseSession
+) -> Response:
+    """Only the viewed version can be acknowledged by the employee it belongs to."""
+    scheduling.acknowledge(session, access, body)
+    return Response(status_code=204)
 
 
 @router.get(

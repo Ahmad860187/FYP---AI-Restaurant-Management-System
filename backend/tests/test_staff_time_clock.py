@@ -16,7 +16,7 @@ def test_clock_retries_are_idempotent_and_payroll_requires_a_grant(staff_api):
     _, employee = enroll(client)
     schedule = BASE + "/staff/schedule"
     current = client.get(schedule).json()
-    week = datetime.fromisoformat(current["week_start"]).date()
+    week = datetime.fromisoformat(current["week_start"]).date() + timedelta(weeks=1)
     starts_at = datetime.combine(week, time(20))
     ends_at = starts_at + timedelta(hours=5)
     sent = client.put(

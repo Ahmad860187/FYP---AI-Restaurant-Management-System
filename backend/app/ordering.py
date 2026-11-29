@@ -225,6 +225,8 @@ def request_hash(order: orders.OrderCreate) -> str:
     order.
     """
     normalized = order.model_dump(mode="json")
+    if normalized.get("expected_total") is None:
+        normalized.pop("expected_total", None)
     for line in normalized["lines"]:
         for added in ("allergen_requirements", "modifier_ids"):
             if not line[added]:
@@ -296,6 +298,11 @@ def create_order(
                 {item.id: item.is_available and item.id in prices for item in items.values()},
                 {modifier.id: modifier.menu_item_id for modifier in chosen.values()},
             )
+            if isinstance(body, orders.DineInOrderCreate) and body.expected_total is not None:
+                total = sum(prices[line.menu_item_id] * line.quantity for line in body.lines)
+                quote = body.expected_total
+                if quote.currency != restaurant.menu_currency or quote.amount != total:
+                    raise ApiError(409, "order_price_changed", "Prices changed. Review your total.")
             # Loaded once, only when a line has modifiers (SCRUM-39 AC2).
             book = modifiers.recipe_book(session, restaurant_id) if chosen else None
             business_date, number = order_numbers.allocate_display_number(session, restaurant_id)

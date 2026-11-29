@@ -1,4 +1,8 @@
-"""Tenant-scoped staff time clocks and the payroll read grant (SCRUM-51)."""
+"""Tenant-scoped staff time clocks and the payroll read grant (SCRUM-51).
+
+Revision ID: 0028
+Revises: 0030
+"""
 
 from collections.abc import Sequence
 
@@ -7,7 +11,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0028"
-down_revision: str | None = "0027"
+down_revision: str | None = "0030"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

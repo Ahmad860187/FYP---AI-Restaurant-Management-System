@@ -88,6 +88,17 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute("LOCK TABLE staff_weeks, staff_shifts IN ACCESS EXCLUSIVE MODE")
+    op.execute("""
+        DO $
+        BEGIN
+            IF EXISTS (SELECT 1 FROM staff_shifts) THEN
+                RAISE EXCEPTION 'Cannot downgrade staff scheduling with published shifts'
+                    USING ERRCODE = '55000';
+            END IF;
+        END
+        $;
+    """)
     op.drop_table("staff_shifts")
     op.drop_table("staff_weeks")
     op.drop_constraint(
