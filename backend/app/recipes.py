@@ -344,14 +344,20 @@ def recipe_allergens(session: Session, restaurant_id: uuid.UUID, recipe_id: uuid
 
 
 def sync_dish_allergens(
-    session: Session, restaurant_id: uuid.UUID, changed_recipe_id: uuid.UUID | None = None
+    session: Session,
+    restaurant_id: uuid.UUID,
+    changed_recipe_id: uuid.UUID | None = None,
+    *,
+    include_draft_additions: bool = False,
 ) -> None:
     """Set each finished dish recipe's menu item allergens to the set derived from it.
 
     A dish is updated only when its recipe and every sub-recipe it uses are complete;
     otherwise its hand-entered labels stay. With ``changed_recipe_id``, only dishes
     that are or use that recipe are touched. Call with no recipe after changing an
-    ingredient's allergens. Past orders keep their snapshot.
+    ingredient's allergens. When editing drafts in the app, add known labels
+    conservatively until the chef can confirm the complete recipe. Past orders keep
+    their snapshot.
     """
 
     costing = _Costing(session, restaurant_id)
@@ -360,12 +366,21 @@ def sync_dish_allergens(
             continue
         if changed_recipe_id is not None and not _uses(costing, recipe.id, changed_recipe_id):
             continue
-        if not _is_complete(costing, recipe.id):
+        complete = _is_complete(costing, recipe.id)
+        if not complete and not include_draft_additions:
             continue
+        labels = costing.allergens(recipe.id)
+        if not complete:
+            declared = session.scalar(
+                select(MenuItem.allergens).where(
+                    MenuItem.restaurant_id == restaurant_id, MenuItem.id == recipe.menu_item_id
+                )
+            )
+            labels |= frozenset(declared)
         session.execute(
             update(MenuItem)
             .where(MenuItem.restaurant_id == restaurant_id, MenuItem.id == recipe.menu_item_id)
-            .values(allergens=sorted(costing.allergens(recipe.id)))
+            .values(allergens=sorted(labels))
         )
     session.flush()
 
@@ -405,23 +420,8 @@ def add_component(
     and the yield range.
     """
 
-    if (ingredient_id is None) == (sub_recipe_id is None):
-        raise RecipeError("a component is exactly one ingredient or one sub-recipe")
     costing = _Costing(session, restaurant_id)
-    if recipe_id not in costing.recipes:
-        raise RecipeNotFoundError(f"recipe {recipe_id} not found")
-    if ingredient_id is not None:
-        ingredient = costing.ingredients.get(ingredient_id)
-        if ingredient is None:
-            raise RecipeError(f"ingredient {ingredient_id} not found")
-        convert(Decimal(1), unit, ingredient.base_unit)
-    else:
-        sub_recipe = costing.recipes.get(sub_recipe_id)
-        if sub_recipe is None:
-            raise RecipeNotFoundError(f"recipe {sub_recipe_id} not found")
-        convert(Decimal(1), unit, sub_recipe.yield_unit)
-        if sub_recipe_id == recipe_id or _uses(costing, sub_recipe_id, recipe_id):
-            raise RecipeCycleError("a recipe cannot contain itself through its sub-recipes")
+    validate_component(costing, recipe_id, unit, ingredient_id, sub_recipe_id)
 
     component = RecipeComponent(
         restaurant_id=restaurant_id,
@@ -437,6 +437,31 @@ def add_component(
     session.flush()
     sync_dish_allergens(session, restaurant_id, recipe_id)
     return component
+
+
+def validate_component(
+    costing: _Costing,
+    recipe_id: uuid.UUID,
+    unit: str,
+    ingredient_id: uuid.UUID | None,
+    sub_recipe_id: uuid.UUID | None,
+) -> None:
+    if (ingredient_id is None) == (sub_recipe_id is None):
+        raise RecipeError("a component is exactly one ingredient or one sub-recipe")
+    if recipe_id not in costing.recipes:
+        raise RecipeNotFoundError(f"recipe {recipe_id} not found")
+    if ingredient_id is not None:
+        ingredient = costing.ingredients.get(ingredient_id)
+        if ingredient is None:
+            raise RecipeError(f"ingredient {ingredient_id} not found")
+        convert(Decimal(1), unit, ingredient.base_unit)
+    else:
+        sub_recipe = costing.recipes.get(sub_recipe_id)
+        if sub_recipe is None:
+            raise RecipeNotFoundError(f"recipe {sub_recipe_id} not found")
+        convert(Decimal(1), unit, sub_recipe.yield_unit)
+        if sub_recipe_id == recipe_id or _uses(costing, sub_recipe_id, recipe_id):
+            raise RecipeCycleError("a recipe cannot contain itself through its sub-recipes")
 
 
 def _uses(costing: _Costing, recipe_id: uuid.UUID, target_id: uuid.UUID) -> bool:

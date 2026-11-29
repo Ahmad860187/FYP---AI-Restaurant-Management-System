@@ -63,11 +63,38 @@ def add_modifier_effect(
     unit of the right dimension and must not contain the dish itself.
     """
 
-    if (ingredient_id is None) == (sub_recipe_id is None):
-        raise RecipeError("an effect is exactly one ingredient or one sub-recipe")
     modifier = _modifier(session, restaurant_id, modifier_id)
     costing = _Costing(session, restaurant_id)
-    recipe = _dish_recipe(costing, modifier.menu_item_id)
+    validate_effect(
+        costing, modifier.menu_item_id, action, ingredient_id, sub_recipe_id, quantity, unit
+    )
+
+    effect = ModifierEffect(
+        restaurant_id=restaurant_id,
+        modifier_id=modifier_id,
+        action=action,
+        ingredient_id=ingredient_id,
+        sub_recipe_id=sub_recipe_id,
+        quantity=quantity,
+        unit=unit,
+    )
+    session.add(effect)
+    session.flush()
+    return effect
+
+
+def validate_effect(
+    costing: _Costing,
+    menu_item_id: uuid.UUID,
+    action: str,
+    ingredient_id: uuid.UUID | None,
+    sub_recipe_id: uuid.UUID | None,
+    quantity: Decimal | None,
+    unit: str | None,
+) -> None:
+    if (ingredient_id is None) == (sub_recipe_id is None):
+        raise RecipeError("an effect is exactly one ingredient or one sub-recipe")
+    recipe = _dish_recipe(costing, menu_item_id)
     if action == "remove":
         _component(costing, recipe.id, ingredient_id, sub_recipe_id)
     elif action == "add":
@@ -88,19 +115,6 @@ def add_modifier_effect(
     else:
         raise RecipeError(f"unknown modifier action {action!r}")
 
-    effect = ModifierEffect(
-        restaurant_id=restaurant_id,
-        modifier_id=modifier_id,
-        action=action,
-        ingredient_id=ingredient_id,
-        sub_recipe_id=sub_recipe_id,
-        quantity=quantity,
-        unit=unit,
-    )
-    session.add(effect)
-    session.flush()
-    return effect
-
 
 def modifier_impact(
     session: Session, restaurant_id: uuid.UUID, modifier_id: uuid.UUID
@@ -109,13 +123,24 @@ def modifier_impact(
 
     modifier = _modifier(session, restaurant_id, modifier_id)
     costing = _Costing(session, restaurant_id)
-    recipe = _dish_recipe(costing, modifier.menu_item_id)
     effects = session.scalars(
         select(ModifierEffect).where(
             ModifierEffect.restaurant_id == restaurant_id,
             ModifierEffect.modifier_id == modifier_id,
         )
     ).all()
+    currency = session.scalar(
+        select(Restaurant.menu_currency).where(Restaurant.id == restaurant_id)
+    )
+    item = session.get(MenuItem, modifier.menu_item_id)
+    return calculate_impact(costing, item, effects, currency)
+
+
+def calculate_impact(
+    costing: _Costing, item: MenuItem, effects: Iterable[ModifierEffect], currency: str
+) -> ModifierImpact:
+    recipe = _dish_recipe(costing, item.id)
+    effects = list(effects)
     added = [effect for effect in effects if effect.action == "add"]
     removed = [
         _component(costing, recipe.id, effect.ingredient_id, effect.sub_recipe_id)
@@ -144,13 +169,9 @@ def modifier_impact(
         after = frozenset().union(*(_labels(costing, c) for c in kept)) | added_labels
     else:
         # Typed labels may list allergens the half-entered recipe lacks: only add to them.
-        typed = session.scalar(select(MenuItem.allergens).where(MenuItem.id == recipe.menu_item_id))
-        before = frozenset(typed)
+        before = frozenset(item.allergens)
         after = before | added_labels
 
-    currency = session.scalar(
-        select(Restaurant.menu_currency).where(Restaurant.id == restaurant_id)
-    )
     return ModifierImpact(
         cost_delta=cost_delta.quantize(CENT, ROUND_HALF_UP),
         allergens_added=sorted(after - before),

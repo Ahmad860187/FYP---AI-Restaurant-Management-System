@@ -218,6 +218,7 @@ Part 1 is the deterministic layer only: no language model, prompt or key. The bo
 | `top_dishes` | `limit` (1–20, default 5), `channel` | Dishes by quantity sold, with sales per currency (before order discounts). |
 | `sold_out_time` | none | Dishes marked sold out: times and hours inside the period. |
 | `sales_change` | `compare_to` (a period), `limit` (1–5, default 2), `channel` | Why net sales changed between two periods (SCRUM-143): per currency a total row, then its main contributors by channel, time of day and dish. See below. |
+| `operating_change` | `figure` (`food_cost`, `waiting_time`, `waste`), `compare_to`, `limit`, `channel` | Ingredient cost of sold dishes, order-to-served waits, or unavailable waste observations. |
 
 - **Period:** business days, each 04:00 to 04:00 in the restaurant's timezone (`Asia/Beirut`). Give one of `preset` (`today`, `yesterday`, `this_week`, `last_week`, `last_7_days`, `this_month`, `last_month`), `weekday` (the most recent *completed* one; `weeks_back` goes further) or `start_date` with an optional inclusive `end_date` (at most 366 days). With none, the last 7 complete business days are used and `defaults_applied` says so.
 - **Interpretation** (AC1, AC2): restaurant id and name (one restaurant is one branch), timezone, the period as dates and UTC instants with a sentence such as `last week = Mon 9 Nov 2026 to Sun 15 Nov 2026 (business days run 04:00 to 04:00 Asia/Beirut)`, the filters, `defaults_applied` and `notes` (e.g. today still in progress).
@@ -228,7 +229,14 @@ Part 1 is the deterministic layer only: no language model, prompt or key. The bo
 
 ### Why a number changed (SCRUM-143)
 
-`sales_change` explains a change in **net sales only**; the catalog has no food cost, waste or waiting-time metric yet (follow-ups, as is showing contributors on the owner ask screen).
+The owner Ask screen opens source evidence from the total and contributor rows for net sales, recorded ingredient cost and waiting time. The drawer pages current records for both periods by row key.
+
+- **Food cost:** `figure: food_cost` uses historical stock deductions linked to sold order lines and the ingredient unit cost effective at sale. Costs exclude purchasing spend, waste and overhead. Missing sale deductions or price history can make a comparison unavailable, including for synthetic orders generated without stock movements. Source orders include the quantities, unit prices and ledger record IDs behind their cost.
+- **Waiting time:** `figure: waiting_time` measures time from order placement to each line’s first recorded served event. Its contributor rows are weighted portions of the difference in mean wait, grouped by station, dish, two-hour band or channel. Each grouping is a separate view of the same change. Source lines carry placement and service times, the measured wait and their weighted portion of the row.
+- **Waste:** `figure: waste` returns `unavailable` with an explanation and no figures until SCRUM-47 records actual waste.
+- **Ask wording:** Food cost, waiting time and waste comparisons use server-written answers in English, Arabic or French. The comparison tool catalog changes require another official ADR-0004 Rule 6 run before enabling the model.
+
+For `sales_change` specifically:
 
 - **Periods:** `period` is explained; `compare_to` defaults to the same number of business days just before (with `period.weekday`, the same weekday one week earlier), said in `defaults_applied`. Overlap is `422 compare_overlaps`, a comparison after the period `422 compare_after_period`, a future start `422 period_in_future`. Both periods must have the same number of days (`422 compare_length_differs`), except a month or month so far against a whole month, where the longer one is cut to the shorter one's days from the 1st. **Same length of time:** when the period includes today, both periods are counted up to the same time of day (orders placed later on the compared days are left out), so the hours today has not had yet are never a cause; both cases are said in `defaults_applied`. `interpretation.period`, `evidence.recompute` and the evidence page's `period_complete` report the business days actually counted (1–30 October against September), and the "counted up to" note appears only when today was cut at the time it is now. `filters.compared_with` holds its dates (`2026-11-09..2026-11-15`); `evidence.recompute` pins both periods.
 - **Split:** per currency, from the same orders as `sales_summary`. Each order's net sales go to its channel, its two-hour band of restaurant time (`20:00-22:00`) and its dishes (line sales before discounts) plus one `Discounts` contributor, so each split adds up exactly to the change. A split is listed only when its largest contributor moving the same way as the total explains at least 40% of the change **and** grew or fell at least 15 points faster than the rest of that split (so a channel with 90% of sales can still be the cause, while one that only moved with everything else is not). Then up to `limit` contributors moving the same way that each stand out the same way, largest first (ties by label), and up to `limit` contributors moving the other way whose size is at least 40% of the change (negative `share_of_change_percent`).
@@ -242,7 +250,7 @@ Part 1 is the deterministic layer only: no language model, prompt or key. The bo
 
 ### Asking in plain language (SCRUM-65 part 2, ADR-0004)
 
-**Scope.** The endpoint is SCRUM-65 part 2. The owner screen is `#/ask` (SCRUM-67): it sends only `{"question"}` (the server detects the language), shows `text` as sent, the `basis` and interpretation, the figure rows, and a translated explanation for every `unavailable_reason`, `not_supported_reason` and `no_data` result. The backend covers SCRUM-66 AC3 (a question the data cannot answer gets no number, and the answer names what is missing; see **Missing data** below; the screen shows that sentence), and does part of SCRUM-67 (AC4: the model words answers in Arabic, English or French; fixed sentences are English or Arabic only) and SCRUM-144 (AC2: Arabizi questions are answered in Arabic). Voice notes and asking the owner to confirm an unclear question (SCRUM-144 AC1, AC3) are not done.
+**Scope.** The endpoint is SCRUM-65 part 2. The owner screen is `#/ask` (SCRUM-67): it sends only `{"question"}` (the server detects the language), shows `text` as sent, the `basis` and interpretation, the figure rows, and a translated explanation for every `unavailable_reason`, `not_supported_reason` and `no_data` result. The backend covers SCRUM-66 AC3 (a question the data cannot answer gets no number, and the answer names what is missing; see **Missing data** below; the screen shows that sentence), and does part of SCRUM-67 (AC4: the model words answers in Arabic, English or French; fixed sentences for the original metrics are English or Arabic only) and SCRUM-144 (AC2: Arabizi questions are answered in Arabic). Voice notes and asking the owner to confirm an unclear question (SCRUM-144 AC1, AC3) are not done.
 
 **AI is off by default** (`AI_ENABLED=false`). Turn it on only after the ADR-0004 Rule 6 quality test (60 team-written questions, run by hand against the real model) has passed; that test is not part of this endpoint's PR.
 
@@ -251,7 +259,7 @@ Part 1 is the deterministic layer only: no language model, prompt or key. The bo
 1. **Choose:** the model gets the question (phone numbers and emails removed), the catalog above, today's business date, the timezone and the currency. It picks one metric and its parameters, or says the question is not supported (outside the catalog, personal data, another restaurant or branch, or a change request). It never sees the restaurant's id or name; the server runs the metric for the session's restaurant. A question about another restaurant or branch is answered `not_supported` (`other_restaurant`), never with this restaurant's figures; arguments the catalog rejects give `not_understood`.
 2. **Word:** the model gets the aggregated rows (dish names, hours, weekdays, figures) and writes 1–3 sentences that refer to the period and every figure through placeholders such as `{{period}}`, `{{r1.net_sales}}` and, for a filter holding a number such as the top-dishes limit, `{{filter.limit}}`. The server fills them in. The reply is rejected, and the server's fixed sentence used instead (`worded_by: "server"`), when it has an unknown placeholder, any number (any script) outside placeholders (not even one equal to a filter value or typed in the question), a placeholder joined to a digit, a separator, a sign or another placeholder, or an invisible format character.
 
-The response is `AskAnswer`: `status` (`answered`, `not_supported`, `unavailable`), `text`, `language` (the language of `text`: Arabic for Arabic script and Arabizi, French when the model worded it, otherwise English; fixed sentences are English or Arabic, so a French question answered with them gets `en`), `worded_by` (`model` or `server`), the reason when not answered, `missing`, `basis` and `result`. `basis` is set on every answered response, whoever worded the text: the server's sentence naming the branch, the period as dates with how it was read, the filters and any default used (AC1, AC2), also for a period that has not started yet. `result` is the full metric result with its interpretation, rows and evidence for the chart and table.
+The response is `AskAnswer`: `status` (`answered`, `not_supported`, `unavailable`), `text`, `language` (the language of `text`: Arabic for Arabic script and Arabizi, French for operational comparisons or when the model worded it, otherwise English; fixed sentences are English or Arabic, so a French question answered with them gets `en`), `worded_by` (`model` or `server`), the reason when not answered, `missing`, `basis` and `result`. `basis` is set on every answered response, whoever worded the text: the server's sentence naming the branch, the period as dates with how it was read, the filters and any default used (AC1, AC2), also for a period that has not started yet. `result` is the full metric result with its interpretation, rows and evidence for the chart and table.
 
 **Missing data** (SCRUM-66 AC3). With `not_supported_reason: not_in_catalog` the model also picks, from a fixed list, the kind of data the question needs; free text from the model is never kept or shown, and an unknown or absent kind becomes `other`. The answer then carries `missing: {kind, recorded}` and its fixed sentence names that data, with no figure. `recorded: true` means the system records the data but questions about it cannot be answered yet: `food_cost` (ingredients, recipes, ingredient cost changes), `stock` (stock movements), `payments` (payment methods and tips), `discount_reasons` (discounts by reason), `kitchen_times` (kitchen status history). `recorded: false` means no table holds it: `guest_feedback`, `reservations`, `labour` (staff hours, labour cost, payroll), `delivery_platforms`, `weather_events`, `competitor_prices`, `marketing`, and `other`, which keeps the general sentence. `missing` is null for every other reason. A metric with no rows is different: the answer is `answered` with `result.status: unavailable` (`no_data`) and a message saying what is missing for that period, never a zero.
 
@@ -412,8 +420,29 @@ See [the screen and acceptance scope](../design/SCRUM-72.md).
 Evidence requests are capped at 31 inclusive business days. Each page recomputes
 the bounded period, then selects at most 100 projected records. This caps time range,
 not row count. Top-dish drill-down accepts `menu_item_id` for a returned ranked dish;
-`sales_change` accepts `contributor` (a returned row key, see SCRUM-143 above).
+the comparison metrics accept `contributor` (a returned row key, see SCRUM-143 above).
 Orders include restaurant-local `created_at` and `bucket_key`; sold-out records
 include tenant-joined `dish_name`, clipped `counted_from`/`counted_until` and exact
 `counted_hours` (sum then round once to two decimals). The UI compares source IDs
 and counts, not elapsed live hours; these are current records, not saved snapshots.
+
+## Recipe and modifier configuration
+
+The **Recipes & modifiers** staff workspace uses `GET /restaurants/{restaurant_id}/menu/configuration`
+to load the restaurant's dishes, ingredients, recipes and modifier impacts. The two write routes are
+`PUT /restaurants/{restaurant_id}/menu/configuration/recipes/{recipe_id}` and
+`PUT /restaurants/{restaurant_id}/menu/configuration/modifiers/{modifier_id}`.
+All require `menu.recipes.manage`. Owners and the default Manager and Head Chef roles
+have the grant. The upgrade preserves permissions on existing custom roles, including
+existing roles named Head Chef. Owners can grant access to those roles explicitly.
+
+Successful saves record the editor, old and new entry versions, and any changes to the
+published or modifier-specific dish allergen set in the staff audit log.
+Staff writes use the existing session, Origin and CSRF checks.
+
+Provide a new UUID and `version: 0` to create an entry. For an edit, send its returned version
+and all components or effects. The response is the updated configuration. A stale version
+returns 409 `configuration_changed`. A recipe with `menu_item_id: null` is a standalone
+sub-recipe. A modifier is retired by setting `is_active: false`; past order snapshots
+remain available. When editing a draft recipe the menu keeps its existing allergen labels and
+adds known ones until the full recipe is confirmed.

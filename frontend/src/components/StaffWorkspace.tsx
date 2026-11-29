@@ -29,6 +29,7 @@ const permissions = [
   'orders.void',
   'payments.refund',
   'menu.prices.update',
+  'menu.recipes.manage',
   'reports.read',
   'orders.read',
   'orders.create',
@@ -49,6 +50,8 @@ export function StaffWorkspace() {
         return t('staff.Cashier')
       case 'Kitchen':
         return t('staff.Kitchen')
+      case 'Head Chef':
+        return t('menuConfig.headChef')
       default:
         return name
     }
@@ -58,6 +61,7 @@ export function StaffWorkspace() {
     'orders.void': t('staff.void'),
     'payments.refund': t('staff.refund'),
     'menu.prices.update': t('staff.prices'),
+    'menu.recipes.manage': t('menuConfig.permission'),
     'reports.read': t('staff.reports'),
     'orders.read': t('staff.readOrders'),
     'orders.create': t('staff.createOrders'),

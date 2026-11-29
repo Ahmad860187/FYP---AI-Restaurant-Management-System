@@ -592,7 +592,22 @@
       "dish_name": "الطبق",
       "counted_from": "بداية المدة المحتسبة",
       "counted_until": "نهاية المدة المحتسبة",
-      "counted_hours": "الساعات المحتسبة"
+      "counted_hours": "الساعات المحتسبة",
+      "contributor_amount": "المساهمة",
+      "period": "الفترة",
+      "food_cost_order": "طلب مع تكلفة المكونات",
+      "served_order_line": "صنف مقدّم من الطلب",
+      "wait_minutes": "الانتظار (بالدقائق)",
+      "served_at": "وقت التقديم",
+      "station_name": "المحطة",
+      "unit": "الوحدة",
+      "ingredient_costs": "تكاليف المكونات",
+      "stock_movement_id": "معرّف حركة المخزون",
+      "ingredient": "المكوّن",
+      "unit_cost": "تكلفة الوحدة",
+      "ingredient_cost_change_id": "معرّف تغيير تكلفة المكوّن",
+      "cost_basis": "مصدر التكلفة",
+      "amount": "المبلغ"
     },
     "filters": {
       "channel": "قناة الطلب",
@@ -601,7 +616,12 @@
       "hour": "الساعة",
       "dine_in": "داخل المطعم",
       "takeaway": "سفري",
-      "sold_out": "نافد"
+      "sold_out": "نافد",
+      "compared": "فترة المقارنة",
+      "explained": "الفترة محلّ التفسير",
+      "new_unit_cost": "التكلفة بعد التغيير المسجّل",
+      "old_unit_cost": "التكلفة قبل التغيير المسجّل",
+      "ingredient_unit_cost": "تكلفة المكوّن المسجّلة"
     },
     "retry": "إعادة المحاولة",
     "units": {
@@ -665,6 +685,7 @@
     "defaults": "الافتراضات المستخدمة",
     "notes": "ملاحظات",
     "figures": "الأرقام",
+    "viewContributor": "عرض السجلات الخاصة بـ {{label}}",
     "measures": {
       "orders": "الطلبات",
       "gross_sales": "إجمالي المبيعات",
@@ -690,7 +711,8 @@
       "periods": "مرات",
       "hours": "ساعات",
       "percent": "%",
-      "points": "نقاط"
+      "points": "نقاط",
+      "minutes": "دقائق"
     }
   },
   "kitchenTiming": {
@@ -934,5 +956,52 @@
     "noItemHistory": "لا توجد بيانات",
     "error": "تعذّر حساب كميات التحضير.",
     "bookingsIgnored": "لم تدخل الحجوزات في تقدير هذا الطبق لعدم توفر مبيعات سابقة مماثلة داخل المطعم."
+  },
+  "menuConfig": {
+    "heading": "الوصفات والإضافات",
+    "headChef": "رئيس الطهاة",
+    "permission": "إدارة الوصفات والإضافات",
+    "recipes": "الوصفات",
+    "modifiers": "الإضافات",
+    "chooseRecipe": "اختر وصفة",
+    "chooseModifier": "اختر إضافة",
+    "newRecipe": "وصفة جديدة",
+    "newModifier": "إضافة جديدة",
+    "requestFailed": "تعذّر تحميل الوصفات والإضافات أو حفظها.",
+    "changed": "تمّ تعديل هذا العنصر. أعد تحميله قبل التعديل مجدداً.",
+    "invalid": "تحقّق من المكوّنات والكميات والوحدات قبل الحفظ.",
+    "invalidModifier": "راجع مكوّنات هذا الخيار وكمياته قبل استخدامه.",
+    "reload": "إعادة التحميل",
+    "signIn": "سجّل الدخول من صفحة الموظفين",
+    "saved": "تم حفظ التغييرات.",
+    "name": "الاسم",
+    "dish": "طبق من القائمة",
+    "subRecipe": "وصفة فرعية مستقلة",
+    "subRecipes": "الوصفات",
+    "ingredients": "المكوّنات",
+    "batchYield": "مردود الدفعة",
+    "unit": "الوحدة",
+    "quantity": "الكمية",
+    "componentYield": "المردود الصالح للاستخدام (%)",
+    "component": "المكوّن {{number}}",
+    "effect": "التأثير {{number}}",
+    "source": "مكوّن أو وصفة",
+    "action": "الإجراء",
+    "add": "إضافة إلى الطبق",
+    "remove": "إزالة",
+    "removeRow": "إزالة السطر {{number}}",
+    "addComponent": "إضافة مكوّن",
+    "addEffect": "إضافة تأثير",
+    "complete": "الوصفة مكتملة",
+    "active": "إتاحة هذه الإضافة في القائمة",
+    "save": "حفظ التغييرات",
+    "costPerUnit": "التكلفة لكل {{unit}}",
+    "recipeAllergens": "مسبّبات الحساسية في الوصفة",
+    "status": "حالة مسبّبات الحساسية",
+    "draftAllergens": "أكمل هذه الوصفة ووصفاتها الفرعية لتأكيد القائمة الكاملة.",
+    "costDelta": "تغيّر تكلفة المكوّنات",
+    "allergensAdded": "مسبّبات الحساسية المضافة",
+    "allergensRemoved": "مسبّبات الحساسية التي أزيلت",
+    "none": "لا يوجد"
   }
 }
