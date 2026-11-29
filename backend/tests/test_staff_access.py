@@ -442,8 +442,14 @@ def test_audit_failure_denies_without_business_change(staff_api, monkeypatch):
     assert item["price"]["amount"] == "6.50"
 
 
-def test_saved_price_reaches_menu_and_both_order_channels(staff_api):
-    client, _ = staff_api
+def test_saved_price_reaches_menu_and_both_order_channels(staff_api, request):
+    client, engine = staff_api
+
+    def clear_sales():
+        with engine.begin() as connection:
+            connection.execute(text("TRUNCATE orders CASCADE"))
+
+    request.addfinalizer(clear_sales)
     login(client)
     item_id = str(seed_id("menu:hummus"))
     price_path = BASE + f"/menu-items/{item_id}/price"
