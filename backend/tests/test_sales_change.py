@@ -442,6 +442,10 @@ def test_a_period_including_today_is_compared_up_to_the_same_time(staff_api):
     query = SalesChangeQuery.model_validate(
         {"metric": "sales_change", "period": {"preset": "today"}}
     )
+    login(client)
+    # The seed's sample order is placed today; the planted orders come on top of it.
+    already = ask(client, metric="sales_change", period={"preset": "today"})
+    base = Decimal(figures(already["rows"][0])["after"][0])
     with Session(engine) as session:
         _, _, scope = metrics.resolve_scope(session, RESTAURANT_ID, query)
         elapsed = scope.now - scope.starts_at
@@ -454,22 +458,26 @@ def test_a_period_including_today_is_compared_up_to_the_same_time(staff_api):
             for start in (scope.starts_at, yesterday):
                 at = start + timedelta(seconds=10 * (number + 1))
                 add_order(session, RESTAURANT_ID, at, [(chicken, 1, "12.00")], by=owner)
-        for number in range(6):  # yesterday's evening, after the time it is now
+        for number in range(6):  # yesterday's evening, after the time it is now (144.00)
             at = yesterday + elapsed + timedelta(minutes=number + 1)
             add_order(session, RESTAURANT_ID, at, [(chicken, 2, "12.00")], by=owner)
         session.commit()
-    login(client)
     result = ask(client, metric="sales_change", period={"preset": "today"})
     used = result["interpretation"]
     total = figures(result["rows"][0])
-    assert (total["before"][0], total["after"][0]) == ("72.00", "72.00")
-    assert used["filters"]["explained"] == "no"
-    assert [row["key"] for row in result["rows"]] == ["total:USD"]
+    # Yesterday up to the same time only: its evening orders never count, so they can
+    # never be reported as the cause.
+    assert (total["before"][0], total["after"][0]) == ("72.00", f"{base + 72:.2f}")
+    assert not any(
+        row["key"].startswith("hour:")
+        for row in result["rows"]
+        if Decimal(figures(row)["change"][0]) < 0
+    )
     assert (
         "Today is not over, so both periods are counted for the same length of time, up to now."
         in used["defaults_applied"]
     )
-    assert result["evidence"]["record_count"] == 12
+    assert result["evidence"]["record_count"] == already["evidence"]["record_count"] + 12
 
     week = ask(client, metric="sales_change", period={"preset": "this_week"})
     assert any("up to now" in default for default in week["interpretation"]["defaults_applied"])
@@ -575,7 +583,10 @@ def test_each_contributor_pages_exactly_its_orders_from_both_periods(staff_api):
     summary = {"metric": "sales_summary", "period": BODY["period"]}
     response = client.post(EVIDENCE, params={"contributor": "total:USD"}, json=summary)
     assert (response.status_code, response.json()["code"]) == (422, "evidence_contributor_filter")
-    long = body | {"compare_to": {"start_date": "2026-09-01", "end_date": "2026-10-31"}}
+    long = body | {  # two equal 41-day periods, over the 31-day evidence cap
+        "period": {"start_date": "2026-10-01", "end_date": "2026-11-10"},
+        "compare_to": {"start_date": "2026-08-21", "end_date": "2026-09-30"},
+    }
     response = client.post(EVIDENCE, json=long)
     assert (response.status_code, response.json()["code"]) == (422, "evidence_period_too_long")
 
