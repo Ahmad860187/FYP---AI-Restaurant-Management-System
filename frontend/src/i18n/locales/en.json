@@ -481,7 +481,8 @@
     "noSales": "No orders were placed in this period.",
     "closeEvidence": "Back to brief",
     "evidenceChanged": "The records changed since this brief was loaded. Refresh the brief before comparing totals.",
-    "priceEvidenceBasis": "Ingredient costs are per base unit, not dish selling prices, and keep their recorded precision. These pages include all recorded increases for this business day."
+    "priceEvidenceBasis": "Ingredient costs are per base unit, not dish selling prices, and keep their recorded precision. These pages include every recorded increase from the start of the previous business day until the brief was read, the same window as the brief.",
+    "priceCovers": "Price rises from {{start}} to {{end}} · {{timezone}}"
   },
   "metricNotes": {
     "n0": "Net sales are order lines minus discounts; tips are not sales. Orders count whether or not the bill is paid. Average order value is net sales per order, rounded half up.",

@@ -119,7 +119,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `POST /api/v1/restaurants/{restaurant_id}/insights/metrics/query` | Compute one metric with the interpretation it used and its evidence; `reports.read`, CSRF/Origin. Read-only; audited as `reports.read`. | US-026a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief` | Completed-day figures, demand and prep for the current or next shift, and previous-shift warnings; `brief.read` (Kitchen, Head Chef and Manager by default). Price rises run from the start of the previous completed business day up to now (`price_rises_since` / `price_rises_until`). | US-027a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/notice` | A brief notice for the signed-in member's published shift during the hour before it starts; `brief.read`, no-store. | US-027a |
-| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence` | Recorded price rises from the start of `business_date` up to now (the brief's window), with bounded `offset`/`limit`; `brief.read`, no-store, audited. | US-028 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence` | Recorded price rises from the start of `business_date` up to `until` (send the brief's `price_rises_until`) or now, with bounded `offset`/`limit`; returns the window as `starts_at`/`ends_at`; `brief.read`, no-store, audited. | US-028 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/daily-sales-evidence` | Orders behind one completed-day sales finding and its historical comparison; `brief.read`, no-store, audited. | SCRUM-72 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/demand-evidence` | Matching-weekday counts and paged contributing orders for one forecast daypart. Use the brief’s prep `business_date` and `today` (as `as_of`); `brief.read`, no-store, audited. | SCRUM-72 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/prep-evidence` | Paged orders and stockout exclusions for a brief dish and daypart, using the brief’s reference date and its zero-booking assumption; `brief.read`, no-store, audited. | SCRUM-72 |
@@ -337,7 +337,10 @@ is in that shift's brief (SCRUM-88 AC1). `brief.read` (SCRUM-88, migration
 `0037`) opens only the brief and its own evidence pages; it is granted to the
 Kitchen, Head Chef and Manager roles and to every role that could already read reports. The
 sales and sold-out records behind the brief still open through
-`POST …/insights/evidence`, which needs `reports.read`. Money stays
+`POST …/insights/evidence`, which needs `reports.read`; the brief's
+`can_open_sales_records` says whether the member may, and the screen hides those two
+buttons otherwise. The price-evidence drawer requests the brief's own `until` and
+shows that window in the restaurant's timezone. Money stays
 in exact strings and separate currencies; input gaps are listed explicitly.
 
 The brief and Daily suggestions use the same hourly sales findings. A finding's

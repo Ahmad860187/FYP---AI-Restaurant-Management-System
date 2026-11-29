@@ -742,3 +742,65 @@ test('the highlight names one dish and counts the rest of a shared ingredient', 
   expect(region).toHaveTextContent('Affects: Hummus plate and 2 more dishes')
   expect(region).not.toHaveTextContent('Fattoush')
 })
+
+test('a brief.read-only member sees price evidence but not the sales and sold-out records', async () => {
+  api.staffRequest.mockResolvedValueOnce({
+    ...fixture,
+    can_open_sales_records: false,
+  })
+  render(<ShiftBriefWorkspace />)
+  // Only the price rises keep their evidence button (sales and sold-out need reports.read).
+  const buttons = await screen.findAllByRole('button', {
+    name: 'View evidence',
+  })
+  expect(buttons).toHaveLength(1)
+  expect(
+    within(
+      screen.getByRole('region', { name: 'Ingredient price rises' }),
+    ).getByRole('button', { name: 'View evidence' }),
+  ).toBe(buttons[0])
+})
+
+test('price evidence asks for the brief window and labels it, including a rise after the rollover', async () => {
+  const rise = {
+    ...fixture.price_rises[0],
+    changed_at: '2026-11-25T05:30:00Z', // 07:30 Beirut, after the 04:00 rollover
+  }
+  api.staffRequest
+    .mockResolvedValueOnce({
+      ...fixture,
+      price_rises: [rise],
+      price_rises_since: '2026-11-24T02:00:00Z',
+      price_rises_until: '2026-11-25T06:00:00Z',
+      can_open_sales_records: true,
+    })
+    .mockResolvedValueOnce({
+      record_count: 1,
+      records: [rise],
+      next_offset: null,
+    })
+  render(<ShiftBriefWorkspace />)
+  fireEvent.click(
+    within(
+      await screen.findByRole('region', { name: 'Ingredient price rises' }),
+    ).getByRole('button', { name: 'View evidence' }),
+  )
+
+  await waitFor(() =>
+    expect(api.staffRequest).toHaveBeenLastCalledWith(
+      '/restaurants/test/insights/brief/price-evidence?business_date=2026-11-24&offset=0&limit=50&until=2026-11-25T06%3A00%3A00Z',
+      'GET',
+      undefined,
+      expect.any(AbortSignal),
+    ),
+  )
+  const drawer = await screen.findByRole('dialog', { name: 'Source records' })
+  const start = new Date('2026-11-24T02:00:00Z').toLocaleString('en', {
+    timeZone: 'Asia/Beirut',
+  })
+  const end = new Date('2026-11-25T06:00:00Z').toLocaleString('en', {
+    timeZone: 'Asia/Beirut',
+  })
+  expect(drawer).toHaveTextContent(`Price rises from ${start} to ${end}`)
+  expect(drawer).not.toHaveTextContent('04:00–04:00')
+})

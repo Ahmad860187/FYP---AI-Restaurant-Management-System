@@ -394,6 +394,24 @@ def test_price_rises_keep_precision_count_limit_and_tenant_scope(friday, saturda
         "2026-11-14T10:00:00Z",
     )
     assert other_id not in str(brief)
+    assert brief["can_open_sales_records"] is True  # the owner
+    # The evidence pages cover exactly the brief's window when given its end.
+    until = brief["price_rises_until"]
+    same = client.get(
+        URL + "/price-evidence", params={"business_date": "2026-11-13", "until": until}
+    )
+    assert (same.json()["starts_at"], same.json()["ends_at"]) == (brief["price_rises_since"], until)
+    assert same.json()["record_count"] == brief["price_rise_count"]
+    earlier = client.get(
+        URL + "/price-evidence",
+        params={"business_date": "2026-11-13", "until": "2026-11-14T02:00:00Z"},
+    ).json()
+    assert earlier["record_count"] == 4  # this morning's 04:00 rise is not yet included
+    before_start = client.get(
+        URL + "/price-evidence",
+        params={"business_date": "2026-11-13", "until": "2026-11-12T00:00:00Z"},
+    )
+    assert before_start.status_code == 422
     first = client.get(URL + "/price-evidence?business_date=2026-11-13&limit=2")
     assert first.status_code == 200, first.text
     assert first.headers["cache-control"] == "no-store"
@@ -674,7 +692,10 @@ def test_the_kitchen_role_reads_the_brief_but_not_the_owner_reports(friday, satu
     enroll(client, "Kitchen")
     login(client, "test.waiter")  # the enrolled member, here with the Kitchen role
 
-    assert client.get(URL).status_code == 200
+    brief = client.get(URL)
+    assert brief.status_code == 200
+    # Sales and sold-out records still need reports.read, so the screen hides them.
+    assert brief.json()["can_open_sales_records"] is False
     evidence = client.get(URL + "/price-evidence?business_date=2026-11-13")
     assert evidence.status_code == 200, evidence.text
     # brief.read opens only the brief: the owner reports still need reports.read.

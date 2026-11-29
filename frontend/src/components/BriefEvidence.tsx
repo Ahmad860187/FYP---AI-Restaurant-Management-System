@@ -44,7 +44,10 @@ export function BriefEvidence({
         if (source === 'prices') {
           const next = await staffRequest<S['BriefPriceEvidence']>(
             tenantPath +
-              `/insights/brief/price-evidence?business_date=${encodeURIComponent(brief.business_date)}&offset=${offset}&limit=50`,
+              `/insights/brief/price-evidence?business_date=${encodeURIComponent(brief.business_date)}&offset=${offset}&limit=50` +
+              (brief.price_rises_until
+                ? `&until=${encodeURIComponent(brief.price_rises_until)}`
+                : ''),
             'GET',
             undefined,
             controller.signal,
@@ -112,6 +115,9 @@ export function BriefEvidence({
     t(`evidence.units.${value}` as 'evidence.units.hours', {
       defaultValue: value,
     })
+  // Instants shown in the restaurant's own timezone, like the records below.
+  const localTime = (value: string) =>
+    new Date(value).toLocaleString(i18n.language, { timeZone: brief.timezone })
   const valueText = (
     key: string,
     value: unknown,
@@ -164,10 +170,18 @@ export function BriefEvidence({
     >
       <p>
         {brief.restaurant_name} ·{' '}
-        {t('brief.covers', {
-          date: brief.business_date,
-          timezone: brief.timezone,
-        })}
+        {source === 'prices' &&
+        brief.price_rises_since &&
+        brief.price_rises_until
+          ? t('brief.priceCovers', {
+              start: localTime(brief.price_rises_since),
+              end: localTime(brief.price_rises_until),
+              timezone: brief.timezone,
+            })
+          : t('brief.covers', {
+              date: brief.business_date,
+              timezone: brief.timezone,
+            })}
       </p>
       <p>{t('evidence.current')}</p>
       {!busy && !error && changed && (

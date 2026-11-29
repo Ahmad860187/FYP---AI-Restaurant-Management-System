@@ -835,8 +835,11 @@ export interface paths {
         /**
          * Price Evidence
          * @description Page the cost rises above the tolerance from the start of ``business_date`` up to
-         *     now: the brief's window, so a rise confirmed before a later shift of the same day is
-         *     never missed (SCRUM-88).
+         *     ``until`` (the brief's ``price_rises_until``) or now: the brief's window, so a rise
+         *     confirmed before a later shift of the same day is never missed (SCRUM-88). ``until``
+         *     later than now is read as now.
+         *
+         *     - 422 `validation_error`: ``until`` without a timezone or before the window starts.
          */
         get: operations["price_evidence_api_v1_restaurants__restaurant_id__insights_brief_price_evidence_get"];
         put?: never;
@@ -1576,6 +1579,20 @@ export interface components {
             business_date: string;
             /** Timezone */
             timezone: string;
+            /**
+             * Starts At
+             * Format: date-time
+             * @description Start of `business_date` (04:00 local).
+             * @example 2026-10-18T12:00:00Z
+             */
+            starts_at: string;
+            /**
+             * Ends At
+             * Format: date-time
+             * @description `until`, or now: the window's exclusive end.
+             * @example 2026-10-18T12:00:00Z
+             */
+            ends_at: string;
             /** Record Count */
             record_count: number;
             /** Offset */
@@ -4285,6 +4302,11 @@ export interface components {
              * @example 2026-10-18T12:00:00Z
              */
             price_rises_since: string;
+            /**
+             * Can Open Sales Records
+             * @description Whether this member may open the sales and sold-out records behind the brief (`POST …/insights/evidence`, `reports.read`). Price, demand and prep evidence need only `brief.read`.
+             */
+            can_open_sales_records: boolean;
             /**
              * Price Rises Until
              * Format: date-time
@@ -8011,6 +8033,8 @@ export interface operations {
                 business_date: string;
                 offset?: number;
                 limit?: number;
+                /** @description The brief's `price_rises_until`, so both cover the same window. */
+                until?: string | null;
             };
             header?: never;
             path: {

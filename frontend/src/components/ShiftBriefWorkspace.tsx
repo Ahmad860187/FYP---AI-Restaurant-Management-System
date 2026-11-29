@@ -173,7 +173,8 @@ export function ShiftBriefWorkspace() {
             <section aria-label={t('brief.yesterdayLabel')}>
               <h2>
                 {t('brief.yesterday')}
-                {evidenceButton('sales')}
+                {brief.can_open_sales_records !== false &&
+                  evidenceButton('sales')}
               </h2>
               {brief.sales.rows.map((row, index) => {
                 const get = (name: string) =>
@@ -216,7 +217,8 @@ export function ShiftBriefWorkspace() {
             <section aria-label={t('brief.soldLabel')}>
               <h2>
                 {t('brief.sold', { count: sold.length })}
-                {evidenceButton('sold_out')}
+                {brief.can_open_sales_records !== false &&
+                  evidenceButton('sold_out')}
               </h2>
               <p className="brief-highlight">
                 {sold[0].label} · {t('brief.hours', { count: hours(sold[0]) })}

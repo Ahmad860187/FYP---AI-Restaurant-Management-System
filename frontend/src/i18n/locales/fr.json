@@ -483,7 +483,8 @@
     "noSales": "Aucune commande pendant cette période.",
     "closeEvidence": "Retour au brief",
     "evidenceChanged": "Les enregistrements ont changé depuis le chargement de ce résumé. Actualisez-le avant de comparer les totaux.",
-    "priceEvidenceBasis": "Les coûts des ingrédients sont indiqués par unité de base, avec leur précision d’origine, et ne sont pas les prix de vente des plats. Ces pages couvrent toutes les hausses enregistrées pour cette journée de service."
+    "priceEvidenceBasis": "Les coûts des ingrédients sont par unité de base, pas des prix de vente, et gardent leur précision enregistrée. Ces pages incluent chaque hausse enregistrée depuis le début de la journée précédente jusqu’à la lecture du briefing, la même période que le briefing.",
+    "priceCovers": "Hausses de prix du {{start}} au {{end}} · {{timezone}}"
   },
   "metricNotes": {
     "n0": "Les ventes nettes sont les lignes moins les remises, hors pourboires. Les commandes payées ou non sont comptées. Le panier moyen est arrondi au centime.",

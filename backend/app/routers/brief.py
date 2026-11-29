@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app import models as db
 from app.dependencies import DatabaseSession
-from app.errors import error_responses
+from app.errors import ApiError, error_responses
 from app.insights import daily_findings, metrics, prep_suggestions, price_rises
 from app.invoices import price_source
 from app.permissions import BRIEF_READ
@@ -92,6 +92,11 @@ class ShiftBrief(BaseModel):
     price_rises_since: UtcDatetime = Field(
         description="Rises are counted from the start of the previous completed business day…"
     )
+    can_open_sales_records: bool = Field(
+        description="Whether this member may open the sales and sold-out records behind the "
+        "brief (`POST …/insights/evidence`, `reports.read`). Price, demand and prep evidence "
+        "need only `brief.read`."
+    )
     price_rises_until: UtcDatetime = Field(
         description="…up to when the brief was read, so one confirmed earlier today is in it."
     )
@@ -107,6 +112,8 @@ class ShiftBrief(BaseModel):
 class BriefPriceEvidence(BaseModel):
     business_date: date
     timezone: str
+    starts_at: UtcDatetime = Field(description="Start of `business_date` (04:00 local).")
+    ends_at: UtcDatetime = Field(description="`until`, or now: the window's exclusive end.")
     record_count: int
     offset: int
     next_offset: int | None
@@ -271,10 +278,17 @@ def price_evidence(
     response: Response,
     offset: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    until: Annotated[
+        datetime | None,
+        Query(description="The brief's `price_rises_until`, so both cover the same window."),
+    ] = None,
 ) -> BriefPriceEvidence:
     """Page the cost rises above the tolerance from the start of ``business_date`` up to
-    now: the brief's window, so a rise confirmed before a later shift of the same day is
-    never missed (SCRUM-88)."""
+    ``until`` (the brief's ``price_rises_until``) or now: the brief's window, so a rise
+    confirmed before a later shift of the same day is never missed (SCRUM-88). ``until``
+    later than now is read as now.
+
+    - 422 `validation_error`: ``until`` without a timezone or before the window starts."""
     tenant = access.member.restaurant_id
     session.commit()
     session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
@@ -285,7 +299,9 @@ def price_evidence(
         SalesSummaryQuery(metric="sales_summary", period=Period(start_date=business_date)),
     )
     change = db.IngredientCostChange
-    until = restaurant.now
+    if until is not None and (until.tzinfo is None or until < scope.starts_at):
+        raise ApiError(422, "validation_error", "`until` must be a time after the day starts.")
+    until = restaurant.now if until is None else min(until, restaurant.now)
     query = price_rises.evidence_query(tenant, scope.starts_at, until)
     count = session.scalar(select(func.count()).select_from(query.subquery()))
     records = _price_records(
@@ -308,6 +324,8 @@ def price_evidence(
     return BriefPriceEvidence(
         business_date=business_date,
         timezone=scope.timezone,
+        starts_at=scope.starts_at,
+        ends_at=until,
         record_count=count,
         offset=offset,
         next_offset=offset + limit if offset + limit < count else None,
@@ -472,6 +490,7 @@ def read_brief(
         price_rises=prices,
         price_rises_since=scope.starts_at,
         price_rises_until=prices_until,
+        can_open_sales_records="reports.read" in access.permissions,
         daily_findings=hourly_findings,
         missing_inputs=missing,
         next_shift=next_shift,
