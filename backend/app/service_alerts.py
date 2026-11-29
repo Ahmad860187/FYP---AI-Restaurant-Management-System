@@ -6,11 +6,14 @@ percentile of its order-to-served times over the last LOOKBACK_DAYS, once the di
 MIN_SAMPLES served orders. Dishes without enough history are not judged.
 
 Detection runs whenever the alerts are read, under a lock per restaurant and business
-day so overlapping checks cannot both warn. A table is already warned for its current
-visit when its latest warning came after its oldest open line was ordered; a later
-party at the same table is warned again. A warning is about the visit's line furthest
-beyond its range, with one suggested action. Minutes are compared as shown: a line is
-beyond its range only when its whole minutes waited exceed the range rounded up.
+day so overlapping checks cannot both warn. A table's current visit runs back from its
+open lines through every earlier line that was still open when a later one was ordered,
+so a second course belongs to the same visit; once all its lines were served, the next
+order starts a new visit. A table is already warned when its latest warning came at or
+after the start of its current visit; a later party at the same table is warned again.
+A warning is about the visit's line furthest beyond its range, with one suggested action.
+Minutes are compared as shown: a line is beyond its range only when its whole minutes
+waited exceed the range rounded up.
 
 Only waiting time is measured: the product does not record guest service requests or
 remakes yet, so those signals cannot be judged.
@@ -57,6 +60,48 @@ _OPEN_LINES = text(
     """
 )
 
+_TABLE_LINES = text(
+    """
+    SELECT orders.table_label, orders.created_at AS ordered_at, served.changed_at AS served_at
+    FROM order_items item
+    JOIN orders ON orders.restaurant_id = item.restaurant_id AND orders.id = item.order_id
+    LEFT JOIN order_item_status_events served
+      ON served.restaurant_id = item.restaurant_id
+     AND served.order_item_id = item.id
+     AND served.to_status = 'served'
+    WHERE item.restaurant_id = :restaurant
+      AND orders.business_date = :today
+      AND orders.channel = 'dine_in'
+      AND orders.table_label = ANY(:tables)
+    """
+)
+
+
+def _visit_starts(session: Session, restaurant_id: UUID, today, lines) -> dict[str, datetime]:
+    """When each open table's current visit began: walk back from its oldest open line
+    through every line that was still being served when a later line was ordered."""
+    starts: dict[str, datetime] = {}
+    for line in lines:
+        starts[line.table_label] = min(
+            starts.get(line.table_label, line.ordered_at), line.ordered_at
+        )
+    history: dict[str, list] = {}
+    for row in session.execute(
+        _TABLE_LINES, {"restaurant": restaurant_id, "today": today, "tables": list(starts)}
+    ):
+        if row.served_at is not None:
+            history.setdefault(row.table_label, []).append(row)
+    for table, rows in history.items():
+        moved = True
+        while moved:
+            moved = False
+            for row in rows:
+                if row.ordered_at < starts[table] < row.served_at:
+                    starts[table] = row.ordered_at
+                    moved = True
+    return starts
+
+
 _NORMAL = text(
     """
     SELECT item.menu_item_id,
@@ -97,11 +142,7 @@ def check_tables(session: Session, restaurant_id: UUID, now: datetime) -> Servic
         if row.samples >= MIN_SAMPLES
     }
 
-    oldest: dict[str, datetime] = {}
-    for line in lines:
-        oldest[line.table_label] = min(
-            oldest.get(line.table_label, line.ordered_at), line.ordered_at
-        )
+    visit_start = _visit_starts(session, restaurant_id, today, lines)
     last_warned = dict(
         session.execute(
             select(db.ServiceAlert.table_label, func.max(db.ServiceAlert.detected_at))
@@ -127,7 +168,7 @@ def check_tables(session: Session, restaurant_id: UUID, now: datetime) -> Servic
             worst[line.table_label] = (beyond, line, waited_minutes, usual_minutes)
 
     for table, (_, line, waited_minutes, usual_minutes) in worst.items():
-        if table in last_warned and last_warned[table] >= oldest[table]:
+        if table in last_warned and last_warned[table] >= visit_start[table]:
             continue  # this visit already has its warning
         session.execute(
             insert(db.ServiceAlert)
