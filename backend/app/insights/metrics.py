@@ -627,11 +627,15 @@ def parse_query(name: str, arguments: dict[str, Any]) -> Any:
     return METRICS[name].query.model_validate({**arguments, "metric": name})
 
 
-def _restaurant(session: Session, restaurant_id: UUID) -> Any:
+def restaurant_context(session: Session, restaurant_id: UUID) -> Any:
+    """Read the restaurant's timezone, current instant and business date."""
     row = session.execute(_CONTEXT, {"restaurant_id": restaurant_id}).one_or_none()
     if row is None:
         raise ApiError(404, "restaurant_not_found", "Restaurant was not found.")
     return row
+
+
+_restaurant = restaurant_context
 
 
 def _parameters(model: type[s.RequestModel]) -> dict[str, Any]:
@@ -654,11 +658,14 @@ def catalog(session: Session, restaurant_id: UUID) -> s.MetricCatalog:
     return s.MetricCatalog(today=restaurant.today, timezone=restaurant.timezone, metrics=specs)
 
 
-def _window(session: Session, start: date, end: date, timezone: str) -> tuple[Any, Any]:
+def business_window(session: Session, start: date, end: date, timezone: str) -> tuple[Any, Any]:
     """The instants business days ``start`` to ``end`` begin and end (04:00 to 04:00)."""
     bounds = {"start": start, "end": end, "tz": timezone}
     starts_at, ends_at = session.execute(_WINDOW, bounds).one()
     return starts_at, ends_at
+
+
+_window = business_window
 
 
 def resolve_scope(session: Session, restaurant_id: UUID, query: Any) -> tuple[Any, Any, Scope]:

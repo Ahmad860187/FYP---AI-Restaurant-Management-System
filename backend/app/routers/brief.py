@@ -3,7 +3,7 @@
 from collections.abc import Iterable
 from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Any, Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -22,7 +22,7 @@ from app.schemas.alerts import ServiceNote, TableAlert
 from app.schemas.common import UtcDatetime
 from app.schemas.insights import MetricResult, Period, SalesSummaryQuery, SoldOutTimeQuery
 from app.schemas.invoices import InvoicePriceSource
-from app.staff_auth import Access, require
+from app.staff_auth import Access, AuditEngine, CurrentIdentity, audit, require
 
 router = APIRouter(
     prefix="/restaurants/{restaurant_id}/insights",
@@ -90,7 +90,7 @@ class ShiftBrief(BaseModel):
     price_rise_count: int
     price_rises: list[BriefPriceRise]
     price_rises_since: UtcDatetime = Field(
-        description="Rises are counted from the start of the previous completed business day…"
+        description="Start of the price window based on the previous restaurant service."
     )
     can_open_sales_records: bool = Field(
         description="Whether this member may open the sales and sold-out records behind the "
@@ -98,8 +98,9 @@ class ShiftBrief(BaseModel):
         "need only `brief.read`."
     )
     price_rises_until: UtcDatetime = Field(
-        description="…up to when the brief was read, so one confirmed earlier today is in it."
+        description="When the brief was read, the exclusive end of its price window."
     )
+    price_evidence_brief_id: UUID = Field(description="Reference for this brief's price window.")
     missing_inputs: list[str]
     still_sold_out: list[str]
     notes: list[str]
@@ -152,6 +153,16 @@ def _due(shift: db.StaffShift | None, now: datetime) -> bool:
 
 
 PRICE_WINDOW_DAYS = 31
+SHIFT_BRIEF_AUDIT_TARGET = "shift_brief"
+PRICE_EVIDENCE_AUDIT_TARGET = "evidence:brief_prices"
+
+
+def _shift_cutoff(shift: db.StaffShift | None, now: datetime) -> datetime:
+    return min(shift.starts_at, now) if shift is not None else now
+
+
+def _price_window_detail(business_date: date, start: datetime, end: datetime) -> str:
+    return f"{business_date}/{start.astimezone(UTC).isoformat()}/{end.astimezone(UTC).isoformat()}"
 
 
 def _previous_service(session: DatabaseSession, tenant: UUID, before: datetime) -> datetime | None:
@@ -306,7 +317,7 @@ def _brief_price_window(
     """The start of the price window the member's brief shows right now."""
     tenant = access.member.restaurant_id
     shift = _first_shift(session, tenant, access.member.id, now, include_active=True)
-    cutoff = shift.starts_at if shift is not None else now
+    cutoff = _shift_cutoff(shift, now)
     _, _, yesterday = metrics.resolve_scope(
         session,
         tenant,
@@ -321,6 +332,8 @@ def _brief_price_window(
 def price_evidence(
     business_date: date,
     access: Annotated[Access, Depends(require(BRIEF_READ))],
+    identity: CurrentIdentity,
+    engine: AuditEngine,
     session: DatabaseSession,
     response: Response,
     offset: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
@@ -333,17 +346,17 @@ def price_evidence(
         datetime | None,
         Query(description="The brief's `price_rises_since`; defaults to `business_date`'s start."),
     ] = None,
+    brief_id: Annotated[
+        UUID | None, Query(description="The brief's `price_evidence_brief_id`.")
+    ] = None,
 ) -> BriefPriceEvidence:
-    """Page the cost rises above the tolerance from the start of ``business_date`` up to
-    ``until`` (the brief's ``price_rises_until``) or now: the brief's window, so a rise
-    confirmed before a later shift of the same day is never missed (SCRUM-88). ``until``
-    later than now is read as now.
+    """Page cost rises in the current brief or the exact window of an opened brief.
 
-    Without `reports.read`, only the brief's own window can be read: a `since` earlier
-    than the start of the member's brief is 403 `permission_denied`.
-
-    - 422 `validation_error`: ``until`` without a timezone or before the window starts."""
+    A brief reference preserves its bounds across requests in the same staff session.
+    Historical ranges outside the brief require `reports.read`.
+    """
     tenant = access.member.restaurant_id
+    signed_in_at = identity.session.created_at
     session.commit()
     session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
     response.headers["Cache-Control"] = "no-store"
@@ -354,20 +367,47 @@ def price_evidence(
     )
     change = db.IngredientCostChange
     start = scope.starts_at if since is None else since
-    if (since is not None and since.tzinfo is None) or (
-        until is not None and (until.tzinfo is None or until < start)
-    ):
-        raise ApiError(422, "validation_error", "`since` and `until` need a timezone, in order.")
+    if start.tzinfo is None or (until is not None and until.tzinfo is None):
+        raise ApiError(422, "validation_error", "`since` and `until` need a timezone.")
     until = restaurant.now if until is None else min(until, restaurant.now)
-    if until - start > timedelta(days=PRICE_WINDOW_DAYS + 1):
+    if until < start:
+        raise ApiError(422, "validation_error", "`since` and `until` need a timezone, in order.")
+    if until - start > timedelta(days=PRICE_WINDOW_DAYS):
         raise ApiError(422, "validation_error", "The price window covers at most 31 days.")
-    # Supplier costs are report data: brief.read opens only the window of the brief.
-    if "reports.read" not in access.permissions and start < _brief_price_window(
-        session, access, restaurant.now, scope.timezone
-    ):
-        raise ApiError(
-            403, "permission_denied", "Older price records need permission to read reports."
-        )
+    if "reports.read" not in access.permissions:
+        if brief_id is None:
+            allowed = start >= _brief_price_window(session, access, restaurant.now, scope.timezone)
+        else:
+            # The successful brief audit already records the actor and exact window shown.
+            event = db.StaffAudit
+            allowed = (
+                session.scalar(
+                    select(event.id).where(
+                        event.id == brief_id,
+                        event.restaurant_id == tenant,
+                        event.actor_id == access.user_id,
+                        event.action == BRIEF_READ,
+                        event.outcome == "allowed",
+                        event.target == SHIFT_BRIEF_AUDIT_TARGET,
+                        event.detail == _price_window_detail(business_date, start, until),
+                        event.created_at >= signed_in_at,
+                    )
+                )
+                is not None
+            )
+        if not allowed:
+            session.rollback()
+            audit(
+                engine,
+                tenant,
+                access.user_id,
+                "reports.read",
+                "denied",
+                target=PRICE_EVIDENCE_AUDIT_TARGET,
+            )
+            raise ApiError(
+                403, "permission_denied", "This price window is unavailable without reports access."
+            )
     query = price_rises.evidence_query(tenant, start, until)
     count = session.scalar(select(func.count()).select_from(query.subquery()))
     records = _price_records(
@@ -383,7 +423,7 @@ def price_evidence(
             actor_id=access.user_id,
             action=BRIEF_READ,
             outcome="allowed",
-            target="evidence:brief_prices",
+            target=PRICE_EVIDENCE_AUDIT_TARGET,
         )
     )
     session.commit()
@@ -459,6 +499,9 @@ def read_brief(
     access: Annotated[Access, Depends(require(BRIEF_READ))],
     session: DatabaseSession,
     response: Response,
+    shift_id: Annotated[
+        UUID | None, Query(description="An active or upcoming published shift for this member.")
+    ] = None,
 ) -> ShiftBrief:
     """Combine the last completed business day with the member's published shifts."""
     tenant, member = access.member.restaurant_id, access.member.id
@@ -468,8 +511,17 @@ def read_brief(
     session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
     response.headers["Cache-Control"] = "no-store"
     context = metrics._restaurant(session, tenant)
-    shift = _first_shift(session, tenant, member, context.now, include_active=True)
-    previous_cutoff = shift.starts_at if shift is not None else context.now
+    if shift_id is None:
+        shift = _first_shift(session, tenant, member, context.now, include_active=True)
+    else:
+        shift = session.scalar(
+            _member_shifts(tenant, member).where(
+                db.StaffShift.id == shift_id, db.StaffShift.ends_at > context.now
+            )
+        )
+        if shift is None:
+            raise ApiError(404, "shift_not_found", "This scheduled shift is unavailable.")
+    previous_cutoff = _shift_cutoff(shift, context.now)
     previous = _previous_shift(session, tenant, member, previous_cutoff)
     prep = None
     if shift is not None:
@@ -542,13 +594,16 @@ def read_brief(
         missing.append("Scheduled delivery before shift start")
     next_shift = BriefShift.model_validate(shift, from_attributes=True) if shift else None
     delivery = "pre_shift" if _due(shift, context.now) else "on_demand"
+    brief_id = uuid4()
     session.add(
         db.StaffAudit(
+            id=brief_id,
             restaurant_id=tenant,
             actor_id=access.user_id,
             action=BRIEF_READ,
             outcome="allowed",
-            target="shift_brief",
+            target=SHIFT_BRIEF_AUDIT_TARGET,
+            detail=_price_window_detail(scope.start_date, prices_since, prices_until),
         )
     )
     session.commit()
@@ -565,6 +620,7 @@ def read_brief(
         price_rises=prices,
         price_rises_since=prices_since,
         price_rises_until=prices_until,
+        price_evidence_brief_id=brief_id,
         can_open_sales_records="reports.read" in access.permissions,
         daily_findings=hourly_findings,
         missing_inputs=missing,

@@ -1,5 +1,5 @@
 import { ThemePicker } from './components/ThemePicker'
-import { SidebarAccount, type BriefStatus } from './components/SidebarAccount'
+import { SidebarAccount, type BriefNotice } from './components/SidebarAccount'
 import {
   lazy,
   Suspense,
@@ -107,7 +107,7 @@ function App() {
   const [menu, setMenu] = useState<ApiMenu | null>(null)
   const [menuError, setMenuError] = useState('')
   const [menuLoading, setMenuLoading] = useState(true)
-  const [briefStatus, setBriefStatus] = useState<BriefStatus>('hidden')
+  const [briefNotice, setBriefNotice] = useState<BriefNotice | null>(null)
   const [mayConfigureMenu, setMayConfigureMenu] = useState(false)
   const [reloadToken, setReloadToken] = useState(0)
   // null = all dishes; otherwise a category id from the API.
@@ -156,22 +156,26 @@ function App() {
   const billsRoute = route === '/bills'
   const askRoute = route === '/ask'
   const evidenceRoute = route === '/insights'
-  const briefRoute = route === '/brief'
+  const briefRoute = route === '/brief' || route.startsWith('/brief?')
+  const briefShiftId = briefRoute
+    ? new URLSearchParams(route.slice('/brief'.length)).get('shift_id')
+    : null
   const alertsRoute = route === '/alerts'
   const giveawaysRoute = route === '/giveaways'
-  const knownRoute = [
-    '/menu',
-    '/orders/new',
-    '/kitchen',
-    '/bills',
-    '/ask',
-    '/staff',
-    '/menu/configuration',
-    '/brief',
-    '/insights',
-    '/alerts',
-    '/giveaways',
-  ].includes(route)
+  const knownRoute =
+    briefRoute ||
+    [
+      '/menu',
+      '/orders/new',
+      '/kitchen',
+      '/bills',
+      '/ask',
+      '/staff',
+      '/menu/configuration',
+      '/insights',
+      '/alerts',
+      '/giveaways',
+    ].includes(route)
   const quantity = lines.reduce((total, line) => total + line.quantity, 0)
   const items = menu ? menuItems(menu, language, t('menu.otherCategory')) : []
   const itemsById = new Map(items.map((item) => [item.id, item]))
@@ -324,7 +328,7 @@ function App() {
             <Icon name="search" />
             <span>{t('nav.evidence')}</span>
           </a>
-          {briefStatus !== 'hidden' && (
+          {briefNotice && (
             <a href="#/brief" aria-current={briefRoute ? 'page' : undefined}>
               <Icon name="clock" />
               <span>{t('nav.brief')}</span>
@@ -392,7 +396,7 @@ function App() {
           </a>
         </nav>
         <SidebarAccount
-          onBriefStatus={setBriefStatus}
+          onBriefNotice={setBriefNotice}
           onMenuAccess={setMayConfigureMenu}
         />
       </aside>
@@ -443,8 +447,11 @@ function App() {
         </header>
         <main id="workspace" tabIndex={-1} className="workspace">
           <div aria-live="polite">
-            {briefStatus === 'ready' && !briefRoute && (
-              <a className="brief-ready" href="#/brief">
+            {briefNotice?.shift && !briefRoute && (
+              <a
+                className="brief-ready"
+                href={`#/brief?shift_id=${encodeURIComponent(briefNotice.shift.id)}`}
+              >
                 <Icon name="clock" size={16} />
                 {t('brief.ready')}
               </a>
@@ -515,7 +522,10 @@ function App() {
             </Suspense>
           ) : briefRoute ? (
             <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
-              <ShiftBriefWorkspace />
+              <ShiftBriefWorkspace
+                key={briefShiftId ?? undefined}
+                shiftId={briefShiftId ?? undefined}
+              />
             </Suspense>
           ) : staff ? (
             <Suspense fallback={<p role="status">{t('app.loading')}</p>}>

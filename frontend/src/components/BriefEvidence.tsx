@@ -47,6 +47,9 @@ export function BriefEvidence({
               `/insights/brief/price-evidence?business_date=${encodeURIComponent(brief.business_date)}&offset=${offset}&limit=50` +
               (brief.price_rises_until
                 ? `&since=${encodeURIComponent(brief.price_rises_since)}&until=${encodeURIComponent(brief.price_rises_until)}`
+                : '') +
+              (brief.price_evidence_brief_id
+                ? `&brief_id=${encodeURIComponent(brief.price_evidence_brief_id)}`
                 : ''),
             'GET',
             undefined,

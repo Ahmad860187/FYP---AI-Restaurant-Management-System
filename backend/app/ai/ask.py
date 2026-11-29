@@ -175,7 +175,7 @@ def _answer(
             status="answered",
             text=future_period_answer(language),
             worded_by="server",
-            language=_server_language(language),
+            language=language,
             basis=future_basis(branch, start, end, catalog.today, filters, language),
         )
     session.commit()  # ends the read before the second call
@@ -235,11 +235,6 @@ def _context(session: Session, restaurant_id: UUID, catalog: MetricCatalog) -> t
     )
 
 
-def _server_language(language: Language) -> Language:
-    """Fixed sentences exist in English and Arabic; French questions get English ones."""
-    return "ar" if language == "ar" else "en"
-
-
 def _answered(
     result: MetricResult, text: str, worded_by: Literal["model", "server"], language: Language
 ) -> AskAnswer:
@@ -247,11 +242,7 @@ def _answered(
         status="answered",
         text=text,
         worded_by=worded_by,
-        language=(
-            language
-            if worded_by == "model" or result.metric == "operating_change"
-            else _server_language(language)
-        ),
+        language=language,
         basis=basis(result, language),
         result=result,
     )
@@ -266,7 +257,7 @@ def _not_supported(
         status="not_supported",
         text=not_supported_answer(reason, language, kind),
         worded_by="server",
-        language=_server_language(language),
+        language=language,
         not_supported_reason=reason,
         missing=MissingDataInfo(kind=kind, recorded=is_recorded(kind)) if kind else None,
     )
@@ -277,6 +268,6 @@ def _unavailable(reason: UnavailableReason, language: Language) -> AskAnswer:
         status="unavailable",
         text=unavailable_answer(reason, language),
         worded_by="server",
-        language=_server_language(language),
+        language=language,
         unavailable_reason=reason,
     )

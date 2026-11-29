@@ -772,6 +772,7 @@ test('price evidence asks for the brief window and labels it, including a rise a
       price_rises: [rise],
       price_rises_since: '2026-11-24T02:00:00Z',
       price_rises_until: '2026-11-25T06:00:00Z',
+      price_evidence_brief_id: 'ab189203-3c78-4703-9916-6cae26e36bdd',
       can_open_sales_records: true,
     })
     .mockResolvedValueOnce({
@@ -788,7 +789,7 @@ test('price evidence asks for the brief window and labels it, including a rise a
 
   await waitFor(() =>
     expect(api.staffRequest).toHaveBeenLastCalledWith(
-      '/restaurants/test/insights/brief/price-evidence?business_date=2026-11-24&offset=0&limit=50&since=2026-11-24T02%3A00%3A00Z&until=2026-11-25T06%3A00%3A00Z',
+      '/restaurants/test/insights/brief/price-evidence?business_date=2026-11-24&offset=0&limit=50&since=2026-11-24T02%3A00%3A00Z&until=2026-11-25T06%3A00%3A00Z&brief_id=ab189203-3c78-4703-9916-6cae26e36bdd',
       'GET',
       undefined,
       expect.any(AbortSignal),
