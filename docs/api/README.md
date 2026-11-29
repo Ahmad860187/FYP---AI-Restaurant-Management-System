@@ -128,6 +128,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `GET /api/v1/restaurants/{restaurant_id}/supplier-invoices/ingredients` | List ingredients, base units and the restaurant’s costing currency. Owner only (`staff.manage`). `Cache-Control: no-store`. | SCRUM-72 |
 | `POST /api/v1/restaurants/{restaurant_id}/supplier-invoices/preview` | Compare current and proposed ingredient costs without saving. Owner only (`staff.manage`), CSRF/Origin and `Cache-Control: no-store`. | SCRUM-72 |
 | `POST /api/v1/restaurants/{restaurant_id}/supplier-invoices` | Confirm a supplier invoice and record its ingredient costs. Owner only (`staff.manage`), CSRF/Origin and `Idempotency-Key`. `Cache-Control: no-store`. | SCRUM-72 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/margin-losers` | Dishes ranked by margin lost between the start and end of the period times dishes sold, with the cost changes behind each; dishes without a known margin listed apart. `reports.read`, no-store, one snapshot; audited as `reports.read`. Backend only: no screen calls it yet. | US-037a |
 
 ### Placing an order
 
@@ -323,6 +324,17 @@ excluded. Warnings and recorded actions come from the last shift that ended
 by the selected shift's start, or by the current time when no shift is selected.
 The app polls for a brief notice while the workspace is visible and shows a
 direct link during the hour before the member's next shift.
+
+## Dishes losing the most margin (SCRUM-90)
+
+`GET …/insights/margin-losers` answers "where do I look first?" (US-037a AC1).
+
+- **Period:** the metric period query parameters, with the same rules and errors (default: the last 7 complete business days, said in `defaults_applied`), plus `limit` (1–50, default 10) for the ranked list.
+- **Margin** of a dish is its menu price minus its recipe cost (SCRUM-41). It is compared at `compared_from` (the start of the period) and `compared_to` (the end of the period, or now if it has not ended), both with **today's recipe**, so only ingredient cost changes (rebuilt exactly from `ingredient_cost_changes`) and menu price changes (`menu_item_prices` history) inside that window move it. A change after a past period is never blamed on it. Both are read as in effect just before each instant, so a price or cost change starting exactly at the end (the next business day's 04:00) belongs to the next day.
+- **Rank:** `margin_lost = margin_lost_per_dish × units_sold`, highest first, where `units_sold` counts the order lines on the period's business days. `ranked_count` is the number of losing dishes before `limit`. Dishes that sold none or lost no margin are not listed.
+- **Evidence:** each ranked dish has `price_at_start`, `price_at_end`, `cost_at_start`, `cost_at_end` and `cost_changes`: the cost-change records (`source_id`, ingredient, old and new cost, `changed_at`) between `compared_from` and `compared_to` of ingredients it uses, directly or through a sub-recipe.
+- **`unranked`:** dishes whose margin cannot be computed, never ranked and never shown as zero, most sold first, with the first `reason` that applies: `no_recipe`, `recipe_incomplete` (the dish recipe or a sub-recipe is not marked complete), `no_price` (no menu price at `compared_to`) or `new_since_start` (priced only after `compared_from`).
+- Money is in the menu currency as exact decimal strings. A dish's cost is rounded half up to 0.000001 (the precision of ingredient costs) and every other figure is exact from it, so `margin_lost_per_dish × units_sold` always equals `margin_lost`; round for display only. Menu prices are never changed; suggesting a price is SCRUM-91.
 
 ## Impact on other tickets
 
