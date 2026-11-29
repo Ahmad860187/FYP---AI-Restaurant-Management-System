@@ -618,5 +618,19 @@
     "save": "Enregistrer",
     "saved": "Temps habituel enregistré.",
     "failed": "Impossible d'enregistrer le temps habituel. Réessayez."
+  },
+  "prep": {
+    "heading": "Quantités à préparer",
+    "bookingsHelp": "Indiquez le nombre de tables réservées pour chaque service. Saisissez 0 en l’absence de réservation. Les suggestions utilisent les ventes du même jour de la semaine.",
+    "date": "Date de service",
+    "morning": "Matin (04:00–12:00)",
+    "lunch": "Midi (12:00–17:00)",
+    "evening": "Soir (17:00–04:00)",
+    "calculate": "Suggérer les quantités",
+    "sample": "{{date}} ({{timezone}}), {{count}} jours comparables",
+    "noHistory": "Aucune vente n’a encore été enregistrée sur des jours comparables.",
+    "dish": "Plat",
+    "noItemHistory": "Sans historique",
+    "error": "Impossible de calculer les quantités à préparer."
   }
 }

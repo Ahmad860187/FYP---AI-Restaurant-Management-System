@@ -616,5 +616,19 @@
     "save": "Save",
     "saved": "Usual time saved.",
     "failed": "Could not save the usual time. Try again."
+  },
+  "prep": {
+    "heading": "Preparation quantities",
+    "bookingsHelp": "Enter the number of booked tables for each part of the day. Use 0 when there are no bookings. Suggestions use sales from matching weekdays.",
+    "date": "Business date",
+    "morning": "Morning (04:00–12:00)",
+    "lunch": "Lunch (12:00–17:00)",
+    "evening": "Evening (17:00–04:00)",
+    "calculate": "Suggest quantities",
+    "sample": "{{date}} ({{timezone}}), {{count}} comparable days",
+    "noHistory": "There are no recorded sales on comparable days yet.",
+    "dish": "Dish",
+    "noItemHistory": "No history",
+    "error": "Preparation quantities could not be calculated."
   }
 }
