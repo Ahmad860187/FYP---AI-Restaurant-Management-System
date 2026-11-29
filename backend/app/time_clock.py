@@ -12,7 +12,6 @@ from sqlalchemy.orm import Session
 from app import models as db
 from app import scheduling
 from app.errors import ApiError
-from app.insights import metrics
 from app.schemas import time_clock as s
 from app.staff_auth import Access
 
@@ -42,24 +41,8 @@ def _view(entry: db.StaffClockEntry | None) -> s.ClockView:
     )
 
 
-def _audit_read(session: Session, access: Access, targets: set[UUID], action: str) -> None:
-    session.add_all(
-        db.StaffAudit(
-            restaurant_id=access.member.restaurant_id,
-            actor_id=access.user_id,
-            action=action,
-            outcome="allowed",
-            target=str(target),
-        )
-        for target in targets
-    )
-    session.commit()
-
-
 def read(session: Session, access: Access) -> s.ClockView:
-    result = _view(_latest(session, access))
-    _audit_read(session, access, {access.member.id}, "staff.time_clock.read")
-    return result
+    return _view(_latest(session, access))
 
 
 def punch(session: Session, access: Access, change: s.ClockChange) -> s.ClockView:
@@ -85,6 +68,7 @@ def punch(session: Session, access: Access, change: s.ClockChange) -> s.ClockVie
         assert entry is not None
         entry.ends_at = max(now, entry.starts_at)
         entry.version += 1
+    after = _view(entry)
     session.add(
         db.StaffAudit(
             restaurant_id=access.member.restaurant_id,
@@ -92,11 +76,13 @@ def punch(session: Session, access: Access, change: s.ClockChange) -> s.ClockVie
             action="staff.time_clock.update",
             outcome="allowed",
             target=str(access.member.id),
-            detail=json.dumps({"before": before.model_dump(mode="json")}),
+            detail=json.dumps(
+                {"before": before.model_dump(mode="json"), "after": after.model_dump(mode="json")}
+            ),
         )
     )
     session.commit()
-    return _view(entry)
+    return after
 
 
 def _clip(
@@ -106,11 +92,17 @@ def _clip(
 
 
 def payroll(session: Session, access: Access, start: date, end: date) -> s.PayrollReport:
-    if not 0 <= (end - start).days <= 365 or end == date.max:
+    if end < start:
+        raise ApiError(
+            422, "invalid_payroll_period", "The end date must be on or after the start date."
+        )
+    if (end - start).days > 365 or end == date.max:
         raise ApiError(422, "invalid_payroll_period", "Choose a period of at most 366 days.")
     tenant = access.member.restaurant_id
-    context = metrics._restaurant(session, tenant)
-    zone = ZoneInfo(context.timezone)
+    timezone = session.scalar(select(db.Restaurant.timezone).where(db.Restaurant.id == tenant))
+    if timezone is None:
+        raise ApiError(404, "restaurant_not_found", "Restaurant was not found.")
+    zone = ZoneInfo(timezone)
     try:
         starts_at = datetime.combine(start, time.min, zone).astimezone(UTC)
         ends_at = datetime.combine(end + timedelta(days=1), time.min, zone).astimezone(UTC)
@@ -146,7 +138,7 @@ def payroll(session: Session, access: Access, start: date, end: date) -> s.Payro
     report = s.PayrollReport(
         start_date=start,
         end_date=end,
-        timezone=context.timezone,
+        timezone=timezone,
         rows=[
             s.PayrollRow(
                 login=person.login,
@@ -157,5 +149,15 @@ def payroll(session: Session, access: Access, start: date, end: date) -> s.Payro
             for person in people
         ],
     )
-    _audit_read(session, access, {person.id for person in people}, "staff.payroll.read")
+    session.add(
+        db.StaffAudit(
+            restaurant_id=tenant,
+            actor_id=access.user_id,
+            action="staff.payroll.read",
+            outcome="allowed",
+            target=f"{start.isoformat()}..{end.isoformat()}",
+            detail=json.dumps({"members": [str(person.id) for person in people]}),
+        )
+    )
+    session.commit()
     return report

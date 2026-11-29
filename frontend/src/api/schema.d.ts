@@ -746,6 +746,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/insights/prep-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Suggest preparation quantities
+         * @description Use completed matching weekdays and the head chef's bookings by daypart.
+         */
+        get: operations["prep_plan_api_v1_restaurants__restaurant_id__insights_prep_suggestions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/restaurants/{restaurant_id}/insights/price-rises": {
         parameters: {
             query?: never;
@@ -2001,6 +2021,72 @@ export interface components {
              * @example last week = Mon 9 Nov 2026 to Sun 15 Nov 2026
              */
             description: string;
+        };
+        /** PrepBasis */
+        PrepBasis: {
+            /** Dates */
+            dates: string[];
+            /** Sold Out Dates */
+            sold_out_dates: string[];
+            /** Typical Quantity */
+            typical_quantity?: number | null;
+            /**
+             * Bookings Raised Quantity
+             * @default false
+             */
+            bookings_raised_quantity: boolean;
+            /**
+             * Bookings Ignored
+             * @default false
+             */
+            bookings_ignored: boolean;
+        };
+        /** PrepPlan */
+        PrepPlan: {
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+            /** Timezone */
+            timezone: string;
+            /** Currency */
+            currency: string;
+            /** Sample Days */
+            sample_days: number;
+            /** Minimum Sample Days */
+            minimum_sample_days: number;
+            /** Rows */
+            rows: components["schemas"]["PrepSuggestion"][];
+        };
+        /** PrepSuggestion */
+        PrepSuggestion: {
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /** Item */
+            item: string;
+            /** Morning */
+            morning: number | null;
+            /** Lunch */
+            lunch: number | null;
+            /** Evening */
+            evening: number | null;
+            /** Waste Per Extra Portion */
+            waste_per_extra_portion: string | null;
+            /** Sales Per Missing Portion */
+            sales_per_missing_portion: string | null;
+            /** Basis */
+            basis: {
+                [key: string]: components["schemas"]["PrepBasis"];
+            };
         };
         /** PriceChange */
         PriceChange: {
@@ -5627,6 +5713,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShiftBrief"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    prep_plan_api_v1_restaurants__restaurant_id__insights_prep_suggestions_get: {
+        parameters: {
+            query: {
+                business_date: string;
+                morning_bookings: number;
+                lunch_bookings: number;
+                evening_bookings: number;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrepPlan"];
                 };
             };
             /** @description Unauthorized */

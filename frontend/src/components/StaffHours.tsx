@@ -1,18 +1,26 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ApiFailure } from '../api/restaurant'
 import type { components } from '../api/schema'
 import { staffRequest, tenantPath } from '../api/staff'
 
 type Clock = components['schemas']['ClockView']
 type Report = components['schemas']['PayrollReport']
+type ClockError =
+  | 'hours.clockLoadFailed'
+  | 'hours.clockSaveFailed'
+  | 'hours.clockChanged'
+  | 'hours.clockRefreshFailed'
+type PayrollError =
+  'hours.dateOrder' | 'hours.invalidPeriod' | 'hours.payrollLoadFailed'
 const clockPath = tenantPath + '/staff/time-clock'
 const hours = (seconds: number) => (seconds / 3600).toFixed(2)
 
 export function StaffTimeClock() {
   const { t, i18n } = useTranslation()
   const [clock, setClock] = useState<Clock | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(true)
+  const [error, setError] = useState<ClockError | null>(null)
 
   useEffect(() => {
     const abort = new AbortController()
@@ -20,15 +28,19 @@ export function StaffTimeClock() {
       .then((current) => {
         if (!abort.signal.aborted) setClock(current)
       })
-      .catch((failure: unknown) => {
-        if (!abort.signal.aborted) setError(String(failure))
+      .catch(() => {
+        if (!abort.signal.aborted) setError('hours.clockLoadFailed')
+      })
+      .finally(() => {
+        if (!abort.signal.aborted) setBusy(false)
       })
     return () => abort.abort()
   }, [])
 
   async function update(current?: Clock) {
+    if (busy) return
     setBusy(true)
-    setError('')
+    setError(null)
     try {
       setClock(
         current
@@ -39,7 +51,21 @@ export function StaffTimeClock() {
           : await staffRequest<Clock>(clockPath),
       )
     } catch (failure) {
-      setError(String(failure))
+      if (
+        current &&
+        failure instanceof ApiFailure &&
+        failure.code === 'clock_changed'
+      ) {
+        setClock(null)
+        try {
+          setClock(await staffRequest<Clock>(clockPath))
+          setError('hours.clockChanged')
+        } catch {
+          setError('hours.clockRefreshFailed')
+        }
+      } else {
+        setError(current ? 'hours.clockSaveFailed' : 'hours.clockLoadFailed')
+      }
     } finally {
       setBusy(false)
     }
@@ -67,7 +93,7 @@ export function StaffTimeClock() {
       <button disabled={busy} onClick={() => void update()}>
         {t('hours.refresh')}
       </button>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{t(error)}</p>}
     </section>
   )
 }
@@ -101,22 +127,34 @@ export function PayrollHours() {
   const { t } = useTranslation()
   const [report, setReport] = useState<Report | null>(null)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<PayrollError | null>(null)
 
   async function load(data: FormData) {
+    if (busy) return
     setReport(null)
+    const startDate = String(data.get('start_date'))
+    const endDate = String(data.get('end_date'))
+    if (endDate < startDate) {
+      setError('hours.dateOrder')
+      return
+    }
     setBusy(true)
-    setError('')
+    setError(null)
     try {
       const query = new URLSearchParams({
-        start_date: String(data.get('start_date')),
-        end_date: String(data.get('end_date')),
+        start_date: startDate,
+        end_date: endDate,
       })
       setReport(
         await staffRequest<Report>(tenantPath + '/staff/payroll?' + query),
       )
     } catch (failure) {
-      setError(String(failure))
+      setError(
+        failure instanceof ApiFailure &&
+          failure.code === 'invalid_payroll_period'
+          ? 'hours.invalidPeriod'
+          : 'hours.payrollLoadFailed',
+      )
     } finally {
       setBusy(false)
     }
@@ -142,7 +180,7 @@ export function PayrollHours() {
         </label>
         <button disabled={busy}>{t('hours.load')}</button>
       </form>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{t(error)}</p>}
       {report && (
         <>
           <p>

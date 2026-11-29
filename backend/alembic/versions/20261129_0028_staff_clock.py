@@ -2,6 +2,8 @@
 
 Revision ID: 0028
 Revises: 0030
+
+Revision 0028 retains its original ID and follows the scheduling notices in 0030.
 """
 
 from collections.abc import Sequence
@@ -74,15 +76,24 @@ def upgrade() -> None:
         AFTER INSERT ON staff_access_events FOR EACH ROW
         WHEN (
             NEW.outcome = 'allowed'
-            AND NEW.action IN (
-                'staff.time_clock.read', 'staff.time_clock.update', '{PAYROLL}'
-            )
+            AND NEW.action IN ('staff.time_clock.update', '{PAYROLL}')
         )
         EXECUTE FUNCTION archive_sensitive_staff_event()
     """)
 
 
 def downgrade() -> None:
+    op.execute("LOCK TABLE staff_clock_entries IN ACCESS EXCLUSIVE MODE")
+    op.execute("""
+        DO $payroll_guard$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM staff_clock_entries) THEN
+                RAISE EXCEPTION 'Cannot downgrade the time clock with recorded punches'
+                    USING ERRCODE = '55000';
+            END IF;
+        END;
+        $payroll_guard$;
+    """)
     op.execute("DROP TRIGGER archive_staff_time_clock_event ON staff_access_events")
     op.drop_table("staff_clock_entries")
     op.execute(f"""

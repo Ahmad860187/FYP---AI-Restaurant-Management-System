@@ -77,6 +77,8 @@ test('a non-owner sees permitted tools and server refusals, without owner admini
     if (path.endsWith('/staff/access'))
       return { user_id: 'user', owner: false, permissions: ['reports.read'] }
     if (path.endsWith('/staff/schedule')) return emptySchedule
+    if (path.endsWith('/staff/time-clock'))
+      return { version: 0, clocked_in: false, starts_at: null, ends_at: null }
     throw new ApiFailure(
       403,
       'permission_denied',
@@ -85,6 +87,10 @@ test('a non-owner sees permitted tools and server refusals, without owner admini
   })
   await signIn()
   await screen.findByRole('heading', { name: 'Your access' })
+  expect(await screen.findByRole('button', { name: 'Clock in' })).toBeVisible()
+  expect(
+    screen.queryByRole('heading', { name: 'Payroll hours' }),
+  ).not.toBeInTheDocument()
   expect(
     screen.queryByRole('heading', { name: 'Role permissions' }),
   ).not.toBeInTheDocument()
