@@ -18,6 +18,7 @@ import {
   stationSocket,
 } from '../api/kitchen'
 import type { Station, StationQueue, TicketLine } from '../api/kitchen'
+import { KitchenAvailability } from './KitchenAvailability'
 import { KitchenStartTime } from './KitchenStartTime'
 import './KitchenWorkspace.css'
 
@@ -54,6 +55,7 @@ export function KitchenWorkspace() {
   const [actionError, setActionError] = useState('')
   const [announcement, setAnnouncement] = useState('')
   const [fresh, setFresh] = useState(false)
+  const [showAvailability, setShowAvailability] = useState(false)
   const disconnectedAt = useSyncExternalStore(
     subscribeConnection,
     getDisconnectedAt,
@@ -261,6 +263,9 @@ export function KitchenWorkspace() {
       ? queue
       : null
   const synchronized = fresh && currentQueue !== null
+  const canManageAvailability =
+    access?.permissions.includes('kitchen.read') &&
+    access.permissions.includes('kitchen.update')
   if (initializing)
     return (
       <section className="kitchen-notice" role="status">
@@ -305,6 +310,14 @@ export function KitchenWorkspace() {
         <button onClick={() => setReload((n) => n + 1)}>
           {t('kitchenDisplay.refreshAccess')}
         </button>
+        {canManageAvailability && (
+          <button
+            aria-expanded={showAvailability}
+            onClick={() => setShowAvailability((shown) => !shown)}
+          >
+            {t('kitchenAvailability.title')}
+          </button>
+        )}
         {document.fullscreenEnabled && (
           <button
             onClick={() => {
@@ -319,6 +332,9 @@ export function KitchenWorkspace() {
           </button>
         )}
       </div>
+      {canManageAvailability && showAvailability && (
+        <KitchenAvailability online={online} />
+      )}
       <PrepSuggestions />
       {loadError && (
         <p className="kitchen-error" role="alert">

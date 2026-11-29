@@ -7,6 +7,8 @@ export type Station = S['Station']
 export type StationQueue = S['StationQueue']
 export type TicketLine = S['TicketLine']
 export type StationLoad = S['StationLoad']
+export type DishAvailabilityUpdate =
+  S['MarkDishUnavailable'] | S['RestoreDishAvailability']
 export const getStations = () =>
   staffRequest<Station[]>(tenantPath + '/stations')
 export const getQueue = (station: string, signal?: AbortSignal) =>
@@ -37,6 +39,15 @@ export const setDefaultPrepTime = (menuItem: string, minutes: number | null) =>
     tenantPath + `/menu-items/${menuItem}/default-prep-time`,
     'PUT',
     { minutes },
+  )
+export const setDishAvailability = (
+  menuItem: string,
+  update: DishAvailabilityUpdate,
+) =>
+  staffRequest<S['DishAvailability']>(
+    tenantPath + `/menu-items/${menuItem}/availability`,
+    'PUT',
+    update,
   )
 export function stationSocket(station: string) {
   const url = new URL(

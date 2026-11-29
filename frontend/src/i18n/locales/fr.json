@@ -276,6 +276,27 @@
     "allowed": "autorisé",
     "denied": "refusé"
   },
+  "kitchenAvailability": {
+    "title": "Disponibilité des plats",
+    "dish": "Plat",
+    "pickDish": "Choisir un plat",
+    "unavailableDish": "{{name}} (indisponible)",
+    "empty": "Aucun plat ne figure au menu.",
+    "reason": "Motif",
+    "pickReason": "Choisir un motif",
+    "note": "Note (facultative)",
+    "mark": "Rendre indisponible",
+    "restore": "Rétablir la disponibilité",
+    "marked": "{{name}} est indisponible sur tous les canaux de commande.",
+    "restored": "{{name}} est de nouveau disponible.",
+    "saveFailed": "Impossible d’enregistrer la disponibilité du plat. Réessayez.",
+    "reasons": {
+      "sold_out": "Épuisé",
+      "missing_ingredient": "Ingrédient manquant",
+      "equipment": "Problème de matériel",
+      "other": "Autre"
+    }
+  },
   "kitchenActions": {
     "start": "Commencer la cuisson",
     "ready": "Marquer prêt",
@@ -414,7 +435,13 @@
     "nextShift": "Prochain service {{time}}",
     "currentShift": "Service en cours {{time}}",
     "forecastBasis": "Données de la prévision",
-    "forecastMethod": "Nombre médian de commandes sur des jours comparables, arrondi au supérieur.",
+    "forecastUnavailable": "Aucune commande n’a été enregistrée pour ce créneau aux dates comparables.",
+    "viewNamedEvidence": "Voir les justificatifs · {{label}}",
+    "alertRecord": "Alerte {{id}} · enregistrée le {{time}}",
+    "alertOrderLine": "Ligne de commande {{id}}",
+    "alertUsualBasis": "L’attente habituelle correspond au 90e percentile enregistré pour ce plat, calculé sur au moins 20 commandes servies au cours des 30 jours précédents et arrondi à la minute supérieure.",
+    "slowNoteBasis": "Cette alerte conserve le nombre de tables lors du premier ralentissement détecté ce jour-là. Le détail par table n’a pas été enregistré.",
+    "forecastMethod": "Médiane des commandes de ce créneau sur les huit dernières occurrences du même jour de la semaine, arrondie au supérieur. Un jour où des commandes ont été enregistrées compte pour zéro si aucune ne relève de ce créneau.",
     "prepBasis": "Estimations issues de l’historique, avec zéro table réservée supposée.",
     "title": "Brief de service",
     "loading": "Préparation du brief…",
