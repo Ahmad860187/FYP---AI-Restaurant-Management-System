@@ -280,8 +280,7 @@ export function BriefEvidence({
                     ]
                       .filter(Boolean)
                       .join(' · ')}{' '}
-                    ·{' '}
-                    {rise.invoice.quantity} {unit(rise.invoice.unit)} ·{' '}
+                    · {rise.invoice.quantity} {unit(rise.invoice.unit)} ·{' '}
                     {rise.invoice.unit_cost} {rise.invoice.currency}/
                     {unit(rise.invoice.unit)}
                   </bdi>

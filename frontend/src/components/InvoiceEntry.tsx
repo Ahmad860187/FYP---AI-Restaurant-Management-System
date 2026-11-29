@@ -84,7 +84,8 @@ function InvoiceForm() {
     setSaved('')
     setReview({
       supplier: String(fields.get('supplier')).trim(),
-      supplier_reference: String(fields.get('supplier_reference')).trim() || null,
+      supplier_reference:
+        String(fields.get('supplier_reference')).trim() || null,
       invoice_date: String(fields.get('invoice_date')),
       currency: catalog.currency,
       lines: lines.map(({ ingredient_id, unit, quantity, unit_cost }) => ({
