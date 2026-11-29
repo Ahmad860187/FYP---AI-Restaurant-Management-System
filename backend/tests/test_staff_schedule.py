@@ -11,7 +11,7 @@ from tests.test_staff_access import staff_api as staff_api
 
 def test_publish_and_employee_scope(staff_api, monkeypatch):
     client, _ = staff_api
-    login(client)
+    owner_id = login(client).json()["user_id"]
     _, manager = enroll(client, "Manager")
     people = BASE + "/staff/memberships"
     roles = client.get(BASE + "/staff/roles").json()
@@ -23,7 +23,7 @@ def test_publish_and_employee_scope(staff_api, monkeypatch):
     member = enrolled.json()
 
     url = BASE + "/staff/schedule"
-    login(client, "test.waiter")
+    manager_id = login(client, "test.waiter").json()["user_id"]
     initial = client.get(url, params={"manage": "true"})
     assert initial.status_code == 200, initial.text
     version = initial.json()["version"]
@@ -55,7 +55,7 @@ def test_publish_and_employee_scope(staff_api, monkeypatch):
 
     login(client)
     assert client.get(url, params={"preview": True}).json()["published_weeks"] == []
-    login(client, "shift.employee")
+    employee_id = login(client, "shift.employee").json()["user_id"]
     preview = client.get(url, params={"preview": True}).json()
     assert week.isoformat() in preview["published_weeks"]
     assert preview["unread_weeks"] == [week.isoformat()]
@@ -100,7 +100,13 @@ def test_publish_and_employee_scope(staff_api, monkeypatch):
     assert result["unread_weeks"] == [week.isoformat()]
 
     login(client)
-    events = client.get(BASE + "/staff/access-events").json()
+    # The append-only archive deliberately keeps events from earlier tests.
+    actors = {owner_id, manager_id, employee_id}
+    events = [
+        record
+        for record in client.get(BASE + "/staff/access-events").json()
+        if record["actor_id"] in actors
+    ]
     publishes = [event for event in events if event["action"] == "staff.schedule.publish"]
     assert len(publishes) == 3
     assert all(event["target"] == week.isoformat() for event in publishes)
