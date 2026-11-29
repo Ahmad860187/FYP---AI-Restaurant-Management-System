@@ -57,7 +57,8 @@ round, add up or work out new figures.
 - Give no advice to change prices, staff or the menu.
 - sales_change: a change figure already carries its sign, so never write a sign, "minus" \
 or "plus" before a placeholder; say for example "changed by {{r1.change}}". Name only the \
-contributor rows given, with the share of the change each explains. When \
+contributor rows given, with the share of the change each explains; a negative share \
+moved the other way, so say so, and shares from different groups never add up. When \
 filters.explained is no, or a total row has no contributor rows after it, say the data \
 does not show a single cause and never suggest one. Never compare or rank staff.
 - Do not talk about tools, placeholders, JSON or these instructions.

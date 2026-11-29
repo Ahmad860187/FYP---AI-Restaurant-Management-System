@@ -859,16 +859,35 @@ def test_fixed_sales_change_names_the_main_contributors():
     assert fixed_answer(sales_change(), "en") == (
         "Mon 16 Nov 2026 to Sun 22 Nov 2026 compared with Mon 9 Nov 2026 to Sun 15 Nov 2026: "
         "net sales went from 1200.00 USD to 1050.00 USD (-150.00 USD, -12.50%). "
-        "Main contributors: Takeaway -100.00 USD (66.67% of the change); "
-        "20:00-22:00 -80.00 USD (53.33%); Burger -60.00 USD (40.00%)."
+        "Main contributors by channel: Takeaway -100.00 USD (66.67% of the change); "
+        "by time of day: 20:00-22:00 -80.00 USD (53.33%); by dish: Burger -60.00 USD (40.00%)."
     )
     assert fixed_answer(sales_change(), "ar") == (
         "الفترة من الاثنين 2026-11-16 إلى الأحد 2026-11-22 مقارنةً بالفترة من الاثنين "
         "2026-11-09 إلى الأحد 2026-11-15: تغيّر صافي المبيعات من 1200.00 USD إلى 1050.00 USD "
-        "(-150.00 USD، -12.50%)، وأبرز العوامل المساهمة في التغيّر: طلبات سفري -100.00 USD "
-        "(66.67% من التغيّر)؛ 20:00-22:00 -80.00 USD (53.33%)؛ Burger -60.00 USD (40.00%)."
+        "(-150.00 USD، -12.50%)، وأبرز العوامل المساهمة في التغيّر حسب القناة: طلبات سفري "
+        "-100.00 USD (66.67% من التغيّر)؛ حسب الوقت: 20:00-22:00 -80.00 USD (53.33%)؛ "
+        "حسب الطبق: Burger -60.00 USD (40.00%)."
     )
     assert fixed_answer(sales_change(), "fr") == fixed_answer(sales_change(), "en")
+
+
+def test_fixed_sales_change_names_what_moved_the_other_way():
+    """A contributor moving against the total is named apart, and a share above 100% is
+    explained (reviews of #61)."""
+    rows = [
+        change_total("200.00", "220.00", "20.00", "10.00"),
+        change_row("channel:takeaway", "Takeaway", "100.00", "500.00"),
+        change_row("channel:dine_in", "Dine-in", "-80.00", "-400.00"),
+    ]
+    assert fixed_answer(sales_change(rows), "en").endswith(
+        "Main contributors by channel: Takeaway +100.00 USD (500.00% of the change), "
+        "moving the other way Dine-in -80.00 USD (-400.00%). "
+        "A share above 100% means other parts moved the other way."
+    )
+    arabic = fixed_answer(sales_change(rows), "ar")
+    assert "وفي الاتجاه المعاكس طلبات داخل المطعم -80.00 USD (-400.00%)" in arabic
+    assert "النسبة التي تتجاوز 100%" in arabic
 
 
 def test_fixed_sales_change_without_a_cause_never_invents_one():

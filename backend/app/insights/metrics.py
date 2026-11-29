@@ -13,6 +13,7 @@ from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import Select, Text, and_, cast, extract, func, or_, select, text
 from sqlalchemy.orm import Session
@@ -237,8 +238,11 @@ _CHANGE_NOTES = [
     "Net sales are order lines minus discounts; tips are not sales.",
     "The change is split by channel, by two-hour band of the time orders were placed "
     "(restaurant time) and by dish (line sales before discounts, with Discounts as one more "
-    "contributor); each split adds up to the whole change. Listed per split: the largest "
-    "contributors moving the same way as the total.",
+    "contributor); each split adds up to the whole change. A split is listed only when its "
+    "largest contributor grew or fell clearly faster than the rest of that split; then its "
+    "contributors that did so, and any large one moving the other way.",
+    "Both periods are counted for the same length of time from their start (up to now when "
+    "today is included).",
     "share_of_change_percent is a contributor's part of the change; points is its change as "
     "a percentage of the earlier net sales.",
     "Staff are never compared or ranked.",
@@ -278,10 +282,21 @@ def _moved(before: Decimal, after: Decimal, currency: str) -> list[Measure]:
     return [measure(name, fixed(value), currency) for name, value in figures.items()]
 
 
+def _whole_month(start: date, end: date) -> bool:
+    return start.day == 1 and (end + periods.DAY).day == 1 and end - start < timedelta(days=31)
+
+
 def _compared(
     session: Session, scope: Scope, query: s.SalesChangeQuery
-) -> tuple[Scope, list[str], list[str]]:
-    """The comparison period's scope, the default used for it and its notes."""
+) -> tuple[Scope, Scope, list[str], list[str]]:
+    """The two periods actually compared (explained, then compared), the defaults used for
+    them and their notes.
+
+    Both are counted for the same length of time from their start, so a change is never
+    caused by the hours today has not had yet (AC3) or by one period simply being longer:
+    a period that includes today is compared up to the same time, and periods of different
+    lengths are refused, except a month (or a month so far) against a whole month.
+    """
     defaults, notes = [], []
     if query.compare_to is None or query.compare_to == s.Period():
         if query.period is not None and query.period.weekday is not None:
@@ -299,9 +314,32 @@ def _compared(
     if start <= scope.end and scope.start <= end:
         message = "The comparison period overlaps the period to explain."
         raise ApiError(422, "compare_overlaps", message)
+    if start > scope.end:
+        message = "The comparison period must come before the period to explain."
+        raise ApiError(422, "compare_after_period", message)
+    months = scope.start.day == 1 and scope.start.month == scope.end.month
+    if (end - start) != (scope.end - scope.start) and not (months and _whole_month(start, end)):
+        days = (scope.end - scope.start).days + 1
+        message = f"The comparison period must have the same number of days ({days})."
+        raise ApiError(422, "compare_length_differs", message)
+    explained = scope
+    days = min(end - start, scope.end - scope.start)
+    if end - start != days:  # a longer month compared: its first days only
+        end = start + days
+        defaults.append(periods.COMPARE_SAME_DAYS)
+    elif scope.end - scope.start != days:
+        last = scope.start + days
+        _, ends_at = _window(session, last, last, scope.timezone)
+        explained = replace(scope, end=last, ends_at=ends_at)
+        defaults.append(periods.COMPARE_SAME_DAYS)
     starts_at, ends_at = _window(session, start, end, scope.timezone)
     compared = replace(scope, start=start, end=end, starts_at=starts_at, ends_at=ends_at)
-    return compared, defaults, notes
+    if scope.now < explained.ends_at:  # today is not over: up to the same time in both
+        span = scope.now - explained.starts_at
+        explained = replace(explained, ends_at=scope.now)
+        compared = replace(compared, ends_at=min(ends_at, starts_at + span))
+        defaults.append(periods.COMPARE_SAME_TIME)
+    return explained, compared, defaults, notes
 
 
 def _sales(
@@ -327,7 +365,9 @@ def _sales(
         item.menu_item_id,
         func.sum(item.unit_price * item.quantity).label("amount"),
     ).outerjoin(item, _same(item, db.Order, "order_id"))
-    rows = _orders_in(scope, rows, query.channel).group_by(db.Order.id, item.menu_item_id)
+    # Business days, cut at ends_at when the periods are compared up to the same time.
+    rows = _orders_in(scope, rows, query.channel).where(db.Order.created_at < scope.ends_at)
+    rows = rows.group_by(db.Order.id, item.menu_item_id)
     sales: dict[UUID, change.Sale] = {}
     for row in session.execute(rows.order_by(db.Order.created_at, db.Order.id, item.menu_item_id)):
         sale = sales.get(row.id)
@@ -354,12 +394,12 @@ def explain_change(
     session: Session, scope: Scope, query: s.SalesChangeQuery, max_days: int | None = None
 ) -> Change:
     """Why net sales changed (SCRUM-143). ``max_days`` caps the comparison (evidence pages)."""
-    compared, defaults, notes = _compared(session, scope, query)
+    explained, compared, defaults, notes = _compared(session, scope, query)
     if max_days is not None and (compared.end - compared.start).days >= max_days:
         message = f"Evidence covers at most {max_days} business days in each period."
         raise ApiError(422, "evidence_period_too_long", message)
     before = _sales(session, compared, query, "compared")
-    after = _sales(session, scope, query, "explained")
+    after = _sales(session, explained, query, "explained")
     dish_ids = {dish for sale in before + after for dish in sale.dishes}
     dish = db.MenuItem
     names = dict(
@@ -376,6 +416,9 @@ def explain_change(
     rows, explained = [], set()
     first, last = periods.show(compared.start), periods.show(compared.end)
     notes.append(f"Compared with {first if first == last else f'{first} to {last}'}.")
+    if scope.now < scope.ends_at:
+        clock = scope.now.astimezone(ZoneInfo(scope.timezone)).strftime("%H:%M")
+        notes.append(f"Both periods are counted up to {clock} (restaurant time) on their last day.")
     for currency, found in change.explain_each(before, after, query.limit, label).items():
         total = _moved(found.before, found.after, currency)
         if found.before:

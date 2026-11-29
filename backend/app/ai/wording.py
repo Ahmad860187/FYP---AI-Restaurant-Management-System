@@ -14,10 +14,13 @@ import unicodedata
 from collections import Counter
 from collections.abc import Collection, Mapping
 from datetime import date
+from decimal import Decimal
 from typing import Literal, NamedTuple
 
 from app.insights.periods import (
     COMPARE_DAYS_BEFORE,
+    COMPARE_SAME_DAYS,
+    COMPARE_SAME_TIME,
     COMPARE_SAME_WEEKDAY,
     DEFAULT_PERIOD,
     show,
@@ -373,42 +376,63 @@ def _signed(amount: str) -> str:
     return amount if number.startswith("-") or not number.strip("0.") else f"+{amount}"
 
 
-# went from, comma, no single cause, main contributors, joiner, "of the change"
+# went from, comma, no single cause, main contributors, joiner, "of the change",
+# moving the other way, a share above 100%
 _CHANGE_TEXT: dict[Words, tuple[str, ...]] = {
     "en": (
         "net sales went from {} to {} ({})",
         ", ",
         "; the data does not show a single cause for the change",
-        ". Main contributors: ",
+        ". Main contributors ",
         "; ",
         " of the change",
+        ", moving the other way ",
+        ". A share above 100% means other parts moved the other way",
     ),
     "ar": (
         "تغيّر صافي المبيعات من {} إلى {} ({})",
         "، ",
         "، ولا تُظهر البيانات سببًا واحدًا لهذا التغيّر",
-        "، وأبرز العوامل المساهمة في التغيّر: ",
+        "، وأبرز العوامل المساهمة في التغيّر ",
         "؛ ",
         " من التغيّر",
+        "، وفي الاتجاه المعاكس ",
+        ". النسبة التي تتجاوز 100% تعني أن أجزاء أخرى تحرّكت في الاتجاه المعاكس",
     ),
+}
+# Each split adds up to the whole change on its own, so shares are given per split.
+_SPLITS: dict[Words, dict[str, str]] = {
+    "en": {"channel": "by channel: ", "hour": "by time of day: ", "dish": "by dish: "},
+    "ar": {"channel": "حسب القناة: ", "hour": "حسب الوقت: ", "dish": "حسب الطبق: "},
 }
 
 
 def _change(rows: list[MetricRow], words: Words) -> str:
-    """One currency of sales_change: its total row, then its contributor rows, if any."""
-    went, comma, no_cause, main, joiner, of_change = _CHANGE_TEXT[words]
+    """One currency of sales_change: its total row, then its contributor rows per split
+    (those moving with the change, then any large one moving against it), if any."""
+    went, comma, no_cause, main, joiner, of_change, against, over = _CHANGE_TEXT[words]
     total, parts = rows[0], rows[1:]
     percent = [measure.value for measure in total.measures if measure.name == "change_percent"]
     moved = [_signed(_one(total, "change")), *(f"{_signed(value)}%" for value in percent)]
     text = went.format(_one(total, "before"), _one(total, "after"), comma.join(moved))
     if not parts:
         return text + no_cause
-    named = [
-        f"{_label('sales_change', row, words)} {_signed(_one(row, 'change'))} "
-        f"({_one(row, 'share_of_change_percent')}%{'' if number else of_change})"
-        for number, row in enumerate(parts)
+    splits: dict[str, list[list[str]]] = {}
+    for row in parts:
+        share = _one(row, "share_of_change_percent")
+        named = (
+            f"{_label('sales_change', row, words)} {_signed(_one(row, 'change'))} "
+            f"({share}%{'' if splits else of_change})"
+        )
+        group = "dish" if _group(row) == "discounts" else _group(row)
+        sides = splits.setdefault(group, [[], []])
+        sides[share.startswith("-")].append(named)
+    said = [
+        _SPLITS[words][group] + comma.join(same) + (against + comma.join(other) if other else "")
+        for group, (same, other) in splits.items()
     ]
-    return text + main + joiner.join(named)
+    above = any(Decimal(_one(row, "share_of_change_percent")) > 100 for row in parts)
+    return text + main + joiner.join(said) + (over if above else "")
 
 
 def _changes(result: MetricResult, head: str, words: Words) -> str:
@@ -516,6 +540,9 @@ _AR_DEFAULTS = {
     COMPARE_SAME_WEEKDAY: "لم تُحدَّد فترة للمقارنة، فاستُخدم اليوم نفسه من الأسبوع السابق.",
     COMPARE_DAYS_BEFORE: "لم تُحدَّد فترة للمقارنة، فاستُخدم العدد نفسه من أيام العمل "
     "السابقة لها مباشرةً.",
+    COMPARE_SAME_TIME: "اليوم لم ينتهِ بعد، لذا احتُسبت الفترتان للمدة نفسها حتى الآن.",
+    COMPARE_SAME_DAYS: "الشهران مختلفان في عدد الأيام، لذا احتُسب كلاهما للعدد نفسه من "
+    "الأيام بدءًا من اليوم الأول.",
 }
 
 

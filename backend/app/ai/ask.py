@@ -154,7 +154,7 @@ def _answer(
     try:
         result = metrics.run(session, restaurant_id, query)
     except ApiError as error:
-        if error.code == "compare_overlaps":
+        if error.code in ("compare_overlaps", "compare_after_period", "compare_length_differs"):
             return _not_supported("not_understood", language)
         if error.code != "period_in_future":
             raise

@@ -50,6 +50,13 @@ COMPARE_SAME_WEEKDAY = (
 COMPARE_DAYS_BEFORE = (
     "No comparison period was given, so the same number of business days just before was used."
 )
+COMPARE_SAME_TIME = (
+    "Today is not over, so both periods are counted for the same length of time, up to now."
+)
+COMPARE_SAME_DAYS = (
+    "The months have different lengths, so both are counted for the same number of days "
+    "from the 1st."
+)
 
 
 def resolve(period: Period | None, today: date) -> ResolvedPeriod:

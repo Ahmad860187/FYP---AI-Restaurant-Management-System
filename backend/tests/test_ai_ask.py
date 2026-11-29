@@ -548,6 +548,32 @@ def test_an_unexplained_change_keeps_the_servers_no_cause_sentence(ai):
     assert recorded(engine)[-1][:3] == ("answered", "sales_change", 1)
 
 
+def test_an_explained_change_is_worded_by_the_model_without_any_ids(ai):
+    """With a cause found (takeaway orders lost), the model words the answer from the rows,
+    and no order, dish or restaurant id reaches it (review of #61)."""
+    from tests.test_sales_change import BODY, SCENARIOS, plant
+
+    client, engine, _, fake = ai
+    placed = plant(engine, SCENARIOS[0])
+    arguments = {key: BODY[key] for key in ("period", "compare_to", "limit")}
+    fake.choice = Choice("sales_change", arguments, "en")
+    fake.wording = Wording(
+        "Net sales changed by {{r1.change}}; {{r2.label}} explains "
+        "{{r2.share_of_change_percent}}% of it."
+    )
+    answer = post(client, "Why did sales fall on Tuesday?")
+
+    assert (answer["status"], answer["worded_by"]) == ("answered", "model")
+    assert answer["text"].startswith("Net sales changed by -")
+    assert "Takeaway explains" in answer["text"]
+    assert answer["result"]["interpretation"]["filters"]["explained"] == "yes"
+    assert fake.names == ["choose", "word"]
+    sent = json.dumps(fake.calls, default=repr, ensure_ascii=False)
+    menu = [str(seed_id(f"menu:{key}")) for key in ("hummus", "chicken", "fries", "lemonade")]
+    private = [*map(str, placed), *menu, str(RESTAURANT_ID), RESTAURANT_ID.hex]
+    assert [value for value in private if value in sent] == []
+
+
 def test_a_bad_comparison_period_is_answered_not_raised(ai):
     client, engine, _, fake = ai
     fake.choice = Choice(

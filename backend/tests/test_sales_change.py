@@ -235,6 +235,50 @@ def test_staff_are_never_a_dimension():
     assert "Staff are never compared or ranked." in _CHANGE_NOTES
 
 
+def keys(found: change.Explanation, dimension: str) -> list[str]:
+    return [part.key for part in found.contributors if change.dimension(part.key) == dimension]
+
+
+def test_a_channel_with_most_of_the_sales_can_still_be_the_cause():
+    """90% dine-in where only dine-in falls 22%: a share-of-sales test could never name it
+    (review of #61); its own fall against a flat takeaway does."""
+    hours = [f"{hour}:00" for hour in range(12, 21)]
+    compared = [("dine_in", at, "hummus", 1, "10.00") for at in hours]
+    explained = compared[:7]
+    takeaway = [("takeaway", "13:30", "hummus", 1, "10.00")]
+    found = explain(Scenario("dine-in falls", compared + takeaway, explained + takeaway))
+    assert found.reason is None
+    assert keys(found, "channel") == ["channel:dine_in"]
+
+
+def test_a_contributor_moving_the_other_way_is_listed_too():
+    """Dine-in -80 and takeaway +100 (net +20): both are named, not just the 500% one."""
+    found = explain(
+        Scenario(
+            "channels swap",
+            [("dine_in", "12:00", "hummus", 1, "20.00")] * 5
+            + [("takeaway", "12:00", "hummus", 1, "20.00")] * 5,
+            [("dine_in", "12:00", "hummus", 1, "20.00")]
+            + [("takeaway", "12:00", "hummus", 1, "20.00")] * 10,
+        )
+    )
+    assert found.change == Decimal("20.00")
+    assert keys(found, "channel") == ["channel:takeaway", "channel:dine_in"]
+    assert [part.change for part in found.contributors[:2]] == [Decimal(100), Decimal(-80)]
+
+
+def test_a_smaller_contributor_that_only_moved_with_the_rest_is_not_listed():
+    """Hummus falls 60% while chicken and fries fall 10% each: only hummus is a cause."""
+    compared = [
+        ("dine_in", "12:00", dish, 1, "10.00") for dish in ("hummus", "chicken", "fries")
+    ] * 5
+    explained = [("dine_in", "12:00", "hummus", 1, "10.00")] * 2 + [
+        ("dine_in", "12:00", dish, 1, "9.00") for dish in ("chicken", "fries")
+    ] * 5
+    found = explain(Scenario("hummus falls", compared, explained))
+    assert keys(found, "dish") == [dish("hummus")]
+
+
 # Against PostgreSQL.
 
 
@@ -371,11 +415,64 @@ def test_default_comparison_recompute_and_refusals(staff_api):
     refused = [
         ({"compare_to": {"start_date": "2026-11-10"}}, "compare_overlaps"),
         ({"compare_to": {"start_date": "2099-01-01"}}, "period_in_future"),
+        ({"compare_to": {"start_date": "2026-11-11"}}, "compare_after_period"),
+        # One day against a week: the totals alone would look like an 86% fall.
+        (
+            {"compare_to": {"start_date": "2026-11-02", "end_date": "2026-11-08"}},
+            "compare_length_differs",
+        ),
         ({"limit": 6}, "validation_error"),
     ]
     for extra, code in refused:
         response = client.post(QUERY, json=body | extra)
         assert (response.status_code, response.json()["code"]) == (422, code)
+
+    # A month against a whole month of another length: the shorter one's days from the 1st.
+    months = {
+        "period": {"start_date": "2026-10-01", "end_date": "2026-10-31"},
+        "compare_to": {"start_date": "2026-09-01", "end_date": "2026-09-30"},
+    }
+    assert client.post(QUERY, json=body | months).status_code == 200
+
+
+def test_a_period_including_today_is_compared_up_to_the_same_time(staff_api):
+    """Today is not over: yesterday is counted up to the same time, so the hours today has
+    not had yet are never reported as the cause (AC3; reviews of #61)."""
+    client, engine = staff_api
+    query = SalesChangeQuery.model_validate(
+        {"metric": "sales_change", "period": {"preset": "today"}}
+    )
+    with Session(engine) as session:
+        _, _, scope = metrics.resolve_scope(session, RESTAURANT_ID, query)
+        elapsed = scope.now - scope.starts_at
+        if elapsed < timedelta(minutes=2) or elapsed > timedelta(hours=23, minutes=30):
+            pytest.skip("too close to the 04:00 business-day rollover")
+        owner = session.scalar(select(StaffUser.id).where(StaffUser.login == "test.owner"))
+        chicken = session.get(MenuItem, seed_id("menu:chicken"))
+        yesterday = scope.starts_at - timedelta(days=1)
+        for number in range(6):  # the same trading so far on both days
+            for start in (scope.starts_at, yesterday):
+                at = start + timedelta(seconds=10 * (number + 1))
+                add_order(session, RESTAURANT_ID, at, [(chicken, 1, "12.00")], by=owner)
+        for number in range(6):  # yesterday's evening, after the time it is now
+            at = yesterday + elapsed + timedelta(minutes=number + 1)
+            add_order(session, RESTAURANT_ID, at, [(chicken, 2, "12.00")], by=owner)
+        session.commit()
+    login(client)
+    result = ask(client, metric="sales_change", period={"preset": "today"})
+    used = result["interpretation"]
+    total = figures(result["rows"][0])
+    assert (total["before"][0], total["after"][0]) == ("72.00", "72.00")
+    assert used["filters"]["explained"] == "no"
+    assert [row["key"] for row in result["rows"]] == ["total:USD"]
+    assert (
+        "Today is not over, so both periods are counted for the same length of time, up to now."
+        in used["defaults_applied"]
+    )
+    assert result["evidence"]["record_count"] == 12
+
+    week = ask(client, metric="sales_change", period={"preset": "this_week"})
+    assert any("up to now" in default for default in week["interpretation"]["defaults_applied"])
 
 
 def test_another_restaurants_orders_never_count(staff_api):

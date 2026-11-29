@@ -17,9 +17,12 @@ from uuid import UUID
 MIN_ORDERS = 5  # orders per currency in each period: fewer is too little to point at a cause
 MIN_CHANGE_PERCENT = Decimal(3)  # a smaller move than this is ordinary variation
 MIN_SHARE_PERCENT = Decimal(40)  # some dimension's top contributor explains this much ...
-# ... and this many points more than its share of the earlier sales, so a channel or dish
-# that only moved along with everything else is never presented as the cause.
-MIN_EXCESS_POINTS = Decimal(20)
+# ... and its own sales grew or fell this many points faster than the rest of that
+# dimension, so a channel or dish that only moved along with everything else is never
+# presented as the cause, however large its share of sales (90% dine-in included).
+MIN_RATE_GAP_POINTS = Decimal(15)
+# A contributor moving against the total is listed when it is at least MIN_SHARE_PERCENT
+# of the change's size: hiding it would make the listed ones look like the whole story.
 
 DIMENSIONS = ("channel", "hour", "dish")
 PeriodName = Literal["explained", "compared"]
@@ -97,11 +100,28 @@ def split(before: Iterable[Sale], after: Iterable[Sale]) -> dict[str, list[Contr
     return found
 
 
+def _rate(change: Decimal, before: Decimal) -> Decimal:
+    """Percent growth from ``before``; a contributor that is new (or gone to zero from
+    nothing) grows infinitely in its direction. Discounts are negative: their size counts."""
+    if before:
+        return change * 100 / abs(before)
+    return Decimal(0) if not change else Decimal("Infinity").copy_sign(change)
+
+
+def stands_out(part: Contributor, total: Decimal, old: Decimal) -> bool:
+    """Whether ``part`` grew or fell clearly faster, in the total's direction, than the
+    rest of its dimension (whose amounts add up to the total with it)."""
+    gap = _rate(part.change, part.before) - _rate(total - part.change, old - part.before)
+    return (gap if total > 0 else -gap) >= MIN_RATE_GAP_POINTS
+
+
 def explain(
     before: list[Sale], after: list[Sale], limit: int, label: Callable[[str], str]
 ) -> Explanation:
-    """The top ``limit`` contributors per dimension moving the same way as the total change,
-    largest first (ties by label), or none with the reason the data does not explain it."""
+    """Per dimension whose top contributor stands out: up to ``limit`` contributors moving
+    the same way as the total change that each stand out, largest first (ties by label),
+    then up to ``limit`` large ones moving against it; or none, with the reason the data
+    does not explain the change."""
     found = Explanation(
         sum((sale.net for sale in before), Decimal(0)),
         sum((sale.net for sale in after), Decimal(0)),
@@ -118,19 +138,22 @@ def explain(
     for parts in split(before, after).values():
         if len(parts) < 2:
             continue  # one channel, band or dish only: it cannot single out a cause
-        movers = sorted(
-            (part for part in parts if part.change * total > 0),
-            key=lambda part: (-abs(part.change), label(part.key)),
-        )[:limit]
-        if not movers:
-            continue
-        share = movers[0].change * 100 / total
-        excess = share - movers[0].before * 100 / old
+        ranked = sorted(parts, key=lambda part: (-abs(part.change), label(part.key)))
+        movers = [part for part in ranked if part.change * total > 0]
         # Only a dimension whose top contributor stands out is listed: one that merely
         # moved with everything else (most sales are dine-in, so dine-in fell most) is not
-        # a cause and is never shown as one.
-        if share >= MIN_SHARE_PERCENT and excess >= MIN_EXCESS_POINTS:
-            found.contributors += movers
+        # a cause and is never shown as one; nor is a smaller one that did the same.
+        if not movers or movers[0].change * 100 / total < MIN_SHARE_PERCENT:
+            continue
+        if not stands_out(movers[0], total, old):
+            continue
+        found.contributors += [part for part in movers if stands_out(part, total, old)][:limit]
+        found.contributors += [
+            part
+            for part in ranked
+            if part.change * total < 0
+            and part.change.copy_abs() * 100 >= MIN_SHARE_PERCENT * total.copy_abs()
+        ][:limit]
     if not found.contributors:
         found.reason = "no channel, time of day or dish stands out"
     return found
