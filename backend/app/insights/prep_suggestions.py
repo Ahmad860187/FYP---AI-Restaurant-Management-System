@@ -6,7 +6,6 @@ from decimal import Decimal
 from fractions import Fraction
 from math import ceil
 from statistics import median
-from typing import Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -19,13 +18,8 @@ from app import ordering, recipes
 from app.errors import ApiError
 from app.insights import metrics
 from app.schemas.common import UtcDatetime
+from app.service_periods import START_HOURS, Part, daypart_windows
 
-Part = Literal["morning", "lunch", "evening"]
-START_HOURS: dict[Part, int] = {
-    "morning": db.BUSINESS_DAY_ROLLOVER_HOURS,
-    "lunch": 12,
-    "evening": 17,
-}
 LOOKBACK_WEEKS = 8
 MIN_SAMPLE_DAYS = 3
 
@@ -127,12 +121,6 @@ def _quantities(
     return baseline, max(baseline, ceil(booked + median(map(Fraction, takeaways))))
 
 
-def _part_windows(day: date, zone: ZoneInfo):
-    starts = [datetime.combine(day, time(hour), zone) for hour in START_HOURS.values()]
-    ends = [*starts[1:], starts[0] + timedelta(days=1)]
-    return dict(zip(START_HOURS, zip(starts, ends, strict=True), strict=True))
-
-
 def _sold_out_days(
     session: Session, tenant: UUID, days: list[date], timezone: str
 ) -> dict[tuple[UUID, Part], set[date]]:
@@ -140,7 +128,7 @@ def _sold_out_days(
     intervals = []
     for day in days:
         intervals.extend(
-            (day, part, start, end) for part, (start, end) in _part_windows(day, zone).items()
+            (day, part, start, end) for part, (start, end) in daypart_windows(day, zone).items()
         )
     rollover = time(db.BUSINESS_DAY_ROLLOVER_HOURS)
     window_start = datetime.combine(min(days), rollover, zone)
@@ -392,7 +380,7 @@ def evidence(
     item_out = db.MenuItemUnavailability
     zone = ZoneInfo(plan.timezone)
     for excluded in basis.sold_out_dates:
-        start, end = _part_windows(excluded, zone)[part]
+        start, end = daypart_windows(excluded, zone)[part]
         stockout = session.scalar(
             select(item_out)
             .where(
