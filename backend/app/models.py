@@ -190,6 +190,29 @@ class PublishedDailyFindings(Base):
     )
 
 
+class SuggestionDecision(Base):
+    __tablename__ = "suggestion_decisions"
+
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(UUID, primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(String(64), primary_key=True)
+    business_date: Mapped[date] = mapped_column(Date)
+    decision: Mapped[str] = mapped_column(String(8))
+    execution_status: Mapped[str] = mapped_column(String(20))
+    reason: Mapped[str | None] = mapped_column(String(240))
+    proposal: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (
+        ForeignKeyConstraint(["restaurant_id"], ["restaurants.id"], ondelete="CASCADE"),
+        CheckConstraint(
+            "(decision = 'approved' AND reason IS NULL AND "
+            "execution_status IN ('manual', 'pending_integration')) OR "
+            "(decision = 'declined' AND execution_status = 'not_requested')",
+            name="valid_decision",
+        ),
+    )
+
+
 class KitchenStation(Base):
     __tablename__ = "kitchen_stations"
 

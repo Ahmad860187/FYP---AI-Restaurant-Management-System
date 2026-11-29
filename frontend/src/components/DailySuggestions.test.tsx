@@ -1,0 +1,220 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import type { Suggestion } from '../api/suggestions'
+import { DailySuggestions } from './DailySuggestions'
+
+const staffRequest = vi.hoisted(() => vi.fn())
+vi.mock('../api/staff', () => ({
+  staffRequest,
+  tenantPath: '/restaurants/test',
+}))
+
+const path = '/restaurants/test/insights/suggestions'
+const suggestion: Suggestion = {
+  id: 'abc123',
+  kind: 'cost',
+  subject: 'Chicken plate',
+  title: 'Review the margin on Chicken plate',
+  expected_effect: { amount: '18.50', unit: 'USD' },
+  evidence: {
+    summary: 'Margin recovered if sales stay at the same volume.',
+    details: [{ label: 'Portions sold', value: '25' }],
+    source: {
+      type: 'margin',
+      path: '/insights/margin-losers',
+      menu_item_id: 'd1',
+    },
+  },
+  decision: null,
+  execution_status: null,
+}
+const day = {
+  business_date: '2026-11-29',
+  timezone: 'Asia/Beirut',
+  can_decide: true,
+}
+
+beforeEach(() => {
+  staffRequest.mockReset()
+  staffRequest.mockResolvedValue({ ...day, suggestions: [suggestion] })
+  HTMLDialogElement.prototype.showModal = vi.fn(function (
+    this: HTMLDialogElement,
+  ) {
+    this.setAttribute('open', '')
+  })
+  HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) {
+    this.removeAttribute('open')
+  })
+})
+afterEach(cleanup)
+
+test('shows the estimate and opens its evidence snapshot', async () => {
+  render(<DailySuggestions />)
+  const trigger = await screen.findByRole('button', {
+    name: 'View evidence for Review the margin on Chicken plate',
+  })
+  expect(screen.getByText('18.50 USD')).toBeVisible()
+  expect(screen.getByText(suggestion.evidence.summary)).toBeVisible()
+  trigger.focus()
+  fireEvent.click(trigger)
+  const drawer = screen.getByRole('dialog', { name: 'Suggestion evidence' })
+  expect(within(drawer).getByText('Portions sold')).toBeVisible()
+  expect(within(drawer).getByText('25')).toBeVisible()
+  fireEvent.click(within(drawer).getByText('Source references'))
+  expect(within(drawer).getByText('d1')).toBeVisible()
+  fireEvent.click(within(drawer).getByRole('button', { name: /Close/ }))
+  expect(trigger).toHaveFocus()
+  expect(staffRequest).toHaveBeenCalledTimes(1)
+})
+
+test('opens paginated sales orders for the exact day and hour in a suggestion', async () => {
+  const sales: Suggestion = {
+    ...suggestion,
+    kind: 'sales',
+    title: 'Review the sales shortfall at 15:00',
+    evidence: {
+      ...suggestion.evidence,
+      source: {
+        type: 'sales',
+        business_date: '2026-11-28',
+        hour: '15',
+        path: '/unused',
+      },
+    },
+  }
+  staffRequest.mockImplementation((url: string) => {
+    if (url === path) return Promise.resolve({ ...day, suggestions: [sales] })
+    const next = url.includes('offset=50')
+    return Promise.resolve({
+      record_count: 51,
+      next_offset: next ? null : 50,
+      timezone: 'Asia/Beirut',
+      currency: 'USD',
+      status: 'normal',
+      missing_dates: [],
+      finding: null,
+      records: [
+        {
+          id: next ? 'next' : 'first',
+          display_number: next ? 55 : 5,
+          business_date: '2026-11-28',
+          placed_at: '2026-11-28T13:30:00Z',
+          gross_sales: '18.50',
+          discounts: '0',
+          net_sales: '18.50',
+        },
+      ],
+    })
+  })
+  render(<DailySuggestions />)
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: /View evidence for Review the sales/,
+    }),
+  )
+  expect(await screen.findByText('Order #5')).toBeVisible()
+  expect(screen.getByRole('dialog')).toHaveTextContent(sales.evidence.summary)
+  fireEvent.click(screen.getByRole('button', { name: /next/i }))
+  expect(await screen.findByText('Order #55')).toBeVisible()
+  expect(staffRequest).toHaveBeenLastCalledWith(
+    '/restaurants/test/insights/brief/daily-sales-evidence?business_date=2026-11-28&hour=15&offset=50&limit=50',
+    'GET',
+    undefined,
+    expect.any(AbortSignal),
+  )
+})
+
+test('records an explicit approval and shows that the price application is pending', async () => {
+  staffRequest.mockImplementation((_path: string, method: string) =>
+    Promise.resolve(
+      method === 'POST'
+        ? { decision: 'approved', execution_status: 'pending_integration' }
+        : { ...day, suggestions: [suggestion] },
+    ),
+  )
+  render(<DailySuggestions />)
+  const button = await screen.findByRole('button', { name: /^Approve/ })
+  expect(staffRequest).not.toHaveBeenCalledWith(
+    expect.any(String),
+    'POST',
+    expect.anything(),
+    expect.anything(),
+  )
+  fireEvent.click(button)
+  expect(
+    await screen.findByText('Approval recorded. Price change pending.'),
+  ).toBeVisible()
+  expect(staffRequest).toHaveBeenLastCalledWith(
+    path + '/abc123/decision',
+    'POST',
+    { decision: 'approved' },
+    expect.any(AbortSignal),
+  )
+  expect(
+    screen.queryByRole('button', { name: /^Approve/ }),
+  ).not.toBeInTheDocument()
+})
+
+test('records a decline reason and refreshes the suggestions', async () => {
+  let declined = false
+  staffRequest.mockImplementation((_path: string, method: string) => {
+    if (method === 'POST') {
+      declined = true
+      return Promise.resolve({
+        decision: 'declined',
+        execution_status: 'not_requested',
+      })
+    }
+    return Promise.resolve({
+      ...day,
+      suggestions: declined ? [] : [suggestion],
+    })
+  })
+  render(<DailySuggestions />)
+  fireEvent.click(await screen.findByText('Decline reason (optional)'))
+  fireEvent.change(
+    screen.getByRole('textbox', { name: 'Decline reason (optional)' }),
+    {
+      target: { value: '  Review next week  ' },
+    },
+  )
+  fireEvent.click(screen.getByRole('button', { name: /^Decline/ }))
+  expect(await screen.findByText('Decline recorded.')).toBeVisible()
+  expect(screen.queryByText(suggestion.title)).not.toBeInTheDocument()
+  expect(staffRequest).toHaveBeenCalledWith(
+    path + '/abc123/decision',
+    'POST',
+    { decision: 'declined', reason: 'Review next week' },
+    expect.any(AbortSignal),
+  )
+  await waitFor(() =>
+    expect(staffRequest).toHaveBeenLastCalledWith(
+      path,
+      'GET',
+      undefined,
+      expect.any(AbortSignal),
+    ),
+  )
+})
+
+test('keeps approval and decline controls hidden for report-only staff', async () => {
+  staffRequest.mockResolvedValue({
+    ...day,
+    can_decide: false,
+    suggestions: [suggestion],
+  })
+  render(<DailySuggestions />)
+  expect(
+    await screen.findByRole('heading', { name: suggestion.title }),
+  ).toBeVisible()
+  expect(
+    screen.queryByRole('button', { name: /^(Approve|Decline)/ }),
+  ).not.toBeInTheDocument()
+})

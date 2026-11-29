@@ -1,4 +1,11 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { AskAnswer } from '../api/insights'
 import { ApiFailure } from '../api/restaurant'
@@ -81,14 +88,12 @@ beforeEach(() => {
   api.staffRequest.mockImplementation((path: string) => {
     if (path.endsWith('/staff/access'))
       return Promise.resolve({ owner: true, permissions })
-    if (path.endsWith('/insights/daily-findings'))
+    if (path.endsWith('/insights/suggestions'))
       return Promise.resolve({
         business_date: '2026-11-24',
         timezone: 'Asia/Beirut',
-        currency: 'USD',
-        status: 'normal',
-        missing_dates: [],
-        findings: [],
+        can_decide: true,
+        suggestions: [],
       })
     return reply()
   })
@@ -119,9 +124,14 @@ test('sends only the question to the ask endpoint and explains a disabled assist
     }),
   ).toBeVisible()
   expect(screen.getByText(unavailable.text)).toBeVisible()
+  const suggestions = await screen.findByRole('region', {
+    name: 'Daily suggestions',
+  })
   expect(
-    await screen.findByRole('region', { name: 'Daily suggestions' }),
-  ).toHaveTextContent('No unusual sales were found for this check.')
+    await within(suggestions).findByText(
+      'No suggestions for this business day.',
+    ),
+  ).toBeVisible()
   expect(api.staffRequest).toHaveBeenCalledWith(
     '/restaurants/test/insights/ask',
     'POST',

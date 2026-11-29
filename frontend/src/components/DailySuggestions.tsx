@@ -1,0 +1,337 @@
+import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { decideSuggestion, getDailySuggestions } from '../api/suggestions'
+import type { Suggestion, SuggestionDecision } from '../api/suggestions'
+import { DailySalesOrderEvidence } from './DailySalesFindings'
+import { EvidenceDrawer } from './EvidenceDrawer'
+import './DailySuggestions.css'
+
+type DailyList = Awaited<ReturnType<typeof getDailySuggestions>>
+
+function salesEvidence(suggestion: Suggestion) {
+  const metadata = suggestion.evidence.source
+  const date = metadata?.business_date
+  const hour = metadata?.hour
+  if (
+    suggestion.kind !== 'sales' ||
+    typeof date !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+    typeof hour !== 'string' ||
+    !/^(?:[0-9]|1[0-9]|2[0-3])$/.test(hour)
+  )
+    return null
+
+  return { businessDate: date, hour: Number(hour) }
+}
+
+function SuggestionSnapshot({
+  evidence,
+}: {
+  evidence: Suggestion['evidence']
+}) {
+  const { t } = useTranslation()
+  const references = Object.entries(evidence.source ?? {}).flatMap(
+    ([key, value]) =>
+      key !== 'path' && key !== 'type' && typeof value === 'string'
+        ? [{ key, value }]
+        : [],
+  )
+  return (
+    <>
+      <p dir="auto">{evidence.summary}</p>
+      <dl className="suggestion-evidence">
+        {evidence.details.map(({ label, value }) => (
+          <div key={label}>
+            <dt dir="auto">{label}</dt>
+            <dd dir="auto">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {references.length > 0 && (
+        <details>
+          <summary>{t('suggestions.references')}</summary>
+          <dl className="suggestion-evidence">
+            {references.map(({ key, value }) => (
+              <div key={key}>
+                <dt>{key.replaceAll('_', ' ')}</dt>
+                <dd dir="auto">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
+    </>
+  )
+}
+
+function SuggestionCard({
+  suggestion,
+  canDecide,
+  busy,
+  save,
+  openEvidence,
+}: {
+  suggestion: Suggestion
+  canDecide: boolean
+  busy: boolean
+  save: (decision: SuggestionDecision, reason?: string) => void
+  openEvidence: (trigger: HTMLButtonElement) => void
+}) {
+  const { t } = useTranslation()
+  const [reason, setReason] = useState('')
+  const effect = suggestion.expected_effect
+
+  return (
+    <li className="suggestion-card">
+      <h3 dir="auto">{suggestion.title}</h3>
+      <p>
+        {t('suggestions.estimate')}{' '}
+        <bdi>
+          {effect.amount}{' '}
+          {effect.unit === 'minutes' ? t('suggestions.minutes') : effect.unit}
+        </bdi>
+      </p>
+      <p className="ask-hint" dir="auto">
+        {suggestion.evidence.summary}
+      </p>
+      <button
+        className="brief-evidence-link"
+        type="button"
+        aria-haspopup="dialog"
+        aria-label={t('suggestions.evidenceFor', { title: suggestion.title })}
+        onClick={(event) => openEvidence(event.currentTarget)}
+      >
+        {t('evidence.view')}
+      </button>
+      {suggestion.decision === 'approved' && (
+        <p role="status">
+          {suggestion.execution_status === 'pending_integration'
+            ? t('suggestions.pricePending')
+            : t('suggestions.approved')}
+        </p>
+      )}
+      {canDecide && suggestion.decision == null && (
+        <>
+          <div className="suggestion-actions">
+            <button
+              className="primary-button"
+              type="button"
+              disabled={busy}
+              aria-label={t('suggestions.approveFor', {
+                title: suggestion.title,
+              })}
+              onClick={() => save('approved')}
+            >
+              {t('suggestions.approve')}
+            </button>
+            <button
+              className="secondary-button"
+              type="button"
+              disabled={busy}
+              aria-label={t('suggestions.declineFor', {
+                title: suggestion.title,
+              })}
+              onClick={() => save('declined', reason.trim())}
+            >
+              {t('suggestions.decline')}
+            </button>
+          </div>
+          <details>
+            <summary>{t('suggestions.reason')}</summary>
+            <textarea
+              aria-label={t('suggestions.reason')}
+              className="suggestion-reason"
+              dir="auto"
+              maxLength={240}
+              rows={2}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+            />
+          </details>
+        </>
+      )}
+    </li>
+  )
+}
+
+export function DailySuggestions() {
+  const { t } = useTranslation()
+  const [list, setList] = useState<DailyList | null>(null)
+  const [error, setError] = useState<'load' | 'save' | null>(null)
+  const [notice, setNotice] = useState(false)
+  const [retry, setRetry] = useState(0)
+  const [busy, setBusy] = useState(false)
+  const pending = useRef<AbortController | null>(null)
+  const heading = useRef<HTMLHeadingElement>(null)
+  const [source, setSource] = useState<{
+    suggestion: Suggestion
+    trigger: HTMLButtonElement
+  } | null>(null)
+
+  useEffect(() => {
+    let current: AbortController | undefined
+    function load() {
+      current?.abort()
+      const request = new AbortController()
+      current = request
+      void getDailySuggestions(request.signal)
+        .then((result) => {
+          if (!request.signal.aborted) setList(result)
+        })
+        .catch(() => {
+          if (!request.signal.aborted) setError('load')
+        })
+    }
+    function sessionChanged() {
+      pending.current?.abort()
+      pending.current = null
+      setList(null)
+      setSource(null)
+      setError(null)
+      setNotice(false)
+      setBusy(false)
+      load()
+    }
+    load()
+    window.addEventListener('staff-session-changed', sessionChanged)
+    return () => {
+      current?.abort()
+      window.removeEventListener('staff-session-changed', sessionChanged)
+    }
+  }, [retry])
+
+  useEffect(() => () => pending.current?.abort(), [])
+
+  async function save(id: string, decision: SuggestionDecision, reason = '') {
+    if (pending.current) return
+    const request = new AbortController()
+    pending.current = request
+    setError(null)
+    setNotice(false)
+    setBusy(true)
+    try {
+      const result = await decideSuggestion(
+        id,
+        decision,
+        reason,
+        request.signal,
+      )
+      if (request.signal.aborted) return
+      setList(
+        (current) =>
+          current && {
+            ...current,
+            suggestions: current.suggestions.flatMap((item) => {
+              if (item.id !== id) return [item]
+              return result.decision === 'declined'
+                ? []
+                : [{ ...item, ...result }]
+            }),
+          },
+      )
+      if (result.decision === 'declined') {
+        setNotice(true)
+        setRetry((value) => value + 1)
+      }
+      heading.current?.focus()
+    } catch {
+      if (!request.signal.aborted) setError('save')
+    } finally {
+      if (pending.current === request) {
+        pending.current = null
+        setBusy(false)
+      }
+    }
+  }
+
+  const suggestions = list?.suggestions.filter(
+    (item) => item.decision !== 'declined',
+  )
+  const title = t('suggestions.heading')
+  const sales = source && salesEvidence(source.suggestion)
+
+  function closeSource() {
+    setSource(null)
+    source?.trigger.focus()
+  }
+
+  return (
+    <section className="ask-panel" aria-labelledby="daily-suggestions-heading">
+      <h2 id="daily-suggestions-heading" ref={heading} tabIndex={-1}>
+        {title}
+      </h2>
+      {!list && !error && <p role="status">{t('app.loading')}</p>}
+      {list && (
+        <p className="ask-hint">
+          {t('brief.covers', {
+            date: list.business_date,
+            timezone: list.timezone,
+          })}
+        </p>
+      )}
+      {notice && <p role="status">{t('suggestions.declined')}</p>}
+      {error && (
+        <div role="alert">
+          <p>
+            {t(
+              error === 'load'
+                ? 'suggestions.loadFailed'
+                : 'suggestions.saveFailed',
+            )}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setError(null)
+              setRetry((value) => value + 1)
+            }}
+          >
+            {t('suggestions.refresh')}
+          </button>
+        </div>
+      )}
+      {suggestions && suggestions.length === 0 && (
+        <p>{t('suggestions.empty')}</p>
+      )}
+      {suggestions && suggestions.length > 0 && (
+        <>
+          {list?.can_decide && <p>{t('suggestions.recordOnly')}</p>}
+          <ul className="suggestion-list">
+            {suggestions.map((suggestion) => (
+              <SuggestionCard
+                key={suggestion.id}
+                suggestion={suggestion}
+                canDecide={list?.can_decide === true}
+                busy={busy}
+                save={(decision, reason) =>
+                  void save(suggestion.id, decision, reason)
+                }
+                openEvidence={(trigger) => setSource({ suggestion, trigger })}
+              />
+            ))}
+          </ul>
+        </>
+      )}
+      {source && sales && (
+        <DailySalesOrderEvidence
+          {...sales}
+          snapshot={
+            <SuggestionSnapshot evidence={source.suggestion.evidence} />
+          }
+          close={closeSource}
+        />
+      )}
+      {source && !sales && (
+        <EvidenceDrawer
+          id="daily-suggestion-evidence"
+          title={t('suggestions.evidence')}
+          context={source.suggestion.title}
+          closeLabel={t('sourceEvidence.close')}
+          onClose={closeSource}
+        >
+          <SuggestionSnapshot evidence={source.suggestion.evidence} />
+        </EvidenceDrawer>
+      )}
+    </section>
+  )
+}
