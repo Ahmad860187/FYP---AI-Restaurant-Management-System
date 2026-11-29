@@ -98,3 +98,11 @@
 .staff-workspace [role='alert'] {
   color: var(--tone-9a3027);
 }
+
+.staff-schedule-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.5rem;
+  margin-block: 0.5rem;
+}

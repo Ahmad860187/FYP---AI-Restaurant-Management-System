@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react'
 import i18n from '../i18n'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -127,6 +128,65 @@ test('omits empty event sections without inventing zero sales', async () => {
   expect(
     screen.queryByRole('region', { name: 'Sold out yesterday' }),
   ).not.toBeInTheDocument()
+})
+
+test('a daily sales finding opens the matching-hour order evidence in one action', async () => {
+  const finding = {
+    hour: 1,
+    observed: '25.00',
+    expected: '100.00',
+    difference: '-75.00',
+    lower: '75.00',
+    upper: '125.00',
+    history: [{ business_date: '2026-11-17', net_sales: '100.00' }],
+  }
+  const daily = {
+    business_date: fixture.business_date,
+    timezone: 'Asia/Beirut',
+    currency: 'USD',
+    status: 'unusual',
+    missing_dates: [],
+  }
+  api.staffRequest
+    .mockReset()
+    .mockResolvedValueOnce({
+      ...fixture,
+      daily_findings: { ...daily, findings: [finding] },
+    })
+    .mockResolvedValueOnce({
+      ...daily,
+      hour: 1,
+      finding,
+      record_count: 1,
+      next_offset: null,
+      records: [
+        {
+          id: 'order-hour-one',
+          business_date: fixture.business_date,
+          display_number: 7,
+          placed_at: '2026-11-24T23:30:00Z',
+          gross_sales: '30.00',
+          discounts: '5.00',
+          net_sales: '25.00',
+        },
+      ],
+    })
+  render(<ShiftBriefWorkspace />)
+  const region = await screen.findByRole('region', {
+    name: 'Unusual hourly sales',
+  })
+  expect(region).toHaveTextContent('-75.00 USD')
+  const button = within(region).getByRole('button', { name: 'View evidence' })
+  fireEvent.click(button)
+  expect(await screen.findByText('Order #7')).toBeVisible()
+  expect(screen.getByText(/discounts 5.00 USD · net 25.00 USD/)).toBeVisible()
+  expect(api.staffRequest).toHaveBeenNthCalledWith(
+    2,
+    '/restaurants/test/insights/brief/daily-sales-evidence?business_date=2026-11-24&hour=1&offset=0&limit=50',
+    'GET',
+    undefined,
+    expect.any(AbortSignal),
+  )
 })
 
 test('a session change clears the previous brief when access is refused', async () => {

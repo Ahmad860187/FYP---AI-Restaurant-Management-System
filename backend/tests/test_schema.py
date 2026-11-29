@@ -46,7 +46,7 @@ from app.models import (
 )
 from app.order_numbers import RestaurantNotFoundError, allocate_display_number
 from scripts import seed as seed_module
-from tests.conftest import alembic_config
+from tests.conftest import alembic_config, reset_test_schema
 
 EXPECTED_TABLES = {
     "restaurants",
@@ -99,6 +99,8 @@ def test_migrations_create_schema_from_empty_database_and_reverse(database_url):
     config = alembic_config(database_url)
     engine = create_engine(database_url)
     try:
+        reset_test_schema(engine)
+        command.upgrade(config, "head")
         command.downgrade(config, "base")
         assert EXPECTED_TABLES.isdisjoint(inspect(engine).get_table_names())
 

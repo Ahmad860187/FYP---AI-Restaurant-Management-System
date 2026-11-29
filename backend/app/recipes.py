@@ -169,6 +169,20 @@ def recipe_cost(session: Session, restaurant_id: uuid.UUID, recipe_id: uuid.UUID
     return _priced(costing, recipe, _menu_currency(session, restaurant_id))
 
 
+def dish_portion_costs(
+    session: Session, restaurant_id: uuid.UUID, items: set[uuid.UUID]
+) -> dict[uuid.UUID, Decimal]:
+    """Cost a portion only when the chef has completed the entire piece-based recipe."""
+    costing = _Costing(session, restaurant_id)
+    return {
+        recipe.menu_item_id: costing.unit_cost(recipe.id).quantize(CENT, ROUND_HALF_UP)
+        for recipe in costing.recipes.values()
+        if recipe.menu_item_id in items
+        and recipe.yield_unit == "piece"
+        and _is_complete(costing, recipe.id)
+    }
+
+
 def _menu_currency(session: Session, restaurant_id: uuid.UUID) -> str:
     # Ingredient costs are pinned to the menu currency by a foreign key.
     return session.scalar(select(Restaurant.menu_currency).where(Restaurant.id == restaurant_id))

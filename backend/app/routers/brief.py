@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from app import models as db
 from app.dependencies import DatabaseSession
 from app.errors import error_responses
-from app.insights import metrics, price_rises
+from app.insights import daily_findings, metrics, prep_suggestions, price_rises
 from app.invoices import price_source
 from app.schemas.common import UtcDatetime
 from app.schemas.insights import MetricResult, Period, SalesSummaryQuery, SoldOutTimeQuery
@@ -21,7 +21,7 @@ from app.staff_auth import Access, require
 router = APIRouter(
     prefix="/restaurants/{restaurant_id}/insights",
     tags=["insights"],
-    responses=error_responses(401, 403, 404, 503),
+    responses=error_responses(401, 403, 404, 422, 503),
 )
 
 
@@ -52,6 +52,7 @@ class ShiftBrief(BaseModel):
     missing_inputs: list[str]
     still_sold_out: list[str]
     notes: list[str]
+    daily_findings: daily_findings.DailyFindings
 
 
 class BriefPriceEvidence(BaseModel):
@@ -130,6 +131,35 @@ def price_evidence(
     )
 
 
+@router.get("/brief/daily-sales-evidence", response_model=daily_findings.DailySalesEvidence)
+def daily_sales_evidence(
+    business_date: date,
+    hour: Annotated[int, Query(ge=0, le=23)],
+    access: Annotated[Access, Depends(require("reports.read"))],
+    session: DatabaseSession,
+    response: Response,
+    offset: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> daily_findings.DailySalesEvidence:
+    """Open one finding onto its target-hour and matching-weekday orders."""
+    response.headers["Cache-Control"] = "no-store"
+    session.commit()
+    session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+    tenant = access.member.restaurant_id
+    result = daily_findings.evidence(session, tenant, business_date, hour, offset, limit)
+    session.add(
+        db.StaffAudit(
+            restaurant_id=tenant,
+            actor_id=access.user_id,
+            action="reports.read",
+            outcome="allowed",
+            target="evidence:daily_sales",
+        )
+    )
+    session.commit()
+    return result
+
+
 @router.get("/brief", response_model=ShiftBrief, summary="Read the available pre-shift brief")
 def read_brief(
     access: Annotated[Access, Depends(require("reports.read"))],
@@ -188,6 +218,7 @@ def read_brief(
             query.order_by(change.changed_at.desc(), change.id.desc()).limit(3)
         )
     ]
+    hourly_findings = daily_findings.for_brief(session, tenant, scope.start_date)
     session.add(
         db.StaffAudit(
             restaurant_id=tenant,
@@ -208,6 +239,7 @@ def read_brief(
         still_sold_out=still_sold_out,
         price_rise_count=count,
         price_rises=prices,
+        daily_findings=hourly_findings,
         missing_inputs=[
             "Demand forecast",
             "Preparation quantities",
@@ -223,3 +255,63 @@ def read_brief(
             "their recorded precision.",
         ],
     )
+
+
+@router.get(
+    "/prep-suggestions",
+    response_model=prep_suggestions.PrepPlan,
+    summary="Suggest preparation quantities",
+)
+def prep_plan(
+    business_date: date,
+    morning_bookings: Annotated[int, Query(ge=0, le=1000)],
+    lunch_bookings: Annotated[int, Query(ge=0, le=1000)],
+    evening_bookings: Annotated[int, Query(ge=0, le=1000)],
+    access: Annotated[Access, Depends(require("kitchen.read"))],
+    session: DatabaseSession,
+    response: Response,
+) -> prep_suggestions.PrepPlan:
+    """Use completed matching weekdays and the head chef's bookings by daypart."""
+    response.headers["Cache-Control"] = "no-store"
+    session.commit()
+    session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+    return prep_suggestions.suggest(
+        session,
+        access.member.restaurant_id,
+        business_date,
+        (morning_bookings, lunch_bookings, evening_bookings),
+    )
+
+
+@router.get("/prep-suggestions/evidence", response_model=prep_suggestions.PrepEvidence)
+def prep_evidence(
+    business_date: date,
+    item_id: UUID,
+    part: prep_suggestions.Part,
+    bookings: Annotated[int, Query(ge=0, le=1000)],
+    access: Annotated[Access, Depends(require("kitchen.read"))],
+    session: DatabaseSession,
+    response: Response,
+    offset: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    as_of: date | None = None,
+) -> prep_suggestions.PrepEvidence:
+    """Read the comparable daypart's order quantities and booking inputs for one dish."""
+    response.headers["Cache-Control"] = "no-store"
+    session.commit()
+    session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+    tenant = access.member.restaurant_id
+    result = prep_suggestions.evidence(
+        session, tenant, business_date, item_id, part, bookings, offset, limit, as_of
+    )
+    session.add(
+        db.StaffAudit(
+            restaurant_id=tenant,
+            actor_id=access.user_id,
+            action="kitchen.read",
+            outcome="allowed",
+            target="evidence:prep_suggestions",
+        )
+    )
+    session.commit()
+    return result
