@@ -160,3 +160,32 @@ test('the saved confirmation clears itself; a failure stays', async () => {
     vi.useRealTimers()
   }
 })
+
+test('a second click while saving sends nothing and leaves one result', async () => {
+  let finish: (value: unknown) => void = () => {}
+  api.setDefaultPrepTime
+    .mockImplementationOnce(() => new Promise((resolve) => (finish = resolve)))
+    .mockRejectedValue(new Error('offline'))
+  render(
+    <KitchenStartTime
+      line={line({ start_time_estimated: true })}
+      checkedAt={checkedAt}
+      canSetDefault
+    />,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Set usual time' }))
+  fireEvent.change(screen.getByLabelText('Usual minutes for Hummus'), {
+    target: { value: '6' },
+  })
+  const save = screen.getByRole('button', { name: 'Save' })
+  fireEvent.click(save)
+  fireEvent.click(save)
+  fireEvent.submit(save.closest('form')!)
+  expect(save).toBeDisabled()
+  await act(async () => {
+    finish({ menu_item_id: 'hummus', minutes: 6 })
+  })
+  expect(await screen.findByText('Usual time saved.')).toBeVisible()
+  expect(screen.queryByText(/Could not save/)).toBeNull()
+  expect(api.setDefaultPrepTime).toHaveBeenCalledExactlyOnceWith('hummus', 6)
+})

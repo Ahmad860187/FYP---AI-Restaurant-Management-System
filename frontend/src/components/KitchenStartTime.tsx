@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { setDefaultPrepTime } from '../api/kitchen'
 import type { TicketLine } from '../api/kitchen'
@@ -24,6 +24,10 @@ export function KitchenStartTime({ line, checkedAt, canSetDefault }: Props) {
   const [minutes, setMinutes] = useState('')
   const [saved, setSaved] = useState(false)
   const [failed, setFailed] = useState(false)
+  // One request per edit: a second click while saving would race the first and could
+  // leave both "saved" and "failed" on screen.
+  const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
   // The confirmation is not left on a screen that stays open all service; a failure
   // stays until the next try.
   useEffect(() => {
@@ -43,7 +47,9 @@ export function KitchenStartTime({ line, checkedAt, canSetDefault }: Props) {
   )
 
   async function save() {
-    if (!valid) return
+    if (!valid || savingRef.current) return
+    savingRef.current = true
+    setSaving(true)
     setSaved(false)
     setFailed(false)
     try {
@@ -53,6 +59,9 @@ export function KitchenStartTime({ line, checkedAt, canSetDefault }: Props) {
       setSaved(true)
     } catch {
       setFailed(true)
+    } finally {
+      savingRef.current = false
+      setSaving(false)
     }
   }
 
@@ -95,7 +104,7 @@ export function KitchenStartTime({ line, checkedAt, canSetDefault }: Props) {
           {minutes !== '' && !valid && (
             <p className="kitchen-hint">{t('kitchenTiming.range')}</p>
           )}
-          <button disabled={!valid}>{t('kitchenTiming.save')}</button>
+          <button disabled={!valid || saving}>{t('kitchenTiming.save')}</button>
         </form>
       )}
       {saved && <p role="status">{t('kitchenTiming.saved')}</p>}
