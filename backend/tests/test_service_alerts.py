@@ -1,12 +1,14 @@
 """SCRUM-105: warn the manager on duty about a deteriorating table, against PostgreSQL."""
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
+from app import service_alerts
 from app.models import (
     Order,
     OrderItem,
@@ -92,12 +94,13 @@ def place(client, table, minutes_ago, channel="dine_in"):
     return order, minutes_ago
 
 
-def backdate(engine, *orders):
+def backdate(engine, *orders, as_of=None):
+    as_of = as_of or datetime.now(UTC)
     with Session(engine) as session:
         for order, minutes_ago in orders:
             session.execute(
                 text("UPDATE orders SET created_at = :at WHERE id = :id"),
-                {"at": datetime.now(UTC) - timedelta(minutes=minutes_ago), "id": order["id"]},
+                {"at": as_of - timedelta(minutes=minutes_ago), "id": order["id"]},
             )
         session.commit()
 
@@ -315,6 +318,58 @@ def test_warnings_are_capped_per_service_worst_first(staff_api):
     assert sorted(a["table_label"] for a in result["alerts"]) == ["S2", "S3", "S4", "S5", "S6"]
     assert result["not_notified"] == 2
     assert len(alerts(client)["alerts"]) == 5
+
+
+def test_dinner_has_its_own_warning_budget_after_lunch_reaches_the_cap(staff_api, monkeypatch):
+    client, engine = staff_api
+    login(client)
+    served_history(engine, station(client, "Cold mezze"))
+
+    lunch = [place(client, f"L{n}", 30) for n in range(5)]
+    lunch += [place(client, f"F{n}", 2) for n in range(6)]
+    with Session(engine) as session:
+        business_date = service_alerts.business_date(session, RESTAURANT_ID)
+    zone = ZoneInfo("Asia/Beirut")
+    lunch_at = datetime.combine(business_date, time(16, 59), zone).astimezone(UTC)
+    dinner_at = lunch_at + timedelta(minutes=1)
+    checked_at = lunch_at
+
+    class FixedClock(datetime):
+        @classmethod
+        def now(cls, tz):
+            return checked_at.astimezone(tz)
+
+    monkeypatch.setattr(service_alerts, "datetime", FixedClock)
+    backdate(engine, *lunch, as_of=lunch_at)
+    lunch_alerts = alerts(client)
+    assert {a["table_label"] for a in lunch_alerts["alerts"]} == {f"L{n}" for n in range(5)}
+    with Session(engine) as session:
+        # Close the lunch lines without adding new timing samples.
+        session.execute(
+            OrderItem.__table__.update()
+            .where(OrderItem.restaurant_id == RESTAURANT_ID)
+            .values(status="served")
+        )
+        session.commit()
+
+    slow = [place(client, f"D{n}", 20 + n) for n in range(6)]
+    fine = [place(client, f"F{n}", 2) for n in range(7)]
+    backdate(engine, *slow, *fine, as_of=dinner_at)
+    # The remake and the long waits draw from the same warning budget.
+    assert log_incident(client, fine[0], "remake").status_code == 204
+    checked_at = dinner_at
+    dinner = alerts(client)
+    assert dinner["business_date"] == lunch_alerts["business_date"]
+    expected = {(f"D{n}", "wait") for n in range(2, 6)}
+    expected.add(("F0", "remake"))
+    assert {
+        (a["table_label"], a["kind"])
+        for a in dinner["alerts"]
+        if datetime.fromisoformat(a["detected_at"]) == dinner_at
+    } == expected
+    assert len(dinner["alerts"]) == 10
+    assert dinner["not_notified"] == 2
+    assert alerts(client) == dinner
 
 
 def test_a_slow_restaurant_gets_one_service_wide_note_instead(staff_api):

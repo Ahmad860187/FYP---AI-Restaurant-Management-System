@@ -20,7 +20,7 @@ import type {
 import { StaffSchedule } from './StaffSchedule'
 import { PayrollHours, StaffTimeClock } from './StaffHours'
 import './StaffWorkspace.css'
-import { requireConnection } from '../connectivity'
+import { ConnectionRequired, requireConnection } from '../connectivity'
 import { money } from '../domain/menu'
 import { InvoiceEntry } from './InvoiceEntry'
 
@@ -39,6 +39,20 @@ const permissions = [
   'staff.schedule.manage',
   'staff.payroll.read',
 ]
+
+function signInErrorKey(failure: unknown) {
+  if (failure instanceof ConnectionRequired)
+    return `connection.${failure.reason}` as const
+  if (failure instanceof ApiFailure) {
+    if (failure.code === 'invalid_credentials')
+      return 'staff.signInInvalidCredentials'
+    if (failure.code === 'login_throttled') return 'staff.signInThrottled'
+  }
+  return 'staff.signInFailed'
+}
+
+type StaffError = string | { key: ReturnType<typeof signInErrorKey> }
+
 export function StaffWorkspace() {
   const { t, i18n } = useTranslation()
   const roleLabel = (name: string) => {
@@ -82,7 +96,8 @@ export function StaffWorkspace() {
   const [events, setEvents] = useState<StaffEvent[]>([])
   const [busy, setBusy] = useState(true)
   const [message, setMessage] = useState('')
-  const [error, setError] = useState('')
+  const [error, setError] = useState<StaffError>('')
+  const errorMessage = typeof error === 'string' ? error : t(error.key)
   const [dishes, setDishes] = useState<ApiMenu['items']>([])
   const [menuVersion, setMenuVersion] = useState(0)
   const mayPrice = access?.permissions.includes('menu.prices.update')
@@ -129,7 +144,11 @@ export function StaffWorkspace() {
     )
   }, [mayPrice, access?.user_id, menuVersion])
 
-  async function act(operation: () => Promise<unknown>, success: string) {
+  async function act(
+    operation: () => Promise<unknown>,
+    success: string,
+    action?: 'signIn',
+  ) {
     setBusy(true)
     setError('')
     setMessage('')
@@ -138,7 +157,8 @@ export function StaffWorkspace() {
       await operation()
       setMessage(success)
     } catch (e) {
-      setError(e instanceof Error ? e.message : t('staff.saveError'))
+      if (action === 'signIn') setError({ key: signInErrorKey(e) })
+      else setError(e instanceof Error ? e.message : t('staff.saveError'))
       if (e instanceof ApiFailure && e.status === 401) {
         setSession(null)
         setAccess(null)
@@ -157,15 +177,19 @@ export function StaffWorkspace() {
             e.preventDefault()
             const form = e.currentTarget
             const data = new FormData(form)
-            void act(async () => {
-              await load(
-                await signIn(
-                  String(data.get('login')),
-                  String(data.get('password')),
-                ),
-              )
-              form.reset()
-            }, t('staff.signedIn'))
+            void act(
+              async () => {
+                await load(
+                  await signIn(
+                    String(data.get('login')),
+                    String(data.get('password')),
+                  ),
+                )
+                form.reset()
+              },
+              t('staff.signedIn'),
+              'signIn',
+            )
           }}
         >
           <label>
@@ -191,7 +215,7 @@ export function StaffWorkspace() {
             {t('staff.signIn')}
           </button>
         </form>
-        {error && <p role="alert">{error}</p>}
+        {errorMessage && <p role="alert">{errorMessage}</p>}
         {message && <p role="status">{message}</p>}
       </section>
     )
@@ -219,7 +243,7 @@ export function StaffWorkspace() {
           {t('staff.signOut')}
         </button>
       </div>
-      {error && <p role="alert">{error}</p>}
+      {errorMessage && <p role="alert">{errorMessage}</p>}
       {message && <p role="status">{message}</p>}
       <section className="staff-card staff-access-card">
         <div className="staff-access-heading">

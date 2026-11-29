@@ -1,5 +1,5 @@
 import { ThemePicker } from './components/ThemePicker'
-import { SidebarAccount, type BriefStatus } from './components/SidebarAccount'
+import { SidebarAccount, type BriefNotice } from './components/SidebarAccount'
 import {
   lazy,
   Suspense,
@@ -70,6 +70,11 @@ const StaffWorkspace = lazy(() =>
     default: module.StaffWorkspace,
   })),
 )
+const GiveawaysWorkspace = lazy(() =>
+  import('./components/GiveawaysWorkspace').then((module) => ({
+    default: module.GiveawaysWorkspace,
+  })),
+)
 const AskWorkspace = lazy(() =>
   import('./components/AskWorkspace').then((module) => ({
     default: module.AskWorkspace,
@@ -102,7 +107,7 @@ function App() {
   const [menu, setMenu] = useState<ApiMenu | null>(null)
   const [menuError, setMenuError] = useState('')
   const [menuLoading, setMenuLoading] = useState(true)
-  const [briefStatus, setBriefStatus] = useState<BriefStatus>('hidden')
+  const [briefNotice, setBriefNotice] = useState<BriefNotice | null>(null)
   const [mayConfigureMenu, setMayConfigureMenu] = useState(false)
   const [reloadToken, setReloadToken] = useState(0)
   // null = all dishes; otherwise a category id from the API.
@@ -151,20 +156,26 @@ function App() {
   const billsRoute = route === '/bills'
   const askRoute = route === '/ask'
   const evidenceRoute = route === '/insights'
-  const briefRoute = route === '/brief'
+  const briefRoute = route === '/brief' || route.startsWith('/brief?')
+  const briefShiftId = briefRoute
+    ? new URLSearchParams(route.slice('/brief'.length)).get('shift_id')
+    : null
   const alertsRoute = route === '/alerts'
-  const knownRoute = [
-    '/menu',
-    '/orders/new',
-    '/kitchen',
-    '/bills',
-    '/ask',
-    '/staff',
-    '/menu/configuration',
-    '/brief',
-    '/insights',
-    '/alerts',
-  ].includes(route)
+  const giveawaysRoute = route === '/giveaways'
+  const knownRoute =
+    briefRoute ||
+    [
+      '/menu',
+      '/orders/new',
+      '/kitchen',
+      '/bills',
+      '/ask',
+      '/staff',
+      '/menu/configuration',
+      '/insights',
+      '/alerts',
+      '/giveaways',
+    ].includes(route)
   const quantity = lines.reduce((total, line) => total + line.quantity, 0)
   const items = menu ? menuItems(menu, language, t('menu.otherCategory')) : []
   const itemsById = new Map(items.map((item) => [item.id, item]))
@@ -312,12 +323,12 @@ function App() {
         <nav aria-label={t('app.mainNavigation')}>
           <a
             href="#/insights"
-            aria-current={evidenceRoute ? 'page' : undefined}
+            aria-current={evidenceRoute || giveawaysRoute ? 'page' : undefined}
           >
             <Icon name="search" />
             <span>{t('nav.evidence')}</span>
           </a>
-          {briefStatus !== 'hidden' && (
+          {briefNotice && (
             <a href="#/brief" aria-current={briefRoute ? 'page' : undefined}>
               <Icon name="clock" />
               <span>{t('nav.brief')}</span>
@@ -385,7 +396,7 @@ function App() {
           </a>
         </nav>
         <SidebarAccount
-          onBriefStatus={setBriefStatus}
+          onBriefNotice={setBriefNotice}
           onMenuAccess={setMayConfigureMenu}
         />
       </aside>
@@ -394,27 +405,29 @@ function App() {
           <div className="breadcrumb">
             {t('app.workspaceCrumb')} <Icon name="chevron" size={13} />
             <strong>
-              {evidenceRoute
-                ? t('heading.evidence')
-                : briefRoute
-                  ? t('heading.brief')
-                  : askRoute
-                    ? t('nav.ask')
-                    : staff || menuConfiguration
-                      ? t(
-                          menuConfiguration
-                            ? 'menuConfig.heading'
-                            : 'staff.nav',
-                        )
-                      : billsRoute
-                        ? t('nav.bills')
-                        : alertsRoute
-                          ? t('nav.alerts')
-                          : kitchen
-                            ? t('nav.kitchen')
-                            : route === '/orders/new'
-                              ? t('nav.newOrder')
-                              : t('nav.newOrder')}
+              {giveawaysRoute
+                ? t('giveaways.nav')
+                : evidenceRoute
+                  ? t('heading.evidence')
+                  : briefRoute
+                    ? t('heading.brief')
+                    : askRoute
+                      ? t('nav.ask')
+                      : staff || menuConfiguration
+                        ? t(
+                            menuConfiguration
+                              ? 'menuConfig.heading'
+                              : 'staff.nav',
+                          )
+                        : billsRoute
+                          ? t('nav.bills')
+                          : alertsRoute
+                            ? t('nav.alerts')
+                            : kitchen
+                              ? t('nav.kitchen')
+                              : route === '/orders/new'
+                                ? t('nav.newOrder')
+                                : t('nav.newOrder')}
             </strong>
           </div>
           <div className="topbar-actions">
@@ -434,8 +447,11 @@ function App() {
         </header>
         <main id="workspace" tabIndex={-1} className="workspace">
           <div aria-live="polite">
-            {briefStatus === 'ready' && !briefRoute && (
-              <a className="brief-ready" href="#/brief">
+            {briefNotice?.shift && !briefRoute && (
+              <a
+                className="brief-ready"
+                href={`#/brief?shift_id=${encodeURIComponent(briefNotice.shift.id)}`}
+              >
                 <Icon name="clock" size={16} />
                 {t('brief.ready')}
               </a>
@@ -445,7 +461,7 @@ function App() {
             <span className="page-heading-icon" aria-hidden="true">
               <Icon
                 name={
-                  evidenceRoute
+                  evidenceRoute || giveawaysRoute
                     ? 'search'
                     : briefRoute
                       ? 'clock'
@@ -464,29 +480,31 @@ function App() {
             </span>
             <div>
               <h1>
-                {evidenceRoute
-                  ? t('heading.evidence')
-                  : briefRoute
-                    ? t('heading.brief')
-                    : askRoute
-                      ? t('heading.ask')
-                      : staff || menuConfiguration
-                        ? t(
-                            menuConfiguration
-                              ? 'menuConfig.heading'
-                              : 'staff.heading',
-                          )
-                        : billsRoute
-                          ? t('heading.bills')
-                          : alertsRoute
-                            ? t('heading.alerts')
-                            : !knownRoute
-                              ? t('heading.notFound')
-                              : kitchen
-                                ? t('heading.kitchen')
-                                : route === '/orders/new'
-                                  ? t('heading.newOrder')
-                                  : t('heading.newOrder')}
+                {giveawaysRoute
+                  ? t('giveaways.label')
+                  : evidenceRoute
+                    ? t('heading.evidence')
+                    : briefRoute
+                      ? t('heading.brief')
+                      : askRoute
+                        ? t('heading.ask')
+                        : staff || menuConfiguration
+                          ? t(
+                              menuConfiguration
+                                ? 'menuConfig.heading'
+                                : 'staff.heading',
+                            )
+                          : billsRoute
+                            ? t('heading.bills')
+                            : alertsRoute
+                              ? t('heading.alerts')
+                              : !knownRoute
+                                ? t('heading.notFound')
+                                : kitchen
+                                  ? t('heading.kitchen')
+                                  : route === '/orders/new'
+                                    ? t('heading.newOrder')
+                                    : t('heading.newOrder')}
               </h1>
             </div>
           </div>
@@ -494,13 +512,20 @@ function App() {
             <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
               <MenuConfigurationWorkspace />
             </Suspense>
+          ) : giveawaysRoute ? (
+            <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
+              <GiveawaysWorkspace />
+            </Suspense>
           ) : evidenceRoute ? (
             <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
               <EvidenceWorkspace />
             </Suspense>
           ) : briefRoute ? (
             <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
-              <ShiftBriefWorkspace />
+              <ShiftBriefWorkspace
+                key={briefShiftId ?? undefined}
+                shiftId={briefShiftId ?? undefined}
+              />
             </Suspense>
           ) : staff ? (
             <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
@@ -767,6 +792,7 @@ function App() {
         !kitchen &&
         !briefRoute &&
         !evidenceRoute &&
+        !giveawaysRoute &&
         !askRoute &&
         !alertsRoute &&
         knownRoute &&

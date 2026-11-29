@@ -1518,7 +1518,7 @@ export interface components {
             worded_by: "model" | "server";
             /**
              * Language
-             * @description Language of `text`. Fixed sentences exist in English and Arabic only, so a French question answered with fixed sentences gets `en`.
+             * @description Language of `text`: English, Arabic (including Arabizi), or French. Fixed responses also use this language.
              * @enum {string}
              */
             language: "en" | "ar" | "fr";
@@ -8506,7 +8506,10 @@ export interface operations {
     };
     read_brief_api_v1_restaurants__restaurant_id__insights_brief_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description An active or upcoming published shift for this member. */
+                shift_id?: string | null;
+            };
             header?: never;
             path: {
                 restaurant_id: string;

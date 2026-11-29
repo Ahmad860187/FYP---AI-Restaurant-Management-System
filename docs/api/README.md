@@ -131,7 +131,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `GET /api/v1/restaurants/{restaurant_id}/insights/prep-suggestions/evidence` | Orders, booking input and stockout exclusions for a single dish and daypart; `kitchen.read`, no-store, audited. | SCRUM-72 |
 | `GET /api/v1/restaurants/{restaurant_id}/staff/payroll/evidence` | Published shifts and clock punches behind one payroll row; `staff.payroll.read`, no-store, audited. | SCRUM-72 |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/ask` | Ask in plain language (English, Arabic, Arabizi, French). The model picks one metric and words the answer; the server fills every figure and adds a `basis` sentence (branch, period, filters). `reports.read`, CSRF/Origin; audited as `reports.read`. Returns 200 with `status: "unavailable"` when AI cannot answer. The owner screen is `#/ask` (SCRUM-67). | US-026a |
-| `GET /api/v1/restaurants/{restaurant_id}/insights/giveaways` | What was given away in a period, in money and as a share of gross sales, by reason. Discounts only for now; voids, comps and refunds are `not_recorded`. `reports.read`; read-only, `no-store`; audited as `reports.read`. Backend only: no screen calls it yet. | US-038 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/giveaways` | What was given away in a period, in money and as a share of gross sales, by reason. Discounts only for now; voids, comps and refunds are `not_recorded`. `reports.read`; read-only, `no-store`; audited as `reports.read`. The owner screen is `#/giveaways`. | US-038 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/giveaways/discounts` | The discounts behind a giveaway figure, paged, with the sum of all of them; optional `reason_id`. `reports.read`; read-only, `no-store`. | US-038 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/price-rises` | Ingredient cost rises above the restaurant's tolerance, newest first, each with the dishes affected; `reports.read`. Read-only, `no-store`; audited as `reports.read`. Backend only: no screen calls it yet. | US-036a |
 | `GET /api/v1/restaurants/{restaurant_id}/supplier-invoices/ingredients` | List ingredients, base units and the restaurant’s costing currency. Owner only (`staff.manage`). `Cache-Control: no-store`. | SCRUM-72 |
@@ -193,7 +193,7 @@ The current visit runs back from the latest order at a table through overlapping
 
 Polling from the Alerts screen detects warnings under a restaurant/business-day lock. The longest continuously clocked-in eligible manager is designated during overlapping punches. Outstanding warnings are visible to the next designated manager so they can be acted on at handoff. If nobody is clocked in, authorized managers share the alert list and can act. Warnings created in that fallback have no assigned recipient.
 
-**Capped warnings (SCRUM-106):** at most 5 table warnings per restaurant business day, with incidents first and waits ordered by excess wait. When at least 3 tables and at least half of the tables with a known wait baseline are waiting longer than normal, a service-wide note covers wait-only warnings. Incident warnings still count toward the same daily cap. The note is recorded once per business day and returned only while the slowdown is present. `not_notified` counts visits without their own warning at that check.
+**Capped warnings (SCRUM-106):** at most five table warnings per service, with incidents first and waits ordered by excess wait. In the restaurant's timezone, morning runs 04:00–12:00, lunch 12:00–17:00, and evening 17:00–04:00 the next day. Each service includes its start and excludes its end. The Alerts list shows warnings from the whole business day, so it can contain more than five. When at least 3 tables and at least half of the tables with a known wait baseline are waiting longer than normal, a service-wide note covers wait-only warnings. Incident warnings still draw from the same service's cap. The note is currently recorded once per business day and returned only while a slowdown is present. If a later service also slows down, the note still shows the first slowdown's timestamp for that business day. `not_notified` counts visits without their own warning at that check.
 
 **Recording an action (SCRUM-107):** the warning card's suggested action is a button; one tap records it as done, and "Handled another way" records `other`. The record (action, time and the staff account) is stored on the visit's warning and returned with it, so the card then shows what was done and when.
 
@@ -271,7 +271,7 @@ For `sales_change` specifically:
 
 ### Asking in plain language (SCRUM-65 part 2, ADR-0004)
 
-**Scope.** The endpoint is SCRUM-65 part 2. The owner screen is `#/ask` (SCRUM-67): it sends only `{"question"}` (the server detects the language), shows `text` as sent, the `basis` and interpretation, the figure rows, and a translated explanation for every `unavailable_reason`, `not_supported_reason` and `no_data` result. The backend covers SCRUM-66 AC3 (a question the data cannot answer gets no number, and the answer names what is missing; see **Missing data** below; the screen shows that sentence), and does part of SCRUM-67 (AC4: the model words answers in Arabic, English or French; fixed sentences for the original metrics are English or Arabic only) and SCRUM-144 (AC2: Arabizi questions are answered in Arabic). Voice notes and asking the owner to confirm an unclear question (SCRUM-144 AC1, AC3) are not done.
+**Scope.** The endpoint is SCRUM-65 part 2. The owner screen is `#/ask` (SCRUM-67): it sends only `{"question"}` (the server detects the language), shows `text` as sent, the `basis` and interpretation, the figure rows, and a translated explanation for every `unavailable_reason`, `not_supported_reason` and `no_data` result. The backend covers SCRUM-66 AC3 (a question the data cannot answer gets no number, and the answer names what is missing; see **Missing data** below; the screen shows that sentence), and answers in Arabic, English or French for SCRUM-67 AC4, including fixed responses, and covers part of SCRUM-144 (AC2: Arabizi questions are answered in Arabic). Voice notes and asking the owner to confirm an unclear question (SCRUM-144 AC1, AC3) are not done.
 
 **AI is off by default** (`AI_ENABLED=false`). Turn it on only after the ADR-0004 Rule 6 quality test (60 team-written questions, run by hand against the real model) has passed; that test is not part of this endpoint's PR.
 
@@ -280,7 +280,7 @@ For `sales_change` specifically:
 1. **Choose:** the model gets the question (phone numbers and emails removed), the catalog above, today's business date, the timezone and the currency. It picks one metric and its parameters, or says the question is not supported (outside the catalog, personal data, another restaurant or branch, or a change request). It never sees the restaurant's id or name; the server runs the metric for the session's restaurant. A question about another restaurant or branch is answered `not_supported` (`other_restaurant`), never with this restaurant's figures; arguments the catalog rejects give `not_understood`.
 2. **Word:** the model gets the aggregated rows (dish names, hours, weekdays, figures) and writes 1–3 sentences that refer to the period and every figure through placeholders such as `{{period}}`, `{{r1.net_sales}}` and, for a filter holding a number such as the top-dishes limit, `{{filter.limit}}`. The server fills them in. The reply is rejected, and the server's fixed sentence used instead (`worded_by: "server"`), when it has an unknown placeholder, any number (any script) outside placeholders (not even one equal to a filter value or typed in the question), a placeholder joined to a digit, a separator, a sign or another placeholder, or an invisible format character.
 
-The response is `AskAnswer`: `status` (`answered`, `not_supported`, `unavailable`), `text`, `language` (the language of `text`: Arabic for Arabic script and Arabizi, French for operational comparisons or when the model worded it, otherwise English; fixed sentences are English or Arabic, so a French question answered with them gets `en`), `worded_by` (`model` or `server`), the reason when not answered, `missing`, `basis` and `result`. `basis` is set on every answered response, whoever worded the text: the server's sentence naming the branch, the period as dates with how it was read, the filters and any default used (AC1, AC2), also for a period that has not started yet. `result` is the full metric result with its interpretation, rows and evidence for the chart and table.
+The response is `AskAnswer`: `status` (`answered`, `not_supported`, `unavailable`), `text`, `language` (the language of `text`: English, Arabic (including Arabizi), or French, including fixed replies), `worded_by` (`model` or `server`), the reason when not answered, `missing`, `basis` and `result`. `basis` is set on every answered response, whoever worded the text: the server's sentence naming the branch, the period as dates with how it was read, the filters and any default used (AC1, AC2), also for a period that has not started yet. `result` is the full metric result with its interpretation, rows and evidence for the chart and table.
 
 **Missing data** (SCRUM-66 AC3). With `not_supported_reason: not_in_catalog` the model also picks, from a fixed list, the kind of data the question needs; free text from the model is never kept or shown, and an unknown or absent kind becomes `other`. The answer then carries `missing: {kind, recorded}` and its fixed sentence names that data, with no figure. `recorded: true` means the system records the data but questions about it cannot be answered yet: `food_cost` (ingredients, recipes, ingredient cost changes), `stock` (stock movements), `payments` (payment methods and tips), `discount_reasons` (discounts by reason), `kitchen_times` (kitchen status history). `recorded: false` means no table holds it: `guest_feedback`, `reservations`, `labour` (staff hours, labour cost, payroll), `delivery_platforms`, `weather_events`, `competitor_prices`, `marketing`, and `other`, which keeps the general sentence. `missing` is null for every other reason. A metric with no rows is different: the answer is `answered` with `result.status: unavailable` (`no_data`) and a message saying what is missing for that period, never a zero.
 
@@ -300,7 +300,7 @@ The response is `AskAnswer`: `status` (`answered`, `not_supported`, `unavailable
 - **No orders in the period:** `currencies` is empty and `notes` says there are no orders.
 - **Evidence (AC2):** `GET …/insights/giveaways/discounts` lists the discounts counted for the same period, by order time and then when applied, optionally for one `reason_id`, with `offset` and `limit` (1 to 100, default 50). `totals` is the sum of every matching discount, not only the page, and equals the reported figure. Each record gives the order (`order_id`, `business_date`, `display_number`, `channel`), the reason, `kind`, `percent`, `amount` and when it was applied. `gross_sales` and `orders`, which every share is calculated from, are the `sales_summary` metric for the same period; open their records with `POST …/insights/evidence` for `sales_summary`.
 
-**Covers part of US-038.** Not done: voids, comps and refunds (no records exist); the breakdown by shift (no shift model) and by item (a discount is on the whole order). The breakdown by employee is left out on purpose: no figure is shown per employee and who applied a discount is not returned, until SCRUM-95 defines how to state such figures fairly (product rule: no employee ranking). There is no report screen yet.
+**Covers part of US-038.** Not done: voids, comps and refunds (no records exist); the breakdown by shift (no shift model) and by item (a discount is on the whole order). The breakdown by employee is left out on purpose: no figure is shown per employee and who applied a discount is not returned, until SCRUM-95 defines how to state such figures fairly (product rule: no employee ranking). The owner screen `#/giveaways` shows every category (missing ones as not recorded, never zero), the share of gross sales per currency, the reasons, and opens the discounts behind the total or any reason for the same period, with their sum next to the figure.
 
 ## Ingredient price rises (SCRUM-88)
 
@@ -359,18 +359,21 @@ reconcile that contributor across the two named dates.
 The response is `no-store`. Each report reads a database snapshot started after
 authorization and audits successful access.
 
-The brief uses the member's active published shift or, between shifts, their next
-published shift. Estimates use the business date on which that shift starts.
+By default, the brief uses the member's active published shift or, between
+shifts, their next published shift. A notice links to its announced shift via
+the optional `shift_id` query parameter. The endpoint returns `404` if that shift
+has ended, has been removed, or belongs to another member. Estimates use the
+business date on which the selected shift starts.
 The forecast is the median of recorded matching weekday order counts rounded up,
 with the underlying dates, counts and orders. Prep uses the existing portion
 estimates with zero booked tables assumed and shows the contributing orders and
 recorded stockouts for excluded dates. Both evidence requests reuse the brief's
 business date and reference date when paging or retrying. Warnings and recorded
-actions come from the last shift that ended by the selected shift's start, or
-by the current time when no shift is selected. Each warning includes its source
-order and order-item ID. A service-wide slowdown includes the ID and counts of
-its saved note. That note stores aggregate counts for the first slowdown check
-of the day.
+actions come from the last completed shift that ended by the selected shift's
+start. When no shift is selected, the cutoff is the current time. Each warning
+includes its source order and order-item ID. A service-wide slowdown includes
+the ID and counts of its saved note. That note stores aggregate counts for the
+first slowdown check of the day.
 The app polls for a brief notice while the workspace is visible and shows a
 direct link during the hour before the member's next shift.
 

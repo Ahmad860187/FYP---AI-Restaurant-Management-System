@@ -14,7 +14,7 @@ import { DailySalesFindings } from './DailySalesFindings'
 
 type Brief = components['schemas']['ShiftBrief']
 
-export function ShiftBriefWorkspace() {
+export function ShiftBriefWorkspace({ shiftId }: { shiftId?: string }) {
   const { t, i18n } = useTranslation()
   const [brief, setBrief] = useState<Brief | null>(null)
   const [error, setError] = useState('')
@@ -55,12 +55,15 @@ export function ShiftBriefWorkspace() {
   useEffect(() => {
     const controller = new AbortController()
     request.current = controller
+    const path = tenantPath + '/insights/brief'
+    const query =
+      shiftId === undefined ? '' : `?shift_id=${encodeURIComponent(shiftId)}`
     async function load() {
       try {
         await restoreSession()
         if (controller.signal.aborted) return
         const result = await staffRequest<Brief>(
-          tenantPath + '/insights/brief',
+          path + query,
           'GET',
           undefined,
           controller.signal,
@@ -69,6 +72,15 @@ export function ShiftBriefWorkspace() {
       } catch (failure) {
         if (!controller.signal.aborted) {
           setBrief(null)
+          if (
+            shiftId !== undefined &&
+            failure instanceof ApiFailure &&
+            failure.status === 404 &&
+            failure.code === 'shift_not_found'
+          ) {
+            setError('brief.shiftUnavailable')
+            return
+          }
           setError(
             failure instanceof ApiFailure && failure.status === 401
               ? 'evidence.signinRequired'
@@ -83,7 +95,7 @@ export function ShiftBriefWorkspace() {
     }
     void load()
     return () => controller.abort()
-  }, [reload])
+  }, [reload, shiftId])
   useEffect(() => {
     if (
       brief &&
@@ -129,6 +141,7 @@ export function ShiftBriefWorkspace() {
       {t('brief.refresh')}
     </button>
   )
+  const unavailableShift = error === 'brief.shiftUnavailable'
   return (
     <section
       ref={summary}
@@ -141,7 +154,11 @@ export function ShiftBriefWorkspace() {
       {error && (
         <p role="alert">
           {t(error as 'brief.failure', { defaultValue: error })}{' '}
-          <a href="#/staff">{t('staff.nav')}</a>
+          {unavailableShift ? (
+            <a href="#/brief">{t('brief.openCurrent')}</a>
+          ) : (
+            <a href="#/staff">{t('staff.nav')}</a>
+          )}
         </p>
       )}
       {brief && (
@@ -306,7 +323,7 @@ export function ShiftBriefWorkspace() {
           </div>
         </>
       )}
-      {!brief && refreshButton}
+      {!brief && !unavailableShift && refreshButton}
     </section>
   )
 }

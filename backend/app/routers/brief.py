@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app import models as db
 from app.dependencies import DatabaseSession
-from app.errors import error_responses
+from app.errors import ApiError, error_responses
 from app.insights import daily_findings, metrics, prep_suggestions, price_rises
 from app.invoices import price_source
 from app.recipes import dishes_using_ingredients
@@ -365,6 +365,9 @@ def read_brief(
     access: Annotated[Access, Depends(require("reports.read"))],
     session: DatabaseSession,
     response: Response,
+    shift_id: Annotated[
+        UUID | None, Query(description="An active or upcoming published shift for this member.")
+    ] = None,
 ) -> ShiftBrief:
     """Combine the last completed business day with the member's published shifts."""
     tenant, member = access.member.restaurant_id, access.member.id
@@ -374,8 +377,17 @@ def read_brief(
     session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
     response.headers["Cache-Control"] = "no-store"
     context = metrics._restaurant(session, tenant)
-    shift = _first_shift(session, tenant, member, context.now, include_active=True)
-    previous_cutoff = shift.starts_at if shift is not None else context.now
+    if shift_id is None:
+        shift = _first_shift(session, tenant, member, context.now, include_active=True)
+    else:
+        shift = session.scalar(
+            _member_shifts(tenant, member).where(
+                db.StaffShift.id == shift_id, db.StaffShift.ends_at > context.now
+            )
+        )
+        if shift is None:
+            raise ApiError(404, "shift_not_found", "This scheduled shift is unavailable.")
+    previous_cutoff = min(shift.starts_at, context.now) if shift is not None else context.now
     previous = _previous_shift(session, tenant, member, previous_cutoff)
     prep = None
     if shift is not None:

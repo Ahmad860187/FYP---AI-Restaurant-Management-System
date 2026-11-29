@@ -258,7 +258,9 @@ test('says when there is no data instead of showing a zero', async () => {
     Promise.resolve({
       ...answered,
       worded_by: 'server',
-      text: 'There were no orders last week.',
+      language: 'fr',
+      text: 'Aucune commande sur cette période.',
+      basis: 'Établissement : Mise Demo.',
       result: {
         ...answered.result!,
         status: 'unavailable',
@@ -266,13 +268,22 @@ test('says when there is no data instead of showing a zero', async () => {
         rows: [],
       },
     })
-  await ask('Sales last week?')
+  await ask('Quelles étaient les ventes ?')
   expect(
     await screen.findByText(
       'No records match this period, so there is no figure to show.',
     ),
   ).toBeVisible()
-  expect(screen.getByText('No orders in this period.')).toBeVisible()
+  expect(
+    screen.getByText('Aucune commande sur cette période.'),
+  ).toHaveAttribute('lang', 'fr')
+  expect(screen.getByText('Établissement : Mise Demo.')).toHaveAttribute(
+    'lang',
+    'fr',
+  )
+  expect(
+    screen.queryByText('No orders in this period.'),
+  ).not.toBeInTheDocument()
   expect(screen.queryByRole('table')).not.toBeInTheDocument()
 })
 
