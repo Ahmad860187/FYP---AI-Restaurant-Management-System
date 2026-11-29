@@ -6,7 +6,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, func, select, text
+from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import Session
 
 from app import models as db
@@ -18,6 +18,7 @@ from app.stock import stock_on_hand
 from scripts.demo_setup import ACCOUNTS, demo_id, setup, validate_target
 from scripts.seed import RESTAURANT_ID as R
 from scripts.seed import seed_id
+from tests.conftest import reset_demo_rows
 
 PASSWORD = "synthetic-rehearsal-password"
 BASE = f"/api/v1/restaurants/{R}"
@@ -27,10 +28,10 @@ BASE = f"/api/v1/restaurants/{R}"
 def empty_demo(migrated_engine, monkeypatch):
     monkeypatch.setenv("APP_ENV", "development")
     with migrated_engine.begin() as connection:
-        connection.execute(text("TRUNCATE restaurants, staff_users, staff_login_limits CASCADE"))
+        reset_demo_rows(connection)
     yield migrated_engine
     with migrated_engine.begin() as connection:
-        connection.execute(text("TRUNCATE restaurants, staff_users, staff_login_limits CASCADE"))
+        reset_demo_rows(connection)
 
 
 def test_refuses_wrong_database_and_production_before_connecting(monkeypatch):

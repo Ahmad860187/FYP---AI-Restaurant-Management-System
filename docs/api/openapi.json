@@ -3508,6 +3508,133 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/insights/prep-suggestions": {
+      "get": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "Suggest preparation quantities",
+        "description": "Use completed matching weekdays and the head chef's bookings by daypart.",
+        "operationId": "prep_plan_api_v1_restaurants__restaurant_id__insights_prep_suggestions_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "business_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Business Date"
+            }
+          },
+          {
+            "name": "morning_bookings",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 0,
+              "title": "Morning Bookings"
+            }
+          },
+          {
+            "name": "lunch_bookings",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 0,
+              "title": "Lunch Bookings"
+            }
+          },
+          {
+            "name": "evening_bookings",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 1000,
+              "minimum": 0,
+              "title": "Evening Bookings"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrepPlan"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/restaurants/{restaurant_id}/insights/price-rises": {
       "get": {
         "tags": [
@@ -6674,6 +6801,195 @@
           "description"
         ],
         "title": "PeriodUsed"
+      },
+      "PrepBasis": {
+        "properties": {
+          "dates": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Dates"
+          },
+          "sold_out_dates": {
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "type": "array",
+            "title": "Sold Out Dates"
+          },
+          "typical_quantity": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Typical Quantity"
+          },
+          "bookings_raised_quantity": {
+            "type": "boolean",
+            "title": "Bookings Raised Quantity",
+            "default": false
+          },
+          "bookings_ignored": {
+            "type": "boolean",
+            "title": "Bookings Ignored",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "dates",
+          "sold_out_dates"
+        ],
+        "title": "PrepBasis"
+      },
+      "PrepPlan": {
+        "properties": {
+          "business_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Business Date"
+          },
+          "today": {
+            "type": "string",
+            "format": "date",
+            "title": "Today"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "sample_days": {
+            "type": "integer",
+            "title": "Sample Days"
+          },
+          "minimum_sample_days": {
+            "type": "integer",
+            "title": "Minimum Sample Days"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/PrepSuggestion"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "business_date",
+          "today",
+          "timezone",
+          "currency",
+          "sample_days",
+          "minimum_sample_days",
+          "rows"
+        ],
+        "title": "PrepPlan"
+      },
+      "PrepSuggestion": {
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Item Id"
+          },
+          "item": {
+            "type": "string",
+            "title": "Item"
+          },
+          "morning": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Morning"
+          },
+          "lunch": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lunch"
+          },
+          "evening": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evening"
+          },
+          "waste_per_extra_portion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waste Per Extra Portion"
+          },
+          "sales_per_missing_portion": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sales Per Missing Portion"
+          },
+          "basis": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/PrepBasis"
+            },
+            "propertyNames": {
+              "enum": [
+                "morning",
+                "lunch",
+                "evening"
+              ]
+            },
+            "type": "object",
+            "title": "Basis"
+          }
+        },
+        "type": "object",
+        "required": [
+          "item_id",
+          "item",
+          "morning",
+          "lunch",
+          "evening",
+          "waste_per_extra_portion",
+          "sales_per_missing_portion",
+          "basis"
+        ],
+        "title": "PrepSuggestion"
       },
       "PriceChange": {
         "properties": {

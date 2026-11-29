@@ -17,16 +17,27 @@ services:
       timeout: 3s
       retries: 30
 
-  backend:
+  migrate:
     build:
       context: ./backend
     depends_on:
       db:
         condition: service_healthy
     environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-restaurant_app}:${POSTGRES_PASSWORD:-local_dev_only}@db:5432/${POSTGRES_DB:-restaurant_dev}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-runtime_dev_only}
+    command: ["python", "-m", "scripts.migrate_database"]
+
+  backend:
+    build:
+      context: ./backend
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
       APP_ENV: ${APP_ENV:-development}
       STAFF_ALLOWED_ORIGINS: ${STAFF_ALLOWED_ORIGINS:-}
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-restaurant_app}:${POSTGRES_PASSWORD:-local_dev_only}@db:5432/${POSTGRES_DB:-restaurant_dev}
+      DATABASE_URL: postgresql+psycopg://restaurant_runtime:${APP_DB_PASSWORD:-runtime_dev_only}@db:5432/${POSTGRES_DB:-restaurant_dev}
       # Runtime AI (ADR-0004): off by default. The key comes only from your own .env.
       AI_ENABLED: ${AI_ENABLED:-false}
       AI_MODEL_API_KEY: ${AI_MODEL_API_KEY:-}

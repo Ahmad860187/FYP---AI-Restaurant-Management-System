@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from app import models as db
 from app.dependencies import DatabaseSession
 from app.errors import error_responses
-from app.insights import metrics, price_rises
+from app.insights import metrics, prep_suggestions, price_rises
 from app.schemas.common import UtcDatetime
 from app.schemas.insights import MetricResult, Period, SalesSummaryQuery, SoldOutTimeQuery
 from app.staff_auth import Access, require
@@ -244,4 +244,30 @@ def read_brief(
             "Latest three rises above the restaurant's tolerance shown; costs retain "
             "their recorded precision.",
         ],
+    )
+
+
+@router.get(
+    "/prep-suggestions",
+    response_model=prep_suggestions.PrepPlan,
+    summary="Suggest preparation quantities",
+)
+def prep_plan(
+    business_date: date,
+    morning_bookings: Annotated[int, Query(ge=0, le=1000)],
+    lunch_bookings: Annotated[int, Query(ge=0, le=1000)],
+    evening_bookings: Annotated[int, Query(ge=0, le=1000)],
+    access: Annotated[Access, Depends(require("kitchen.read"))],
+    session: DatabaseSession,
+    response: Response,
+) -> prep_suggestions.PrepPlan:
+    """Use completed matching weekdays and the head chef's bookings by daypart."""
+    response.headers["Cache-Control"] = "no-store"
+    session.commit()
+    session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+    return prep_suggestions.suggest(
+        session,
+        access.member.restaurant_id,
+        business_date,
+        (morning_bookings, lunch_bookings, evening_bookings),
     )

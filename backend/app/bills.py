@@ -324,6 +324,21 @@ def apply_discount(
             )
             session.flush()
             result = get_bill(session, restaurant_id, order_id)
+            session.add(
+                db.StaffAudit(
+                    restaurant_id=restaurant_id,
+                    actor_id=actor_id,
+                    action="discounts.apply",
+                    outcome="allowed",
+                    target=str(order_id),
+                    detail=json.dumps(
+                        {
+                            "before": bill.discount_total.model_dump(mode="json"),
+                            "after": result.discount_total.model_dump(mode="json"),
+                        }
+                    ),
+                )
+            )
         return result, True
     except IntegrityError as exc:
         # The order lock serializes retries on one bill; this is one key sent to two bills.

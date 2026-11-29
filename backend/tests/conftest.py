@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 from alembic.config import Config
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Connection, Engine, create_engine, text
 from sqlalchemy.engine import make_url
 
 from alembic import command
@@ -55,6 +55,14 @@ def alembic_config(url: str) -> Config:
     return config
 
 
+def reset_test_schema(engine: Engine) -> None:
+    """Start from an empty synthetic database, including after an irreversible migration."""
+    assert (engine.url.database or "").endswith("_test")
+    with engine.begin() as connection:
+        connection.execute(text("DROP SCHEMA public CASCADE"))
+        connection.execute(text("CREATE SCHEMA public"))
+
+
 @pytest.fixture(scope="session")
 def database_url() -> str:
     url = _test_database_url()
@@ -67,11 +75,13 @@ def migrated_engine(database_url: str) -> Iterator[Engine]:
     """Engine on a schema built from an empty database by the migrations."""
 
     config = alembic_config(database_url)
-    command.downgrade(config, "base")
-    command.upgrade(config, "head")
     engine = create_engine(database_url)
-    yield engine
-    engine.dispose()
+    try:
+        reset_test_schema(engine)
+        command.upgrade(config, "head")
+        yield engine
+    finally:
+        engine.dispose()
 
 
 @pytest.fixture
@@ -82,3 +92,14 @@ def connection(migrated_engine: Engine) -> Iterator:
         transaction = connection.begin()
         yield connection
         transaction.rollback()
+
+
+def reset_demo_rows(connection: Connection) -> None:
+    """Reset only the synthetic test database with the migration protection restored."""
+    connection.execute(text("ALTER TABLE staff_sensitive_events DISABLE TRIGGER USER"))
+    connection.execute(
+        text(
+            "TRUNCATE restaurants, staff_users, staff_login_limits, staff_sensitive_events CASCADE"
+        )
+    )
+    connection.execute(text("ALTER TABLE staff_sensitive_events ENABLE TRIGGER USER"))

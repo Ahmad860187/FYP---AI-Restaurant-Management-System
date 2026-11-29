@@ -9,6 +9,7 @@ import {
 } from '../connectivity'
 import { ApiFailure } from '../api/restaurant'
 import { restoreSession, staffRequest, tenantPath } from '../api/staff'
+import { PrepSuggestions } from './PrepSuggestions'
 import type { StaffAccess } from '../api/staff'
 import {
   advanceLine,
@@ -318,6 +319,7 @@ export function KitchenWorkspace() {
           </button>
         )}
       </div>
+      <PrepSuggestions />
       {loadError && (
         <p className="kitchen-error" role="alert">
           {loadError}
