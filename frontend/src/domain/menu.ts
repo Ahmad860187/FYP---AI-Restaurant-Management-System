@@ -520,3 +520,17 @@ export function orderBody(
     ? { channel: 'dine_in', table_label: table.trim(), ...shared }
     : { channel: 'takeaway', ...shared }
 }
+
+/** Refresh draft prices while keeping order choices intact. */
+export function reconcileMenuDraft(
+  lines: CartLine[],
+  menu: ApiMenu,
+  removeUnavailable: boolean,
+): CartLine[] {
+  const fresh = new Map(menuItems(menu).map((item) => [item.id, item]))
+  return lines.flatMap((line) => {
+    const item = fresh.get(line.item.id)
+    if (removeUnavailable && !item?.available) return []
+    return item ? [{ ...line, item }] : [line]
+  })
+}

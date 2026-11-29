@@ -7,7 +7,8 @@ import {
   useSyncExternalStore,
 } from 'react'
 import { useTranslation } from 'react-i18next'
-import { getMenu, takeEarlyMenu } from '../api/restaurant'
+import { watchMenu } from '../api/liveMenu'
+import { takeEarlyMenu } from '../api/restaurant'
 import type { ApiMenu } from '../api/restaurant'
 import {
   addItem,
@@ -18,6 +19,7 @@ import {
   menuCategories,
   menuItems,
   quantityOf,
+  reconcileMenuDraft,
   subtotalCents,
 } from '../domain/menu'
 import type { CartLine } from '../domain/menu'
@@ -55,36 +57,29 @@ export function GuestMenu({ table }: { table: string }) {
     subscribeGuestSend,
     isGuestSendUnconfirmed,
   )
-  useEffect(() => {
-    const controller = new AbortController()
-    const request = takeEarlyMenu() ?? getMenu(controller.signal)
-    request
-      .then((next) => {
-        if (controller.signal.aborted) return
-        setMenu(next)
-        // Dishes that are no longer offered leave the draft (prices come from here).
-        const fresh = new Map(menuItems(next).map((item) => [item.id, item]))
-        setLines((previous) =>
-          previous.flatMap((line) => {
-            const item = fresh.get(line.item.id)
-            return item?.available ? [{ ...line, item }] : []
-          }),
-        )
-      })
-      .catch((failure: unknown) => {
-        if (!controller.signal.aborted) {
+  useEffect(
+    () =>
+      watchMenu(
+        (next, initial) => {
+          setMenu(next)
+          setLoading(false)
+          setError('')
+          if (!isGuestSendUnconfirmed()) {
+            setLines((previous) => reconcileMenuDraft(previous, next, initial))
+          }
+        },
+        (failure) => {
           setError(
             failure instanceof Error
               ? failure.message
               : i18next.t('menu.loadFailed'),
           )
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false)
-      })
-    return () => controller.abort()
-  }, [reload])
+          setLoading(false)
+        },
+        takeEarlyMenu(),
+      ),
+    [reload],
+  )
 
   const items = menu ? menuItems(menu, language, t('menu.otherCategory')) : []
   const categories = [null, ...(menu ? menuCategories(menu, language) : [])]
@@ -93,7 +88,7 @@ export function GuestMenu({ table }: { table: string }) {
   // Lines keep the dish they were added with; show it in the current language.
   const shownLines = lines.map((line) => ({
     ...line,
-    item: itemsById.get(line.item.id) ?? line.item,
+    item: frozen ? line.item : (itemsById.get(line.item.id) ?? line.item),
   }))
   const quantity = lines.reduce((total, line) => total + line.quantity, 0)
   const currency = menu?.currency || 'USD'
@@ -216,7 +211,7 @@ export function GuestMenu({ table }: { table: string }) {
           <Icon name="order" size={18} />
           <span>{t('order.viewOrder', { count: quantity })}</span>
           <strong>
-            {formatCents(subtotalCents(lines), currency, language)}
+            {formatCents(subtotalCents(shownLines), currency, language)}
           </strong>
           <Icon name="arrow" size={18} />
         </button>

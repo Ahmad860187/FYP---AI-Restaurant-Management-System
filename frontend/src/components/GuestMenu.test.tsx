@@ -82,6 +82,33 @@ describe('guest table menu (SCRUM-54)', () => {
     expect(tableFromRoute('/table/T7/extra')).toBeNull()
   })
 
+  it('refreshes draft prices when the menu regains focus', async () => {
+    window.location.hash = '/table/T7'
+    render(<Root />)
+    await screen.findByRole('heading', { name: 'Hummus & warm pita' })
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add Hummus & warm pita' }),
+    )
+    const [first, ...rest] = menu.items
+    fetchMock.mockImplementation(async () =>
+      new Response(
+        JSON.stringify({
+          ...menu,
+          items: [
+            { ...first, price: { ...first.price, amount: '8.25' } },
+            ...rest,
+          ],
+        }),
+      ),
+    )
+    fireEvent(window, new Event('focus'))
+    const cart = screen.getByRole('button', { name: /view order/i })
+    expect(
+      (await screen.findAllByText('USD 8.25', { exact: false })).length,
+    ).toBeGreaterThan(0)
+    expect(cart).toHaveTextContent(/8\.25/)
+  })
+
   it('opens the menu from a table link with no sign-in or staff tools', async () => {
     window.location.hash = '/table/T7'
     render(<Root />)

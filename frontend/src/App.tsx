@@ -9,7 +9,8 @@ import {
   useSyncExternalStore,
 } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ApiFailure, getMenu, postOrder } from './api/restaurant'
+import { watchMenu } from './api/liveMenu'
+import { ApiFailure, postOrder } from './api/restaurant'
 import type { ApiMenu, ApiOrder } from './api/restaurant'
 import { CartLineItem } from './components/CartLineItem'
 import { DishCard } from './components/DishCard'
@@ -34,6 +35,7 @@ import {
   money,
   orderBody,
   quantityOf,
+  reconcileMenuDraft,
   subtotalCents,
 } from './domain/menu'
 import type { CartLine, MenuItem } from './domain/menu'
@@ -110,35 +112,27 @@ function App() {
   const allergyStuck = hasStuckAllergyDrafts(lines)
   // Once nothing is stuck, a later draft must not bring back an old message.
   if (!allergyStuck && allergyBlocked !== 0) setAllergyBlocked(0)
-  useEffect(() => {
-    const controller = new AbortController()
-    getMenu(controller.signal)
-      .then((next) => {
-        if (controller.signal.aborted) return
-        setMenu(next)
-        const fresh = new Map(menuItems(next).map((item) => [item.id, item]))
-        setLines((previous) =>
-          previous.flatMap((line) => {
-            const item = fresh.get(line.item.id)
-            return item?.available ? [{ ...line, item }] : []
-          }),
-        )
-      })
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) {
+  useEffect(
+    () =>
+      watchMenu(
+        (next, initial) => {
+          setMenu(next)
+          setMenuLoading(false)
+          setMenuError('')
+          setLines((previous) => reconcileMenuDraft(previous, next, initial))
+        },
+        (error) => {
           setMenu(null)
           setMenuError(
             error instanceof Error
               ? error.message
               : i18next.t('menu.loadFailed'),
           )
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setMenuLoading(false)
-      })
-    return () => controller.abort()
-  }, [reloadToken])
+          setMenuLoading(false)
+        },
+      ),
+    [reloadToken],
+  )
   const staff = route === '/staff'
   const kitchen = route === '/kitchen'
   const billsRoute = route === '/bills'

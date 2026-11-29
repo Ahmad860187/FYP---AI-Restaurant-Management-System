@@ -440,3 +440,31 @@ def test_audit_failure_denies_without_business_change(staff_api, monkeypatch):
         if i["id"] == str(seed_id("menu:hummus"))
     )
     assert item["price"]["amount"] == "6.50"
+
+
+def test_saved_price_reaches_menu_and_both_order_channels(staff_api):
+    client, _ = staff_api
+    login(client)
+    item_id = str(seed_id("menu:hummus"))
+    price_path = BASE + f"/menu-items/{item_id}/price"
+
+    def order(channel):
+        body = {"channel": channel, "lines": [{"menu_item_id": item_id, "quantity": 1}]}
+        if channel == "dine_in":
+            body["table_label"] = "T7"
+        response = client.post(BASE + "/orders", headers={"Idempotency-Key": str(uuid4())}, json=body)
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    old = order("dine_in")
+    update = client.put(price_path, json={"amount": "8.25"})
+    assert update.status_code == 200, update.text
+    menu = client.get(BASE + "/menu")
+    assert menu.headers["Cache-Control"] == "no-store"
+    updated = next(item for item in menu.json()["items"] if item["id"] == item_id)
+    assert updated["price"]["amount"] == "8.25"
+    for channel in ("dine_in", "takeaway"):
+        assert order(channel)["lines"][0]["unit_price"]["amount"] == "8.25"
+    receipt = client.get(BASE + "/orders/" + old["id"])
+    assert receipt.status_code == 200, receipt.text
+    assert receipt.json()["total"] == old["total"]
