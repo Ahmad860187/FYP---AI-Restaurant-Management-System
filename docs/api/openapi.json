@@ -3832,6 +3832,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/SoldOutTimeQuery"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SalesChangeQuery"
                   }
                 ],
                 "discriminator": {
@@ -3840,7 +3843,8 @@
                     "sales_summary": "#/components/schemas/SalesSummaryQuery",
                     "sales_breakdown": "#/components/schemas/SalesBreakdownQuery",
                     "top_dishes": "#/components/schemas/TopDishesQuery",
-                    "sold_out_time": "#/components/schemas/SoldOutTimeQuery"
+                    "sold_out_time": "#/components/schemas/SoldOutTimeQuery",
+                    "sales_change": "#/components/schemas/SalesChangeQuery"
                   }
                 },
                 "title": "Query"
@@ -4012,7 +4016,7 @@
           "insights"
         ],
         "summary": "Inspect Evidence",
-        "description": "Recompute a metric and page its actual contributing records, not caller IDs.\n\nSend the finding's evidence.recompute body to pin its business dates. Results\nreflect current records, not a historical snapshot; later pages can change if\norders or availability change. reports.read plus CSRF/Origin are required.",
+        "description": "Recompute a metric and page its actual contributing records, not caller IDs.\n\nSend the finding's evidence.recompute body to pin its business dates. Results\nreflect current records, not a historical snapshot; later pages can change if\norders or availability change. reports.read plus CSRF/Origin are required.\nFor sales_change, `contributor` is a row key of the result (e.g.\n`channel:takeaway:USD`) and pages the orders of both periods behind it, each with\n`contributor_amount`, its own part of that row.",
         "operationId": "inspect_evidence_api_v1_restaurants__restaurant_id__insights_evidence_post",
         "parameters": [
           {
@@ -4065,6 +4069,24 @@
               ],
               "title": "Menu Item Id"
             }
+          },
+          {
+            "name": "contributor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Contributor"
+            }
           }
         ],
         "requestBody": {
@@ -4084,6 +4106,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/SoldOutTimeQuery"
+                  },
+                  {
+                    "$ref": "#/components/schemas/SalesChangeQuery"
                   }
                 ],
                 "discriminator": {
@@ -4092,7 +4117,8 @@
                     "sales_summary": "#/components/schemas/SalesSummaryQuery",
                     "sales_breakdown": "#/components/schemas/SalesBreakdownQuery",
                     "top_dishes": "#/components/schemas/TopDishesQuery",
-                    "sold_out_time": "#/components/schemas/SoldOutTimeQuery"
+                    "sold_out_time": "#/components/schemas/SoldOutTimeQuery",
+                    "sales_change": "#/components/schemas/SalesChangeQuery"
                   }
                 },
                 "title": "Query"
@@ -9996,6 +10022,63 @@
         ],
         "title": "SalesBreakdownQuery",
         "description": "Orders and net sales by hour of the day or by weekday, per currency."
+      },
+      "SalesChangeQuery": {
+        "properties": {
+          "period": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Period"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The period to explain. Omitted: the last 7 complete business days."
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrderChannel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Omitted: every channel."
+          },
+          "metric": {
+            "type": "string",
+            "const": "sales_change",
+            "title": "Metric"
+          },
+          "compare_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Period"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The period to compare with; it must not overlap `period`. Omitted: the same number of business days just before, or with `period.weekday` the same weekday one week earlier."
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "description": "Contributors listed per dimension.",
+            "default": 2
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "metric"
+        ],
+        "title": "SalesChangeQuery",
+        "description": "Why net sales changed between two periods: contributors by channel, hour and dish."
       },
       "SalesFinding": {
         "properties": {

@@ -26,7 +26,7 @@ from app.ai.wording import (
     redact,
     unavailable_answer,
 )
-from app.insights.periods import show
+from app.insights.periods import COMPARE_DAYS_BEFORE, COMPARE_SAME_WEEKDAY, DEFAULT_PERIOD, show
 from app.schemas.ask import MissingData, NotSupportedReason, UnavailableReason, is_recorded
 from app.schemas.insights import (
     Evidence,
@@ -76,7 +76,7 @@ def result(
                 description=f"the dates asked for = {show(start)} (secret description)",
             ),
             filters=filters,
-            defaults_applied=["No period was given, so the last 7 days were used."],
+            defaults_applied=[DEFAULT_PERIOD],
             notes=[NOTE],
         ),
         rows=rows,
@@ -456,7 +456,7 @@ def test_model_view_never_holds_restaurant_records_or_free_text(sample):
         assert str(RESTAURANT_ID) not in sent
         assert RESTAURANT_NAME not in sent
         assert "secret description" not in sent
-        assert NOTE not in sent and "last 7 days were used" not in sent
+        assert NOTE not in sent and DEFAULT_PERIOD not in sent
         assert not any(record_id in sent for record_id in RECORD_IDS)
         assert not any(row.key and len(row.key) > 5 and row.key in sent for row in res.rows)
         assert "Asia/Beirut" not in sent
@@ -647,8 +647,9 @@ def test_not_supported_answers(reason):
     assert english == not_supported_answer(reason, "fr")
     assert english.endswith(
         "You can ask about sales totals and averages, sales by hour or weekday, top dishes, "
-        "or how long dishes were sold out."
+        "how long dishes were sold out, or why sales changed."
     )
+    assert arabic.endswith("ومدة نفاد الأطباق، وسبب تغيّر المبيعات.")
     assert "الأطباق الأكثر مبيعًا" in arabic and "يمكنك السؤال عن" in arabic
     assert not numbers(english + arabic)
 
@@ -702,7 +703,7 @@ def test_not_in_catalog_names_the_missing_data(kind):
         assert "لا يسجّلها النظام" in arabic
     assert english.endswith(
         " You can ask about sales totals and averages, sales by hour or "
-        "weekday, top dishes, or how long dishes were sold out."
+        "weekday, top dishes, how long dishes were sold out, or why sales changed."
     )
     assert "يمكنك السؤال عن" in arabic
     assert not numbers(english + arabic)
@@ -774,14 +775,25 @@ def test_basis_states_branch_period_filters_and_defaults():
     english = basis(top(), "en")
     assert english == (
         f"Based on {RESTAURANT_NAME}, the dates asked for = Fri 13 Nov 2026 (secret description); "
-        "filters: channel all, limit 5, ranked_by quantity_sold. "
-        "No period was given, so the last 7 days were used."
+        f"filters: channel all, limit 5, ranked_by quantity_sold. {DEFAULT_PERIOD}"
     )
     assert basis(top(), "fr") == english
     arabic = basis(summary(), "ar")
     assert arabic.startswith(f"الفرع: {RESTAURANT_NAME}؛ الفترة: يوم الجمعة 2026-11-13")
     assert "Asia/Beirut" in arabic and "المرشحات: channel all" in arabic
     assert arabic.endswith("آخر 7 أيام عمل كاملة.")
+
+
+def test_arabic_basis_names_only_the_defaults_used():
+    """A comparison default is never read as 'no period was given' (SCRUM-143 review)."""
+    asked = summary()
+    asked.interpretation.defaults_applied = [COMPARE_DAYS_BEFORE]
+    arabic = basis(asked, "ar")
+    assert "فترة للمقارنة" in arabic and "العدد نفسه من أيام العمل" in arabic
+    assert "آخر 7 أيام عمل كاملة" not in arabic
+    asked.interpretation.defaults_applied = [DEFAULT_PERIOD, COMPARE_SAME_WEEKDAY]
+    both = basis(asked, "ar")
+    assert "آخر 7 أيام عمل كاملة" in both and "اليوم نفسه من الأسبوع السابق" in both
 
 
 def test_basis_without_filters_or_defaults():
@@ -800,3 +812,141 @@ def test_future_basis_names_the_dates_asked_and_today():
     arabic = future_basis("Branch", start, start + timedelta(days=2), today, {}, "ar")
     assert arabic.startswith("الفرع: Branch؛ الفترة المطلوبة: الخميس 2099-01-01 - السبت 2099-01-03")
     assert arabic.endswith("بدون مرشحات.")
+
+
+# Why net sales changed (SCRUM-143)
+
+
+def change_row(key, label, change, share, unit="USD", before="400.00", after="300.00"):
+    return MetricRow(
+        label=label,
+        key=f"{key}:{unit}",
+        measures=[
+            m("before", before, unit),
+            m("after", after, unit),
+            m("change", change, unit),
+            m("share_of_change_percent", share, "percent"),
+            m("points", "-8.33", "points"),
+        ],
+    )
+
+
+def change_total(before, after, change, percent, unit="USD"):
+    measures = [m("before", before, unit), m("after", after, unit), m("change", change, unit)]
+    if percent is not None:
+        measures.append(m("change_percent", percent, "percent"))
+    return MetricRow(label="Net sales", key=f"total:{unit}", measures=measures)
+
+
+def sales_change(rows=None, explained="yes", start=date(2026, 11, 16), end=date(2026, 11, 22)):
+    if rows is None:
+        rows = [
+            change_total("1200.00", "1050.00", "-150.00", "-12.50"),
+            change_row("channel:takeaway", "Takeaway", "-100.00", "66.67"),
+            change_row("hour:20", "20:00-22:00", "-80.00", "53.33"),
+            change_row(f"dish:{DISH_ID}", "Burger", "-60.00", "40.00"),
+        ]
+    filters = {
+        "channel": "all",
+        "compared_with": f"{start - timedelta(days=7)}..{end - timedelta(days=7)}",
+        "explained": explained,
+        "limit": "2",
+    }
+    return result("sales_change", rows, filters, start, end)
+
+
+def test_fixed_sales_change_names_the_main_contributors():
+    assert fixed_answer(sales_change(), "en") == (
+        "Mon 16 Nov 2026 to Sun 22 Nov 2026 compared with Mon 9 Nov 2026 to Sun 15 Nov 2026: "
+        "net sales went from 1200.00 USD to 1050.00 USD (-150.00 USD, -12.50%). "
+        "Main contributors by channel: Takeaway -100.00 USD (66.67% of the change); "
+        "by time of day: 20:00-22:00 -80.00 USD (53.33%); by dish: Burger -60.00 USD (40.00%)."
+    )
+    assert fixed_answer(sales_change(), "ar") == (
+        "الفترة من الاثنين 2026-11-16 إلى الأحد 2026-11-22 مقارنةً بالفترة من الاثنين "
+        "2026-11-09 إلى الأحد 2026-11-15: تغيّر صافي المبيعات من 1200.00 USD إلى 1050.00 USD "
+        "(-150.00 USD، -12.50%)، وأبرز العوامل المساهمة في التغيّر حسب القناة: طلبات سفري "
+        "-100.00 USD (66.67% من التغيّر)؛ حسب الوقت: 20:00-22:00 -80.00 USD (53.33%)؛ "
+        "حسب الطبق: Burger -60.00 USD (40.00%)."
+    )
+    assert fixed_answer(sales_change(), "fr") == fixed_answer(sales_change(), "en")
+
+
+def test_fixed_sales_change_names_what_moved_the_other_way():
+    """A contributor moving against the total is named apart, and a share above 100% is
+    explained (reviews of #61)."""
+    rows = [
+        change_total("200.00", "220.00", "20.00", "10.00"),
+        change_row("channel:takeaway", "Takeaway", "100.00", "500.00"),
+        change_row("channel:dine_in", "Dine-in", "-80.00", "-400.00"),
+    ]
+    assert fixed_answer(sales_change(rows), "en").endswith(
+        "Main contributors by channel: Takeaway +100.00 USD (500.00% of the change), "
+        "moving the other way Dine-in -80.00 USD (-400.00%). "
+        "A share above 100% means other parts moved the other way."
+    )
+    arabic = fixed_answer(sales_change(rows), "ar")
+    assert "وفي الاتجاه المعاكس طلبات داخل المطعم -80.00 USD (-400.00%)" in arabic
+    assert "النسبة التي تتجاوز 100%" in arabic
+
+
+def test_fixed_sales_change_without_a_cause_never_invents_one():
+    tuesday = date(2026, 11, 17)
+    rows = [
+        change_total("1000.00", "1030.00", "30.00", "3.00"),
+        change_total("0.00", "900000.00", "900000.00", None, "LBP"),
+    ]
+    res = sales_change(rows, "no", tuesday, tuesday)
+    assert fixed_answer(res, "en") == (
+        "Tue 17 Nov 2026 compared with Tue 10 Nov 2026: net sales went from 1000.00 USD to "
+        "1030.00 USD (+30.00 USD, +3.00%); the data does not show a single cause for the "
+        "change. Net sales went from 0.00 LBP to 900000.00 LBP (+900000.00 LBP); the data "
+        "does not show a single cause for the change."
+    )
+    assert fixed_answer(res, "ar") == (
+        "يوم الثلاثاء 2026-11-17 مقارنةً بيوم الثلاثاء 2026-11-10: تغيّر صافي المبيعات من "
+        "1000.00 USD إلى 1030.00 USD (+30.00 USD، +3.00%)، ولا تُظهر البيانات سببًا واحدًا "
+        "لهذا التغيّر. تغيّر صافي المبيعات من 0.00 LBP إلى 900000.00 LBP (+900000.00 LBP)، "
+        "ولا تُظهر البيانات سببًا واحدًا لهذا التغيّر."
+    )
+    empty = sales_change([], "no", tuesday, tuesday)
+    assert fixed_answer(empty, "ar") == (
+        "يوم الثلاثاء 2026-11-17 مقارنةً بيوم الثلاثاء 2026-11-10: "
+        "لم يتم تسجيل أي طلب في أيٍّ من الفترتين."
+    )
+
+
+def test_sales_change_placeholders_carry_the_sign_and_the_comparison_dates():
+    res = sales_change()
+    facts, values = model_view(res)
+    assert values["r1.change"] == "-150.00 USD"
+    assert values["r1.change_percent"] == "-12.50"
+    assert values["r2.share_of_change_percent"] == "66.67"
+    assert values["filter.compared_with"] == "Mon 9 Nov 2026 to Sun 15 Nov 2026"
+    parsed = json.loads(facts)
+    assert [row["group"] for row in parsed["rows"]] == ["total", "channel", "hour", "dish"]
+    assert str(DISH_ID) not in facts + json.dumps(values)
+    assert parsed["filters"]["explained"] == "yes"
+    _, arabic = model_view(res, "ar")
+    assert (arabic["r1.label"], arabic["r2.label"]) == ("صافي المبيعات", "طلبات سفري")
+    assert arabic["filter.compared_with"] == "الفترة من الاثنين 2026-11-09 إلى الأحد 2026-11-15"
+
+    typical = (
+        "Compared with {{filter.compared_with}}, net sales over {{period}} changed by "
+        "{{r1.change}} ({{r1.change_percent}}%). {{r2.label}} explains "
+        "{{r2.share_of_change_percent}}% of the change, {{r3.label}} "
+        "{{r3.share_of_change_percent}}%."
+    )
+    assert check(typical, values)
+    assert fill(typical, values) == (
+        "Compared with Mon 9 Nov 2026 to Sun 15 Nov 2026, net sales over Mon 16 Nov 2026 to "
+        "Sun 22 Nov 2026 changed by -150.00 USD (-12.50%). Takeaway explains 66.67% of the "
+        "change, 20:00-22:00 53.33%."
+    )
+    for bare in (
+        "Net sales on {{period}} fell 12.5%.",
+        "Net sales on {{period}} fell by 150 USD, mostly {{r2.label}}.",
+        "Net sales on {{period}} changed by -{{r1.change}}.",
+        "Net sales on {{period}} changed by +{{r1.change}}.",
+    ):
+        assert not check(bare, values)

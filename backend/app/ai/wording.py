@@ -14,9 +14,17 @@ import unicodedata
 from collections import Counter
 from collections.abc import Collection, Mapping
 from datetime import date
+from decimal import Decimal
 from typing import Literal, NamedTuple
 
-from app.insights.periods import show
+from app.insights.periods import (
+    COMPARE_DAYS_BEFORE,
+    COMPARE_SAME_DAYS,
+    COMPARE_SAME_TIME,
+    COMPARE_SAME_WEEKDAY,
+    DEFAULT_PERIOD,
+    show,
+)
 from app.schemas.ask import (
     Language,
     MissingData,
@@ -109,9 +117,8 @@ def _day(value: date, words: Words) -> str:
     return show(value)
 
 
-def _period(result: MetricResult, words: Words) -> str:
+def _span(start: date, end: date, words: Words) -> str:
     """'Fri 13 Nov 2026' or 'Mon 9 Nov 2026 to Sun 15 Nov 2026'; Arabic uses ISO dates."""
-    start, end = result.interpretation.period.start_date, result.interpretation.period.end_date
     if words == "ar":
         if start == end:
             return f"يوم {_day(start, words)}"
@@ -119,10 +126,51 @@ def _period(result: MetricResult, words: Words) -> str:
     return _day(start, words) if start == end else f"{_day(start, words)} to {_day(end, words)}"
 
 
+def _period(result: MetricResult, words: Words) -> str:
+    return _span(
+        result.interpretation.period.start_date, result.interpretation.period.end_date, words
+    )
+
+
+def _compared(value: str, words: Words) -> str | None:
+    """sales_change's 'compared_with' filter ('2026-11-09..2026-11-15') in words."""
+    start, _, end = value.partition("..")
+    try:
+        return _span(date.fromisoformat(start), date.fromisoformat(end or start), words)
+    except ValueError:
+        return None
+
+
+def _head(result: MetricResult, words: Words) -> str:
+    """The period, and for sales_change the period it is compared with."""
+    period, compared = _period(result, words), result.interpretation.filters.get("compared_with")
+    other = _compared(compared, words) if result.metric == "sales_change" and compared else None
+    if other is None:
+        return period
+    return f"{period} مقارنةً ب{other}" if words == "ar" else f"{period} compared with {other}"
+
+
+_AR_CHANGE_LABELS = {
+    "total": "صافي المبيعات",
+    "discounts": "الخصومات",
+    "channel:dine_in": "طلبات داخل المطعم",
+    "channel:takeaway": "طلبات سفري",
+}
+
+
+def _group(row: MetricRow) -> str:
+    """A sales_change row's split: total, channel, hour, dish or discounts (never its id)."""
+    return (row.key or "").split(":")[0]
+
+
 def _label(metric: str, row: MetricRow, words: Words) -> str:
-    """Weekday rows are translated for Arabic; hours and dish names are shown as stored."""
+    """Weekday, channel and total rows are translated for Arabic; hours and dish names are
+    shown as stored."""
     if words == "ar" and metric == "sales_breakdown":
         return _AR_WEEKDAYS.get(row.label.lower(), row.label)
+    if words == "ar" and metric == "sales_change":
+        key = (row.key or "").rpartition(":")[0]
+        return _AR_CHANGE_LABELS.get(key, _AR_CHANGE_LABELS.get(_group(row), row.label))
     return row.label
 
 
@@ -169,8 +217,11 @@ def model_view(result: MetricResult, language: Language = "en") -> ModelView:
     digit, such as the top-dishes limit, is given as ``value`` and ``placeholder`` too, so the
     model never writes it as a bare number); and ``rows``, each with ``label`` (placeholder),
     ``label_text`` (an hour, weekday, currency or dish name) and ``measures`` (``name``,
-    ``placeholder``, ``value``, ``unit``). It never holds the restaurant id or name, row
-    keys, evidence or record ids, notes, defaults or the period description. Placeholder
+    ``placeholder``, ``value``, ``unit``); sales_change rows also give their ``group``
+    (total, channel, hour, dish or discounts), and its ``compared_with`` filter is shown as
+    dates in words. Signed figures keep their sign in the placeholder value. It never holds
+    the restaurant id or name, row keys, evidence or record ids, notes, defaults or the
+    period description. Placeholder
     names are ``period``, ``filter.{name}``, ``r{i}.label`` and ``r{i}.{measure}`` with rows
     numbered from 1 (unique per row, see ``_keys``); the model writes them as ``{{name}}``.
     Values are in ``language`` (Arabic: weekday names and ISO dates).
@@ -180,14 +231,16 @@ def model_view(result: MetricResult, language: Language = "en") -> ModelView:
     filters: dict[str, str | dict[str, str]] = {}
     for key, value in result.interpretation.filters.items():
         if any(char.isdigit() for char in value):
-            values[f"filter.{key}"] = value
-            filters[key] = {"value": value, "placeholder": _wrap(f"filter.{key}")}
+            shown = (key == "compared_with" and _compared(value, words)) or value
+            values[f"filter.{key}"] = shown
+            filters[key] = {"value": shown, "placeholder": _wrap(f"filter.{key}")}
         else:
             filters[key] = value
     rows = []
     for number, row in enumerate(result.rows, start=1):
         label = _label(result.metric, row, words)
         values[f"r{number}.label"] = label
+        group = {"group": _group(row)} if result.metric == "sales_change" else {}
         measures = []
         for key, measure in zip(_keys(row), row.measures, strict=True):
             name = f"r{number}.{key}"
@@ -200,7 +253,9 @@ def model_view(result: MetricResult, language: Language = "en") -> ModelView:
                     "unit": measure.unit,
                 }
             )
-        rows.append({"label": _wrap(f"r{number}.label"), "label_text": label, "measures": measures})
+        rows.append(
+            {"label": _wrap(f"r{number}.label"), "label_text": label, **group, "measures": measures}
+        )
     facts = {
         "metric": result.metric,
         "period": _wrap("period"),
@@ -315,6 +370,84 @@ def _sold_out(row: MetricRow, label: str, words: Words) -> str:
     return f"{label} (sold out {_count(times, 'time')}, {hours} hours in total)"
 
 
+def _signed(amount: str) -> str:
+    """'+150.00 USD' for a rise; a fall already reads '-150.00 USD'; zero stays bare."""
+    number = amount.split(" ")[0]
+    return amount if number.startswith("-") or not number.strip("0.") else f"+{amount}"
+
+
+# went from, comma, no single cause, main contributors, joiner, "of the change",
+# moving the other way, a share above 100%
+_CHANGE_TEXT: dict[Words, tuple[str, ...]] = {
+    "en": (
+        "net sales went from {} to {} ({})",
+        ", ",
+        "; the data does not show a single cause for the change",
+        ". Main contributors ",
+        "; ",
+        " of the change",
+        ", moving the other way ",
+        ". A share above 100% means other parts moved the other way",
+    ),
+    "ar": (
+        "تغيّر صافي المبيعات من {} إلى {} ({})",
+        "، ",
+        "، ولا تُظهر البيانات سببًا واحدًا لهذا التغيّر",
+        "، وأبرز العوامل المساهمة في التغيّر ",
+        "؛ ",
+        " من التغيّر",
+        "، وفي الاتجاه المعاكس ",
+        ". النسبة التي تتجاوز 100% تعني أن أجزاء أخرى تحرّكت في الاتجاه المعاكس",
+    ),
+}
+# Each split adds up to the whole change on its own, so shares are given per split.
+_SPLITS: dict[Words, dict[str, str]] = {
+    "en": {"channel": "by channel: ", "hour": "by time of day: ", "dish": "by dish: "},
+    "ar": {"channel": "حسب القناة: ", "hour": "حسب الوقت: ", "dish": "حسب الطبق: "},
+}
+
+
+def _change(rows: list[MetricRow], words: Words) -> str:
+    """One currency of sales_change: its total row, then its contributor rows per split
+    (those moving with the change, then any large one moving against it), if any."""
+    went, comma, no_cause, main, joiner, of_change, against, over = _CHANGE_TEXT[words]
+    total, parts = rows[0], rows[1:]
+    percent = [measure.value for measure in total.measures if measure.name == "change_percent"]
+    moved = [_signed(_one(total, "change")), *(f"{_signed(value)}%" for value in percent)]
+    text = went.format(_one(total, "before"), _one(total, "after"), comma.join(moved))
+    if not parts:
+        return text + no_cause
+    splits: dict[str, list[list[str]]] = {}
+    for row in parts:
+        share = _one(row, "share_of_change_percent")
+        named = (
+            f"{_label('sales_change', row, words)} {_signed(_one(row, 'change'))} "
+            f"({share}%{'' if splits else of_change})"
+        )
+        group = "dish" if _group(row) == "discounts" else _group(row)
+        sides = splits.setdefault(group, [[], []])
+        sides[share.startswith("-")].append(named)
+    said = [
+        _SPLITS[words][group] + comma.join(same) + (against + comma.join(other) if other else "")
+        for group, (same, other) in splits.items()
+    ]
+    above = any(Decimal(_one(row, "share_of_change_percent")) > 100 for row in parts)
+    return text + main + joiner.join(said) + (over if above else "")
+
+
+def _changes(result: MetricResult, head: str, words: Words) -> str:
+    """sales_change in fixed sentences, one per currency (never added together)."""
+    groups: list[list[MetricRow]] = []
+    for row in result.rows:
+        if _group(row) == "total" or not groups:
+            groups.append([])
+        groups[-1].append(row)
+    sentences = [_change(rows, words) for rows in groups]
+    if words == "en":
+        sentences[1:] = [text[0].upper() + text[1:] for text in sentences[1:]]
+    return f"{head}: {'. '.join(sentences)}."
+
+
 def _generic(row: MetricRow, label: str, words: Words) -> str:
     figures = ", ".join(f"{measure.name} {_amount(measure)}" for measure in row.measures)
     return f"{label} ({figures})"
@@ -332,12 +465,14 @@ _TOPICS: dict[Words, dict[str, str]] = {
         "sales_breakdown:weekday": "sales by weekday",
         "top_dishes": "top dishes by quantity sold",
         "sold_out_time": "time dishes were sold out",
+        "sales_change": "change in net sales",
     },
     "ar": {
         "sales_breakdown:hour": "المبيعات حسب الساعة",
         "sales_breakdown:weekday": "المبيعات حسب يوم الأسبوع",
         "top_dishes": "الأطباق الأكثر مبيعًا من حيث الكمية",
         "sold_out_time": "مدة نفاد الأطباق",
+        "sales_change": "تغيّر صافي المبيعات",
     },
 }
 _AR_EMPTY = {
@@ -345,6 +480,7 @@ _AR_EMPTY = {
     "sales_breakdown": "لم يتم تسجيل أي طلب في هذه الفترة.",
     "top_dishes": "لم يتم بيع أي طبق في هذه الفترة.",
     "sold_out_time": "لم يتم تسجيل نفاد أي طبق في هذه الفترة.",
+    "sales_change": "لم يتم تسجيل أي طلب في أيٍّ من الفترتين.",
 }
 _EMPTY = {"en": "There are no figures for this period.", "ar": "لا توجد أرقام لهذه الفترة."}
 
@@ -371,9 +507,14 @@ def fixed_answer(result: MetricResult, language: Language) -> str:
     unavailable result says so with the period; no figure is ever replaced by a zero.
     """
     words = _words(language)
-    period = _period(result, words)
+    period = _head(result, words)
     if result.status == "unavailable" or not result.rows:
         return _empty(result, period, words)
+    if result.metric == "sales_change":
+        try:
+            return _changes(result, period, words)
+        except KeyError:  # rows without the expected measures: listed generically below
+            pass
     phrase = _ROWS.get(result.metric, _generic)
     try:
         items = [phrase(row, _label(result.metric, row, words), words) for row in result.rows]
@@ -393,6 +534,16 @@ def _filters(filters: Mapping[str, str], words: Words) -> str:
 
 
 _AR_DEFAULT_PERIOD = "لم تُحدَّد فترة، فاستُخدمت آخر 7 أيام عمل كاملة."
+# Each default the server can apply, in Arabic; a default without one is shown as written.
+_AR_DEFAULTS = {
+    DEFAULT_PERIOD: _AR_DEFAULT_PERIOD,
+    COMPARE_SAME_WEEKDAY: "لم تُحدَّد فترة للمقارنة، فاستُخدم اليوم نفسه من الأسبوع السابق.",
+    COMPARE_DAYS_BEFORE: "لم تُحدَّد فترة للمقارنة، فاستُخدم العدد نفسه من أيام العمل "
+    "السابقة لها مباشرةً.",
+    COMPARE_SAME_TIME: "اليوم لم ينتهِ بعد، لذا احتُسبت الفترتان للمدة نفسها حتى الآن.",
+    COMPARE_SAME_DAYS: "الشهران مختلفان في عدد الأيام، لذا احتُسب كلاهما للعدد نفسه من "
+    "الأيام بدءًا من اليوم الأول.",
+}
 
 
 def basis(result: MetricResult, language: Language) -> str:
@@ -406,7 +557,8 @@ def basis(result: MetricResult, language: Language) -> str:
             f"الفرع: {meaning.restaurant_name}؛ الفترة: {_period(result, words)} (يوم العمل من "
             f"04:00 إلى 04:00 بتوقيت {meaning.timezone})؛ {_filters(meaning.filters, words)}."
         )
-        return f"{text} {_AR_DEFAULT_PERIOD}" if meaning.defaults_applied else text
+        said = [_AR_DEFAULTS.get(default, default) for default in meaning.defaults_applied]
+        return " ".join([text, *said])
     text = (
         f"Based on {meaning.restaurant_name}, {meaning.period.description}; "
         f"{_filters(meaning.filters, words)}."
@@ -438,9 +590,9 @@ def future_basis(
 
 _CAN_ASK = {
     "en": "You can ask about sales totals and averages, sales by hour or weekday, top dishes, "
-    "or how long dishes were sold out.",
+    "how long dishes were sold out, or why sales changed.",
     "ar": "يمكنك السؤال عن إجمالي المبيعات ومتوسط قيمة الطلب، والمبيعات حسب الساعة أو يوم "
-    "الأسبوع، والأطباق الأكثر مبيعًا، ومدة نفاد الأطباق.",
+    "الأسبوع، والأطباق الأكثر مبيعًا، ومدة نفاد الأطباق، وسبب تغيّر المبيعات.",
 }
 _NOT_SUPPORTED: dict[Words, dict[str, str]] = {
     "en": {

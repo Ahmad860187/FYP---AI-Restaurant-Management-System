@@ -631,14 +631,22 @@
       "quantity_sold": "الكمية المباعة",
       "sales": "المبيعات",
       "times_sold_out": "مرات النفاد",
-      "hours_sold_out": "ساعات النفاد"
+      "hours_sold_out": "ساعات النفاد",
+      "before": "قبل",
+      "after": "بعد",
+      "change": "التغيّر",
+      "change_percent": "نسبة التغيّر",
+      "share_of_change_percent": "الحصة من التغيّر",
+      "points": "نقاط من المبيعات السابقة"
     },
     "units": {
       "orders": "طلبات",
       "days": "أيام",
       "items": "قطع",
       "periods": "مرات",
-      "hours": "ساعات"
+      "hours": "ساعات",
+      "percent": "%",
+      "points": "نقاط"
     }
   },
   "kitchenTiming": {

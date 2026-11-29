@@ -462,6 +462,7 @@ def test_catalog_lists_tools_for_a_future_model(friday):
         "sales_breakdown",
         "top_dishes",
         "sold_out_time",
+        "sales_change",
     ]
     for spec in catalog["metrics"]:
         assert spec["description"]

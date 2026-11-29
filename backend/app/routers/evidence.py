@@ -76,12 +76,16 @@ def inspect_evidence(
     offset: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     menu_item_id: Annotated[UUID | None, Query()] = None,
+    contributor: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
 ) -> EvidencePage:
     """Recompute a metric and page its actual contributing records, not caller IDs.
 
     Send the finding's evidence.recompute body to pin its business dates. Results
     reflect current records, not a historical snapshot; later pages can change if
     orders or availability change. reports.read plus CSRF/Origin are required.
+    For sales_change, `contributor` is a row key of the result (e.g.
+    `channel:takeaway:USD`) and pages the orders of both periods behind it, each with
+    `contributor_amount`, its own part of that row.
     """
     tenant = access.member.restaurant_id
     # Authorization may commit its audit transaction; start the report snapshot
@@ -97,8 +101,22 @@ def inspect_evidence(
             f"Evidence covers at most {MAX_EVIDENCE_DAYS} business days.",
         )
     metric = metrics.METRICS[query.metric]
-    outcome = metric.compute(session, scope, query)
+    change = None
+    if query.metric == "sales_change":
+        change = metrics.explain_change(session, scope, query, max_days=MAX_EVIDENCE_DAYS)
+        outcome = change.outcome
+    else:
+        outcome = metric.compute(session, scope, query)
     ids = outcome.record_ids
+    if contributor is not None:
+        if change is None:
+            message = "Contributor filtering is only for sales_change."
+            raise ApiError(422, "evidence_contributor_filter", message)
+        outcome.rows = [row for row in outcome.rows if row.key == contributor]
+        if not outcome.rows:
+            message = "That contributor is not a row of this result."
+            raise ApiError(422, "evidence_contributor_unknown", message)
+        ids = change.records(contributor)
     if menu_item_id is not None:
         if query.metric != "top_dishes":
             raise ApiError(422, "evidence_dish_filter", "Dish filtering is only for top dishes.")
@@ -154,6 +172,8 @@ def inspect_evidence(
             ).all()
         )
     entries = []
+    periods = {sale.id: sale.period for sale in change.sales} if change else {}
+    parts = change.amounts(contributor) if change and contributor else {}
     timezone = ZoneInfo(scope.timezone)
     names = (
         dict(
@@ -175,6 +195,10 @@ def inspect_evidence(
         if metric.record_kind == "order":
             local = record.created_at.astimezone(timezone)
             values["created_at"] = local.isoformat()
+            if change is not None:
+                values["period"] = periods[record_id]
+                if contributor is not None:
+                    values["contributor_amount"] = metrics.fixed(parts[record_id])
             if query.metric == "sales_breakdown":
                 values["bucket_key"] = str(
                     local.hour if query.by == "hour" else record.business_date.isoweekday()
@@ -212,7 +236,7 @@ def inspect_evidence(
     session.commit()
     return EvidencePage(
         timezone=scope.timezone,
-        period_complete=scope.ends_at <= scope.now,
+        period_complete=((change and change.outcome.counted) or scope).ends_at <= scope.now,
         metric=query.metric,
         status="ok" if outcome.rows else "unavailable",
         unavailable_reason=None if outcome.rows else metric.unavailable(query),

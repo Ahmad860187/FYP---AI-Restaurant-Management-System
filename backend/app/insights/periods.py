@@ -42,12 +42,29 @@ def _preset(preset: str, today: date) -> tuple[date, date]:
     }[preset]
 
 
+# Defaults stated in an answer's basis; app.ai.wording translates each one for Arabic.
+DEFAULT_PERIOD = "No period was given, so the last 7 complete business days were used."
+COMPARE_SAME_WEEKDAY = (
+    "No comparison period was given, so the same weekday one week earlier was used."
+)
+COMPARE_DAYS_BEFORE = (
+    "No comparison period was given, so the same number of business days just before was used."
+)
+COMPARE_SAME_TIME = (
+    "Today is not over, so both periods are counted for the same length of time, up to now."
+)
+COMPARE_SAME_DAYS = (
+    "The months have different lengths, so both are counted for the same number of days "
+    "from the 1st."
+)
+
+
 def resolve(period: Period | None, today: date) -> ResolvedPeriod:
     """``today`` is the restaurant's current business date."""
     defaults: list[str] = []
     if period is None or period == Period():
         period = Period(preset="last_7_days")
-        defaults.append("No period was given, so the last 7 complete business days were used.")
+        defaults.append(DEFAULT_PERIOD)
     if period.start_date is not None:
         start, end = period.start_date, period.end_date or period.start_date
         meaning = "the dates asked for"

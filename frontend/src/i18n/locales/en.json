@@ -599,14 +599,22 @@
       "quantity_sold": "Quantity sold",
       "sales": "Sales",
       "times_sold_out": "Times sold out",
-      "hours_sold_out": "Hours sold out"
+      "hours_sold_out": "Hours sold out",
+      "before": "Before",
+      "after": "After",
+      "change": "Change",
+      "change_percent": "Change",
+      "share_of_change_percent": "Share of the change",
+      "points": "Points of the earlier sales"
     },
     "units": {
       "orders": "orders",
       "days": "days",
       "items": "items",
       "periods": "times",
-      "hours": "hours"
+      "hours": "hours",
+      "percent": "%",
+      "points": "points"
     }
   },
   "kitchenTiming": {
