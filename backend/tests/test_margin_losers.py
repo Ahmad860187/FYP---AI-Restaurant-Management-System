@@ -141,6 +141,31 @@ def test_a_change_after_a_past_period_is_not_counted(session, week):
     assert found.compared_to == ended
 
 
+def test_a_price_starting_exactly_at_the_period_end_belongs_to_the_next_day(session, week):
+    ended = datetime.now(UTC) - timedelta(minutes=30)
+    current = session.scalar(
+        select(MenuItemPrice).where(
+            MenuItemPrice.menu_item_id == CHICKEN_ITEM, MenuItemPrice.valid_to.is_(None)
+        )
+    )
+    current.valid_to = ended
+    session.flush()
+    session.add(
+        MenuItemPrice(
+            restaurant_id=R,
+            menu_item_id=CHICKEN_ITEM,
+            currency="USD",
+            amount=Decimal("15.50"),  # a drop starting at the rollover
+            valid_from=ended,
+        )
+    )
+    session.flush()
+
+    found = _report(session, ends_at=ended)
+
+    assert found.ranked == []  # the period ran at 16.50 from start to end
+
+
 def test_dishes_without_a_known_margin_are_listed_apart_never_ranked(session, week):
     change_ingredient_cost(session, R, week["garlic"], Decimal("0.02"))
     mark_recipe_complete(session, R, week["sauce"], complete=False)  # chicken and hummus
