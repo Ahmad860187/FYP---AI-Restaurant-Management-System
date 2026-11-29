@@ -68,6 +68,9 @@ test('shows measured losses separately from original estimates and manual action
   request.mockResolvedValue(report)
   openReport()
   expect(await screen.findByText(/1 measured action/)).toBeVisible()
+  expect(
+    screen.getByRole('heading', { name: 'Net estimated margin impact' }),
+  ).toBeVisible()
   expect(screen.getByText(/Measured loss/)).toBeVisible()
   expect(screen.getAllByText(/−USD\s+113\.54/)).toHaveLength(2)
   expect(screen.getByText(/no recorded execution to measure/)).toBeVisible()

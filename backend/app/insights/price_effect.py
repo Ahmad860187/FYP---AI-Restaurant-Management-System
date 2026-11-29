@@ -10,23 +10,23 @@ The effect is margin per open day (a day with any order): dishes sold that day t
 from later ingredient changes, so a finished result never moves. It is only computed
 while the old price held through the whole before window and the approved price
 through the whole after window; any other price in effect gives ``price_changed``.
-The 95% range uses day-to-day variation. A range crossing zero or a change in
-orders without the dish makes the result uncertain. It is a historical comparison;
-an unrecorded holiday or event cannot be identified from order data alone.
+The 95% range uses day-to-day variation. A range crossing zero, shifted order
+traffic or a shared sales spike makes the result uncertain. The historical
+comparison cannot identify an unrecorded holiday or event by name.
 """
 
 import uuid
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
-from statistics import mean
+from statistics import mean, stdev
 from typing import Literal
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.insights.price_suggestion import business_date, spread
+from app.insights.price_suggestion import Z95, business_date, spread
 from app.models import (
     BUSINESS_DAY_ROLLOVER_HOURS,
     MenuItemPrice,
@@ -48,6 +48,7 @@ class Window:
     dishes_per_day: Decimal | None
     margin_per_day: Decimal | None  # dishes per day x (price - cost now)
     sales_by_day: dict[date, Decimal]
+    other_sales_by_day: dict[date, Decimal]
 
 
 @dataclass(frozen=True)
@@ -100,19 +101,21 @@ class PriceEffect:
 
 def order_evidence(approval: PriceChangeApproval, start: date, end: date):
     """The order records counted in the window, including zero-quantity orders."""
+    repriced = OrderItem.menu_item_id == approval.menu_item_id
+    units = func.sum(OrderItem.quantity)
     return (
         select(
             Order.id.label("order_id"),
             Order.business_date,
             Order.display_number,
-            func.coalesce(func.sum(OrderItem.quantity), 0).label("dishes_sold"),
+            func.coalesce(units.filter(repriced), 0).label("dishes_sold"),
+            func.coalesce(units.filter(~repriced), 0).label("other_dishes_sold"),
         )
         .outerjoin(
             OrderItem,
             and_(
                 OrderItem.restaurant_id == Order.restaurant_id,
                 OrderItem.order_id == Order.id,
-                OrderItem.menu_item_id == approval.menu_item_id,
             ),
         )
         .where(
@@ -136,13 +139,15 @@ def _window(
         select(
             daily.c.business_date,
             func.sum(daily.c.dishes_sold),
+            func.sum(daily.c.other_dishes_sold),
             func.count().filter(daily.c.dishes_sold == 0),
         )
         .group_by(daily.c.business_date)
         .order_by(daily.c.business_date)
     ).all()
-    sales = {day: Decimal(units) for day, units, _ in rows}
-    other_orders = [Decimal(count) for _, _, count in rows]
+    sales = {day: Decimal(units) for day, units, _, _ in rows}
+    other_sales = {day: Decimal(units) for day, _, units, _ in rows}
+    other_orders = [Decimal(count) for _, _, _, count in rows]
     days = list(sales.values())
     margins = [units * (price - approval.cost_per_dish) for units in days]
     return (
@@ -154,6 +159,7 @@ def _window(
             dishes_per_day=Decimal(mean(days)) if days else None,
             margin_per_day=Decimal(mean(margins)) if margins else None,
             sales_by_day=sales,
+            other_sales_by_day=other_sales,
         ),
         margins,
         other_orders,
@@ -164,6 +170,26 @@ def _difference_range(before: list[Decimal], after: list[Decimal]) -> tuple[Deci
     difference = mean(after) - mean(before)
     half = (spread(before) ** 2 + spread(after) ** 2).sqrt()
     return difference - half, difference + half
+
+
+def _volume_shifted(before: list[Decimal], after: list[Decimal]) -> bool:
+    low, high = _difference_range(before, after)
+    return low > 0 or high < 0
+
+
+def _upper_daily_volume(by_day: dict[date, Decimal]) -> Decimal:
+    volumes = list(by_day.values())
+    return max(max(volumes), mean(volumes) + Z95 * stdev(volumes))
+
+
+def _shared_sales_spike(reference: Window, compared: Window) -> bool:
+    """A single busy day can be diluted in an average across the whole window."""
+    repriced_limit = _upper_daily_volume(reference.sales_by_day)
+    other_limit = _upper_daily_volume(reference.other_sales_by_day)
+    return any(
+        units > repriced_limit and compared.other_sales_by_day[day] > other_limit
+        for day, units in compared.sales_by_day.items()
+    )
 
 
 def _day_start(day: date, timezone: str) -> datetime:
@@ -277,10 +303,15 @@ def measure(
     if status == "measured":
         change = after.margin_per_day - before.margin_per_day
         low, high = _difference_range(margins_before, margins_after)
-        traffic_low, traffic_high = _difference_range(other_before, other_after)
-        if traffic_low > 0 or traffic_high < 0:
-            # The before/after comparison cannot isolate the price effect when orders
-            # without this dish changed independently over the same period.
+        if (
+            _volume_shifted(other_before, other_after)
+            or _volume_shifted(
+                list(before.other_sales_by_day.values()), list(after.other_sales_by_day.values())
+            )
+            or _shared_sales_spike(before, after)
+            or _shared_sales_spike(after, before)
+        ):
+            # Other dishes can reveal a demand shift even within the same orders.
             verdict, uncertainty = "uncertain", "other_order_volume_changed"
             change = low = high = None
         elif low > 0:

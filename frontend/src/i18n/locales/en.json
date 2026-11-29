@@ -760,8 +760,8 @@
   "outcomes": {
     "heading": "Action outcomes",
     "month": "Approval month",
-    "monthBasis": "Totals include measured results for actions approved in this business month. Estimates and unavailable results are listed separately.",
-    "monthlyTotal": "Net measured margin",
+    "monthBasis": "The total compares recorded sales with a historical baseline for actions approved this business month. Uncertain results are excluded.",
+    "monthlyTotal": "Net estimated margin impact",
     "noMeasured": "No measured results for this month yet.",
     "empty": "No actions were approved this month.",
     "actionCount_one": "{{count}} measured action",
@@ -795,7 +795,7 @@
       "price_changed": "A different price was in effect during the comparison.",
       "not_enough_days": "There are too few recorded open days to compare.",
       "interval_overlaps_zero": "The range includes zero, so a gain or a loss cannot be distinguished.",
-      "other_order_volume_changed": "Orders without this dish also changed significantly. The price effect cannot be separated from that change.",
+      "other_order_volume_changed": "Order volume or sales of other dishes also shifted. The price effect cannot be isolated.",
       "manual_followup": "The owner approved manual follow-up. There is no recorded execution to measure.",
       "record_missing": "The linked price approval is unavailable."
     }

@@ -762,8 +762,8 @@
   "outcomes": {
     "heading": "Résultats des actions",
     "month": "Mois d’approbation",
-    "monthBasis": "Les totaux incluent les résultats mesurés des actions approuvées pendant ce mois de service. Les estimations et les résultats indisponibles sont affichés séparément.",
-    "monthlyTotal": "Marge nette mesurée",
+    "monthBasis": "Le total compare les ventes enregistrées à une référence historique pour les actions approuvées ce mois-ci. Les résultats incertains sont exclus.",
+    "monthlyTotal": "Effet net estimé sur la marge",
     "noMeasured": "Aucun résultat mesuré pour ce mois.",
     "empty": "Aucune action approuvée ce mois-ci.",
     "actionCount_one": "{{count}} action mesurée",
@@ -797,7 +797,7 @@
       "price_changed": "Un autre prix était en vigueur pendant la comparaison.",
       "not_enough_days": "Il y a trop peu de jours ouverts enregistrés pour comparer.",
       "interval_overlaps_zero": "L’intervalle inclut zéro. Il est impossible de distinguer un gain d’une perte.",
-      "other_order_volume_changed": "Les commandes sans ce plat ont aussi évolué de façon significative. Il est impossible d’isoler l’effet du prix.",
+      "other_order_volume_changed": "Le volume des commandes ou les ventes d’autres plats ont aussi changé. Il est impossible d’isoler l’effet du prix.",
       "manual_followup": "Le propriétaire a approuvé un suivi manuel. Aucune exécution enregistrée ne peut être mesurée.",
       "record_missing": "L’approbation du prix correspondante est indisponible."
     }

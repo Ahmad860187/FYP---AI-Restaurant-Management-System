@@ -1,12 +1,14 @@
 """SCRUM-149 approval-month totals and source records against migrated PostgreSQL."""
 
+import pytest
 from sqlalchemy.orm import Session
 
 from app.insights import metrics
 from app.models import MenuItem, SuggestionDecision
 from scripts.seed import RESTAURANT_ID
-from tests.test_price_changes import EFFECT, _approve_in_the_past, _two_weeks_each_side
-from tests.test_recipes import HUMMUS_ITEM
+from tests.test_insights import add_order
+from tests.test_price_changes import EFFECT, _approve_in_the_past, _noon, _two_weeks_each_side
+from tests.test_recipes import CHICKEN_ITEM, HUMMUS_ITEM
 from tests.test_staff_access import BASE, enroll, login
 from tests.test_staff_access import staff_api as staff_api
 
@@ -79,6 +81,54 @@ def test_monthly_report_keeps_losses_excludes_estimates_and_opens_records(staff_
     rows = first_page["rows"] + last["rows"]
     assert len({row["order_id"] for row in rows}) == 14
     assert sum(row["dishes_sold"] for row in rows) == first_page["dishes_sold"] == 112
+
+
+@pytest.mark.parametrize("busy_days", [1, 14])
+def test_shared_sales_bump_stays_out_of_monthly_total(staff_api, busy_days):
+    client, engine = staff_api
+    login(client)
+    with Session(engine) as session:
+        approval = _approve_in_the_past(session, days_ago=20)
+        hummus = session.get(MenuItem, HUMMUS_ITEM)
+        chicken = session.get(MenuItem, CHICKEN_ITEM)
+        for step in range(14):
+            extra = 6 if step < busy_days else 0
+            # Both dishes share one order per day. Only the hummus price changes.
+            add_order(
+                session,
+                RESTAURANT_ID,
+                _noon(34 - step),
+                [(hummus, 10, "6.50"), (chicken, 3, "10.00")],
+            )
+            add_order(
+                session,
+                RESTAURANT_ID,
+                _noon(19 - step),
+                [(hummus, 10 + extra, "7.00"), (chicken, 3 + extra, "10.00")],
+            )
+        day = approval.approved_at.date()
+        proposal = _snapshot(1, "cost", "USD")
+        session.add(
+            SuggestionDecision(
+                restaurant_id=RESTAURANT_ID,
+                fingerprint=proposal["id"],
+                business_date=day,
+                decision="approved",
+                execution_status="applied",
+                price_approval_id=approval.id,
+                proposal=proposal,
+            )
+        )
+        session.commit()
+
+    response = client.get(URL, params={"month": day.isoformat()[:7]})
+    assert response.status_code == 200, response.text
+    report = response.json()
+    (action,) = report["actions"]
+    assert action["status"] == "uncertain"
+    assert action["reason"] == "other_order_volume_changed"
+    assert action["margin_difference"] is None
+    assert report["totals"] == []
 
 
 def test_month_and_permissions_for_approved_action_report(staff_api):
