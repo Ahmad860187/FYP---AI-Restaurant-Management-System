@@ -90,6 +90,13 @@ def daily_sales(
     session: Session, restaurant_id: uuid.UUID, item_id: uuid.UUID, start: date, end: date
 ) -> list[Decimal]:
     """Dishes sold on each day of ``start..end`` that the restaurant took any order."""
+    return list(daily_sales_by_date(session, restaurant_id, item_id, start, end).values())
+
+
+def daily_sales_by_date(
+    session: Session, restaurant_id: uuid.UUID, item_id: uuid.UUID, start: date, end: date
+) -> dict[date, Decimal]:
+    """Units sold by business day, including zero on open days without a sale of the dish."""
     open_days = select(Order.business_date).where(
         Order.restaurant_id == restaurant_id, Order.business_date.between(start, end)
     )
@@ -111,7 +118,10 @@ def daily_sales(
             .group_by(Order.business_date)
         ).all()
     )
-    return [Decimal(sold.get(day, 0)) for day in session.scalars(open_days.distinct())]
+    return {
+        day: Decimal(sold.get(day, 0))
+        for day in session.scalars(open_days.distinct().order_by(Order.business_date))
+    }
 
 
 def spread(days: list[Decimal]) -> Decimal:

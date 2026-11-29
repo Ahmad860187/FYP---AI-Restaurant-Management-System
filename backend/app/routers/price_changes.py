@@ -1,5 +1,6 @@
 """SCRUM-92: approve a suggested price explicitly, then measure its effect."""
 
+from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Annotated, Literal
@@ -63,15 +64,39 @@ class ApprovedPriceChange(BaseModel):
     price_id: UUID = Field(description="The menu price record the approval opened.")
 
 
+class DailyEffectSales(BaseModel):
+    business_date: date
+    dishes_sold: int
+
+
 class EffectWindow(BaseModel):
     start_date: str
     end_date: str
     open_days: int = Field(description="Days in the window with any order.")
     dishes_sold: int
+    sales_by_day: list[DailyEffectSales] = Field(
+        description="Dish quantities grouped by the business day of the source orders."
+    )
     dishes_per_day: str | None = Field(description="To 0.01.")
     margin_per_day: str | None = Field(
         description="Dishes per open day x (price - the frozen cost), to the cent. Null when "
         "`status` is `price_changed`, since another price was in effect."
+    )
+
+
+class EffectOutcome(BaseModel):
+    status: Literal["measuring", "measured", "uncertain", "unavailable"]
+    reason: (
+        Literal["window_open", "price_changed", "not_enough_days", "interval_overlaps_zero"] | None
+    )
+    expected_margin: str | None = Field(
+        description="Estimated margin without the price change over the open days after approval."
+    )
+    observed_margin: str | None = Field(
+        description="Margin on recorded sales at the approved price."
+    )
+    margin_difference: str | None = Field(
+        description="Observed margin minus the estimated baseline. Null for inconclusive outcomes."
     )
 
 
@@ -89,6 +114,7 @@ class PriceChangeEffect(BaseModel):
     )
     before: EffectWindow
     after: EffectWindow
+    outcome: EffectOutcome
     margin_change_per_day: str | None = Field(description="after - before, to the cent.")
     margin_change_low: str | None = Field(description="Low end of the 95% range.")
     margin_change_high: str | None
@@ -189,6 +215,10 @@ def _window(window: price_effect.Window) -> EffectWindow:
         end_date=window.end.isoformat(),
         open_days=window.open_days,
         dishes_sold=window.dishes_sold,
+        sales_by_day=[
+            DailyEffectSales(business_date=day, dishes_sold=int(quantity))
+            for day, quantity in window.sales_by_day.items()
+        ],
         dishes_per_day=_money(window.dishes_per_day),
         margin_per_day=_money(window.margin_per_day),
     )
@@ -221,6 +251,7 @@ def price_change_effect(
     # Only the restaurant's timezone and business date are needed, not a period.
     restaurant, _, _ = metrics.resolve_scope(session, tenant, SimpleNamespace(period=Period()))
     effect = price_effect.measure(session, approval, restaurant.timezone, restaurant.today)
+    outcome = effect.outcome()
     result = PriceChangeEffect(
         approval=_approved(approval),
         effective_date=effect.effective_date.isoformat(),
@@ -229,6 +260,13 @@ def price_change_effect(
         cost_per_dish=format(effect.cost_per_dish, "f"),
         before=_window(effect.before),
         after=_window(effect.after),
+        outcome=EffectOutcome(
+            status=outcome.status,
+            reason=outcome.reason,
+            expected_margin=_money(outcome.expected_margin),
+            observed_margin=_money(outcome.observed_margin),
+            margin_difference=_money(outcome.margin_difference),
+        ),
         margin_change_per_day=_money(effect.margin_change_per_day),
         margin_change_low=_money(effect.margin_change_low),
         margin_change_high=_money(effect.margin_change_high),
@@ -240,6 +278,9 @@ def price_change_effect(
             "held through their windows.",
             "Seasons, events or other menu changes are not separated out: an `uncertain` "
             "verdict means the change cannot be told apart from day-to-day variation.",
+            "The expected margin uses the old average margin per open day and the number "
+            "of open days after the change. The observed margin uses recorded sales at "
+            "the approved price and the same frozen cost.",
         ],
     )
     session.add(

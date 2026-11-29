@@ -20,12 +20,13 @@ from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from statistics import mean
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.insights.price_suggestion import business_date, daily_sales, spread
+from app.insights.price_suggestion import business_date, daily_sales_by_date, spread
 from app.models import BUSINESS_DAY_ROLLOVER_HOURS, MenuItemPrice, PriceChangeApproval
 
 MIN_OPEN_DAYS = 7
@@ -39,6 +40,18 @@ class Window:
     dishes_sold: int
     dishes_per_day: Decimal | None
     margin_per_day: Decimal | None  # dishes per day x (price - cost now)
+    sales_by_day: dict[date, Decimal]
+
+
+@dataclass(frozen=True)
+class Outcome:
+    status: Literal["measuring", "measured", "uncertain", "unavailable"]
+    reason: (
+        Literal["window_open", "price_changed", "not_enough_days", "interval_overlaps_zero"] | None
+    ) = None
+    expected_margin: Decimal | None = None
+    observed_margin: Decimal | None = None
+    margin_difference: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -57,6 +70,25 @@ class PriceEffect:
     margin_change_high: Decimal | None
     verdict: str | None  # "gain", "loss" or "uncertain"
 
+    def outcome(self) -> Outcome:
+        """Compare margins over the open days in the completed after window."""
+        if self.status == "measuring":
+            return Outcome("measuring", "window_open")
+        if self.status == "price_changed":
+            return Outcome("unavailable", "price_changed")
+        if self.status == "not_enough_days":
+            return Outcome("unavailable", "not_enough_days")
+        if self.verdict == "uncertain":
+            return Outcome("uncertain", "interval_overlaps_zero")
+        expected = self.before.margin_per_day * self.after.open_days
+        observed = self.after.dishes_sold * (self.approval.new_price - self.cost_per_dish)
+        return Outcome(
+            "measured",
+            expected_margin=expected,
+            observed_margin=observed,
+            margin_difference=observed - expected,
+        )
+
 
 def _window(
     session: Session,
@@ -67,7 +99,8 @@ def _window(
     price: Decimal,
     cost: Decimal,
 ) -> tuple[Window, list[Decimal]]:
-    days = daily_sales(session, restaurant_id, item_id, start, end) if start <= end else []
+    sales = daily_sales_by_date(session, restaurant_id, item_id, start, end) if start <= end else {}
+    days = list(sales.values())
     margins = [units * (price - cost) for units in days]
     return (
         Window(
@@ -77,6 +110,7 @@ def _window(
             dishes_sold=int(sum(days)),
             dishes_per_day=Decimal(mean(days)) if days else None,
             margin_per_day=Decimal(mean(margins)) if margins else None,
+            sales_by_day=sales,
         ),
         margins,
     )

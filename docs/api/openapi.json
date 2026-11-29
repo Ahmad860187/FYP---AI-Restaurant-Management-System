@@ -8843,6 +8843,25 @@
         ],
         "title": "CurrencyGiveaways"
       },
+      "DailyEffectSales": {
+        "properties": {
+          "business_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Business Date"
+          },
+          "dishes_sold": {
+            "type": "integer",
+            "title": "Dishes Sold"
+          }
+        },
+        "type": "object",
+        "required": [
+          "business_date",
+          "dishes_sold"
+        ],
+        "title": "DailyEffectSales"
+      },
       "DailyFindings": {
         "properties": {
           "business_date": {
@@ -9564,6 +9583,82 @@
         ],
         "title": "DishAvailability"
       },
+      "EffectOutcome": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "measuring",
+              "measured",
+              "uncertain",
+              "unavailable"
+            ],
+            "title": "Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "window_open",
+                  "price_changed",
+                  "not_enough_days",
+                  "interval_overlaps_zero"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "expected_margin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Margin",
+            "description": "Estimated margin without the price change over the open days after approval."
+          },
+          "observed_margin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed Margin",
+            "description": "Margin on recorded sales at the approved price."
+          },
+          "margin_difference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Difference",
+            "description": "Observed margin minus the estimated baseline. Null for inconclusive outcomes."
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "reason",
+          "expected_margin",
+          "observed_margin",
+          "margin_difference"
+        ],
+        "title": "EffectOutcome"
+      },
       "EffectWindow": {
         "properties": {
           "start_date": {
@@ -9582,6 +9677,14 @@
           "dishes_sold": {
             "type": "integer",
             "title": "Dishes Sold"
+          },
+          "sales_by_day": {
+            "items": {
+              "$ref": "#/components/schemas/DailyEffectSales"
+            },
+            "type": "array",
+            "title": "Sales By Day",
+            "description": "Dish quantities grouped by the business day of the source orders."
           },
           "dishes_per_day": {
             "anyOf": [
@@ -9614,6 +9717,7 @@
           "end_date",
           "open_days",
           "dishes_sold",
+          "sales_by_day",
           "dishes_per_day",
           "margin_per_day"
         ],
@@ -13029,6 +13133,9 @@
           "after": {
             "$ref": "#/components/schemas/EffectWindow"
           },
+          "outcome": {
+            "$ref": "#/components/schemas/EffectOutcome"
+          },
           "margin_change_per_day": {
             "anyOf": [
               {
@@ -13098,6 +13205,7 @@
           "cost_per_dish",
           "before",
           "after",
+          "outcome",
           "margin_change_per_day",
           "margin_change_low",
           "margin_change_high",

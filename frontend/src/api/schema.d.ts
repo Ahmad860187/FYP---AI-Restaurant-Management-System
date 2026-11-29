@@ -1878,6 +1878,16 @@ export interface components {
              */
             by_reason: components["schemas"]["GiveawayReason"][];
         };
+        /** DailyEffectSales */
+        DailyEffectSales: {
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Dishes Sold */
+            dishes_sold: number;
+        };
         /** DailyFindings */
         DailyFindings: {
             /**
@@ -2179,6 +2189,31 @@ export interface components {
             /** Available */
             available: boolean;
         };
+        /** EffectOutcome */
+        EffectOutcome: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "measuring" | "measured" | "uncertain" | "unavailable";
+            /** Reason */
+            reason: ("window_open" | "price_changed" | "not_enough_days" | "interval_overlaps_zero") | null;
+            /**
+             * Expected Margin
+             * @description Estimated margin without the price change over the open days after approval.
+             */
+            expected_margin: string | null;
+            /**
+             * Observed Margin
+             * @description Margin on recorded sales at the approved price.
+             */
+            observed_margin: string | null;
+            /**
+             * Margin Difference
+             * @description Observed margin minus the estimated baseline. Null for inconclusive outcomes.
+             */
+            margin_difference: string | null;
+        };
         /** EffectWindow */
         EffectWindow: {
             /** Start Date */
@@ -2192,6 +2227,11 @@ export interface components {
             open_days: number;
             /** Dishes Sold */
             dishes_sold: number;
+            /**
+             * Sales By Day
+             * @description Dish quantities grouped by the business day of the source orders.
+             */
+            sales_by_day: components["schemas"]["DailyEffectSales"][];
             /**
              * Dishes Per Day
              * @description To 0.01.
@@ -3716,6 +3756,7 @@ export interface components {
             cost_per_dish: string;
             before: components["schemas"]["EffectWindow"];
             after: components["schemas"]["EffectWindow"];
+            outcome: components["schemas"]["EffectOutcome"];
             /**
              * Margin Change Per Day
              * @description after - before, to the cent.
