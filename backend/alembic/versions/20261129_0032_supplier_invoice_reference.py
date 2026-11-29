@@ -1,4 +1,8 @@
-"""Prevent reconfirming the same supplier invoice reference (SCRUM-72)."""
+"""Prevent reconfirming the same supplier invoice reference (SCRUM-72).
+
+Revision ID: 0032
+Revises: 0029
+"""
 
 from collections.abc import Sequence
 

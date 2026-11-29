@@ -1288,3 +1288,87 @@ class AiQuestion(Base):
         Index("ix_ai_questions_restaurant_id_business_date", "restaurant_id", "business_date"),
         Index("ix_ai_questions_asked_at", "asked_at"),
     )
+
+
+ALERT_SUGGESTIONS = ("serve_ready", "check_station")
+# What the manager did (SCRUM-107): the suggested action, or something else.
+ALERT_ACTIONS = (*ALERT_SUGGESTIONS, "other")
+
+
+class ServiceAlert(Base):
+    """One warning to the manager on duty about a deteriorating table visit (SCRUM-105).
+
+    A table is already warned for its current visit when its latest warning came after
+    its oldest open line was ordered, so a later party at the same table is warned again.
+    One warning per line at most. Facts are stored, not text, so the screen words them in
+    the reader's language.
+    """
+
+    __tablename__ = "service_alerts"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    business_date: Mapped[date] = mapped_column(Date)
+    table_label: Mapped[str] = mapped_column(String(MAX_TABLE_LABEL_LENGTH))
+    detected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    # The line that waits longest beyond its dish's normal range, as it was when detected.
+    order_item_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    item_name: Mapped[str] = mapped_column(String(200))
+    station_name: Mapped[str] = mapped_column(String(100))
+    waited_minutes: Mapped[int] = mapped_column(Integer)
+    usual_minutes: Mapped[int] = mapped_column(Integer)
+    suggestion: Mapped[str] = mapped_column(String(30))
+    # The manager's one-touch record of what they did (SCRUM-107); the first one stays.
+    action: Mapped[str | None] = mapped_column(String(30))
+    acted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    acted_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+
+    __table_args__ = (
+        ForeignKeyConstraint(["restaurant_id"], ["restaurants.id"], ondelete="RESTRICT"),
+        ForeignKeyConstraint(["acted_by"], ["staff_users.id"], ondelete="RESTRICT"),
+        ForeignKeyConstraint(
+            ["restaurant_id", "order_item_id"],
+            ["order_items.restaurant_id", "order_items.id"],
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("restaurant_id", "order_item_id"),
+        Index("ix_service_alerts_restaurant_id_business_date", "restaurant_id", "business_date"),
+        CheckConstraint("btrim(table_label) <> ''", name="table_label_not_blank"),
+        CheckConstraint("waited_minutes > usual_minutes", name="waited_beyond_usual"),
+        CheckConstraint("usual_minutes > 0", name="usual_minutes_positive"),
+        CheckConstraint(_in("suggestion", ALERT_SUGGESTIONS), name="suggestion_known"),
+        CheckConstraint(f"action IS NULL OR {_in('action', ALERT_ACTIONS)}", name="action_known"),
+        CheckConstraint(
+            "(action IS NULL AND acted_at IS NULL AND acted_by IS NULL)"
+            " OR (action IS NOT NULL AND acted_at IS NOT NULL AND acted_by IS NOT NULL)",
+            name="action_recorded_whole",
+        ),
+    )
+
+
+class ServiceWideNote(Base):
+    """One note to the manager on duty that the whole restaurant is slow (SCRUM-106).
+
+    Sent instead of a warning per table when at least half of the judged open tables
+    are deteriorating, at most once per business day.
+    """
+
+    __tablename__ = "service_wide_notes"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    business_date: Mapped[date] = mapped_column(Date)
+    detected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    slow_tables: Mapped[int] = mapped_column(Integer)
+    open_tables: Mapped[int] = mapped_column(Integer)
+
+    __table_args__ = (
+        ForeignKeyConstraint(["restaurant_id"], ["restaurants.id"], ondelete="RESTRICT"),
+        UniqueConstraint("restaurant_id", "business_date"),
+        CheckConstraint("slow_tables > 0", name="slow_tables_positive"),
+        CheckConstraint("open_tables >= slow_tables", name="open_tables_cover_slow"),
+    )

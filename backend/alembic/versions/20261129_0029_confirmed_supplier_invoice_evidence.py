@@ -1,7 +1,7 @@
 """Confirmed supplier invoice evidence (SCRUM-72).
 
 Revision ID: 0029
-Revises: 0021
+Revises: 0025
 Create Date: 2026-11-29 04:38:11.598957
 """
 
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0029"
-down_revision: str | None = "0021"
+down_revision: str | None = "0025"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

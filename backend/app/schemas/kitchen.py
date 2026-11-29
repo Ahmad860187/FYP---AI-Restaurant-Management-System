@@ -78,6 +78,43 @@ class StationQueue(BaseModel):
     tickets: list[KitchenTicket]
 
 
+class StationLoad(BaseModel):
+    """One station's open items against its measured normal level (SCRUM-108)."""
+
+    station_id: UUID
+    name: str
+    state: Literal["learning", "normal", "overloaded"] = Field(
+        description=(
+            "`learning`: too little timing data (fewer than 50 finished lines in 30 days), "
+            "so no warning is raised. `overloaded`: more open items than its normal level."
+        )
+    )
+    open_items: int = Field(
+        description="Lines at this station not ready yet, on orders of the current business day."
+    )
+    normal_items: float | None = Field(
+        default=None,
+        description=(
+            "Measured normal level: the 90th percentile of the open lines counted each "
+            "time a line reached the station in the last 30 days. Null while learning."
+        ),
+    )
+    tables: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Tables (or `#<order number>` for takeaway) with open lines here, oldest "
+            "order first. Empty unless overloaded or learning."
+        ),
+    )
+    expected_delay_minutes: int | None = Field(
+        default=None,
+        description=(
+            "Only when overloaded: extra waiting from the lines above the normal level, "
+            "by Little's law with the station's median arrival-to-ready time."
+        ),
+    )
+
+
 class LineStatusUpdate(RequestModel):
     """One-touch advance. Allowed: queued->preparing, preparing->ready, ready->served."""
 
