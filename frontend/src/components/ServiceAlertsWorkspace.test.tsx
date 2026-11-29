@@ -271,3 +271,52 @@ test('tables are not judged while their dishes have too little history', async (
   ).toBeVisible()
   expect(screen.queryByRole('alert')).toBeNull()
 })
+
+test('a read that finishes as the account changes never shows the old account', async () => {
+  let finish: (value: unknown) => void = () => {}
+  api.getStationLoads.mockImplementationOnce(
+    () => new Promise((resolve) => (finish = resolve)),
+  )
+  render(<ServiceAlertsWorkspace />)
+  await vi.waitFor(() => expect(api.getStationLoads).toHaveBeenCalled())
+  // The new account's access check is still on its way.
+  api.staffRequest.mockImplementation(() => new Promise(() => {}))
+  await act(async () => {
+    window.dispatchEvent(new Event('staff-session-changed'))
+    finish([
+      load({ state: 'overloaded', open_items: 5, expected_delay_minutes: 30 }),
+    ])
+    await Promise.resolve()
+  })
+  expect(screen.queryByText(/Grill is overloaded/)).toBeNull()
+})
+
+test('replacing a slow read does not report its cancellation as an error', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    api.getStationLoads
+      .mockImplementationOnce(
+        (signal: AbortSignal) =>
+          new Promise((_, reject) =>
+            signal.addEventListener('abort', () =>
+              reject(new DOMException('Aborted', 'AbortError')),
+            ),
+          ),
+      )
+      .mockImplementationOnce(() => new Promise(() => {}))
+    render(<ServiceAlertsWorkspace />)
+    await vi.waitFor(() => expect(api.getStationLoads).toHaveBeenCalled())
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ALERTS_REFRESH_MS)
+    })
+    // The first read was cancelled on purpose and the second is still on its way.
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(api.getStationLoads).toHaveBeenCalledTimes(2)
+    expect(screen.queryByText(/Aborted/)).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
+})
