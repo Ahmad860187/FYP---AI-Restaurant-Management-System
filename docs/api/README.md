@@ -274,7 +274,7 @@ shift delivery. See [scope and missing integrations](../design/SCRUM-68.md).
 
 ### Suggested price (SCRUM-91)
 
-`GET …/insights/margin-losers/{menu_item_id}/suggestion` takes the same period query parameters as the list (without `limit`) and answers for one dish on it (US-037b AC2). A dish not losing margin in the period, or without a known margin, gets 404 `dish_not_on_list`.
+`GET …/insights/margin-losers/{menu_item_id}/suggestion` takes the same period query parameters as the list (without `limit`) and answers for one dish (US-037b AC2). Because a suggestion is about **today's** price, the dish's margin is compared between the start of the period and **now**, even when the period has ended. A dish not losing margin over that span, or without a known margin, gets 404 `dish_not_on_list`.
 
 - **Suggested price** = `current_price + margin_lost_per_dish`, rounded up to the cent: the margin the dish had when the period started. `margin_restored_per_dish` = suggested − current; `margin_restored_for_period` = that × `units_sold`.
 - **`break_even_drop_percent`:** the share of dishes that can be lost at the suggested price before total margin falls below today's, `(new margin − margin now) / new margin`. Exact, no estimate; null when today's margin is not positive.

@@ -67,7 +67,7 @@ class DemandEffect:
 class PriceSuggestion:
     dish: MarginLoser
     suggested_price: Decimal
-    margin_restored_per_dish: Decimal  # suggested_price - price_now
+    margin_restored_per_dish: Decimal  # suggested_price - price_end (today's price)
     margin_now_per_dish: Decimal
     break_even_drop_percent: Decimal | None  # None when today's margin is not positive
     demand: DemandEffect
@@ -203,9 +203,9 @@ def suggest(
     today: date,
 ) -> PriceSuggestion:
     """``today`` is the restaurant's current business date."""
-    suggested = (dish.price_now + dish.margin_lost_per_dish).quantize(CENT, ROUND_UP)
-    margin_now = dish.price_now - dish.cost_now
-    margin_new = suggested - dish.cost_now
+    suggested = (dish.price_end + dish.margin_lost_per_dish).quantize(CENT, ROUND_UP)
+    margin_now = dish.price_end - dish.cost_end
+    margin_new = suggested - dish.cost_end
     break_even = None
     if margin_now > 0:
         break_even = ((margin_new - margin_now) * 100 / margin_new).quantize(
@@ -225,7 +225,7 @@ def suggest(
         central = Decimal(median(change.elasticity for change in basis))
         low = min(change.elasticity_low for change in basis)
         high = max(change.elasticity_high for change in basis)
-        moves = [_demand_change(e, suggested, dish.price_now) for e in (central, low, high)]
+        moves = [_demand_change(e, suggested, dish.price_end) for e in (central, low, high)]
         demand = DemandEffect(
             "estimated",
             moves[0].quantize(PERCENT_STEP, ROUND_HALF_UP),
@@ -237,7 +237,7 @@ def suggest(
     return PriceSuggestion(
         dish=dish,
         suggested_price=suggested,
-        margin_restored_per_dish=suggested - dish.price_now,
+        margin_restored_per_dish=suggested - dish.price_end,
         margin_now_per_dish=margin_now,
         break_even_drop_percent=break_even,
         demand=demand,

@@ -109,14 +109,17 @@ def report(
     end: date,
     starts_at: datetime,
     ends_at: datetime,
+    *,
+    compare_now: bool = False,
 ) -> MarginReport:
     """Dishes over the business days ``start`` to ``end``, which run ``starts_at`` to
     ``ends_at``. Prices and costs are compared at ``starts_at`` and at ``ends_at``, or now
     when the period has not ended. Ranked highest margin lost first; dishes with no loss
-    or no sale are left out.
+    or no sale are left out. ``compare_now`` compares with now even for a past period
+    (a price suggestion is always about today's price).
     """
     now = session.scalar(select(func.now()))
-    until = ends_at if ends_at <= now else None  # None: today's prices and costs
+    until = ends_at if ends_at <= now and not compare_now else None  # None: today's
 
     currency = session.scalar(
         select(Restaurant.menu_currency).where(Restaurant.id == restaurant_id)

@@ -4211,7 +4211,7 @@
           "insights"
         ],
         "summary": "Suggest a price for a dish losing margin",
-        "description": "Read-only, `reports.read`, no-store. For a dish on the margin-losers list of the same\nperiod: the price that restores its margin, the margin restored, and the expected\neffect on demand with its 95% range, estimated only from the dish's own past price\nchanges. Nothing is changed; approving a price is a separate step.\n\n- 404 `dish_not_on_list`: the dish is not losing margin in the period, or its margin\n  cannot be computed (see `unranked` in the list).\n- 422 `validation_error` / `period_in_future`, 403 `permission_denied`: as for the list.",
+        "description": "Read-only, `reports.read`, no-store. For a dish losing margin between the start of the\nperiod and now (the list compared with today's prices and costs): the price that\nrestores its margin, the margin restored, and the expected effect on demand with its\n95% range, estimated only from the dish's own past price changes. Nothing is changed;\napproving a price is a separate step.\n\n- 404 `dish_not_on_list`: the dish is not losing margin from the start of the period\n  to now, or its margin cannot be computed (see `unranked` in the list).\n- 422 `validation_error` / `period_in_future`, 403 `permission_denied`: as for the list.",
         "operationId": "suggest_price_api_v1_restaurants__restaurant_id__insights_margin_losers__menu_item_id__suggestion_get",
         "parameters": [
           {

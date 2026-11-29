@@ -276,13 +276,14 @@ def suggest_price(
     session: DatabaseSession,
     response: Response,
 ) -> PriceSuggestion:
-    """Read-only, `reports.read`, no-store. For a dish on the margin-losers list of the same
-    period: the price that restores its margin, the margin restored, and the expected
-    effect on demand with its 95% range, estimated only from the dish's own past price
-    changes. Nothing is changed; approving a price is a separate step.
+    """Read-only, `reports.read`, no-store. For a dish losing margin between the start of the
+    period and now (the list compared with today's prices and costs): the price that
+    restores its margin, the margin restored, and the expected effect on demand with its
+    95% range, estimated only from the dish's own past price changes. Nothing is changed;
+    approving a price is a separate step.
 
-    - 404 `dish_not_on_list`: the dish is not losing margin in the period, or its margin
-      cannot be computed (see `unranked` in the list).
+    - 404 `dish_not_on_list`: the dish is not losing margin from the start of the period
+      to now, or its margin cannot be computed (see `unranked` in the list).
     - 422 `validation_error` / `period_in_future`, 403 `permission_denied`: as for the list.
     """
     tenant = access.member.restaurant_id
@@ -292,7 +293,16 @@ def suggest_price(
     restaurant, resolved, scope = metrics.resolve_scope(
         session, tenant, SimpleNamespace(period=period)
     )
-    found = margin_losers.report(session, tenant, resolved.start, resolved.end, scope.starts_at)
+    # Always about today's price: compared from the start of the period to now.
+    found = margin_losers.report(
+        session,
+        tenant,
+        resolved.start,
+        resolved.end,
+        scope.starts_at,
+        scope.ends_at,
+        compare_now=True,
+    )
     dish = next((item for item in found.ranked if item.menu_item_id == menu_item_id), None)
     if dish is None:
         raise ApiError(
@@ -317,8 +327,8 @@ def suggest_price(
         menu_item_id=dish.menu_item_id,
         name=dish.name,
         units_sold=dish.units_sold,
-        current_price=format(dish.price_now, "f"),
-        cost_now=format(dish.cost_now, "f"),
+        current_price=format(dish.price_end, "f"),
+        cost_now=format(dish.cost_end, "f"),
         margin_now_per_dish=format(advice.margin_now_per_dish, "f"),
         margin_lost_per_dish=format(dish.margin_lost_per_dish, "f"),
         suggested_price=format(advice.suggested_price, "f"),

@@ -23,7 +23,7 @@ from app.models import Ingredient, MenuItem, MenuItemPrice, Order, Recipe, Resta
 from app.recipes import add_component, change_ingredient_cost, mark_recipe_complete
 from scripts.seed import RESTAURANT_ID as R
 from tests.test_insights import add_order
-from tests.test_margin_losers import _prices_since_yesterday
+from tests.test_margin_losers import _backdate_prices
 from tests.test_recipes import CHICKEN_ITEM, FRIES_ITEM, HUMMUS_ITEM
 from tests.test_recipes import kitchen as kitchen
 from tests.test_recipes import menu as menu
@@ -44,7 +44,7 @@ def _noon(days_ago: int) -> datetime:
 def history(session: Session, menu):
     for recipe in ("sauce", "plate", "hummus", "fries"):
         mark_recipe_complete(session, R, menu[recipe])
-    _prices_since_yesterday(session)
+    _backdate_prices(session)
     price = session.scalar(select(MenuItemPrice).where(MenuItemPrice.menu_item_id == HUMMUS_ITEM))
     changed = _noon(20)
     price.amount, price.valid_from, price.valid_to = Decimal("6.50"), _noon(60), changed
@@ -68,7 +68,16 @@ def history(session: Session, menu):
 
 def _suggest(session: Session, item_id) -> price_suggestion.PriceSuggestion:
     today = session.scalar(select(Order.business_date).order_by(Order.business_date.desc()))
-    found = margin_losers.report(session, R, today, today, datetime.now(UTC) - timedelta(hours=1))
+    now = datetime.now(UTC)
+    found = margin_losers.report(
+        session,
+        R,
+        today,
+        today,
+        now - timedelta(hours=1),
+        now - timedelta(minutes=1),
+        compare_now=True,
+    )
     [dish] = [item for item in found.ranked if item.menu_item_id == item_id]
     restaurant = session.get(Restaurant, R)
     return price_suggestion.suggest(session, R, dish, "USD", restaurant.timezone, today)
@@ -77,7 +86,7 @@ def _suggest(session: Session, item_id) -> price_suggestion.PriceSuggestion:
 def test_suggested_price_restores_the_margin_with_a_break_even(session, history):
     advice = _suggest(session, HUMMUS_ITEM)
 
-    assert (advice.dish.price_now, advice.dish.margin_lost_per_dish) == (
+    assert (advice.dish.price_end, advice.dish.margin_lost_per_dish) == (
         Decimal("7.00"),
         Decimal("0.125"),
     )
@@ -154,7 +163,7 @@ def test_owner_opens_a_suggestion_and_a_dish_off_the_list_is_refused(recipe_api)
         session.flush()
         add_component(session, R, plate.id, ingredient_id=garlic.id, quantity=Decimal(5), unit="g")
         mark_recipe_complete(session, R, plate.id)
-        _prices_since_yesterday(session)
+        _backdate_prices(session)
         session.commit()
         chicken = session.get(MenuItem, CHICKEN_ITEM)
         add_order(session, R, datetime.now(UTC), [(chicken, 4, "16.50")])

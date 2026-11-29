@@ -787,13 +787,14 @@ export interface paths {
         };
         /**
          * Suggest a price for a dish losing margin
-         * @description Read-only, `reports.read`, no-store. For a dish on the margin-losers list of the same
-         *     period: the price that restores its margin, the margin restored, and the expected
-         *     effect on demand with its 95% range, estimated only from the dish's own past price
-         *     changes. Nothing is changed; approving a price is a separate step.
+         * @description Read-only, `reports.read`, no-store. For a dish losing margin between the start of the
+         *     period and now (the list compared with today's prices and costs): the price that
+         *     restores its margin, the margin restored, and the expected effect on demand with its
+         *     95% range, estimated only from the dish's own past price changes. Nothing is changed;
+         *     approving a price is a separate step.
          *
-         *     - 404 `dish_not_on_list`: the dish is not losing margin in the period, or its margin
-         *       cannot be computed (see `unranked` in the list).
+         *     - 404 `dish_not_on_list`: the dish is not losing margin from the start of the period
+         *       to now, or its margin cannot be computed (see `unranked` in the list).
          *     - 422 `validation_error` / `period_in_future`, 403 `permission_denied`: as for the list.
          */
         get: operations["suggest_price_api_v1_restaurants__restaurant_id__insights_margin_losers__menu_item_id__suggestion_get"];
