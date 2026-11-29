@@ -829,6 +829,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/insights/giveaways": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Report what was given away, in money and as a share of sales
+         * @description Read-only, `reports.read`, no-store. Discounts in the period with their share of
+         *     gross sales, by reason. Voids, comps and refunds are `not_recorded` (never a zero)
+         *     because the system does not record them yet.
+         *
+         *     The period is given as query parameters with the same rules as a metric period. A
+         *     discount counts on the business day of its order, as in `sales_summary`. Every
+         *     figure is read from one database snapshot. A reason is one row under its name
+         *     today, even when it was renamed during the period.
+         *
+         *     - 422 `period_too_long`: more than 31 business days, the most that `sales_summary`
+         *       evidence covers, so gross sales can always be opened as records.
+         */
+        get: operations["read_giveaways_api_v1_restaurants__restaurant_id__insights_giveaways_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/insights/giveaways/discounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the discounts behind a giveaway figure
+         * @description Read-only, `reports.read`, no-store. The discounts counted by `…/giveaways` for the
+         *     same period, optionally for one reason, by order time, then when applied. `totals` is
+         *     the sum of every matching discount and equals the reported figure. The count, the
+         *     totals and the page are read from one database snapshot. Each record keeps the
+         *     reason label recorded when it was applied. Who applied a discount is not returned.
+         *
+         *     - 422 `period_too_long`: more than 31 business days, as for the report.
+         */
+        get: operations["list_giveaway_discounts_api_v1_restaurants__restaurant_id__insights_giveaways_discounts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/restaurants/{restaurant_id}/insights/price-rises": {
         parameters: {
             query?: never;
@@ -1253,6 +1309,35 @@ export interface components {
          * @enum {string}
          */
         Currency: "USD" | "LBP";
+        /** CurrencyGiveaways */
+        CurrencyGiveaways: {
+            /** Currency */
+            currency: string;
+            /**
+             * Orders
+             * @description Every order in the period, discounted or not.
+             */
+            orders: number;
+            /**
+             * Gross Sales
+             * @description Order lines before discounts.
+             */
+            gross_sales: string;
+            /**
+             * Total Given Away
+             * @description Sum of the recorded categories.
+             */
+            total_given_away: string;
+            /** Share Of Sales Percent */
+            share_of_sales_percent: string | null;
+            /** Categories */
+            categories: components["schemas"]["GiveawayCategory"][];
+            /**
+             * By Reason
+             * @description Largest amount first.
+             */
+            by_reason: components["schemas"]["GiveawayReason"][];
+        };
         /** DailyFindings */
         DailyFindings: {
             /**
@@ -1406,6 +1491,82 @@ export interface components {
             id: string;
             /** Label */
             label: string;
+        };
+        /** DiscountRecord */
+        DiscountRecord: {
+            /**
+             * Discount Id
+             * Format: uuid
+             */
+            discount_id: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Display Number */
+            display_number: number;
+            /** Channel */
+            channel: string;
+            /**
+             * Reason Id
+             * Format: uuid
+             */
+            reason_id: string;
+            /**
+             * Reason Label
+             * @description As recorded when the discount was applied.
+             */
+            reason_label: string;
+            /** Kind */
+            kind: string;
+            /** Percent */
+            percent: string | null;
+            /** Amount */
+            amount: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Applied At
+             * Format: date-time
+             * @description RFC 3339 timestamp in UTC, always ending in Z.
+             * @example 2026-10-18T12:00:00Z
+             */
+            applied_at: string;
+        };
+        /** DiscountRecords */
+        DiscountRecords: {
+            period: components["schemas"]["PeriodUsed"];
+            /** Reason Id */
+            reason_id: string | null;
+            /** Record Count */
+            record_count: number;
+            /**
+             * Totals
+             * @description Sum of every matching discount, not only this page. Equals the figure.
+             */
+            totals: components["schemas"]["DiscountTotal"][];
+            /** Offset */
+            offset: number;
+            /** Next Offset */
+            next_offset: number | null;
+            /**
+             * Records
+             * @description By order time, then when applied.
+             */
+            records: components["schemas"]["DiscountRecord"][];
+        };
+        /** DiscountTotal */
+        DiscountTotal: {
+            /** Currency */
+            currency: string;
+            /** Amount */
+            amount: string;
         };
         /** Enroll */
         Enroll: {
@@ -1568,6 +1729,63 @@ export interface components {
              * @example 2026-10-18T12:00:00Z
              */
             valid_from: string;
+        };
+        /** GiveawayCategory */
+        GiveawayCategory: {
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "discounts" | "voids" | "comps" | "refunds";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "not_recorded";
+            /**
+             * Amount
+             * @description Exact decimal string. Null when not recorded.
+             */
+            amount: string | null;
+            /**
+             * Share Of Sales Percent
+             * @description Of gross sales, rounded half up to 0.01. Null when not recorded.
+             */
+            share_of_sales_percent: string | null;
+        };
+        /** GiveawayReason */
+        GiveawayReason: {
+            /**
+             * Reason Id
+             * Format: uuid
+             */
+            reason_id: string;
+            /**
+             * Reason Label
+             * @description The reason's name today. A renamed reason stays one row.
+             */
+            reason_label: string;
+            /** Amount */
+            amount: string;
+            /** Share Of Sales Percent */
+            share_of_sales_percent: string | null;
+            /** Discounts */
+            discounts: number;
+            /** Orders */
+            orders: number;
+        };
+        /** GiveawayReport */
+        GiveawayReport: {
+            period: components["schemas"]["PeriodUsed"];
+            /** Defaults Applied */
+            defaults_applied: string[];
+            /**
+             * Currencies
+             * @description One per currency with orders in the period. Empty when there are none.
+             */
+            currencies: components["schemas"]["CurrencyGiveaways"][];
+            /** Notes */
+            notes: string[];
         };
         /** Grants */
         Grants: {
@@ -6528,6 +6746,160 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PrepEvidence"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_giveaways_api_v1_restaurants__restaurant_id__insights_giveaways_get: {
+        parameters: {
+            query?: {
+                preset?: ("today" | "yesterday" | "this_week" | "last_week" | "last_7_days" | "this_month" | "last_month") | null;
+                /** @description The most recent completed business day on this weekday. */
+                weekday?: ("monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday") | null;
+                /** @description With `weekday`: 1 is the same weekday one week earlier. */
+                weeks_back?: number;
+                start_date?: string | null;
+                end_date?: string | null;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GiveawayReport"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_giveaway_discounts_api_v1_restaurants__restaurant_id__insights_giveaways_discounts_get: {
+        parameters: {
+            query?: {
+                preset?: ("today" | "yesterday" | "this_week" | "last_week" | "last_7_days" | "this_month" | "last_month") | null;
+                /** @description The most recent completed business day on this weekday. */
+                weekday?: ("monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday") | null;
+                /** @description With `weekday`: 1 is the same weekday one week earlier. */
+                weeks_back?: number;
+                start_date?: string | null;
+                end_date?: string | null;
+                /** @description Only this reason. Omitted: every reason. */
+                reason_id?: string | null;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscountRecords"];
                 };
             };
             /** @description Unauthorized */

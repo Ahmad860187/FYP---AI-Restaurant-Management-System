@@ -16,6 +16,9 @@ from app.schemas.orders import OrderChannel
 
 MAX_PERIOD_DAYS = 366
 MAX_EVIDENCE_IDS = 50
+# Business days a request for source records may cover; reports whose figures must
+# open as records use the same limit.
+MAX_EVIDENCE_DAYS = 31
 PeriodPreset = Literal[
     "today", "yesterday", "this_week", "last_week", "last_7_days", "this_month", "last_month"
 ]
