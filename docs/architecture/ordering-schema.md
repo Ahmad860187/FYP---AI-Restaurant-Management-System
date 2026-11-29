@@ -61,7 +61,6 @@ erDiagram
 | Arabic/English menu text | Later ticket | Not modelled. |
 | LBP rounding and exchange rates | SCRUM-22 | Modelled for payments: see "Payments" below. Menu prices stay in the one menu currency. |
 | Who changed a status (staff identity) | Auth ADR | Not modelled until authentication exists. |
-| Kitchen endpoint and button for marking a dish unavailable | API contract (Ahmad) | Service and storage exist (SCRUM-38); the HTTP endpoint (`kitchen.update` permission) and kitchen screen need a contract addition. |
 | Overlapping price periods | Later, if needed | Only the "one open price" rule is enforced; full non-overlap needs an exclusion constraint (`btree_gist`). |
 
 ## Discounts (SCRUM-24)

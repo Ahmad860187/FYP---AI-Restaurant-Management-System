@@ -93,6 +93,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `GET /api/v1/restaurants/{restaurant_id}/stations/{station_id}/queue` | Authoritative open tickets for one station, oldest first; `kitchen.read`. | US-019 |
 | `PATCH /api/v1/restaurants/{restaurant_id}/order-lines/{order_line_id}` | One-touch status advance; `kitchen.update` plus CSRF/Origin. | US-019 |
 | `PUT /api/v1/restaurants/{restaurant_id}/menu-items/{menu_item_id}/default-prep-time` | The head chef's default preparation time for a dish (`minutes`, 1–240, or `null`); `kitchen.update` plus CSRF/Origin. 404 `menu_item_not_found`. | SCRUM-145 |
+| `PUT /api/v1/restaurants/{restaurant_id}/menu-items/{menu_item_id}/availability` | Set `status` to `unavailable` with a `reason` (`sold_out`, `missing_ingredient`, `equipment`, `other`) and optional `note` (up to 140 characters), or `available` to restore the dish. Repeating the same status preserves history. `kitchen.update` plus CSRF/Origin. 404 `menu_item_not_found`. | SCRUM-38 |
 | `POST /api/v1/staff/session` | Sign in; allowed Origin required. Returns session metadata and CSRF token, sets session cookie. | US-014 |
 | `GET /api/v1/staff/session` | Restore current session and CSRF token. | US-014 |
 | `DELETE /api/v1/staff/session` | Sign out; session, CSRF and Origin required. | US-014 |

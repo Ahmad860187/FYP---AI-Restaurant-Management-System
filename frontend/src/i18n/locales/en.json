@@ -274,6 +274,27 @@
     "allowed": "allowed",
     "denied": "denied"
   },
+  "kitchenAvailability": {
+    "title": "Dish availability",
+    "dish": "Dish",
+    "pickDish": "Choose a dish",
+    "unavailableDish": "{{name}} (unavailable)",
+    "empty": "There are no dishes on the menu.",
+    "reason": "Reason",
+    "pickReason": "Choose a reason",
+    "note": "Note (optional)",
+    "mark": "Mark unavailable",
+    "restore": "Restore availability",
+    "marked": "{{name}} is unavailable on all ordering channels.",
+    "restored": "{{name}} is available again.",
+    "saveFailed": "Could not save dish availability. Try again.",
+    "reasons": {
+      "sold_out": "Sold out",
+      "missing_ingredient": "Missing ingredient",
+      "equipment": "Equipment issue",
+      "other": "Other"
+    }
+  },
   "kitchenActions": {
     "start": "Start cooking",
     "ready": "Mark ready",

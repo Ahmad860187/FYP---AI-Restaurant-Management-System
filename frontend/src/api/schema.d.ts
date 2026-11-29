@@ -190,6 +190,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/menu-items/{menu_item_id}/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark a dish unavailable or restore it on every ordering channel
+         * @description Taking a dish off requires a reason. Repeating the same state preserves its history.
+         *
+         *     404 `menu_item_not_found` for a dish outside the restaurant's menu.
+         */
+        put: operations["set_dish_availability_api_v1_restaurants__restaurant_id__menu_items__menu_item_id__availability_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/staff/session": {
         parameters: {
             query?: never;
@@ -1696,6 +1718,16 @@ export interface components {
             /** Amount */
             amount: string;
         };
+        /** DishAvailability */
+        DishAvailability: {
+            /**
+             * Menu Item Id
+             * Format: uuid
+             */
+            menu_item_id: string;
+            /** Available */
+            available: boolean;
+        };
         /** Enroll */
         Enroll: {
             /** Login */
@@ -2250,6 +2282,21 @@ export interface components {
             unranked: components["schemas"]["UnrankedDish"][];
             /** Notes */
             notes: string[];
+        };
+        /** MarkDishUnavailable */
+        MarkDishUnavailable: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "unavailable";
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "sold_out" | "missing_ingredient" | "equipment" | "other";
+            /** Note */
+            note?: string | null;
         };
         /**
          * Measure
@@ -3030,6 +3077,14 @@ export interface components {
             findings: components["schemas"]["PriceRiseFinding"][];
             /** Notes */
             notes: string[];
+        };
+        /** RestoreDishAvailability */
+        RestoreDishAvailability: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "available";
         };
         /** RoleView */
         RoleView: {
@@ -4123,6 +4178,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DefaultPrepTimeSet"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_dish_availability_api_v1_restaurants__restaurant_id__menu_items__menu_item_id__availability_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                menu_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkDishUnavailable"] | components["schemas"]["RestoreDishAvailability"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DishAvailability"];
                 };
             };
             /** @description Unauthorized */

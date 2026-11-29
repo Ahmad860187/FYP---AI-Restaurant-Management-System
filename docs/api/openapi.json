@@ -770,6 +770,125 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/menu-items/{menu_item_id}/availability": {
+      "put": {
+        "tags": [
+          "kitchen"
+        ],
+        "summary": "Mark a dish unavailable or restore it on every ordering channel",
+        "description": "Taking a dish off requires a reason. Repeating the same state preserves its history.\n\n404 `menu_item_not_found` for a dish outside the restaurant's menu.",
+        "operationId": "set_dish_availability_api_v1_restaurants__restaurant_id__menu_items__menu_item_id__availability_put",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/MarkDishUnavailable"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RestoreDishAvailability"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "status",
+                  "mapping": {
+                    "unavailable": "#/components/schemas/MarkDishUnavailable",
+                    "available": "#/components/schemas/RestoreDishAvailability"
+                  }
+                },
+                "title": "Update"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DishAvailability"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/staff/session": {
       "get": {
         "tags": [
@@ -7646,6 +7765,25 @@
         ],
         "title": "DiscountTotal"
       },
+      "DishAvailability": {
+        "properties": {
+          "menu_item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Item Id"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          }
+        },
+        "type": "object",
+        "required": [
+          "menu_item_id",
+          "available"
+        ],
+        "title": "DishAvailability"
+      },
       "Enroll": {
         "properties": {
           "login": {
@@ -8867,6 +9005,45 @@
           "notes"
         ],
         "title": "MarginLosers"
+      },
+      "MarkDishUnavailable": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "unavailable",
+            "title": "Status"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "sold_out",
+              "missing_ingredient",
+              "equipment",
+              "other"
+            ],
+            "title": "Reason"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 140,
+                "pattern": "^[^\\x00]*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "reason"
+        ],
+        "title": "MarkDishUnavailable"
       },
       "Measure": {
         "properties": {
@@ -10618,6 +10795,21 @@
           "notes"
         ],
         "title": "PriceRiseFindings"
+      },
+      "RestoreDishAvailability": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "available",
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "RestoreDishAvailability"
       },
       "RoleView": {
         "properties": {
