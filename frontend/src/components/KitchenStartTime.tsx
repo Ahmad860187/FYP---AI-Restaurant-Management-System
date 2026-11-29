@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { setDefaultPrepTime } from '../api/kitchen'
 import type { TicketLine } from '../api/kitchen'
@@ -10,6 +10,9 @@ type Props = {
   canSetDefault: boolean
 }
 
+/** How long "Usual time saved." stays on screen. */
+export const SAVED_MESSAGE_MS = 4000
+
 /**
  * When to start a line so the order's lines are ready together (SCRUM-145). Advice
  * only: the line's own Start button works at any time. An estimate can be corrected
@@ -19,8 +22,22 @@ export function KitchenStartTime({ line, checkedAt, canSetDefault }: Props) {
   const { t, i18n } = useTranslation()
   const [editing, setEditing] = useState(false)
   const [minutes, setMinutes] = useState('')
-  const [message, setMessage] = useState('')
+  const [saved, setSaved] = useState(false)
+  const [failed, setFailed] = useState(false)
+  // One request per edit: a second click while saving would race the first and could
+  // leave both "saved" and "failed" on screen.
+  const [saving, setSaving] = useState(false)
+  const savingRef = useRef(false)
+  // The confirmation is not left on a screen that stays open all service; a failure
+  // stays until the next try.
+  useEffect(() => {
+    if (!saved) return
+    const timer = setTimeout(() => setSaved(false), SAVED_MESSAGE_MS)
+    return () => clearTimeout(timer)
+  }, [saved])
   if (line.status !== 'queued' || !line.start_at) return null
+  const value = Number(minutes)
+  const valid = /^\d{1,3}$/.test(minutes) && value >= 1 && value <= 240
   const wait = Math.ceil(
     (Date.parse(line.start_at) - Date.parse(checkedAt)) / 60000,
   )
@@ -30,16 +47,21 @@ export function KitchenStartTime({ line, checkedAt, canSetDefault }: Props) {
   )
 
   async function save() {
-    const value = Number(minutes)
-    if (!Number.isInteger(value) || value < 1 || value > 240) return
-    setMessage('')
+    if (!valid || savingRef.current) return
+    savingRef.current = true
+    setSaving(true)
+    setSaved(false)
+    setFailed(false)
     try {
       await setDefaultPrepTime(line.menu_item_id, value)
       setEditing(false)
       setMinutes('')
-      setMessage(t('kitchenTiming.saved'))
+      setSaved(true)
     } catch {
-      setMessage(t('kitchenTiming.failed'))
+      setFailed(true)
+    } finally {
+      savingRef.current = false
+      setSaving(false)
     }
   }
 
@@ -75,15 +97,18 @@ export function KitchenStartTime({ line, checkedAt, canSetDefault }: Props) {
             <input
               inputMode="numeric"
               value={minutes}
+              aria-invalid={minutes !== '' && !valid}
               onChange={(event) => setMinutes(event.target.value.trim())}
             />
           </label>
-          <button disabled={!/^\d{1,3}$/.test(minutes)}>
-            {t('kitchenTiming.save')}
-          </button>
+          {minutes !== '' && !valid && (
+            <p className="kitchen-hint">{t('kitchenTiming.range')}</p>
+          )}
+          <button disabled={!valid || saving}>{t('kitchenTiming.save')}</button>
         </form>
       )}
-      {message && <p role="status">{message}</p>}
+      {saved && <p role="status">{t('kitchenTiming.saved')}</p>}
+      {failed && <p role="alert">{t('kitchenTiming.failed')}</p>}
     </div>
   )
 }

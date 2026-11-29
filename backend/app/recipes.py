@@ -242,6 +242,7 @@ def change_ingredient_cost(
     new_unit_cost: Decimal,
     *,
     changed_by: uuid.UUID | None = None,
+    invoice_line_id: uuid.UUID | None = None,
 ) -> IngredientCostUpdate:
     """Record a new unit cost and recalculate every dish that uses the ingredient (SCRUM-42).
 
@@ -288,6 +289,7 @@ def change_ingredient_cost(
         old_unit_cost=ingredient.unit_cost,
         new_unit_cost=new_unit_cost,
         changed_by=changed_by,
+        invoice_line_id=invoice_line_id,
     )
     ingredient.unit_cost = new_unit_cost
     session.add(change)

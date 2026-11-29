@@ -18,6 +18,7 @@ from app import models as db
 from app import ordering, recipes
 from app.errors import ApiError
 from app.insights import metrics
+from app.schemas.common import UtcDatetime
 
 Part = Literal["morning", "lunch", "evening"]
 START_HOURS: dict[Part, int] = {
@@ -58,6 +59,37 @@ class PrepPlan(BaseModel):
     rows: list[PrepSuggestion]
 
 
+class PrepOrderSource(BaseModel):
+    id: UUID
+    business_date: date
+    display_number: int
+    placed_at: UtcDatetime
+    channel: str
+    dish_quantity: int
+
+
+class PrepStockoutSource(BaseModel):
+    id: UUID
+    business_date: date
+    starts_at: UtcDatetime
+    ends_at: UtcDatetime | None
+
+
+class PrepEvidence(BaseModel):
+    business_date: date
+    timezone: str
+    item: str
+    part: Part
+    bookings: int
+    quantity: int | None
+    minimum_sample_days: int
+    basis: PrepBasis
+    stockouts: list[PrepStockoutSource]
+    record_count: int
+    next_offset: int | None
+    records: list[PrepOrderSource]
+
+
 def _comparable_days(requested: date, today: date) -> list[date]:
     last_completed = today - timedelta(days=1)
     latest = last_completed - timedelta(days=(last_completed.weekday() - requested.weekday()) % 7)
@@ -75,17 +107,20 @@ def _quantities(
     return baseline, max(baseline, ceil(booked + median(map(Fraction, takeaways))))
 
 
+def _part_windows(day: date, zone: ZoneInfo):
+    starts = [datetime.combine(day, time(hour), zone) for hour in START_HOURS.values()]
+    ends = [*starts[1:], starts[0] + timedelta(days=1)]
+    return dict(zip(START_HOURS, zip(starts, ends, strict=True), strict=True))
+
+
 def _sold_out_days(
     session: Session, tenant: UUID, days: list[date], timezone: str
 ) -> dict[tuple[UUID, Part], set[date]]:
     zone = ZoneInfo(timezone)
     intervals = []
     for day in days:
-        starts = [datetime.combine(day, time(hour), zone) for hour in START_HOURS.values()]
-        ends = [*starts[1:], starts[0] + timedelta(days=1)]
         intervals.extend(
-            (day, part, start, end)
-            for part, start, end in zip(START_HOURS, starts, ends, strict=True)
+            (day, part, start, end) for part, (start, end) in _part_windows(day, zone).items()
         )
     rollover = time(db.BUSINESS_DAY_ROLLOVER_HOURS)
     window_start = datetime.combine(min(days), rollover, zone)
@@ -106,29 +141,46 @@ def _sold_out_days(
     return result
 
 
-def suggest(
-    session: Session,
-    restaurant_id: UUID,
-    business_date: date,
-    bookings: tuple[int, int, int],
-) -> PrepPlan:
-    context = metrics._restaurant(session, restaurant_id)
-    if business_date < context.today:
-        raise ApiError(422, "prep_date_in_past", "Choose today or a future business date.")
-    days = _comparable_days(business_date, context.today)
-
-    order, line = db.Order, db.OrderItem
-    local_hour = extract("hour", func.timezone(context.timezone, order.created_at))
+def _comparable_orders(restaurant_id: UUID, days: list[date], timezone: str):
+    order = db.Order
+    local_hour = extract("hour", func.timezone(timezone, order.created_at))
     daypart = case(
         (local_hour.between(4, 11), "morning"),
         (local_hour.between(12, 16), "lunch"),
         else_="evening",
     ).label("daypart")
-    orders = (
-        select(order.id, order.restaurant_id, order.business_date, order.channel, daypart)
+    return (
+        select(
+            order.id,
+            order.restaurant_id,
+            order.business_date,
+            order.channel,
+            daypart,
+            order.display_number,
+            order.created_at,
+        )
         .where(order.restaurant_id == restaurant_id, order.business_date.in_(days))
         .cte("comparable_orders")
     )
+
+
+def suggest(
+    session: Session,
+    restaurant_id: UUID,
+    business_date: date,
+    bookings: tuple[int, int, int],
+    *,
+    as_of: date | None = None,
+) -> PrepPlan:
+    context = metrics._restaurant(session, restaurant_id)
+    plan_day = as_of or context.today
+    if plan_day > context.today or plan_day.toordinal() <= (LOOKBACK_WEEKS + 1) * 7:
+        raise ApiError(422, "invalid_prep_reference_date", "Choose a supported plan date.")
+    if business_date < plan_day:
+        raise ApiError(422, "prep_date_in_past", "Choose today or a future business date.")
+    days = _comparable_days(business_date, plan_day)
+    line = db.OrderItem
+    orders = _comparable_orders(restaurant_id, days, context.timezone)
     daily = orders.c.business_date
     part = orders.c.daypart
     channel = orders.c.channel
@@ -201,10 +253,103 @@ def suggest(
         )
     return PrepPlan(
         business_date=business_date,
-        today=context.today,
+        today=plan_day,
         timezone=context.timezone,
         currency=restaurant.menu_currency,
         sample_days=len(set().union(*sample.values())),
         minimum_sample_days=MIN_SAMPLE_DAYS,
         rows=rows,
+    )
+
+
+def evidence(
+    session: Session,
+    tenant: UUID,
+    day: date,
+    item_id: UUID,
+    part: Part,
+    bookings: int,
+    offset: int,
+    limit: int,
+    as_of: date | None = None,
+) -> PrepEvidence:
+    counts = tuple(bookings if key == part else 0 for key in START_HOURS)
+    plan = suggest(session, tenant, day, counts, as_of=as_of)
+    dish = next((row for row in plan.rows if row.item_id == item_id), None)
+    if dish is None:
+        raise ApiError(404, "menu_item_not_found", "Dish was not found.")
+    basis = dish.basis[part]
+    orders = _comparable_orders(tenant, basis.dates, plan.timezone)
+    daypart = orders.c.daypart == part
+    count = session.scalar(select(func.count()).select_from(orders).where(daypart))
+    item = db.OrderItem
+    quantity = (
+        select(func.coalesce(func.sum(item.quantity), 0))
+        .where(
+            item.restaurant_id == orders.c.restaurant_id,
+            item.order_id == orders.c.id,
+            item.menu_item_id == item_id,
+        )
+        .scalar_subquery()
+        .label("dish_quantity")
+    )
+    sources = session.execute(
+        select(orders, quantity)
+        .where(daypart)
+        .order_by(orders.c.business_date, orders.c.created_at, orders.c.id)
+        .offset(offset)
+        .limit(limit)
+    )
+    stockouts = []
+    item_out = db.MenuItemUnavailability
+    zone = ZoneInfo(plan.timezone)
+    for excluded in basis.sold_out_dates:
+        start, end = _part_windows(excluded, zone)[part]
+        stockout = session.scalar(
+            select(item_out)
+            .where(
+                item_out.restaurant_id == tenant,
+                item_out.menu_item_id == item_id,
+                item_out.reason == "sold_out",
+                item_out.started_at < end,
+                or_(
+                    item_out.ended_at.is_(None),
+                    (item_out.ended_at > item_out.started_at) & (item_out.ended_at > start),
+                ),
+            )
+            .order_by(item_out.started_at, item_out.id)
+            .limit(1)
+        )
+        if stockout is not None:
+            stockouts.append(
+                PrepStockoutSource(
+                    id=stockout.id,
+                    business_date=excluded,
+                    starts_at=stockout.started_at,
+                    ends_at=stockout.ended_at,
+                )
+            )
+    return PrepEvidence(
+        business_date=day,
+        timezone=plan.timezone,
+        item=dish.item,
+        part=part,
+        bookings=bookings,
+        quantity=getattr(dish, part),
+        minimum_sample_days=plan.minimum_sample_days,
+        basis=basis,
+        stockouts=stockouts,
+        record_count=count,
+        next_offset=offset + limit if offset + limit < count else None,
+        records=[
+            PrepOrderSource(
+                id=row.id,
+                business_date=row.business_date,
+                display_number=row.display_number,
+                placed_at=row.created_at,
+                channel=row.channel,
+                dish_quantity=row.dish_quantity,
+            )
+            for row in sources
+        ],
     )

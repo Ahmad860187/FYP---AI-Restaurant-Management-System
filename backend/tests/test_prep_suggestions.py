@@ -112,6 +112,35 @@ def test_same_weekday_breakdown_and_booking_input(staff_api):
     with_no_bookings = client.get(url, params={**query, "lunch_bookings": 0}).json()
     baseline = next(row for row in with_no_bookings["rows"] if row["item_id"] == dish["item_id"])
     assert baseline["lunch"] == 3
+    evidence_url = url + "/evidence"
+    evidence_params = {
+        "business_date": today.isoformat(),
+        "part": "lunch",
+        "item_id": str(item_id),
+        "bookings": 3,
+        "as_of": today.isoformat(),
+        "limit": 2,
+    }
+    first = client.get(evidence_url, params=evidence_params)
+    assert first.status_code == 200, first.text
+    assert first.headers["Cache-Control"] == "no-store"
+    page = first.json()
+    assert page["quantity"] == dish["lunch"] and page["basis"] == dish["basis"]["lunch"]
+    assert page["bookings"] == 3 and page["record_count"] == 3
+    assert page["next_offset"] == 2
+    [outage] = page["stockouts"]
+    assert outage["business_date"] == (today - timedelta(days=28)).isoformat()
+    assert outage["starts_at"] < outage["ends_at"]
+    tail = client.get(evidence_url, params={**evidence_params, "offset": 2}).json()
+    records = page["records"] + tail["records"]
+    assert {record["id"]: record["dish_quantity"] for record in records} == {
+        order_a: 2,
+        order_b: 4,
+        order_c: 3,
+    }
+    assert all(record["channel"] == "dine_in" for record in records)
+    assert sum(record["dish_quantity"] for record in records) == page["quantity"]
+    assert tail["next_offset"] is None
 
 
 def test_takeaway_after_midnight_requires_enough_comparable_days(staff_api):
@@ -148,3 +177,15 @@ def test_takeaway_after_midnight_requires_enough_comparable_days(staff_api):
         assert dish["evening"] == (5 if index == 3 else None)
         assert dish["basis"]["evening"]["bookings_raised_quantity"] is False
         assert dish["basis"]["evening"]["bookings_ignored"] is (index == 3)
+        evidence = client.get(
+            url + "/evidence",
+            params={
+                "business_date": today.isoformat(),
+                "item_id": dish["item_id"],
+                "part": "evening",
+                "bookings": 10,
+            },
+        ).json()
+        assert evidence["quantity"] == dish["evening"]
+        assert evidence["record_count"] == index
+        assert all(row["channel"] == "takeaway" for row in evidence["records"])
