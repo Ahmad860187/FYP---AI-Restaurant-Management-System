@@ -130,11 +130,12 @@ Idempotency-Key: 6f1c2a3e-8a4b-4c1d-9e2f-0a1b2c3d4e5f
 
 - `channel` selects the body variant: `dine_in` requires `table_label` (1–20 chars); `takeaway` must not send one. Pickup and delivery come later (OP-02).
 - `notes` is optional, 1–140 characters.
+- Dine-in clients can send `expected_total` with the reviewed `amount` and `currency`. The server computes the order from current menu prices. A mismatch returns **409** `order_price_changed` without creating an order or consuming its key. Refresh the menu and review the updated total before submitting again. A replay of the original order returns the saved prices.
 - **201** returns the created `Order` with server prices (`unit_price`, `line_total`, `total`, all in the restaurant's menu currency), each line's `status` (`queued`) and its `display_number`. `total` is the sum of line totals; tax and service charges are not modelled yet.
 - **Idempotency** (ADR-0001 H6a): the client creates one UUID per order attempt and reuses it for every retry, including retries from an offline outbox.
   - Same key and same body → **200** with the order's **current** state (line statuses may have moved on), never a duplicate.
   - Same key, different body → **409** `idempotency_key_reused`.
-  - "Same body" means the canonical JSON of the **validated** request (`channel`, `table_label`, `lines` with sorted keys), so whitespace and key order never cause a false 409.
+  - "Same body" means the canonical JSON of the **validated** request (including `expected_total` when supplied, with sorted keys), so whitespace and key order never cause a false 409.
   - A request rejected with 422 does **not** consume the key; the client can fix it and retry with the same key.
   - Concurrent retries with one key all receive the single created order (the unique `(restaurant_id, idempotency_key)` makes the second insert fail and the server re-reads).
 
