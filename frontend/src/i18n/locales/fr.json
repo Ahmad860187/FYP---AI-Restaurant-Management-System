@@ -620,7 +620,8 @@
     "usualMinutes": "Minutes habituelles pour {{name}}",
     "save": "Enregistrer",
     "saved": "Temps habituel enregistré.",
-    "failed": "Impossible d'enregistrer le temps habituel. Réessayez."
+    "failed": "Impossible d'enregistrer le temps habituel. Réessayez.",
+    "range": "Saisissez un nombre entier de minutes entre 1 et 240."
   },
   "alerts": {
     "label": "Alertes de service",
