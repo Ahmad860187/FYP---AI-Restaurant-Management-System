@@ -17,6 +17,7 @@ import type {
 } from '../api/staff'
 import './StaffWorkspace.css'
 import { requireConnection } from '../connectivity'
+import { InvoiceEntry } from './InvoiceEntry'
 
 const permissions = [
   'discounts.apply',
@@ -217,6 +218,7 @@ export function StaffWorkspace() {
       </section>
       {access?.owner && (
         <>
+          <InvoiceEntry />
           <section className="staff-card">
             <h2>{t('staff.rolePermissions')}</h2>
             <p>{t('staff.roleIntro')}</p>

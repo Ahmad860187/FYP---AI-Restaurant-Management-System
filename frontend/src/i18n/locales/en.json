@@ -404,6 +404,28 @@
     "recorded": "Tip recorded. The bill remains settled.",
     "invalid": "Enter a tip with no more than two decimal places."
   },
+  "invoice": {
+    "heading": "Confirm supplier invoice",
+    "supplier": "Supplier",
+    "date": "Invoice date",
+    "line": "Invoice line",
+    "ingredient": "Ingredient",
+    "chooseIngredient": "Choose an ingredient",
+    "unit": "Invoice unit",
+    "quantity": "Quantity",
+    "unitCost": "Unit price ({{currency}})",
+    "addLine": "Add line",
+    "removeLine": "Remove line",
+    "confirm": "Confirm invoice",
+    "confirmHelp": "Enter the invoice in {{currency}}. Confirming it updates the current ingredient costs.",
+    "noIngredients": "Add ingredients before confirming a supplier invoice.",
+    "error": "The invoice could not be confirmed.",
+    "saved": "Invoice confirmed. Record {{id}}.",
+    "source": "Confirmed supplier invoice",
+    "lineId": "Invoice line {{id}}",
+    "noSource": "No supplier invoice was recorded for this cost change.",
+    "converted": "The ingredient cost is rounded to six decimals in its base unit."
+  },
   "brief": {
     "title": "Shift brief",
     "loading": "Preparing your brief…",

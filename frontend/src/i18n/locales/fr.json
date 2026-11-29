@@ -406,6 +406,28 @@
     "recorded": "Pourboire enregistré. L’addition reste réglée.",
     "invalid": "Saisissez un pourboire avec deux décimales au maximum."
   },
+  "invoice": {
+    "heading": "Confirmer une facture fournisseur",
+    "supplier": "Fournisseur",
+    "date": "Date de la facture",
+    "line": "Ligne de facture",
+    "ingredient": "Ingrédient",
+    "chooseIngredient": "Choisir un ingrédient",
+    "unit": "Unité de la facture",
+    "quantity": "Quantité",
+    "unitCost": "Prix unitaire ({{currency}})",
+    "addLine": "Ajouter une ligne",
+    "removeLine": "Retirer la ligne",
+    "confirm": "Confirmer la facture",
+    "confirmHelp": "Saisissez la facture en {{currency}}. La confirmation met à jour les coûts actuels des ingrédients.",
+    "noIngredients": "Ajoutez des ingrédients avant de confirmer une facture fournisseur.",
+    "error": "Impossible de confirmer la facture.",
+    "saved": "Facture confirmée. Référence {{id}}.",
+    "source": "Facture fournisseur confirmée",
+    "lineId": "Ligne de facture {{id}}",
+    "noSource": "Aucune facture fournisseur n’a été enregistrée pour cette variation de coût.",
+    "converted": "Le coût de l’ingrédient est arrondi à six décimales dans son unité de base."
+  },
   "brief": {
     "title": "Brief de service",
     "loading": "Préparation du brief…",

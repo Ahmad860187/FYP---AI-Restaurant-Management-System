@@ -269,6 +269,27 @@ export function BriefEvidence({
                 {t('brief.history', { id: rise.source_id })} ·{' '}
                 <bdi>{valueText('changed_at', rise.changed_at)}</bdi>
               </p>
+              {rise.invoice ? (
+                <p>
+                  {t('invoice.source')}{' '}
+                  <bdi>
+                    {rise.invoice.supplier} · {rise.invoice.invoice_date} ·{' '}
+                    {rise.invoice.quantity} {unit(rise.invoice.unit)} ·{' '}
+                    {rise.invoice.unit_cost} {rise.invoice.currency}/
+                    {unit(rise.invoice.unit)}
+                  </bdi>
+                  <br />
+                  {t('invoice.lineId', { id: rise.invoice.line_id })}
+                  {rise.invoice.unit !== rise.invoice.base_unit && (
+                    <>
+                      <br />
+                      {t('invoice.converted')}
+                    </>
+                  )}
+                </p>
+              ) : (
+                <p>{t('invoice.noSource')}</p>
+              )}
             </li>
           ))}
         </ul>

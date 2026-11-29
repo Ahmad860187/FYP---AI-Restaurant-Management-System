@@ -5,15 +5,17 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from app import models as db
 from app.dependencies import DatabaseSession
 from app.errors import error_responses
 from app.insights import metrics, price_rises
+from app.invoices import price_source
 from app.schemas.common import UtcDatetime
 from app.schemas.insights import MetricResult, Period, SalesSummaryQuery, SoldOutTimeQuery
+from app.schemas.invoices import InvoicePriceSource
 from app.staff_auth import Access, require
 
 router = APIRouter(
@@ -32,6 +34,9 @@ class BriefPriceRise(BaseModel):
     currency: str
     base_unit: str
     changed_at: UtcDatetime
+    invoice: InvoicePriceSource | None = Field(
+        default=None, exclude_if=lambda source: source is None
+    )
 
 
 class ShiftBrief(BaseModel):
@@ -58,6 +63,25 @@ class BriefPriceEvidence(BaseModel):
     records: list[BriefPriceRise]
 
 
+def _price_record(
+    event: db.IngredientCostChange,
+    item: db.Ingredient,
+    invoice: db.SupplierInvoice | None,
+    line: db.SupplierInvoiceLine | None,
+) -> BriefPriceRise:
+    return BriefPriceRise(
+        source_id=event.id,
+        ingredient_id=item.id,
+        name=item.name,
+        old_unit_cost=format(event.old_unit_cost, "f"),
+        new_unit_cost=format(event.new_unit_cost, "f"),
+        currency=item.currency,
+        base_unit=item.base_unit,
+        changed_at=event.changed_at,
+        invoice=price_source(invoice, line),
+    )
+
+
 @router.get("/brief/price-evidence", response_model=BriefPriceEvidence)
 def price_evidence(
     business_date: date,
@@ -77,34 +101,12 @@ def price_evidence(
         tenant,
         SalesSummaryQuery(metric="sales_summary", period=Period(start_date=business_date)),
     )
-    change, ingredient = db.IngredientCostChange, db.Ingredient
-    query = (
-        select(change, ingredient)
-        .join(
-            ingredient,
-            (ingredient.id == change.ingredient_id)
-            & (ingredient.restaurant_id == change.restaurant_id),
-        )
-        .where(
-            change.restaurant_id == tenant,
-            change.changed_at >= scope.starts_at,
-            change.changed_at < scope.ends_at,
-        )
-    )
-    query = price_rises.above_tolerance(query)
+    change = db.IngredientCostChange
+    query = price_rises.evidence_query(tenant, scope.starts_at, scope.ends_at)
     count = session.scalar(select(func.count()).select_from(query.subquery()))
     records = [
-        BriefPriceRise(
-            source_id=event.id,
-            ingredient_id=item.id,
-            name=item.name,
-            old_unit_cost=format(event.old_unit_cost, "f"),
-            new_unit_cost=format(event.new_unit_cost, "f"),
-            currency=item.currency,
-            base_unit=item.base_unit,
-            changed_at=event.changed_at,
-        )
-        for event, item in session.execute(
+        _price_record(*row)
+        for row in session.execute(
             query.order_by(change.changed_at.desc(), change.id.desc()).offset(offset).limit(limit)
         )
     ]
@@ -176,37 +178,13 @@ def read_brief(
             .order_by(db.MenuItem.name)
         )
     )
-    change, ingredient = db.IngredientCostChange, db.Ingredient
+    change = db.IngredientCostChange
     scope = sales.interpretation.period
-    query = (
-        select(change, ingredient)
-        .join(
-            ingredient,
-            (
-                (ingredient.id == change.ingredient_id)
-                & (ingredient.restaurant_id == change.restaurant_id)
-            ),
-        )
-        .where(
-            change.restaurant_id == tenant,
-            change.changed_at >= scope.starts_at,
-            change.changed_at < scope.ends_at,
-        )
-    )
-    query = price_rises.above_tolerance(query)
+    query = price_rises.evidence_query(tenant, scope.starts_at, scope.ends_at)
     count = session.scalar(select(func.count()).select_from(query.subquery()))
     prices = [
-        BriefPriceRise(
-            source_id=event.id,
-            ingredient_id=item.id,
-            name=item.name,
-            old_unit_cost=format(event.old_unit_cost, "f"),
-            new_unit_cost=format(event.new_unit_cost, "f"),
-            currency=item.currency,
-            base_unit=item.base_unit,
-            changed_at=event.changed_at,
-        )
-        for event, item in session.execute(
+        _price_record(*row)
+        for row in session.execute(
             query.order_by(change.changed_at.desc(), change.id.desc()).limit(3)
         )
     ]

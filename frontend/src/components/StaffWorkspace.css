@@ -11,6 +11,18 @@
 .staff-card h2 {
   margin-top: 0;
 }
+.invoice-entry summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.invoice-entry fieldset {
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+  border: 1px solid var(--tone-dce2d2);
+  border-radius: 7px;
+  margin: 0;
+}
 .staff-card form {
   display: grid;
   gap: 14px;

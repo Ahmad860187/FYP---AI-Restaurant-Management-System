@@ -272,6 +272,41 @@ test('price evidence pins the brief day, keeps cost precision and warns if the c
   expect(
     screen.getByRole('dialog', { name: 'Source records' }),
   ).toHaveTextContent('0.123456 → 0.234567 USD/g')
+  expect(
+    screen.getByText('No supplier invoice was recorded for this cost change.'),
+  ).toBeVisible()
+})
+
+test('one tap on a price rise opens its confirmed invoice line', async () => {
+  const rise = {
+    ...fixture.price_rises[0],
+    invoice: {
+      invoice_id: 'invoice-1',
+      line_id: 'line-1',
+      supplier: 'Synthetic invoice supplier',
+      invoice_date: '2026-11-24',
+      quantity: '2.500',
+      unit: 'kg',
+      unit_cost: '234.567000',
+      base_unit: 'g',
+      currency: 'USD',
+    },
+  }
+  api.staffRequest
+    .mockResolvedValueOnce({ ...fixture, price_rises: [rise] })
+    .mockResolvedValueOnce({
+      record_count: 1,
+      records: [rise],
+      next_offset: null,
+    })
+  render(<ShiftBriefWorkspace />)
+  fireEvent.click(
+    (await screen.findAllByRole('button', { name: 'View evidence' }))[1],
+  )
+  expect(
+    await screen.findByText(/Synthetic invoice supplier/),
+  ).toHaveTextContent('2.500 kg · 234.567000 USD/kg')
+  expect(screen.getByText(/Invoice line line-1/)).toBeVisible()
 })
 
 test('late evidence cannot reappear after session access is refused', async () => {

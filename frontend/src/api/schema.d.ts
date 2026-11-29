@@ -661,6 +661,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/supplier-invoices/ingredients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Invoice Ingredients
+         * @description List ingredients and their units for manual invoice confirmation.
+         */
+        get: operations["invoice_ingredients_api_v1_restaurants__restaurant_id__supplier_invoices_ingredients_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/supplier-invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Invoice
+         * @description Confirm a manual invoice and update its ingredients' base-unit costs together.
+         */
+        post: operations["confirm_invoice_api_v1_restaurants__restaurant_id__supplier_invoices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -902,6 +942,7 @@ export interface components {
              * @example 2026-10-18T12:00:00Z
              */
             changed_at: string;
+            invoice?: components["schemas"]["InvoicePriceSource"] | null;
         };
         /** CategoryTranslation */
         CategoryTranslation: {
@@ -1241,6 +1282,94 @@ export interface components {
             defaults_applied: string[];
             /** Notes */
             notes: string[];
+        };
+        /** InvoiceConfirmation */
+        InvoiceConfirmation: {
+            /** Supplier */
+            supplier: string;
+            /**
+             * Invoice Date
+             * Format: date
+             */
+            invoice_date: string;
+            currency: components["schemas"]["Currency"];
+            /** Lines */
+            lines: components["schemas"]["InvoiceLineInput"][];
+        };
+        /** InvoiceIngredient */
+        InvoiceIngredient: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Base Unit */
+            base_unit: string;
+        };
+        /** InvoiceIngredients */
+        InvoiceIngredients: {
+            currency: components["schemas"]["Currency"];
+            /** Ingredients */
+            ingredients: components["schemas"]["InvoiceIngredient"][];
+        };
+        /** InvoiceLineInput */
+        InvoiceLineInput: {
+            /**
+             * Ingredient Id
+             * Format: uuid
+             */
+            ingredient_id: string;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "g" | "kg" | "ml" | "l" | "piece";
+            /** Quantity */
+            quantity: number | string;
+            /** Unit Cost */
+            unit_cost: number | string;
+        };
+        /**
+         * InvoicePriceSource
+         * @description The confirmed invoice line used for the new unit cost.
+         */
+        InvoicePriceSource: {
+            /**
+             * Invoice Id
+             * Format: uuid
+             */
+            invoice_id: string;
+            /**
+             * Line Id
+             * Format: uuid
+             */
+            line_id: string;
+            /** Supplier */
+            supplier: string;
+            /**
+             * Invoice Date
+             * Format: date
+             */
+            invoice_date: string;
+            /** Quantity */
+            quantity: string;
+            /** Unit */
+            unit: string;
+            /** Unit Cost */
+            unit_cost: string;
+            /** Base Unit */
+            base_unit: string;
+            currency: components["schemas"]["Currency"];
+        };
+        /** InvoiceReceipt */
+        InvoiceReceipt: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
         };
         /** ItemTranslation */
         ItemTranslation: {
@@ -1814,9 +1943,10 @@ export interface components {
             ingredient_name: string;
             /**
              * Supplier
-             * @description Always null until supplier invoices exist (SCRUM-83).
+             * @description Supplier on the confirmed invoice, when there is a linked line.
              */
             supplier: string | null;
+            invoice?: components["schemas"]["InvoicePriceSource"] | null;
             /**
              * Old Unit Cost
              * @description Exact decimal string, per `base_unit`.
@@ -4677,6 +4807,164 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    invoice_ingredients_api_v1_restaurants__restaurant_id__supplier_invoices_ingredients_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceIngredients"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    confirm_invoice_api_v1_restaurants__restaurant_id__supplier_invoices_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceConfirmation"];
+            };
+        };
+        responses: {
+            /** @description Replay of a previously confirmed invoice. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceReceipt"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceReceipt"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

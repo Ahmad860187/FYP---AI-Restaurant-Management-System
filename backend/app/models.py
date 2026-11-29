@@ -670,6 +670,67 @@ class Ingredient(Base):
     )
 
 
+class SupplierInvoice(Base):
+    """A confirmed supplier invoice in the restaurant's costing currency."""
+
+    __tablename__ = "supplier_invoices"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    supplier: Mapped[str] = mapped_column(String(200))
+    invoice_date: Mapped[date] = mapped_column(Date)
+    currency: Mapped[str] = mapped_column(String(3))
+    idempotency_key: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    request_hash: Mapped[str] = mapped_column(String(64))
+    confirmed_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    confirmed_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["restaurant_id", "currency"],
+            ["restaurants.id", "restaurants.menu_currency"],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(["confirmed_by"], ["staff_users.id"], ondelete="RESTRICT"),
+        UniqueConstraint("restaurant_id", "id"),
+        UniqueConstraint("restaurant_id", "idempotency_key"),
+        CheckConstraint("btrim(supplier) <> ''", name="supplier_not_blank"),
+        CheckConstraint("request_hash ~ '^[0-9a-f]{64}$'", name="request_hash_sha256_hex"),
+    )
+
+
+class SupplierInvoiceLine(Base):
+    """The confirmed quantity and unit cost in the unit used by the invoice."""
+
+    __tablename__ = "supplier_invoice_lines"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    invoice_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    ingredient_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    base_unit: Mapped[str] = mapped_column(String(10))
+    unit: Mapped[str] = mapped_column(String(10))
+    quantity: Mapped[Decimal] = mapped_column(STOCK_QUANTITY)
+    unit_cost: Mapped[Decimal] = mapped_column(UNIT_COST)
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["restaurant_id", "invoice_id"],
+            ["supplier_invoices.restaurant_id", "supplier_invoices.id"],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "ingredient_id"],
+            ["ingredients.restaurant_id", "ingredients.id"],
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("restaurant_id", "invoice_id", "ingredient_id"),
+        UniqueConstraint("restaurant_id", "ingredient_id", "id"),
+        CheckConstraint(_in("base_unit", BASE_UNITS), name="base_unit_known"),
+        CheckConstraint(_in("unit", RECIPE_UNITS), name="unit_known"),
+        CheckConstraint("quantity > 0", name="quantity_positive"),
+        CheckConstraint("unit_cost >= 0", name="unit_cost_not_negative"),
+    )
+
+
 class IngredientCostChange(Base):
     """Append-only history of an ingredient's unit cost (SCRUM-42).
 
@@ -687,6 +748,7 @@ class IngredientCostChange(Base):
     new_unit_cost: Mapped[Decimal] = mapped_column(UNIT_COST)
     # NULL when the change is not made by a signed-in staff member (seed, script).
     changed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    invoice_line_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     changed_at: Mapped[datetime] = _created_at()
 
     __table_args__ = (
@@ -698,6 +760,16 @@ class IngredientCostChange(Base):
             ondelete="CASCADE",
         ),
         ForeignKeyConstraint(["changed_by"], ["staff_users.id"], ondelete="RESTRICT"),
+        ForeignKeyConstraint(
+            ["restaurant_id", "ingredient_id", "invoice_line_id"],
+            [
+                "supplier_invoice_lines.restaurant_id",
+                "supplier_invoice_lines.ingredient_id",
+                "supplier_invoice_lines.id",
+            ],
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("invoice_line_id"),
         CheckConstraint("old_unit_cost >= 0", name="old_unit_cost_not_negative"),
         CheckConstraint("new_unit_cost >= 0", name="new_unit_cost_not_negative"),
         CheckConstraint("old_unit_cost <> new_unit_cost", name="cost_changes"),
