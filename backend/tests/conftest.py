@@ -88,6 +88,8 @@ def reset_demo_rows(connection: Connection) -> None:
     """Reset only the synthetic test database with the migration protection restored."""
     connection.execute(text("ALTER TABLE staff_sensitive_events DISABLE TRIGGER USER"))
     connection.execute(
-        text("TRUNCATE restaurants, staff_users, staff_login_limits, staff_sensitive_events CASCADE")
+        text(
+            "TRUNCATE restaurants, staff_users, staff_login_limits, staff_sensitive_events CASCADE"
+        )
     )
     connection.execute(text("ALTER TABLE staff_sensitive_events ENABLE TRIGGER USER"))
