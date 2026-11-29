@@ -846,6 +846,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/insights/brief/demand-evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Brief Demand Evidence
+         * @description Page the matching-weekday orders used in one brief forecast estimate.
+         */
+        get: operations["brief_demand_evidence_api_v1_restaurants__restaurant_id__insights_brief_demand_evidence_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/insights/brief/prep-evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Brief Prep Evidence
+         * @description Read the order quantities and stockouts for a brief's zero-booking estimate.
+         */
+        get: operations["brief_prep_evidence_api_v1_restaurants__restaurant_id__insights_brief_prep_evidence_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/restaurants/{restaurant_id}/insights/prep-suggestions": {
         parameters: {
             query?: never;
@@ -1360,6 +1400,31 @@ export interface components {
             changed_at: string;
             invoice?: components["schemas"]["InvoicePriceSource"] | null;
         };
+        /** BriefServiceNote */
+        BriefServiceNote: {
+            /**
+             * Detected At
+             * Format: date-time
+             * @description When the whole restaurant was first found slow this business day; a later slowdown the same day keeps this time, so the screen labels it as the first.
+             * @example 2026-10-18T12:00:00Z
+             */
+            detected_at: string;
+            /**
+             * Slow Tables
+             * @description Deteriorating tables at this check.
+             */
+            slow_tables: number;
+            /**
+             * Open Tables
+             * @description Open tables that could be judged at this check.
+             */
+            open_tables: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
         /** BriefShift */
         BriefShift: {
             /**
@@ -1381,6 +1446,59 @@ export interface components {
              * @example 2026-10-18T12:00:00Z
              */
             ends_at: string;
+        };
+        /** BriefTableAlert */
+        BriefTableAlert: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Table Label */
+            table_label: string;
+            /**
+             * Detected At
+             * Format: date-time
+             * @description RFC 3339 timestamp in UTC, always ending in Z.
+             * @example 2026-10-18T12:00:00Z
+             */
+            detected_at: string;
+            /**
+             * Item Name
+             * @description The dish that waits longest beyond its normal range.
+             */
+            item_name: string;
+            /** Station Name */
+            station_name: string;
+            /**
+             * Waited Minutes
+             * @description Minutes since it was ordered, when detected.
+             */
+            waited_minutes: number;
+            /**
+             * Usual Minutes
+             * @description The top of the dish's normal range: 90% of its orders are served within it.
+             */
+            usual_minutes: number;
+            /**
+             * Suggestion
+             * @description `serve_ready`: the dish is ready at the pass, take it to the table. `check_station`: ask its station and tell the guests how long.
+             * @enum {string}
+             */
+            suggestion: "serve_ready" | "check_station";
+            /**
+             * Action
+             * @description What the manager recorded doing about it, in one touch (SCRUM-107).
+             */
+            action?: ("serve_ready" | "check_station" | "other") | null;
+            /** Acted At */
+            acted_at?: string | null;
+            order: components["schemas"]["ForecastOrderSource"];
+            /**
+             * Order Item Id
+             * Format: uuid
+             */
+            order_item_id: string;
         };
         /** CategoryTranslation */
         CategoryTranslation: {
@@ -1555,6 +1673,27 @@ export interface components {
             menu_item_id: string;
             /** Minutes */
             minutes: number | null;
+        };
+        /** DemandEvidence */
+        DemandEvidence: {
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Timezone */
+            timezone: string;
+            /** Minimum Sample Days */
+            minimum_sample_days: number;
+            /** Sample Days */
+            sample_days: number;
+            estimate: components["schemas"]["DaypartDemand"] | null;
+            /** Record Count */
+            record_count: number;
+            /** Next Offset */
+            next_offset: number | null;
+            /** Records */
+            records: components["schemas"]["ForecastOrderSource"][];
         };
         /**
          * DineInOrderCreate
@@ -1889,6 +2028,30 @@ export interface components {
              * @example 2026-10-18T12:00:00Z
              */
             valid_from: string;
+        };
+        /** ForecastOrderSource */
+        ForecastOrderSource: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Display Number */
+            display_number: number;
+            /**
+             * Placed At
+             * Format: date-time
+             * @description RFC 3339 timestamp in UTC, always ending in Z.
+             * @example 2026-10-18T12:00:00Z
+             */
+            placed_at: string;
+            /** Channel */
+            channel: string;
         };
         /** GiveawayCategory */
         GiveawayCategory: {
@@ -3002,9 +3165,9 @@ export interface components {
         PreviousShift: {
             shift: components["schemas"]["BriefShift"];
             /** Warnings */
-            warnings: components["schemas"]["TableAlert"][];
+            warnings: components["schemas"]["BriefTableAlert"][];
             /** Service Notes */
-            service_notes: components["schemas"]["ServiceNote"][];
+            service_notes: components["schemas"]["BriefServiceNote"][];
         };
         /** PriceChange */
         PriceChange: {
@@ -7127,6 +7290,153 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ShiftBrief"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    brief_demand_evidence_api_v1_restaurants__restaurant_id__insights_brief_demand_evidence_get: {
+        parameters: {
+            query: {
+                business_date: string;
+                part: "morning" | "lunch" | "evening";
+                as_of: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemandEvidence"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    brief_prep_evidence_api_v1_restaurants__restaurant_id__insights_brief_prep_evidence_get: {
+        parameters: {
+            query: {
+                business_date: string;
+                item_id: string;
+                part: "morning" | "lunch" | "evening";
+                as_of: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrepEvidence"];
                 };
             };
             /** @description Unauthorized */

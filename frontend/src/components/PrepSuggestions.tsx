@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { staffRequest, tenantPath } from '../api/staff'
 import { ApiFailure } from '../api/restaurant'
 import type { components } from '../api/schema'
-import { SourceEvidence } from './SourceEvidence'
+import { PrepSourceEvidence } from './PrepSourceEvidence'
 
 const parts = ['morning', 'lunch', 'evening'] as const
 type Plan = components['schemas']['PrepPlan']
@@ -216,127 +216,16 @@ export function PrepSuggestions() {
         </>
       )}
       {plan && source && (
-        <SourceEvidence<components['schemas']['PrepEvidence']>
-          id="prep-source-records"
-          context={
-            source.row.item +
-            ' · ' +
-            t(`prep.${source.part}`) +
-            ' · ' +
-            formatDate(plan.business_date)
-          }
-          path={
-            '/insights/prep-suggestions/evidence?' +
-            new URLSearchParams({
-              business_date: plan.business_date,
-              item_id: source.row.item_id,
-              part: source.part,
-              bookings: bookings[source.part],
-              as_of: plan.today,
-            })
-          }
+        <PrepSourceEvidence
+          plan={plan}
+          row={source.row}
+          part={source.part}
+          bookings={bookings[source.part]}
           close={() => {
             setSource(null)
             source.trigger.focus()
           }}
-        >
-          {(page) => (
-            <>
-              <p>{t('sourceEvidence.prepBasis')}</p>
-              <p>
-                {t('sourceEvidence.prepBookings', { count: page.bookings })}
-              </p>
-              {(page.quantity !== source.row[source.part] ||
-                JSON.stringify(page.basis) !==
-                  JSON.stringify(source.row.basis[source.part])) && (
-                <p role="alert">{t('brief.evidenceChanged')}</p>
-              )}
-              {page.quantity === null ? (
-                <p>
-                  {page.basis.dates.length < page.minimum_sample_days
-                    ? t('prep.needHistory', {
-                        available: page.basis.dates.length,
-                        needed: page.minimum_sample_days,
-                      })
-                    : t('sourceEvidence.prepUnavailable')}
-                </p>
-              ) : (
-                <>
-                  <p>
-                    {t('sourceEvidence.prepQuantity', {
-                      quantity: page.quantity,
-                    })}
-                  </p>
-                  {page.basis.typical_quantity !== null && (
-                    <p>
-                      {t('prep.typical', {
-                        quantity: page.basis.typical_quantity,
-                      })}
-                    </p>
-                  )}
-                </>
-              )}
-              {page.basis.dates.length > 0 && (
-                <p>{page.basis.dates.map(formatDate).join(', ')}</p>
-              )}
-              {page.basis.sold_out_dates.length > 0 && (
-                <p>
-                  {t('prep.soldOutExcluded', {
-                    dates: page.basis.sold_out_dates.map(formatDate).join(', '),
-                  })}
-                </p>
-              )}
-              <p>{t('sourceEvidence.prepZero')}</p>
-              {page.stockouts.map((record) => (
-                <p key={record.business_date}>
-                  {t('prep.soldOutExcluded', {
-                    dates: formatDate(record.business_date),
-                  })}{' '}
-                  <bdi>
-                    {[record.starts_at, record.ends_at]
-                      .map((instant) =>
-                        instant
-                          ? new Date(instant).toLocaleString(i18n.language, {
-                              timeZone: page.timezone,
-                            })
-                          : t('evidence.open'),
-                      )
-                      .join(' – ')}
-                  </bdi>
-                </p>
-              ))}
-              <ul className="brief-evidence-records">
-                {page.records.map((order) => (
-                  <li key={order.id}>
-                    <strong>
-                      {t('sourceEvidence.order', {
-                        number: order.display_number,
-                      })}
-                    </strong>{' '}
-                    <bdi>
-                      {formatDate(order.business_date)} ·{' '}
-                      {new Date(order.placed_at).toLocaleTimeString(
-                        i18n.language,
-                        {
-                          timeZone: page.timezone,
-                        },
-                      )}
-                    </bdi>
-                    <p>
-                      {t('sourceEvidence.prepOrder', {
-                        quantity: order.dish_quantity,
-                        channel: t(
-                          `evidence.filters.${order.channel}` as 'evidence.filters.dine_in',
-                          { defaultValue: order.channel },
-                        ),
-                      })}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </SourceEvidence>
+        />
       )}
     </details>
   )
