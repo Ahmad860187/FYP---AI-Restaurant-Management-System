@@ -93,6 +93,75 @@ beforeEach(async () => {
 })
 afterEach(cleanup)
 
+test('shows estimated demand, prep, and recorded handoff in the scheduled brief', async () => {
+  api.staffRequest.mockResolvedValue({
+    ...fixture,
+    missing_inputs: [],
+    next_shift: { starts_at: '2026-11-25T07:30:00Z' },
+    prep: {
+      demand: {
+        morning: {
+          expected_orders: 4,
+          orders_by_date: { '2026-11-18': 3 },
+        },
+      },
+      rows: [
+        {
+          item_id: 'dish-1',
+          item: 'Prep test hummus',
+          morning: 6,
+          lunch: null,
+          evening: null,
+          basis: {
+            morning: {
+              dates: ['2026-11-11'],
+              sold_out_dates: ['2026-11-04'],
+            },
+          },
+        },
+      ],
+    },
+    previous_shift: {
+      service_notes: [],
+      warnings: [
+        {
+          id: 'warning-1',
+          table_label: 'T9',
+          item_name: 'Hummus',
+          station_name: 'Cold',
+          waited_minutes: 30,
+          usual_minutes: 15,
+          action: 'other',
+          acted_at: '2026-11-24T19:15:00Z',
+        },
+      ],
+    },
+  })
+  render(<ShiftBriefWorkspace />)
+  expect(await screen.findByText(/Next shift/)).toBeVisible()
+  expect(screen.getByText(/4 orders/)).toBeVisible()
+  fireEvent.click(screen.getByText('Preparation quantities'))
+  expect(screen.getByText('Prep test hummus')).toBeVisible()
+  const prep = screen.getByRole('region', { name: 'Preparation quantities' })
+  fireEvent.click(within(prep).getByText(i18n.t('prep.basis')))
+  expect(within(prep).getByText('Nov 11, 2026')).toBeVisible()
+  expect(
+    within(prep).getByText('Excluded sold-out dates Nov 4, 2026'),
+  ).toBeVisible()
+  fireEvent.click(screen.getByText('Previous shift problems and actions'))
+  expect(screen.getByText(/Handled another way/)).toBeVisible()
+  expect(screen.queryByText(/^Unavailable:/)).not.toBeInTheDocument()
+})
+
+test('labels a shift that started before the brief was generated', async () => {
+  api.staffRequest.mockResolvedValue({
+    ...fixture,
+    next_shift: { starts_at: '2026-11-25T06:50:00Z' },
+  })
+  render(<ShiftBriefWorkspace />)
+  expect(await screen.findByText(/Current shift/)).toBeVisible()
+})
+
 test('shows exact server figures and explicitly missing forecast inputs', async () => {
   render(<ShiftBriefWorkspace />)
   expect(await screen.findByText(/USD\s*22.25/)).toBeInTheDocument()
@@ -133,6 +202,12 @@ test('omits empty event sections without inventing zero sales', async () => {
 test('a daily sales finding opens the matching-hour order evidence in one action', async () => {
   const finding = {
     hour: 1,
+    cause: {
+      comparison_date: '2026-11-17',
+      contributor_key: 'discounts:USD',
+      label: 'Discounts',
+      change: '-75.00',
+    },
     observed: '25.00',
     expected: '100.00',
     difference: '-75.00',
@@ -168,6 +243,7 @@ test('a daily sales finding opens the matching-hour order evidence in one action
           gross_sales: '30.00',
           discounts: '5.00',
           net_sales: '25.00',
+          cause_amount: '-5.00',
         },
       ],
     })
@@ -176,9 +252,15 @@ test('a daily sales finding opens the matching-hour order evidence in one action
     name: 'Unusual hourly sales',
   })
   expect(region).toHaveTextContent('-75.00 USD')
+  expect(region).toHaveTextContent(
+    'Compared with the same hour on 2026-11-17, Discounts contributed -75.00 USD',
+  )
   const button = within(region).getByRole('button', { name: 'View evidence' })
   fireEvent.click(button)
   expect(await screen.findByText('Order #7')).toBeVisible()
+  expect(
+    screen.getByText(/amount for that contributor is -5.00 USD/),
+  ).toBeVisible()
   expect(screen.getByText(/discounts 5.00 USD · net 25.00 USD/)).toBeVisible()
   expect(api.staffRequest).toHaveBeenNthCalledWith(
     2,

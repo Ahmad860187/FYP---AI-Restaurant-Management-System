@@ -2,9 +2,17 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiFailure } from '../api/restaurant'
 import { restoreSession, staffRequest, tenantPath } from '../api/staff'
+import type { StaffAccess } from '../api/staff'
+import type { components } from '../api/schema'
 import { Icon } from './Icon'
 
-export function SidebarAccount() {
+export type BriefStatus = 'hidden' | 'available' | 'ready'
+
+export function SidebarAccount({
+  onBriefStatus,
+}: {
+  onBriefStatus?: (status: BriefStatus) => void
+}) {
   const { t } = useTranslation()
   const [account, setAccount] = useState<{
     login: string
@@ -20,21 +28,33 @@ export function SidebarAccount() {
       const request = ++version
       try {
         const session = await restoreSession()
-        const access = await staffRequest<{ owner: boolean }>(
+        const access = await staffRequest<StaffAccess>(
           tenantPath + '/staff/access',
         )
         if (request !== version) return
         setAccount({ login: session.login, owner: access.owner })
         setStatus('signedIn')
-        const preview = await staffRequest<{ unread_weeks: string[] }>(
-          tenantPath + '/staff/schedule?preview=true',
-        ).catch(() => null)
-        if (request === version)
-          setScheduleNotice(Boolean(preview?.unread_weeks?.length))
+        const allowed =
+          access.owner || access.permissions?.includes('reports.read')
+        if (!allowed) onBriefStatus?.('hidden')
+        const [preview, notice] = await Promise.all([
+          staffRequest<{ unread_weeks: string[] }>(
+            tenantPath + '/staff/schedule?preview=true',
+          ).catch(() => null),
+          allowed && onBriefStatus
+            ? staffRequest<components['schemas']['BriefNotice']>(
+                tenantPath + '/insights/brief/notice',
+              ).catch(() => null)
+            : null,
+        ])
+        if (request !== version) return
+        setScheduleNotice(Boolean(preview?.unread_weeks?.length))
+        if (allowed) onBriefStatus?.(notice?.shift ? 'ready' : 'available')
       } catch (error) {
         if (request !== version) return
         setAccount(null)
         setScheduleNotice(false)
+        onBriefStatus?.('hidden')
         setStatus(
           error instanceof ApiFailure && error.status === 401
             ? 'signedOut'
@@ -49,6 +69,7 @@ export function SidebarAccount() {
     const changeAccount = () => {
       setAccount(null)
       setScheduleNotice(false)
+      onBriefStatus?.('hidden')
       update()
     }
     const poll = window.setInterval(() => {
@@ -68,7 +89,7 @@ export function SidebarAccount() {
       window.removeEventListener('staff-schedule-seen', update)
       window.removeEventListener('focus', update)
     }
-  }, [])
+  }, [onBriefStatus])
   return (
     <a className="sidebar-account" href="#/staff">
       <span className="sidebar-account-avatar" aria-hidden="true">

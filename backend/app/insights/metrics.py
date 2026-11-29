@@ -8,18 +8,19 @@ model or builds SQL from text; a later model may only choose a metric and parame
 
 from collections import defaultdict
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import Select, Text, and_, cast, extract, func, or_, select, text
 from sqlalchemy.orm import Session
 
 from app import models as db
 from app.errors import ApiError
-from app.insights import periods
+from app.insights import change, periods
 from app.schemas import insights as s
 from app.schemas.insights import Measure, MetricRow
 
@@ -53,6 +54,7 @@ class Scope:
     end: date
     starts_at: datetime
     ends_at: datetime
+    today: date  # the restaurant's current business date
 
 
 @dataclass
@@ -61,6 +63,11 @@ class Outcome:
     record_ids: list[UUID]
     filters: dict[str, str] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
+    defaults: list[str] = field(default_factory=list)
+    recompute: dict[str, Any] = field(default_factory=dict)  # added to evidence.recompute
+    # The window actually counted, when it is not the one asked for (sales_change cuts a
+    # longer month to the shorter one's days, and today at now): reported instead.
+    counted: Any = None
 
 
 def fixed(value: Decimal) -> str:
@@ -108,6 +115,7 @@ def order_totals_query(scope: Scope, channel: s.OrderChannel | None) -> Select:
     query = select(
         db.Order.id,
         db.Order.currency,
+        db.Order.channel,
         db.Order.business_date,
         db.Order.display_number,
         db.Order.created_at.label("placed_at"),
@@ -234,6 +242,241 @@ def sold_out_time(session: Session, scope: Scope, query: s.SoldOutTimeQuery) -> 
     return Outcome(rows, [span.id for span in spans], {"reason": "sold_out"}, notes)
 
 
+_CHANNELS = {"dine_in": "Dine-in", "takeaway": "Takeaway"}
+_CHANGE_NOTES = [
+    "Net sales are order lines minus discounts; tips are not sales.",
+    "The change is split by channel, by two-hour band of the time orders were placed "
+    "(restaurant time) and by dish (line sales before discounts, with Discounts as one more "
+    "contributor); each split adds up to the whole change. A split is listed only when its "
+    "largest contributor grew or fell clearly faster than the rest of that split; then its "
+    "contributors that did so, and any large one moving the other way.",
+    "Both periods are counted for the same length of time from their start (up to now when "
+    "today is included).",
+    "share_of_change_percent is a contributor's part of the change; points is its change as "
+    "a percentage of the earlier net sales.",
+    "Staff are never compared or ranked.",
+]
+
+
+@dataclass
+class Change:
+    """A sales_change result plus what its evidence needs: the comparison and every order."""
+
+    outcome: Outcome
+    compared: Scope
+    sales: list[change.Sale]
+
+    def records(self, contributor: str) -> list[UUID]:
+        """Orders of both periods behind a row key such as ``channel:takeaway:USD``."""
+        key, _, currency = contributor.rpartition(":")
+        return [sale.id for sale in self.sales if sale.currency == currency and sale.matches(key)]
+
+    def amounts(self, contributor: str) -> dict[UUID, Decimal]:
+        """Each order's own part of a row (its dish lines, its discount, or its net sales),
+        so a contributor's before and after figures add up from its evidence records."""
+        key, behind = contributor.rpartition(":")[0], set(self.records(contributor))
+        return {
+            sale.id: sale.net if key == "total" else sale.parts()[key]
+            for sale in self.sales
+            if sale.id in behind
+        }
+
+
+def _percent(part: Decimal, whole: Decimal) -> str:
+    return fixed(part * 100 / whole) if part else "0.00"
+
+
+def _moved(before: Decimal, after: Decimal, currency: str) -> list[Measure]:
+    figures = {"before": before, "after": after, "change": after - before}
+    return [measure(name, fixed(value), currency) for name, value in figures.items()]
+
+
+def _whole_month(start: date, end: date) -> bool:
+    return start.day == 1 and (end + periods.DAY).day == 1 and end - start < timedelta(days=31)
+
+
+def _compared(
+    session: Session, scope: Scope, query: s.SalesChangeQuery
+) -> tuple[Scope, Scope, Scope, list[str], list[str]]:
+    """The two periods actually compared (explained, then compared), the explained period's
+    business days as reported (the dates counted, before any cut at the time it is now), the
+    defaults used for them and their notes.
+
+    Both are counted for the same length of time from their start, so a change is never
+    caused by the hours today has not had yet (AC3) or by one period simply being longer:
+    a period that includes today is compared up to the same time, and periods of different
+    lengths are refused, except a month (or a month so far) against a whole month.
+    """
+    defaults, notes = [], []
+    if query.compare_to is None or query.compare_to == s.Period():
+        if query.period is not None and query.period.weekday is not None:
+            start = end = scope.start - timedelta(weeks=1)
+            default = periods.COMPARE_SAME_WEEKDAY
+        else:
+            length = scope.end - scope.start + periods.DAY
+            start, end = scope.start - length, scope.start - periods.DAY
+            default = periods.COMPARE_DAYS_BEFORE
+        defaults.append(default)
+    else:
+        asked = periods.resolve(query.compare_to, scope.today)
+        start, end = asked.start, asked.end
+        notes = [f"Comparison period: {note}" for note in asked.notes]
+    if start <= scope.end and scope.start <= end:
+        message = "The comparison period overlaps the period to explain."
+        raise ApiError(422, "compare_overlaps", message)
+    if start > scope.end:
+        message = "The comparison period must come before the period to explain."
+        raise ApiError(422, "compare_after_period", message)
+    month = (scope.start.year, scope.start.month)
+    months = scope.start.day == 1 and month == (scope.end.year, scope.end.month)
+    if (end - start) != (scope.end - scope.start) and not (months and _whole_month(start, end)):
+        days = (scope.end - scope.start).days + 1
+        message = f"The comparison period must have the same number of days ({days})."
+        raise ApiError(422, "compare_length_differs", message)
+    explained = scope
+    shorter = min(end - start, scope.end - scope.start)
+    if end - start != shorter:  # a longer month compared: its first days only
+        end = start + shorter
+        defaults.append(periods.COMPARE_SAME_DAYS)
+    elif scope.end - scope.start != shorter:  # a longer month explained: its first days only
+        last = scope.start + shorter
+        _, ends_at = _window(session, last, last, scope.timezone)
+        explained = replace(scope, end=last, ends_at=ends_at)
+        defaults.append(periods.COMPARE_SAME_DAYS)
+    starts_at, ends_at = _window(session, start, end, scope.timezone)
+    compared = replace(scope, start=start, end=end, starts_at=starts_at, ends_at=ends_at)
+    reported = explained  # whole business days: what the result and its evidence report
+    if scope.now < explained.ends_at:  # today is not over: up to the same time in both
+        span = scope.now - explained.starts_at
+        explained = replace(explained, ends_at=scope.now)
+        compared = replace(compared, ends_at=min(ends_at, starts_at + span))
+        defaults.append(periods.COMPARE_SAME_TIME)
+    return explained, compared, reported, defaults, notes
+
+
+def _sales(
+    session: Session,
+    scope: Scope,
+    query: s.SalesChangeQuery,
+    period: change.PeriodName,
+    *,
+    hour_of_day: int | None = None,
+) -> list[change.Sale]:
+    """One period's orders with their line sales per dish, in ONE statement.
+
+    A single statement reads one snapshot even under READ COMMITTED, so an order committed
+    while the period is read is either fully in (totals and dishes) or fully out; reading
+    dishes and totals separately could count it in one and not the other. Gross is the sum
+    of the order's dish lines, so the dish split always adds up to the total.
+    """
+    item, off = db.OrderItem, db.OrderDiscount
+    discount = select(func.coalesce(func.sum(off.amount), 0))
+    discount = discount.where(_same(off, db.Order, "order_id")).scalar_subquery()
+    hour = extract("hour", func.timezone(cast(scope.timezone, Text), db.Order.created_at))
+    rows = select(
+        db.Order.id,
+        db.Order.currency,
+        db.Order.channel,
+        hour.label("hour"),
+        discount.label("discount"),
+        item.menu_item_id,
+        func.sum(item.unit_price * item.quantity).label("amount"),
+    ).outerjoin(item, _same(item, db.Order, "order_id"))
+    # Business days, cut at ends_at when the periods are compared up to the same time.
+    rows = _orders_in(scope, rows, query.channel).where(db.Order.created_at < scope.ends_at)
+    if hour_of_day is not None:
+        rows = rows.where(hour == hour_of_day)
+    rows = rows.group_by(db.Order.id, item.menu_item_id)
+    sales: dict[UUID, change.Sale] = {}
+    for row in session.execute(rows.order_by(db.Order.created_at, db.Order.id, item.menu_item_id)):
+        sale = sales.get(row.id)
+        if sale is None:
+            sale = sales[row.id] = change.Sale(
+                row.id, period, row.currency, row.channel, int(row.hour), Decimal(0), row.discount
+            )
+        if row.menu_item_id is not None:
+            sale.dishes[row.menu_item_id] = row.amount
+            sale.gross += row.amount
+    return list(sales.values())
+
+
+def _change_label(key: str, names: dict[UUID, str]) -> str:
+    kind, _, value = key.partition(":")
+    if kind == "channel":
+        return _CHANNELS.get(value, value)
+    if kind == "hour":
+        return f"{int(value):02d}:00-{(int(value) + 2) % 24:02d}:00"
+    return names[UUID(value)] if kind == "dish" else "Discounts"
+
+
+def explain_change(
+    session: Session,
+    scope: Scope,
+    query: s.SalesChangeQuery,
+    max_days: int | None = None,
+    *,
+    hour_of_day: int | None = None,
+) -> Change:
+    """Why net sales changed (SCRUM-143). ``max_days`` caps the comparison (evidence pages)."""
+    explained, compared, reported, defaults, notes = _compared(session, scope, query)
+    if max_days is not None and (compared.end - compared.start).days >= max_days:
+        message = f"Evidence covers at most {max_days} business days in each period."
+        raise ApiError(422, "evidence_period_too_long", message)
+    before = _sales(session, compared, query, "compared", hour_of_day=hour_of_day)
+    after = _sales(session, explained, query, "explained", hour_of_day=hour_of_day)
+    dish_ids = {dish for sale in before + after for dish in sale.dishes}
+    dish = db.MenuItem
+    names = dict(
+        session.execute(
+            select(dish.id, dish.name).where(
+                dish.restaurant_id == scope.restaurant_id, dish.id.in_(sorted(dish_ids))
+            )
+        ).all()
+    )
+
+    def label(key: str) -> str:
+        return _change_label(key, names)
+
+    rows, explained = [], set()
+    first, last = periods.show(compared.start), periods.show(compared.end)
+    notes.append(f"Compared with {first if first == last else f'{first} to {last}'}.")
+    if periods.COMPARE_SAME_TIME in defaults:
+        clock = scope.now.astimezone(ZoneInfo(scope.timezone)).strftime("%H:%M")
+        notes.append(f"Both periods are counted up to {clock} (restaurant time) on their last day.")
+    for currency, found in change.explain_each(before, after, query.limit, label).items():
+        total = _moved(found.before, found.after, currency)
+        if found.before:
+            total.append(measure("change_percent", _percent(found.change, found.before), "percent"))
+        rows.append(MetricRow(label="Net sales", key=f"total:{currency}", measures=total))
+        for part in found.contributors:
+            share = _percent(part.change, found.change)
+            figures = _moved(part.before, part.after, currency) + [
+                measure("share_of_change_percent", share, "percent"),
+                measure("points", _percent(part.change, found.before), "points"),
+            ]
+            key = f"{part.key}:{currency}"
+            rows.append(MetricRow(label=label(part.key), key=key, measures=figures))
+        explained.add("yes" if found.contributors else "no")
+        if found.reason:
+            cause = "the data does not show a single cause for the change"
+            notes.append(f"{currency}: {cause} ({found.reason}).")
+    sales = before + after if compared.start < scope.start else after + before
+    span = {"start_date": compared.start.isoformat(), "end_date": compared.end.isoformat()}
+    filters = _channel(query) | {
+        "compared_with": f"{span['start_date']}..{span['end_date']}",
+        "explained": explained.pop() if len(explained) == 1 else "partly" if explained else "no",
+        "limit": str(query.limit),
+    }
+    ids = [sale.id for sale in sales]
+    outcome = Outcome(rows, ids, filters, _CHANGE_NOTES + notes, defaults, {"compare_to": span})
+    outcome.counted = reported if reported != scope else None
+    return Change(outcome, compared, sales)
+
+
+def sales_change(session: Session, scope: Scope, query: s.SalesChangeQuery) -> Outcome:
+    return explain_change(session, scope, query).outcome
+
+
 @dataclass(frozen=True)
 class Metric:
     query: type[s.RequestModel]
@@ -276,6 +519,14 @@ METRICS = {
         "unavailability_period",
         "No dish was marked sold out in this period.",
     ),
+    "sales_change": Metric(
+        s.SalesChangeQuery,
+        sales_change,
+        (*_SALES, "menu_items"),
+        "order",
+        "No orders were placed in either period.",
+        "No orders matched the filter {filter} in either period.",
+    ),
 }
 
 
@@ -313,12 +564,18 @@ def catalog(session: Session, restaurant_id: UUID) -> s.MetricCatalog:
     return s.MetricCatalog(today=restaurant.today, timezone=restaurant.timezone, metrics=specs)
 
 
+def _window(session: Session, start: date, end: date, timezone: str) -> tuple[Any, Any]:
+    """The instants business days ``start`` to ``end`` begin and end (04:00 to 04:00)."""
+    bounds = {"start": start, "end": end, "tz": timezone}
+    starts_at, ends_at = session.execute(_WINDOW, bounds).one()
+    return starts_at, ends_at
+
+
 def resolve_scope(session: Session, restaurant_id: UUID, query: Any) -> tuple[Any, Any, Scope]:
     """Shared business-date, timezone and clipping bounds for metrics and evidence."""
     restaurant = _restaurant(session, restaurant_id)
     period = periods.resolve(query.period, restaurant.today)
-    bounds = {"start": period.start, "end": period.end, "tz": restaurant.timezone}
-    starts_at, ends_at = session.execute(_WINDOW, bounds).one()
+    starts_at, ends_at = _window(session, period.start, period.end, restaurant.timezone)
     scope = Scope(
         restaurant_id,
         restaurant.timezone,
@@ -327,6 +584,7 @@ def resolve_scope(session: Session, restaurant_id: UUID, query: Any) -> tuple[An
         period.end,
         starts_at,
         ends_at,
+        restaurant.today,
     )
     return restaurant, period, scope
 
@@ -337,10 +595,12 @@ def run(session: Session, restaurant_id: UUID, query: Any) -> s.MetricResult:
     metric = METRICS[query.metric]
     outcome = metric.compute(session, scope, query)
     ids = [str(record_id) for record_id in outcome.record_ids]
-    dates = {"start_date": period.start.isoformat(), "end_date": period.end.isoformat()}
-    description = (
-        f"{period.description} (business days run {ROLLOVER} to {ROLLOVER} {scope.timezone})"
-    )
+    used = outcome.counted or scope  # the dates and instants actually counted
+    dates = {"start_date": used.start.isoformat(), "end_date": used.end.isoformat()}
+    description = period.description
+    if used.end != period.end:
+        description += f"; counted {periods.show(used.start)} to {periods.show(used.end)}"
+    description += f" (business days run {ROLLOVER} to {ROLLOVER} {scope.timezone})"
     missing = s.Unavailable(code="no_data", message=metric.unavailable(query))
     return s.MetricResult(
         metric=query.metric,
@@ -351,14 +611,14 @@ def run(session: Session, restaurant_id: UUID, query: Any) -> s.MetricResult:
             restaurant_name=restaurant.name,
             timezone=scope.timezone,
             period=s.PeriodUsed(
-                start_date=period.start,
-                end_date=period.end,
-                starts_at=scope.starts_at,
-                ends_at=scope.ends_at,
+                start_date=used.start,
+                end_date=used.end,
+                starts_at=used.starts_at,
+                ends_at=used.ends_at,
                 description=description,
             ),
             filters=outcome.filters,
-            defaults_applied=period.defaults,
+            defaults_applied=period.defaults + outcome.defaults,
             notes=period.notes + outcome.notes,
         ),
         rows=outcome.rows,
@@ -368,6 +628,8 @@ def run(session: Session, restaurant_id: UUID, query: Any) -> s.MetricResult:
             record_count=len(ids),
             record_ids=ids[: s.MAX_EVIDENCE_IDS],
             ids_truncated=len(ids) > s.MAX_EVIDENCE_IDS,
-            recompute=query.model_dump(mode="json", exclude_none=True) | {"period": dates},
+            recompute=query.model_dump(mode="json", exclude_none=True)
+            | {"period": dates}
+            | outcome.recompute,
         ),
     )

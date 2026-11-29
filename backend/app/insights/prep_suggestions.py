@@ -10,7 +10,7 @@ from typing import Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import case, extract, func, or_, select
 from sqlalchemy.orm import Session
 
@@ -49,6 +49,11 @@ class PrepSuggestion(BaseModel):
     basis: dict[Part, PrepBasis]
 
 
+class DaypartDemand(BaseModel):
+    expected_orders: int
+    orders_by_date: dict[date, int]
+
+
 class PrepPlan(BaseModel):
     business_date: date
     today: date
@@ -57,6 +62,7 @@ class PrepPlan(BaseModel):
     sample_days: int
     minimum_sample_days: int
     rows: list[PrepSuggestion]
+    demand: dict[Part, DaypartDemand] = Field(default_factory=dict)
 
 
 class PrepOrderSource(BaseModel):
@@ -186,10 +192,12 @@ def suggest(
     channel = orders.c.channel
     sample: dict[Part, set[date]] = defaultdict(set)
     dine_in_orders: dict[tuple[date, Part], int] = {}
+    order_counts: dict[tuple[date, Part], int] = defaultdict(int)
     for day, period, service, count in session.execute(
         select(daily, part, channel, func.count()).group_by(daily, part, channel)
     ):
         sample[period].add(day)
+        order_counts[day, period] += count
         if service == "dine_in":
             dine_in_orders[day, period] = count
 
@@ -251,14 +259,23 @@ def suggest(
                 **estimates,
             )
         )
+    recorded_days = sorted(set().union(*sample.values()), reverse=True)
+    demand: dict[Part, DaypartDemand] = {}
+    if len(recorded_days) >= MIN_SAMPLE_DAYS:
+        for period in sample:
+            history = {day: order_counts[day, period] for day in recorded_days}
+            demand[period] = DaypartDemand(
+                expected_orders=ceil(median(history.values())), orders_by_date=history
+            )
     return PrepPlan(
         business_date=business_date,
         today=plan_day,
         timezone=context.timezone,
         currency=restaurant.menu_currency,
-        sample_days=len(set().union(*sample.values())),
+        sample_days=len(recorded_days),
         minimum_sample_days=MIN_SAMPLE_DAYS,
         rows=rows,
+        demand=demand,
     )
 
 

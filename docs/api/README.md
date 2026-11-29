@@ -115,12 +115,16 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `POST /api/v1/restaurants/{restaurant_id}/orders/{order_id}/discounts` | Give a discount (`percent` or `amount`) with a mandatory reason; `discounts.apply`, CSRF/Origin and `Idempotency-Key`. The server computes the amount. | US-003a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/metrics` | Catalog of safe metrics: name, description and JSON Schema of parameters, plus today's business date; `reports.read`. | US-026a |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/metrics/query` | Compute one metric with the interpretation it used and its evidence; `reports.read`, CSRF/Origin. Read-only; audited as `reports.read`. | US-026a |
-| `GET /api/v1/restaurants/{restaurant_id}/insights/brief` | Available pre-shift brief; `reports.read`. | US-027a |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief` | Completed-day figures, demand and prep for the current or next shift, and previous-shift warnings; `reports.read`. | US-027a |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/notice` | A brief notice for the signed-in member's published shift during the hour before it starts; `reports.read`, no-store. | US-027a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence` | Recorded price rises for an explicit `business_date`, with bounded `offset`/`limit`; `reports.read`, no-store, audited. | US-028 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/daily-sales-evidence` | Orders behind one completed-day sales finding and its historical comparison; `reports.read`, no-store, audited. | SCRUM-72 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/daily-findings` | The latest completed business day's findings shared by the brief and Daily suggestions. Requires `reports.read` and returns `Cache-Control: no-store`. | SCRUM-147 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/prep-suggestions/evidence` | Orders, booking input and stockout exclusions for a single dish and daypart; `kitchen.read`, no-store, audited. | SCRUM-72 |
 | `GET /api/v1/restaurants/{restaurant_id}/staff/payroll/evidence` | Published shifts and clock punches behind one payroll row; `staff.payroll.read`, no-store, audited. | SCRUM-72 |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/ask` | Ask in plain language (English, Arabic, Arabizi, French). The model picks one metric and words the answer; the server fills every figure and adds a `basis` sentence (branch, period, filters). `reports.read`, CSRF/Origin; audited as `reports.read`. Returns 200 with `status: "unavailable"` when AI cannot answer. The owner screen is `#/ask` (SCRUM-67). | US-026a |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/giveaways` | What was given away in a period, in money and as a share of gross sales, by reason. Discounts only for now; voids, comps and refunds are `not_recorded`. `reports.read`; read-only, `no-store`; audited as `reports.read`. Backend only: no screen calls it yet. | US-038 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/giveaways/discounts` | The discounts behind a giveaway figure, paged, with the sum of all of them; optional `reason_id`. `reports.read`; read-only, `no-store`. | US-038 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/price-rises` | Ingredient cost rises above the restaurant's tolerance, newest first, each with the dishes affected; `reports.read`. Read-only, `no-store`; audited as `reports.read`. Backend only: no screen calls it yet. | US-036a |
 | `GET /api/v1/restaurants/{restaurant_id}/supplier-invoices/ingredients` | List ingredients, base units and the restaurant’s costing currency. Owner only (`staff.manage`). `Cache-Control: no-store`. | SCRUM-72 |
 | `POST /api/v1/restaurants/{restaurant_id}/supplier-invoices/preview` | Compare current and proposed ingredient costs without saving. Owner only (`staff.manage`), CSRF/Origin and `Cache-Control: no-store`. | SCRUM-72 |
@@ -205,6 +209,7 @@ Part 1 is the deterministic layer only: no language model, prompt or key. The bo
 | `sales_breakdown` | `by` (`hour` or `weekday`), `channel` | One per hour (restaurant time) or weekday (business day) and currency: orders, net sales; weekdays also count their business days. |
 | `top_dishes` | `limit` (1–20, default 5), `channel` | Dishes by quantity sold, with sales per currency (before order discounts). |
 | `sold_out_time` | none | Dishes marked sold out: times and hours inside the period. |
+| `sales_change` | `compare_to` (a period), `limit` (1–5, default 2), `channel` | Why net sales changed between two periods (SCRUM-143): per currency a total row, then its main contributors by channel, time of day and dish. See below. |
 
 - **Period:** business days, each 04:00 to 04:00 in the restaurant's timezone (`Asia/Beirut`). Give one of `preset` (`today`, `yesterday`, `this_week`, `last_week`, `last_7_days`, `this_month`, `last_month`), `weekday` (the most recent *completed* one; `weeks_back` goes further) or `start_date` with an optional inclusive `end_date` (at most 366 days). With none, the last 7 complete business days are used and `defaults_applied` says so.
 - **Interpretation** (AC1, AC2): restaurant id and name (one restaurant is one branch), timezone, the period as dates and UTC instants with a sentence such as `last week = Mon 9 Nov 2026 to Sun 15 Nov 2026 (business days run 04:00 to 04:00 Asia/Beirut)`, the filters, `defaults_applied` and `notes` (e.g. today still in progress).
@@ -212,6 +217,20 @@ Part 1 is the deterministic layer only: no language model, prompt or key. The bo
 - **No data:** `status: "unavailable"` with `unavailable: {code: "no_data", message}` and no rows, never a zero. When a `channel` filter was set, the message names it (no orders matched it) instead of saying nothing was sold.
 - **Evidence:** tables read, record kind, record count, up to 50 record ids, and `recompute`: the same body with the period as explicit dates. This minimal shape will be aligned with the shared finding format of SCRUM-72.
 - The model layer never forwards the restaurant name or record ids to the model provider ([ADR-0004](../architecture/ADR-0004-runtime-ai-model.md) Rule 3); they are for the screen and for checking.
+
+### Why a number changed (SCRUM-143)
+
+`sales_change` explains a change in **net sales only**; the catalog has no food cost, waste or waiting-time metric yet (follow-ups, as is showing contributors on the owner ask screen).
+
+- **Periods:** `period` is explained; `compare_to` defaults to the same number of business days just before (with `period.weekday`, the same weekday one week earlier), said in `defaults_applied`. Overlap is `422 compare_overlaps`, a comparison after the period `422 compare_after_period`, a future start `422 period_in_future`. Both periods must have the same number of days (`422 compare_length_differs`), except a month or month so far against a whole month, where the longer one is cut to the shorter one's days from the 1st. **Same length of time:** when the period includes today, both periods are counted up to the same time of day (orders placed later on the compared days are left out), so the hours today has not had yet are never a cause; both cases are said in `defaults_applied`. `interpretation.period`, `evidence.recompute` and the evidence page's `period_complete` report the business days actually counted (1–30 October against September), and the "counted up to" note appears only when today was cut at the time it is now. `filters.compared_with` holds its dates (`2026-11-09..2026-11-15`); `evidence.recompute` pins both periods.
+- **Split:** per currency, from the same orders as `sales_summary`. Each order's net sales go to its channel, its two-hour band of restaurant time (`20:00-22:00`) and its dishes (line sales before discounts) plus one `Discounts` contributor, so each split adds up exactly to the change. A split is listed only when its largest contributor moving the same way as the total explains at least 40% of the change **and** grew or fell at least 15 points faster than the rest of that split (so a channel with 90% of sales can still be the cause, while one that only moved with everything else is not). Then up to `limit` contributors moving the same way that each stand out the same way, largest first (ties by label), and up to `limit` contributors moving the other way whose size is at least 40% of the change (negative `share_of_change_percent`).
+- **Rows:** `Net sales` (`total:USD`: `before`, `after`, `change`, `change_percent` unless `before` is 0), then contributors (`channel:takeaway:USD`, `hour:20:USD`, `dish:<menu item id>:USD`, `discounts:USD`) with `before`, `after`, `change`, `share_of_change_percent` and `points` (change as a percentage of the earlier net sales: "explains 8 of the 12 points"). Changes are signed; percentages round half up.
+- **No single cause (AC3):** only the total row, a note and `filters.explained: "no"` (`partly` when currencies differ) when a period has fewer than 5 orders, the change is under 3%, or no split stands out as above. When some splits stand out, only those splits' contributors are listed; the others are left out rather than shown as causes. No orders in either period: `unavailable`.
+- **Staff (AC4):** never a split; noted "Staff are never compared or ranked." A station split is a follow-up (it would repeat the Discounts contributor).
+- **No invented cause (AC3):** when `explained` is not `yes`, the ask endpoint never lets the model word the answer; the server's fixed sentence says the data does not show a single cause. An explained change is worded by the model from the rows only (no order, dish or restaurant ids).
+- **Evidence (AC2):** `POST …/insights/evidence?contributor=<row key>` with the result's `recompute` pages the orders of both periods behind that row (`total:USD` = all), each with `values.period` (`explained` or `compared`), gross, discounts and net, and `values.contributor_amount`: that order's own part of the row (its lines of the dish, its discount, or its net sales), so the row's `before` and `after` add up exactly from its records. Unknown key: `422 evidence_contributor_unknown`; on another metric: `422 evidence_contributor_filter`. The 31-business-day cap applies to each period.
+- **Asking:** "why did sales drop", "than last week" choose `sales_change`. Change placeholders carry their sign (`{{r1.change}}` = `-150.00 USD`); a reply with a sign or bare number is rejected. Fixed sentence: *Mon 16 Nov 2026 to Sun 22 Nov 2026 compared with Mon 9 Nov 2026 to Sun 15 Nov 2026: net sales went from 1200.00 USD to 1050.00 USD (-150.00 USD, -12.50%). Main contributors by channel: Takeaway -100.00 USD (66.67% of the change); by time of day: 20:00-22:00 -80.00 USD (53.33%); by dish: Burger -60.00 USD (40.00%).* A contributor moving the other way follows its split (", moving the other way Dine-in -80.00 USD (-400.00%)"), and a share above 100% adds "A share above 100% means other parts moved the other way." Without a cause: "…; the data does not show a single cause for the change."
+- **Checked by** planting five known causes in synthetic orders (lost takeaway orders, an evening rush, a lost dish, a discount surge, lost evening takeaway chicken): the planted contributor tops its split 7 of 7 times.
 
 ### Asking in plain language (SCRUM-65 part 2, ADR-0004)
 
@@ -231,6 +250,20 @@ The response is `AskAnswer`: `status` (`answered`, `not_supported`, `unavailable
 **Unavailable** (HTTP 200, `status: "unavailable"`, a fixed sentence and `unavailable_reason`): `disabled` (AI is off, no key, or `ANTHROPIC_CUSTOM_HEADERS` is set in the backend environment), `daily_limit` (50 questions per restaurant per business day, 04:00 to 04:00), `budget` (this month's recorded AI cost reached the server cap, or the provider's spend limit), `timeout` (20 s per question), `no_connection`, `rate_limited` (the provider is busy, or 4 questions are already being answered by this server), `refused`, `service_error`. There are no retries. Ordering, kitchen, payments and sign-in never import or wait for the AI code, and at most 4 questions use request workers at once.
 
 **Settings** (backend environment only, never `VITE_`): `AI_ENABLED` (default `false`), `AI_MODEL_API_KEY` (a product-workspace key, passed to the client explicitly, never logged or returned), `AI_SERVER_BUDGET_USD` (default `15.00`; keep it below the provider workspace's spend limit), `AI_DAILY_QUESTIONS` (default `50`). Each question is recorded in `ai_questions` (restaurant, business date, outcome, metric, model calls, tokens, cost in USD) without its text. Tests use a fake model; CI never calls the real one.
+
+## Giveaways report (SCRUM-93)
+
+`GET …/insights/giveaways` shows, per currency, what the restaurant gave away in a period next to its gross sales.
+
+- **Period:** the metric period fields as query parameters (`preset`, `weekday` + `weeks_back`, or `start_date` + `end_date`), with the same rules and errors. With none, the last 7 complete business days are used and `defaults_applied` says so. At most **31 business days**, the most `sales_summary` evidence opens, so every figure can be traced to its records; a longer period gets 422 `period_too_long` (the same for `…/giveaways/discounts`). For a longer view, read consecutive periods.
+- **Categories:** always four, in this order: `discounts`, `voids`, `comps`, `refunds`. Only discounts are recorded today, so the other three have `status: "not_recorded"` with `amount: null`, never a zero. `total_given_away` is therefore discounts only, and `notes` says so.
+- **Figures:** exact decimal strings. `gross_sales` is order lines before discounts, paid or not. `share_of_sales_percent` is of gross sales, rounded half up to 0.01. A discount counts on the business day of its order, so `gross_sales`, `orders` and the discount total equal the `sales_summary` metric for the same period.
+- **By reason:** `reason_id`, the reason's name today as `reason_label`, amount, share, and how many discounts and orders. Largest amount first. A renamed reason stays one row, so the row and its evidence (`reason_id`) always count the same discounts; each evidence record keeps the label recorded when it was applied.
+- **One snapshot:** each response is read from one database snapshot (`REPEATABLE READ`), so an order or discount saved during the request cannot make gross sales, the discount totals, the record count and the records disagree.
+- **No orders in the period:** `currencies` is empty and `notes` says there are no orders.
+- **Evidence (AC2):** `GET …/insights/giveaways/discounts` lists the discounts counted for the same period, by order time and then when applied, optionally for one `reason_id`, with `offset` and `limit` (1 to 100, default 50). `totals` is the sum of every matching discount, not only the page, and equals the reported figure. Each record gives the order (`order_id`, `business_date`, `display_number`, `channel`), the reason, `kind`, `percent`, `amount` and when it was applied. `gross_sales` and `orders`, which every share is calculated from, are the `sales_summary` metric for the same period; open their records with `POST …/insights/evidence` for `sales_summary`.
+
+**Covers part of US-038.** Not done: voids, comps and refunds (no records exist); the breakdown by shift (no shift model) and by item (a discount is on the whole order). The breakdown by employee is left out on purpose: no figure is shown per employee and who applied a discount is not returned, until SCRUM-95 defines how to state such figures fairly (product rule: no employee ranking). There is no report screen yet.
 
 ## Ingredient price rises (SCRUM-88)
 
@@ -262,7 +295,7 @@ Each evidence response reads from a single database snapshot. `offset` starts at
 - **409** `idempotency_key_reused` for a key used with a different body, `invoice_already_confirmed` for a reused supplier invoice number, `older_invoice` if a newer invoice sets one of the costs, or `invoice_cost_unavailable` if a cost cannot be recorded.
 - **422** `invoice_currency`, `future_invoice_date`, or `invoice_unit` for a different costing currency, a future invoice date, or an incompatible unit.
 
-### Available pre-shift brief (SCRUM-68, partial)
+### Pre-shift brief (SCRUM-68)
 
 The brief's View evidence controls open records in place, without reselecting
 the date. Sales and sold-out history send the original `evidence.recompute`
@@ -281,9 +314,23 @@ the screen warns when recomputed rows or counts differ from the original brief.
 returns yesterday's completed business-day sales, sold-out history and the latest
 three recorded ingredient price rises above the tolerance with their total count. Money stays
 in exact strings and separate currencies; input gaps are listed explicitly.
-Response is `no-store`; each report uses a database snapshot started after
-authorization and records its successful access. This is on-demand, not scheduled
-shift delivery. See [scope and missing integrations](../design/SCRUM-68.md).
+
+The brief and Daily suggestions use the same hourly sales findings. A finding's
+`cause` gives the largest supported contributor and the date of the same-hour
+comparison. In `brief/daily-sales-evidence`, the order amounts under `cause_amount`
+reconcile that contributor across the two named dates.
+The response is `no-store`. Each report reads a database snapshot started after
+authorization and audits successful access.
+
+The brief uses the member's active published shift or, between shifts, their next
+published shift. Estimates use the business date on which that shift starts.
+The forecast is the median of recorded matching weekday order counts rounded up,
+with the underlying dates and counts. Prep uses the existing portion estimates
+with zero booked tables assumed and shows the dates used and any sold-out dates
+excluded. Warnings and recorded actions come from the last shift that ended
+by the selected shift's start, or by the current time when no shift is selected.
+The app polls for a brief notice while the workspace is visible and shows a
+direct link during the hour before the member's next shift.
 
 ## Dishes losing the most margin (SCRUM-90)
 
@@ -351,7 +398,8 @@ See [the screen and acceptance scope](../design/SCRUM-72.md).
 
 Evidence requests are capped at 31 inclusive business days. Each page recomputes
 the bounded period, then selects at most 100 projected records. This caps time range,
-not row count. Top-dish drill-down accepts `menu_item_id` for a returned ranked dish.
+not row count. Top-dish drill-down accepts `menu_item_id` for a returned ranked dish;
+`sales_change` accepts `contributor` (a returned row key, see SCRUM-143 above).
 Orders include restaurant-local `created_at` and `bucket_key`; sold-out records
 include tenant-joined `dish_name`, clipped `counted_from`/`counted_until` and exact
 `counted_hours` (sum then round once to two decimals). The UI compares source IDs
