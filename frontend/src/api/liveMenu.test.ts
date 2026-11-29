@@ -1,18 +1,19 @@
 import { expect, it, vi } from 'vitest'
 import { watchMenu } from './liveMenu'
 import { getMenu } from './restaurant'
+import type { ApiMenu } from './restaurant'
 
 vi.mock('./restaurant', () => ({ getMenu: vi.fn() }))
 
 it('refreshes within a minute and stops polling when the menu closes', async () => {
   vi.useFakeTimers()
-  const initial = {
+  const initial: ApiMenu = {
     restaurant_id: 'example',
     currency: 'USD',
     items: [],
     categories: [],
   }
-  const later = { ...initial, currency: 'LBP' }
+  const later: ApiMenu = { ...initial, currency: 'LBP' }
   vi.mocked(getMenu).mockResolvedValue(later)
   const onMenu = vi.fn()
   const stop = watchMenu(onMenu, vi.fn(), Promise.resolve(initial))
