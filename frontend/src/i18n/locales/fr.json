@@ -675,7 +675,12 @@
   "sourceEvidence": {
     "close": "Fermer les éléments de preuve",
     "dailyHeading": "Ventes horaires inhabituelles",
-    "dailyBasis": "Cette estimation repose sur la médiane de la même heure pour les huit derniers jours de la semaine correspondants. Une heure sans commande pendant un jour enregistré compte pour zéro. La comparaison montre un écart de ventes dont la cause reste inconnue.",
+    "dailyBasis": "Cette estimation repose sur la médiane de la même heure pour le même jour des huit semaines précédentes. Une heure sans commande pendant un jour enregistré compte pour zéro.",
+    "dailyNoCause": "Les commandes enregistrées ne montrent pas de cause claire.",
+    "dailyCause": "Par rapport à la même heure le {{date}}, {{label}} a contribué à hauteur de {{amount}} {{currency}} à l’écart.",
+    "dailyCauseAmount": "Le montant de cette commande pour ce facteur est de {{amount}} {{currency}}.",
+    "dailySuggestions": "Suggestions du jour",
+    "dailyReviewOrders": "Examiner les commandes",
     "dailyUnavailable": "Aucune vente nette dans la devise du restaurant n’a été enregistrée pour la journée terminée.",
     "dailyMissing": "Les ventes manquent aux dates de comparaison suivantes : {{dates}}. Cette vérification ne produit aucune estimation.",
     "dailyNormal": "Cette vérification n’a détecté aucune vente inhabituelle.",

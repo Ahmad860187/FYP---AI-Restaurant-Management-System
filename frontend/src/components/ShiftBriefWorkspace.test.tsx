@@ -202,6 +202,12 @@ test('omits empty event sections without inventing zero sales', async () => {
 test('a daily sales finding opens the matching-hour order evidence in one action', async () => {
   const finding = {
     hour: 1,
+    cause: {
+      comparison_date: '2026-11-17',
+      contributor_key: 'discounts:USD',
+      label: 'Discounts',
+      change: '-75.00',
+    },
     observed: '25.00',
     expected: '100.00',
     difference: '-75.00',
@@ -237,6 +243,7 @@ test('a daily sales finding opens the matching-hour order evidence in one action
           gross_sales: '30.00',
           discounts: '5.00',
           net_sales: '25.00',
+          cause_amount: '-5.00',
         },
       ],
     })
@@ -245,9 +252,15 @@ test('a daily sales finding opens the matching-hour order evidence in one action
     name: 'Unusual hourly sales',
   })
   expect(region).toHaveTextContent('-75.00 USD')
+  expect(region).toHaveTextContent(
+    'Compared with the same hour on 2026-11-17, Discounts contributed -75.00 USD',
+  )
   const button = within(region).getByRole('button', { name: 'View evidence' })
   fireEvent.click(button)
   expect(await screen.findByText('Order #7')).toBeVisible()
+  expect(
+    screen.getByText(/amount for that contributor is -5.00 USD/),
+  ).toBeVisible()
   expect(screen.getByText(/discounts 5.00 USD · net 25.00 USD/)).toBeVisible()
   expect(api.staffRequest).toHaveBeenNthCalledWith(
     2,
