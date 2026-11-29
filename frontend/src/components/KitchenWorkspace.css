@@ -198,3 +198,19 @@
   flex-basis: 100%;
   font-size: 0.9rem;
 }
+
+.kitchen-prep {
+  margin-block: 0.75rem;
+  overflow-x: auto;
+}
+
+.kitchen-prep summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.kitchen-prep th,
+.kitchen-prep td {
+  padding: 0.35rem 0.65rem;
+  text-align: start;
+}

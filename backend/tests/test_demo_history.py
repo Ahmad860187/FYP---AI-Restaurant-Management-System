@@ -27,6 +27,7 @@ from scripts.history_plan import DAYS, STATION_TIMES, History, checksum, history
 from scripts.quality_test import fingerprint as database_fingerprint
 from scripts.seed import RESTAURANT_ID as R
 from scripts.seed import seed, seed_id
+from tests.conftest import reset_demo_rows
 
 END = date(2026, 11, 26)
 PASSWORD = "synthetic-history-test-only"
@@ -37,10 +38,10 @@ SPEC = History(42, END)
 def empty_history(migrated_engine, monkeypatch):
     monkeypatch.setenv("APP_ENV", "development")
     with migrated_engine.begin() as connection:
-        connection.execute(text("TRUNCATE restaurants, staff_users, staff_login_limits CASCADE"))
+        reset_demo_rows(connection)
     yield migrated_engine
     with migrated_engine.begin() as connection:
-        connection.execute(text("TRUNCATE restaurants, staff_users, staff_login_limits CASCADE"))
+        reset_demo_rows(connection)
 
 
 @pytest.fixture
@@ -278,7 +279,7 @@ def test_rerun_and_existing_seed_setup_preserve_rehearsal(history):
 def test_same_seed_on_fresh_data_has_same_fingerprint_despite_sequence_ids(history):
     engine, first = history
     with engine.begin() as connection:
-        connection.execute(text("TRUNCATE restaurants, staff_users, staff_login_limits CASCADE"))
+        reset_demo_rows(connection)
     second = generate(engine, seed=42, end=END, password=PASSWORD)
     assert first["sha256"] == second["sha256"]
     assert first["counts"] == second["counts"]
@@ -287,7 +288,7 @@ def test_same_seed_on_fresh_data_has_same_fingerprint_despite_sequence_ids(histo
 def test_different_seed_retains_scenarios_with_different_facts(history):
     engine, first = history
     with engine.begin() as connection:
-        connection.execute(text("TRUNCATE restaurants, staff_users, staff_login_limits CASCADE"))
+        reset_demo_rows(connection)
     second = generate(engine, seed=73, end=END, password=PASSWORD)
     assert second["sha256"] != first["sha256"]
     assert second["planted_events"] == first["planted_events"]
