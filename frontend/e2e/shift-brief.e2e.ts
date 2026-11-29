@@ -30,6 +30,13 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
           'Scheduled delivery before shift start',
         ],
         sales: {
+          evidence: {
+            recompute: {
+              metric: 'sales_summary',
+              period: { start_date: '2026-11-24', end_date: '2026-11-24' },
+            },
+            record_count: 2,
+          },
           status: empty ? 'unavailable' : 'ok',
           rows: empty
             ? []
@@ -37,9 +44,9 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
                 {
                   label: 'USD',
                   measures: [
-                    { name: 'net_sales', value: '22.25' },
-                    { name: 'orders', value: '2' },
-                    { name: 'discounts', value: '1.75' },
+                    { name: 'net_sales', value: '22.25', unit: 'USD' },
+                    { name: 'orders', value: '2', unit: 'orders' },
+                    { name: 'discounts', value: '1.75', unit: 'USD' },
                   ],
                 },
               ],
@@ -49,12 +56,21 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
           },
         },
         sold_out: {
+          evidence: {
+            recompute: {
+              metric: 'sold_out_time',
+              period: { start_date: '2026-11-24', end_date: '2026-11-24' },
+            },
+            record_count: 1,
+          },
           rows: empty
             ? []
             : [
                 {
                   label: 'Hummus & warm pita',
-                  measures: [{ name: 'hours_sold_out', value: '3.50' }],
+                  measures: [
+                    { name: 'hours_sold_out', value: '3.50', unit: 'hours' },
+                  ],
                 },
               ],
           interpretation: { notes: [] },
@@ -70,9 +86,96 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
                 new_unit_cost: '0.234567',
                 currency: 'USD',
                 base_unit: 'g',
+                changed_at: '2026-11-24T13:00:00Z',
               },
             ],
       }
+    if (path.endsWith('/insights/evidence')) {
+      const body = route.request().postDataJSON()
+      expect(body.period).toEqual({
+        start_date: '2026-11-24',
+        end_date: '2026-11-24',
+      })
+      const sold = body.metric === 'sold_out_time'
+      json = {
+        record_count: sold ? 1 : 2,
+        next_offset: null,
+        rows: sold
+          ? [
+              {
+                label: 'Hummus & warm pita',
+                measures: [
+                  { name: 'hours_sold_out', value: '3.50', unit: 'hours' },
+                ],
+              },
+            ]
+          : [
+              {
+                label: 'USD',
+                measures: [
+                  { name: 'net_sales', value: '22.25', unit: 'USD' },
+                  { name: 'orders', value: '2', unit: 'orders' },
+                  { name: 'discounts', value: '1.75', unit: 'USD' },
+                ],
+              },
+            ],
+        record_kind: sold ? 'unavailability_period' : 'order',
+        records: sold
+          ? [
+              {
+                id: 'synthetic-sold-out-period',
+                values: {
+                  dish_name: 'Hummus & warm pita',
+                  counted_from: '2026-11-24T12:00:00+02:00',
+                  counted_until: '2026-11-24T15:30:00+02:00',
+                  counted_hours: '3.5',
+                },
+              },
+            ]
+          : [
+              {
+                id: 'synthetic-order-101',
+                values: {
+                  display_number: 101,
+                  gross_sales: '16.00',
+                  discounts: '1.75',
+                  net_sales: '14.25',
+                  currency: 'USD',
+                },
+              },
+              {
+                id: 'synthetic-order-102',
+                values: {
+                  display_number: 102,
+                  gross_sales: '8.00',
+                  discounts: '0.00',
+                  net_sales: '8.00',
+                  currency: 'USD',
+                },
+              },
+            ],
+      }
+    }
+    if (path.endsWith('/brief/price-evidence')) {
+      expect(
+        new URL(route.request().url()).searchParams.get('business_date'),
+      ).toBe('2026-11-24')
+      json = {
+        record_count: 1,
+        next_offset: null,
+        records: [
+          {
+            source_id: 3,
+            name: 'Tahini',
+            old_unit_cost: '0.123456',
+            new_unit_cost: '0.234567',
+            currency: 'USD',
+            base_unit: 'g',
+            changed_at: '2026-11-24T13:00:00Z',
+          },
+        ],
+      }
+    }
     await route.fulfill({ json })
   })
   await page.goto('/#/brief')
@@ -87,6 +190,34 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
     ),
   ).toBe(true)
   await page.screenshot({ path: 'test-results/shift-brief-phone.png' })
+  for (const [index, name, text] of [
+    [0, 'sales', '14.25'],
+    [1, 'prices', '0.123456'],
+    [2, 'sold-out', '3.5'],
+  ] as const) {
+    await page.getByRole('button', { name: 'View evidence' }).nth(index).click()
+    const evidence = page.getByRole('dialog', { name: 'Source records' })
+    await expect(evidence).toContainText(text)
+    const drawerBox = await evidence.boundingBox()
+    expect(drawerBox!.x).toBe(0)
+    expect(drawerBox!.y).toBe(0)
+    expect(drawerBox!.width).toBe(390)
+    expect(drawerBox!.height).toBe(844)
+    await expect(evidence).toHaveAttribute('aria-busy', 'false')
+    await expect(evidence.getByRole('alert')).toHaveCount(0)
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true)
+    await evidence.screenshot({
+      path: `test-results/brief-evidence-${name}.png`,
+    })
+    await page.getByRole('button', { name: 'Back to brief' }).click()
+    await expect(
+      page.getByRole('button', { name: 'View evidence' }).nth(index),
+    ).toBeFocused()
+  }
   for (const [language, title, refresh] of [
     ['ar', 'موجز ما قبل الوردية', 'تحديث الموجز'],
     ['fr', 'Brief avant service', 'Actualiser le brief'],
@@ -107,7 +238,66 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
       path: `test-results/brief-${language}.png`,
       fullPage: true,
     })
+    await page.locator('.brief-evidence-link').first().click()
+    await expect(page.locator('.brief-evidence')).toContainText(
+      language === 'fr' ? '14,25' : '14.25',
+    )
+    await expect(page.locator('.brief-evidence')).toHaveAttribute(
+      'aria-busy',
+      'false',
+    )
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true)
+    await page
+      .locator('.brief-evidence')
+      .screenshot({ path: `test-results/brief-evidence-${language}.png` })
+    await page.locator('.evidence-drawer-close').click()
   }
+  await page.locator('.language-picker select').selectOption('en')
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.locator('.brief-evidence-link').first().click()
+  await expect(page.locator('.brief-evidence')).toContainText('14.25')
+  await page.screenshot({
+    path: 'test-results/brief-evidence-desktop.png',
+    fullPage: true,
+  })
+  const desktopDrawer = page.getByRole('dialog', { name: 'Source records' })
+  const desktopBox = await desktopDrawer.boundingBox()
+  expect(desktopBox!.x).toBeGreaterThan(800)
+  expect(desktopBox!.x + desktopBox!.width).toBe(1440)
+  expect(desktopBox!.height).toBe(1000)
+  await page.keyboard.press('Tab')
+  await expect(
+    desktopDrawer.getByRole('button', { name: 'Back to brief' }),
+  ).toBeFocused()
+  await page.keyboard.press('Tab')
+  // Native modal dialogs can yield focus to browser chrome when tabbing past
+  // their last control, but must never focus the inert brief behind them.
+  expect(await desktopDrawer.evaluate((el) => el.matches(':modal'))).toBe(true)
+  expect(
+    await page.evaluate(
+      () =>
+        document.activeElement === document.body ||
+        document.activeElement?.closest('.brief-evidence') !== null,
+    ),
+  ).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(desktopDrawer).toHaveCount(0)
+  await expect(page.locator('.brief-evidence-link').first()).toBeFocused()
+  await page.locator('.brief-evidence-link').first().click()
+  await page.mouse.click(desktopBox!.x - 20, 100)
+  await expect(desktopDrawer).toHaveCount(0)
+  await expect(page.locator('.brief-evidence-link').first()).toBeFocused()
+  await page.locator('.language-picker select').selectOption('ar')
+  await page.locator('.brief-evidence-link').first().click()
+  const rtlBox = await page.locator('.brief-evidence').boundingBox()
+  expect(rtlBox!.x).toBe(0)
+  expect(rtlBox!.width).toBe(desktopBox!.width)
+  await page.screenshot({ path: 'test-results/brief-evidence-ar-desktop.png' })
+  await page.keyboard.press('Escape')
   await page.locator('.language-picker select').selectOption('en')
   empty = true
   await page.getByRole('button', { name: 'Refresh brief' }).click()
