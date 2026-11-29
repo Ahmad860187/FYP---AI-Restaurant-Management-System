@@ -48,16 +48,24 @@ estimated normal, bounds and all eight dated training values.
 ## Publication and evidence
 
 The API checks at startup and every minute. It saves one report per restaurant
-for the latest business day completed at the local 04:00 rollover. It retries
-when target sales or comparison dates are missing, so history loaded later in
-the day can produce a report. Both the brief and Daily suggestions on the Ask
-page use the published report when one is available. Migration `0033` adds
-the report table.
+for the latest business day completed at the local 04:00 rollover, including
+days without recorded sales. When comparison history is missing, the scheduler
+waits at least 20 minutes before retrying that restaurant's completed day. Both
+the brief and Daily suggestions on the Ask page use the published report when
+one is available. If a findings query fails or a saved report is invalid, the
+brief returns its other sections and shows findings as unavailable. Migration
+`0033` adds the report table.
+
+A PostgreSQL transaction lock lets a worker skip a restaurant another worker
+is publishing for. Set `DAILY_FINDINGS_SCHEDULER=off` to disable automatic
+publication in tests. The application starts the scheduler by default.
 
 For each flagged hour, SCRUM-143 compares that same hour with the recorded date
 closest to the median, using the most recent date to settle ties. The finding
-shows the largest supported contributor and names the comparison date. The app
-says when the orders provide insufficient evidence for a cause.
+shows the largest supported contributor and names the comparison date. The
+comparison identifies where the change appears in the order records.
+Establishing why it happened requires separate evidence. The app indicates
+when the records do not show a single clear contributor.
 
 The evidence drawer opens the orders for the flagged hour across the target date
 and all eight sample dates. Each relevant order shows its share of the chosen

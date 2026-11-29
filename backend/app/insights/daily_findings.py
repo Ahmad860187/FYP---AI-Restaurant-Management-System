@@ -1,4 +1,4 @@
-"""Daily sales findings, their causes and order evidence (SCRUM-147)."""
+"""Daily sales findings, recorded contributors and order evidence (SCRUM-147)."""
 
 import asyncio
 import logging
@@ -6,6 +6,7 @@ from contextlib import suppress
 from dataclasses import replace
 from datetime import date, timedelta
 from decimal import Decimal
+from time import monotonic
 from typing import Literal
 from uuid import UUID
 
@@ -25,6 +26,8 @@ from app.schemas.insights import Period, SalesBreakdownQuery, SalesChangeQuery
 Status = Literal["unavailable", "insufficient_history", "normal", "unusual"]
 DEFAULT_LIMIT = 3
 CHECK_INTERVAL_SECONDS = 60
+HISTORY_RETRY_SECONDS = 20 * 60
+PUBLISH_LOCK_NAMESPACE = 1470033
 logger = logging.getLogger(__name__)
 
 
@@ -164,9 +167,10 @@ def _attribute(
     for row in attribution.outcome.rows:
         if row.key.startswith("total:") or not row.key.endswith(f":{currency.value}"):
             continue
-        amount = Decimal(
-            next(measure.value for measure in row.measures if measure.name == "change")
-        )
+        value = next((measure.value for measure in row.measures if measure.name == "change"), None)
+        if value is None:
+            continue
+        amount = Decimal(value)
         if amount * paired_change > 0:
             causes.append(
                 SalesCause(
@@ -188,26 +192,69 @@ def _report(session: Session, tenant: UUID, day: date, limit: int) -> DailyFindi
 
 
 def for_brief(session: Session, tenant: UUID, day: date) -> DailyFindings:
-    saved = session.get(db.PublishedDailyFindings, (tenant, day))
-    if saved is not None:
-        return DailyFindings.model_validate(saved.report)
-    return _report(session, tenant, day, DEFAULT_LIMIT)
+    try:
+        # Keep an optional report's SQL errors from aborting the brief's transaction.
+        with session.begin_nested():
+            saved = session.get(db.PublishedDailyFindings, (tenant, day))
+            if saved is not None:
+                return DailyFindings.model_validate(saved.report)
+            return _report(session, tenant, day, DEFAULT_LIMIT)
+    except (ApiError, SQLAlchemyError, ValueError) as error:
+        logger.warning(
+            "Daily findings unavailable for %s on %s (%s)", tenant, day, type(error).__name__
+        )
+    timezone, currency = session.execute(
+        select(db.Restaurant.timezone, db.Restaurant.menu_currency).where(
+            db.Restaurant.id == tenant
+        )
+    ).one()
+    return DailyFindings(
+        business_date=day,
+        timezone=timezone,
+        currency=Currency(currency),
+        status="unavailable",
+        missing_dates=[],
+        findings=[],
+    )
 
 
-def publish_due(engine: Engine, *, limit: int = DEFAULT_LIMIT) -> None:
+def publish_due(
+    engine: Engine,
+    *,
+    limit: int = DEFAULT_LIMIT,
+    retry_after: dict[UUID, tuple[date, float]] | None = None,
+) -> None:
     """Publish the latest completed business day once for each restaurant."""
     with Session(engine) as session:
         tenants = list(session.scalars(select(db.Restaurant.id)))
+    if retry_after is None:
+        retry_after = {}
+    for tenant in retry_after.keys() - set(tenants):
+        del retry_after[tenant]
     snapshot = engine.execution_options(isolation_level="REPEATABLE READ")
     for tenant in tenants:
         try:
             with Session(snapshot) as session, session.begin():
+                # Skip this restaurant if another worker is already publishing for it.
+                if not session.scalar(
+                    select(
+                        func.pg_try_advisory_xact_lock(
+                            PUBLISH_LOCK_NAMESPACE, func.hashtext(str(tenant))
+                        )
+                    )
+                ):
+                    continue
                 day = metrics._restaurant(session, tenant).today - timedelta(days=1)
+                pending = retry_after.get(tenant)
+                if pending and pending[0] == day and monotonic() < pending[1]:
+                    continue
                 if session.get(db.PublishedDailyFindings, (tenant, day)) is not None:
+                    retry_after.pop(tenant, None)
                     continue
                 report = _report(session, tenant, day, limit)
-                if report.status in ("unavailable", "insufficient_history"):
-                    continue  # historical data may still arrive after startup
+                if report.status == "insufficient_history":
+                    retry_after[tenant] = (day, monotonic() + HISTORY_RETRY_SECONDS)
+                    continue
                 session.execute(
                     insert(db.PublishedDailyFindings)
                     .values(
@@ -217,18 +264,18 @@ def publish_due(engine: Engine, *, limit: int = DEFAULT_LIMIT) -> None:
                     )
                     .on_conflict_do_nothing(index_elements=["restaurant_id", "business_date"])
                 )
-        except (ApiError, SQLAlchemyError, ValueError) as error:
-            logger.warning(
-                "Daily findings could not publish for %s (%s)", tenant, type(error).__name__
-            )
+            retry_after.pop(tenant, None)
+        except Exception:
+            logger.exception("Daily findings could not publish for %s", tenant)
 
 
 async def run_scheduler(engine: Engine, stop: asyncio.Event) -> None:
+    retry_after: dict[UUID, tuple[date, float]] = {}
     while not stop.is_set():
         try:
-            await asyncio.to_thread(publish_due, engine)
-        except SQLAlchemyError as error:
-            logger.warning("Daily findings could not read restaurants (%s)", type(error).__name__)
+            await asyncio.to_thread(publish_due, engine, retry_after=retry_after)
+        except Exception:
+            logger.exception("Daily findings scheduler failed; it will retry")
         with suppress(TimeoutError):
             await asyncio.wait_for(stop.wait(), timeout=CHECK_INTERVAL_SECONDS)
 

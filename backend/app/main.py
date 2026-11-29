@@ -44,6 +44,10 @@ class HealthResponse(BaseModel):
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    if os.getenv("DAILY_FINDINGS_SCHEDULER", "on").strip().lower() == "off":
+        yield
+        return
+
     try:
         engine = get_engine()
     except DatabaseNotConfiguredError:

@@ -1,12 +1,13 @@
 """Published sales findings, source amounts and synthetic detection quality."""
 
+import asyncio
 from collections import Counter
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app import models as db
@@ -24,9 +25,6 @@ from tests.test_staff_access import staff_api as staff_api
 
 def test_published_hour_explains_the_same_hour_and_reconciles_source_orders(staff_api):
     client, engine = staff_api
-    daily_findings.publish_due(engine)
-    with Session(engine) as session:
-        assert session.scalar(select(func.count()).select_from(db.PublishedDailyFindings)) == 0
 
     zone = ZoneInfo("Asia/Beirut")
     with Session(engine) as session, session.begin():
@@ -89,6 +87,130 @@ def test_published_hour_explains_the_same_hour_and_reconciles_source_orders(staf
     client.cookies.clear()
     login(client, "test.waiter")
     assert client.get(path).status_code == 403
+
+
+@pytest.mark.parametrize("failure", ["invalid_json", "database_error"])
+def test_failed_findings_leave_brief_and_session_usable(staff_api, monkeypatch, failure):
+    client, engine = staff_api
+    with Session(engine) as session, session.begin():
+        target = metrics.catalog(session, R).today - timedelta(days=1)
+        if failure == "invalid_json":
+            session.add(
+                db.PublishedDailyFindings(restaurant_id=R, business_date=target, report={"x": 1})
+            )
+    if failure == "database_error":
+
+        def failing_report(session, *_args):
+            session.execute(text("SELECT 1 / 0"))
+
+        monkeypatch.setattr(daily_findings, "_report", failing_report)
+
+    login(client)
+    brief = client.get(BASE + "/insights/brief")
+    assert brief.status_code == 200, brief.text
+    findings = brief.json()["daily_findings"]
+    assert findings == {
+        "business_date": str(target),
+        "timezone": "Asia/Beirut",
+        "currency": "USD",
+        "status": "unavailable",
+        "missing_dates": [],
+        "findings": [],
+    }
+    assert "sales" in brief.json()
+    standalone = client.get(BASE + "/insights/daily-findings")
+    assert standalone.status_code == 200 and standalone.json() == findings
+
+
+def test_closed_day_is_saved_and_reused(staff_api, monkeypatch):
+    client, engine = staff_api
+    daily_findings.publish_due(engine)
+    with Session(engine) as session:
+        target = metrics.catalog(session, R).today - timedelta(days=1)
+        saved = session.get(db.PublishedDailyFindings, (R, target))
+        assert saved.report["status"] == "unavailable"
+
+    def unexpected_report(*_args):
+        pytest.fail("Published days should be read without recomputing a report")
+
+    monkeypatch.setattr(daily_findings, "_report", unexpected_report)
+    daily_findings.publish_due(engine)
+    login(client)
+    response = client.get(BASE + "/insights/daily-findings")
+    assert response.status_code == 200
+    assert response.json()["status"] == "unavailable"
+    assert client.get(BASE + "/insights/brief").json()["daily_findings"] == response.json()
+
+
+def test_missing_history_is_retried_only_after_backoff(staff_api, monkeypatch):
+    _, engine = staff_api
+    zone = ZoneInfo("Asia/Beirut")
+    with Session(engine) as session, session.begin():
+        target = metrics.catalog(session, R).today - timedelta(days=1)
+        dish = session.get(db.MenuItem, seed_id("menu:chicken"))
+        add_order(session, R, datetime.combine(target, time(14), zone), [(dish, 1, "20.00")])
+
+    clock = 100.0
+    monkeypatch.setattr(daily_findings, "monotonic", lambda: clock)
+    retry_after = {}
+    daily_findings.publish_due(engine, retry_after=retry_after)
+    deadline = clock + daily_findings.HISTORY_RETRY_SECONDS
+    assert retry_after[R] == (target, deadline)
+    with Session(engine) as session, session.begin():
+        assert session.get(db.PublishedDailyFindings, (R, target)) is None
+        dish = session.get(db.MenuItem, seed_id("menu:chicken"))
+        for week in range(1, BASELINE_WEEKS + 1):
+            day = target - timedelta(weeks=week)
+            add_order(session, R, datetime.combine(day, time(14), zone), [(dish, 1, "20.00")])
+
+    clock = deadline - 1
+    daily_findings.publish_due(engine, retry_after=retry_after)
+    with Session(engine) as session:
+        assert session.get(db.PublishedDailyFindings, (R, target)) is None
+    clock = deadline
+    daily_findings.publish_due(engine, retry_after=retry_after)
+    with Session(engine) as session:
+        assert session.get(db.PublishedDailyFindings, (R, target)).report["status"] == "normal"
+    assert R not in retry_after
+
+
+def test_publisher_skips_restaurant_when_another_worker_holds_its_lock(staff_api):
+    _, engine = staff_api
+    with Session(engine) as worker, worker.begin():
+        target = metrics.catalog(worker, R).today - timedelta(days=1)
+        assert worker.scalar(
+            select(
+                func.pg_try_advisory_xact_lock(
+                    daily_findings.PUBLISH_LOCK_NAMESPACE, func.hashtext(str(R))
+                )
+            )
+        )
+        daily_findings.publish_due(engine)
+        assert worker.get(db.PublishedDailyFindings, (R, target)) is None
+    daily_findings.publish_due(engine)
+    with Session(engine) as session:
+        assert session.get(db.PublishedDailyFindings, (R, target)) is not None
+
+
+def test_scheduler_retries_after_an_unexpected_error(monkeypatch, caplog):
+    async def exercise():
+        stop = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        calls = []
+
+        def publish(_engine, *, retry_after):
+            calls.append(retry_after)
+            if len(calls) == 1:
+                raise RuntimeError("unexpected publisher failure")
+            loop.call_soon_threadsafe(stop.set)
+
+        monkeypatch.setattr(daily_findings, "publish_due", publish)
+        monkeypatch.setattr(daily_findings, "CHECK_INTERVAL_SECONDS", 0)
+        await asyncio.wait_for(daily_findings.run_scheduler(object(), stop), timeout=5)
+        assert len(calls) == 2 and calls[0] is calls[1]
+
+    asyncio.run(exercise())
+    assert "Daily findings scheduler failed" in caplog.text
 
 
 @pytest.mark.parametrize("seed", [42, 73])
