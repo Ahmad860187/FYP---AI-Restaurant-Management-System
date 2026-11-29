@@ -85,6 +85,11 @@ const ServiceAlertsWorkspace = lazy(() =>
     default: module.ServiceAlertsWorkspace,
   })),
 )
+const MenuConfigurationWorkspace = lazy(() =>
+  import('./components/MenuConfigurationWorkspace').then((module) => ({
+    default: module.MenuConfigurationWorkspace,
+  })),
+)
 const KitchenWorkspace = lazy(() =>
   import('./components/KitchenWorkspace').then((module) => ({
     default: module.KitchenWorkspace,
@@ -103,6 +108,7 @@ function App() {
   const [menuError, setMenuError] = useState('')
   const [menuLoading, setMenuLoading] = useState(true)
   const [briefStatus, setBriefStatus] = useState<BriefStatus>('hidden')
+  const [mayConfigureMenu, setMayConfigureMenu] = useState(false)
   const [reloadToken, setReloadToken] = useState(0)
   // null = all dishes; otherwise a category id from the API.
   const [category, setCategory] = useState<string | null>(null)
@@ -145,6 +151,7 @@ function App() {
     [reloadToken],
   )
   const staff = route === '/staff'
+  const menuConfiguration = route === '/menu/configuration'
   const kitchen = route === '/kitchen'
   const billsRoute = route === '/bills'
   const askRoute = route === '/ask'
@@ -159,6 +166,7 @@ function App() {
     '/bills',
     '/ask',
     '/staff',
+    '/menu/configuration',
     '/brief',
     '/insights',
     '/alerts',
@@ -365,6 +373,15 @@ function App() {
             <Icon name="ask" />
             <span>{t('nav.ask')}</span>
           </a>
+          {mayConfigureMenu && (
+            <a
+              href="#/menu/configuration"
+              aria-current={menuConfiguration ? 'page' : undefined}
+            >
+              <Icon name="menu" />
+              <span>{t('menuConfig.heading')}</span>
+            </a>
+          )}
           <a
             aria-label={t('staff.nav')}
             href="#/staff"
@@ -374,7 +391,10 @@ function App() {
             <span>{t('staff.nav')}</span>
           </a>
         </nav>
-        <SidebarAccount onBriefStatus={setBriefStatus} />
+        <SidebarAccount
+          onBriefStatus={setBriefStatus}
+          onMenuAccess={setMayConfigureMenu}
+        />
       </aside>
       <div className="main-shell">
         <header className="topbar">
@@ -389,8 +409,12 @@ function App() {
                     ? t('heading.brief')
                     : askRoute
                       ? t('nav.ask')
-                      : staff
-                        ? t('staff.nav')
+                      : staff || menuConfiguration
+                        ? t(
+                            menuConfiguration
+                              ? 'menuConfig.heading'
+                              : 'staff.nav',
+                          )
                         : billsRoute
                           ? t('nav.bills')
                           : alertsRoute
@@ -440,7 +464,7 @@ function App() {
                           ? 'kitchen'
                           : billsRoute
                             ? 'order'
-                            : staff
+                            : staff || menuConfiguration
                               ? 'menu'
                               : 'plus'
                 }
@@ -457,8 +481,12 @@ function App() {
                       ? t('heading.brief')
                       : askRoute
                         ? t('heading.ask')
-                        : staff
-                          ? t('staff.heading')
+                        : staff || menuConfiguration
+                          ? t(
+                              menuConfiguration
+                                ? 'menuConfig.heading'
+                                : 'staff.heading',
+                            )
                           : billsRoute
                             ? t('heading.bills')
                             : alertsRoute
@@ -473,7 +501,11 @@ function App() {
               </h1>
             </div>
           </div>
-          {giveawaysRoute ? (
+          {menuConfiguration ? (
+            <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
+              <MenuConfigurationWorkspace />
+            </Suspense>
+          ) : giveawaysRoute ? (
             <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
               <GiveawaysWorkspace />
             </Suspense>
@@ -746,6 +778,7 @@ function App() {
         </main>
       </div>
       {!staff &&
+        !menuConfiguration &&
         !kitchen &&
         !briefRoute &&
         !evidenceRoute &&

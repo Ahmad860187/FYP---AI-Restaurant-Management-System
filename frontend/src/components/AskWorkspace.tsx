@@ -7,6 +7,7 @@ import { restoreSession, staffRequest, tenantPath } from '../api/staff'
 import type { StaffAccess } from '../api/staff'
 import { ConnectionRequired } from '../connectivity'
 import type en from '../i18n/locales/en.json'
+import { AskContributorEvidence } from './AskContributorEvidence'
 import { DailySalesSuggestions } from './DailySalesFindings'
 import './AskWorkspace.css'
 
@@ -19,6 +20,8 @@ const EXAMPLES = [
   { lang: 'fr', text: 'Quelles sont nos heures les plus chargées ?' },
 ]
 const MAX_QUESTION = 500
+const comparisons = new Set(['sales_change', 'operating_change'])
+type Row = NonNullable<AskAnswer['result']>['rows'][number]
 type Measure = keyof typeof en.ask.measures
 type Unit = keyof typeof en.ask.units
 
@@ -32,30 +35,56 @@ export function AskWorkspace() {
   const [question, setQuestion] = useState('')
   const [asking, setAsking] = useState(false)
   const [answer, setAnswer] = useState<AskAnswer | null>(null)
-  // The question being answered, if any; aborted when the screen closes.
+  const [source, setSource] = useState<{
+    row: Row & { key: string }
+    trigger: HTMLButtonElement
+  } | null>(null)
+  // The question being answered, if any; aborted on session change or screen close.
   const latest = useRef<AbortController | null>(null)
 
   useEffect(() => {
-    let active = true
-    restoreSession()
-      .then(() => staffRequest<StaffAccess>(tenantPath + '/staff/access'))
-      .then((rights) => {
-        if (!active) return
+    let generation = 0
+    async function checkAccess() {
+      const current = ++generation
+      try {
+        await restoreSession()
+        if (current !== generation) return
+        const rights = await staffRequest<StaffAccess>(
+          tenantPath + '/staff/access',
+        )
+        if (current !== generation) return
         const canRead = rights.permissions.includes('reports.read')
         setAllowed(canRead)
         if (!canRead) setError(t('ask.noPermission'))
         setState('ready')
-      })
-      .catch((e: unknown) => {
-        if (!active) return
+      } catch (e) {
+        if (current !== generation) return
         if (e instanceof ApiFailure && e.status === 401) setState('signedOut')
         else {
           setError(e instanceof Error ? e.message : t('ask.loadError'))
           setState('ready')
         }
-      })
+      }
+    }
+
+    function sessionChanged() {
+      latest.current?.abort()
+      latest.current = null
+      setAllowed(false)
+      setQuestion('')
+      setAnswer(null)
+      setSource(null)
+      setError('')
+      setAsking(false)
+      setState('loading')
+      void checkAccess()
+    }
+
+    void checkAccess()
+    window.addEventListener('staff-session-changed', sessionChanged)
     return () => {
-      active = false
+      generation++
+      window.removeEventListener('staff-session-changed', sessionChanged)
     }
   }, [t])
 
@@ -79,6 +108,7 @@ export function AskWorkspace() {
     setAsking(true)
     setError('')
     setAnswer(null)
+    setSource(null)
     try {
       const reply = await askQuestion(trimmed, controller.signal)
       if (!controller.signal.aborted) setAnswer(reply)
@@ -92,8 +122,10 @@ export function AskWorkspace() {
         setError(t('ask.connectionFailed'))
       else setError(t('ask.loadError'))
     } finally {
-      latest.current = null
-      if (!controller.signal.aborted) setAsking(false)
+      if (latest.current === controller) {
+        latest.current = null
+        setAsking(false)
+      }
     }
   }
 
@@ -264,13 +296,13 @@ export function AskWorkspace() {
           <table className="ask-rows">
             <caption>{t('ask.figures')}</caption>
             <tbody>
-              {result.rows.map((row) => (
-                <tr key={row.key ?? row.label}>
+              {result.rows.map(({ key, label, measures }) => (
+                <tr key={key ?? label}>
                   <th scope="row" dir="auto">
-                    {row.label}
+                    {label}
                   </th>
                   <td>
-                    {row.measures.map((measure) => (
+                    {measures.map((measure) => (
                       <span key={measure.name}>
                         {t(`ask.measures.${measure.name as Measure}`, {
                           defaultValue: measure.name,
@@ -284,6 +316,30 @@ export function AskWorkspace() {
                         </bdi>
                       </span>
                     ))}
+                    {allowed && key && comparisons.has(result.metric) && (
+                      <button
+                        type="button"
+                        className="ask-source-link"
+                        aria-label={t('ask.viewContributor', {
+                          label,
+                        })}
+                        aria-haspopup="dialog"
+                        aria-expanded={source?.row.key === key}
+                        aria-controls={
+                          source?.row.key === key
+                            ? 'ask-source-records'
+                            : undefined
+                        }
+                        onClick={(event) =>
+                          setSource({
+                            row: { label, key, measures },
+                            trigger: event.currentTarget,
+                          })
+                        }
+                      >
+                        {t('evidence.view')}
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -291,6 +347,16 @@ export function AskWorkspace() {
           </table>
         )}
       </div>
+      {allowed && result && source && (
+        <AskContributorEvidence
+          row={source.row}
+          recompute={result.evidence.recompute}
+          close={() => {
+            setSource(null)
+            source.trigger.focus()
+          }}
+        />
+      )}
     </section>
   )
 }

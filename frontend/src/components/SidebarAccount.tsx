@@ -10,8 +10,10 @@ export type BriefStatus = 'hidden' | 'available' | 'ready'
 
 export function SidebarAccount({
   onBriefStatus,
+  onMenuAccess,
 }: {
   onBriefStatus?: (status: BriefStatus) => void
+  onMenuAccess?: (allowed: boolean) => void
 }) {
   const { t } = useTranslation()
   const [account, setAccount] = useState<{
@@ -34,6 +36,9 @@ export function SidebarAccount({
         if (request !== version) return
         setAccount({ login: session.login, owner: access.owner })
         setStatus('signedIn')
+        onMenuAccess?.(
+          access.owner || access.permissions?.includes('menu.recipes.manage'),
+        )
         const allowed =
           access.owner || access.permissions?.includes('reports.read')
         if (!allowed) onBriefStatus?.('hidden')
@@ -53,6 +58,7 @@ export function SidebarAccount({
       } catch (error) {
         if (request !== version) return
         setAccount(null)
+        onMenuAccess?.(false)
         setScheduleNotice(false)
         onBriefStatus?.('hidden')
         setStatus(
@@ -68,6 +74,7 @@ export function SidebarAccount({
     }
     const changeAccount = () => {
       setAccount(null)
+      onMenuAccess?.(false)
       setScheduleNotice(false)
       onBriefStatus?.('hidden')
       update()
@@ -89,7 +96,7 @@ export function SidebarAccount({
       window.removeEventListener('staff-schedule-seen', update)
       window.removeEventListener('focus', update)
     }
-  }, [onBriefStatus])
+  }, [onBriefStatus, onMenuAccess])
   return (
     <a className="sidebar-account" href="#/staff">
       <span className="sidebar-account-avatar" aria-hidden="true">

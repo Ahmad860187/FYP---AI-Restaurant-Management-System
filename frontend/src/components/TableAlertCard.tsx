@@ -1,7 +1,22 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { recordAlertAction } from '../api/alerts'
-import type { TableAlert } from '../api/alerts'
+import type { AlertAction, TableAlert } from '../api/alerts'
+
+export function TableAlertDetail({ alert }: { alert: TableAlert }) {
+  const { t } = useTranslation()
+  if (alert.kind === 'service_request' || alert.kind === 'remake') {
+    return t(`alerts.incident.${alert.kind}`, {
+      count: alert.incident_count ?? 0,
+      usual: alert.usual_count,
+    })
+  }
+  return t('alerts.waiting', {
+    item: alert.item_name,
+    waited: alert.waited_minutes,
+    usual: alert.usual_minutes,
+  })
+}
 
 type Props = { alert: TableAlert; onRecorded: (alert: TableAlert) => void }
 
@@ -17,7 +32,7 @@ export function TableAlertCard({ alert, onRecorded }: Props) {
   const title = t('alerts.tableTitle', { table: alert.table_label })
   const words = { item: alert.item_name, station: alert.station_name }
 
-  async function record(action: 'serve_ready' | 'check_station' | 'other') {
+  async function record(action: AlertAction) {
     if (saving) return
     setSaving(true)
     setError('')
@@ -34,11 +49,7 @@ export function TableAlertCard({ alert, onRecorded }: Props) {
     <article className="alert-card table-alert" role="alert" aria-label={title}>
       <h2>{title}</h2>
       <p>
-        {t('alerts.waiting', {
-          ...words,
-          waited: alert.waited_minutes,
-          usual: alert.usual_minutes,
-        })}
+        <TableAlertDetail alert={alert} />
       </p>
       {alert.action ? (
         <p className="alert-done">
