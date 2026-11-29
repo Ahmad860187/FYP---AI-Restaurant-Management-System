@@ -6,6 +6,7 @@ import { metricText } from '../domain/metricText'
 import { cents, formatCents } from '../domain/menu'
 import { ApiFailure } from '../api/restaurant'
 import { EvidenceDrawer } from './EvidenceDrawer'
+import { PriceImpact } from './PriceImpact'
 
 type S = components['schemas']
 export type BriefSource = 'sales' | 'sold_out' | 'prices'
@@ -265,6 +266,7 @@ export function BriefEvidence({
                 {rise.old_unit_cost} → {rise.new_unit_cost} {rise.currency}/
                 {unit(rise.base_unit)}
               </bdi>
+              <PriceImpact rise={rise} />
               <p>
                 {t('brief.history', { id: rise.source_id })} ·{' '}
                 <bdi>{valueText('changed_at', rise.changed_at)}</bdi>
