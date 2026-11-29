@@ -2,29 +2,29 @@
 
 The brief used to need ``reports.read``, which also opens every owner report, so the
 default Kitchen role (the head chef of SCRUM-88) could not see its price rises. This adds
-``brief.read`` and grants it to the Kitchen and Manager roles and to every role that can
-already read reports, so nobody who sees the brief today loses it.
+``brief.read`` and grants it to the Kitchen, Head Chef and Manager roles and to every
+role that can already read reports, so nobody who sees the brief today loses it.
 
-Renumber on merge: Sidra's #81 (price change approvals) and other open PRs also add a
-0034 on 0033; whichever merges later moves to the next number.
+Renumber on merge: Sidra's #81 (price change approvals) also adds a 0036 on 0035;
+whichever of the two merges later moves to 0037.
 
-Revision ID: 0034
-Revises: 0033
+Revision ID: 0036
+Revises: 0035
 """
 
 from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0034"
-down_revision: str | None = "0033"
+revision: str = "0036"
+down_revision: str | None = "0035"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 OLD_KEYS = (
     "'discounts.apply','orders.void','payments.refund','menu.prices.update','reports.read',"
     "'orders.read','orders.create','kitchen.read','kitchen.update','staff.schedule.manage',"
-    "'staff.payroll.read'"
+    "'staff.payroll.read','menu.recipes.manage'"
 )
 NEW_GRANT = "brief.read"
 
@@ -40,7 +40,7 @@ def upgrade() -> None:
     op.execute(f"""
         UPDATE staff_roles SET permissions = array_append(permissions, '{NEW_GRANT}'),
                                version = version + 1
-        WHERE (name IN ('Kitchen', 'Manager') OR 'reports.read' = ANY(permissions))
+        WHERE (name IN ('Kitchen', 'Head Chef', 'Manager') OR 'reports.read' = ANY(permissions))
           AND NOT ('{NEW_GRANT}' = ANY(permissions))
     """)
 

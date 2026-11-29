@@ -1,0 +1,70 @@
+.menu-configuration {
+  display: grid;
+  gap: 1rem;
+  justify-items: start;
+}
+
+.menu-configuration form {
+  width: min(100%, 42.5rem);
+}
+
+.menu-config-picker,
+.menu-config-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+}
+
+.menu-config-tabs,
+.menu-config-fields {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+
+.menu-config-tabs [aria-pressed='true'] {
+  background: var(--tone-dce2d2);
+  font-weight: 700;
+}
+
+.menu-config-fields,
+.menu-config-line {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.menu-config-line {
+  border: 1px solid var(--tone-dce2d2);
+  border-radius: 0.5rem;
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.menu-config-fields button,
+.menu-config-line button {
+  justify-self: start;
+}
+
+.menu-config-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.75rem;
+}
+
+.menu-config-impact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2rem;
+  margin: 0;
+}
+
+.menu-config-impact dd {
+  margin-inline-start: 0;
+  font-weight: 700;
+}
+
+.menu-configuration [role='alert'] {
+  color: var(--tone-9a3027);
+}

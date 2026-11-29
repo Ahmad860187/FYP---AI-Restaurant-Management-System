@@ -16,6 +16,8 @@ from uuid import UUID
 # When the data cannot explain a change (AC3), only the totals are given, never a cause.
 MIN_ORDERS = 5  # orders per currency in each period: fewer is too little to point at a cause
 MIN_CHANGE_PERCENT = Decimal(3)  # a smaller move than this is ordinary variation
+TOO_FEW_ORDERS = f"fewer than {MIN_ORDERS} orders in a period"
+SMALL_CHANGE = f"a change under {MIN_CHANGE_PERCENT}%"
 MIN_SHARE_PERCENT = Decimal(40)  # some dimension's top contributor explains this much ...
 # ... and its own sales grew or fell this many points faster than the rest of that
 # dimension, so a channel or dish that only moved along with everything else is never

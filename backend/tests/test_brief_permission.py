@@ -9,6 +9,7 @@ from tests.conftest import alembic_config, reset_test_schema
 
 ROLES = {
     "Kitchen": ["kitchen.read", "kitchen.update"],
+    "Head Chef": ["kitchen.read", "kitchen.update", "menu.recipes.manage"],
     "Manager": ["orders.read", "staff.schedule.manage"],
     "Supervisor": ["orders.read", "reports.read"],  # made by an owner, reads reports
     "Waiter": ["orders.create", "orders.read"],
@@ -31,7 +32,7 @@ def test_existing_kitchen_manager_and_report_roles_get_the_brief(database_url):
     restaurant = uuid.uuid4()
     try:
         reset_test_schema(engine)
-        command.upgrade(config, "0033")
+        command.upgrade(config, "0035")
         with engine.begin() as connection:
             connection.execute(
                 text(
@@ -49,18 +50,21 @@ def test_existing_kitchen_manager_and_report_roles_get_the_brief(database_url):
                     {"restaurant": restaurant, "name": name, "permissions": permissions},
                 )
 
-        command.upgrade(config, "0034")
+        command.upgrade(config, "0036")
 
         granted = _permissions(engine)
         assert {name for name, keys in granted.items() if "brief.read" in keys} == {
             "Kitchen",
+            "Head Chef",
             "Manager",
             "Supervisor",
         }
         assert granted["Waiter"] == sorted(ROLES["Waiter"])
 
-        command.downgrade(config, "0033")
-        assert not any("brief.read" in keys for keys in _permissions(engine).values())
+        command.downgrade(config, "0035")
+        after = _permissions(engine)
+        assert not any("brief.read" in keys for keys in after.values())
+        assert "menu.recipes.manage" in after["Head Chef"]  # #87's grant is kept
     finally:
         reset_test_schema(engine)
         command.upgrade(config, "head")

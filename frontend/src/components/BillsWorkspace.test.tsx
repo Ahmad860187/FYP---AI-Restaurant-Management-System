@@ -570,3 +570,34 @@ test('with no rate set, the rate field shows no made-up rate', async () => {
     'placeholder',
   )
 })
+
+test('an unconfirmed table incident can be retried with the same key', async () => {
+  signedIn(['orders.read', 'orders.create'])
+  api.staffRequest
+    .mockImplementationOnce(async () => ({
+      owner: false,
+      permissions: ['orders.read', 'orders.create'],
+    }))
+    .mockRejectedValueOnce(new Error('Lost response'))
+    .mockResolvedValueOnce(undefined)
+  render(<BillsWorkspace />)
+  fireEvent.click(await screen.findByRole('button', { name: /7.*T4/ }))
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Log dish remake' }),
+  )
+  const retry = await screen.findByRole('button', { name: 'Retry dish remake' })
+  expect(
+    screen.getByRole('button', { name: 'Log service request' }),
+  ).toBeDisabled()
+  fireEvent.click(retry)
+  expect(await screen.findByText('Dish remake logged.')).toBeVisible()
+  expect(api.staffRequest.mock.calls.slice(1)).toEqual(
+    Array(2).fill([
+      '/restaurants/test/orders/order-7/table-incidents',
+      'POST',
+      { kind: 'remake' },
+      undefined,
+      { 'Idempotency-Key': 'key-1' },
+    ]),
+  )
+})

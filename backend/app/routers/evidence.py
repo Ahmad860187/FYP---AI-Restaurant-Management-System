@@ -83,9 +83,8 @@ def inspect_evidence(
     Send the finding's evidence.recompute body to pin its business dates. Results
     reflect current records, not a historical snapshot; later pages can change if
     orders or availability change. reports.read plus CSRF/Origin are required.
-    For sales_change, `contributor` is a row key of the result (e.g.
-    `channel:takeaway:USD`) and pages the orders of both periods behind it, each with
-    `contributor_amount`, its own part of that row.
+    For a comparison, `contributor` is a returned row key (e.g. `channel:takeaway:USD`).
+    It pages the source records of both periods, with their individual contribution amounts.
     """
     tenant = access.member.restaurant_id
     # Authorization may commit its audit transaction; start the report snapshot
@@ -101,22 +100,28 @@ def inspect_evidence(
             f"Evidence covers at most {MAX_EVIDENCE_DAYS} business days.",
         )
     metric = metrics.METRICS[query.metric]
+    record_kind, _ = metric.source(query)
     change = None
+    measured = None
+    is_measured = query.metric == "operating_change"
     if query.metric == "sales_change":
         change = metrics.explain_change(session, scope, query, max_days=MAX_EVIDENCE_DAYS)
         outcome = change.outcome
+    elif is_measured:
+        outcome, measured = metrics.measured_change(session, scope, query)
     else:
         outcome = metric.compute(session, scope, query)
     ids = outcome.record_ids
     if contributor is not None:
-        if change is None:
-            message = "Contributor filtering is only for sales_change."
+        if change is None and not is_measured:
+            message = "Contributor filtering is only for comparison metrics."
             raise ApiError(422, "evidence_contributor_filter", message)
         outcome.rows = [row for row in outcome.rows if row.key == contributor]
         if not outcome.rows:
             message = "That contributor is not a row of this result."
             raise ApiError(422, "evidence_contributor_unknown", message)
-        ids = change.records(contributor)
+        if change is not None:
+            ids = change.records(contributor)
     if menu_item_id is not None:
         if query.metric != "top_dishes":
             raise ApiError(422, "evidence_dish_filter", "Dish filtering is only for top dishes.")
@@ -135,23 +140,27 @@ def inspect_evidence(
             else set()
         )
         ids = [item for item in ids if item in matching]
-    page_ids = ids[offset : offset + limit]
+    timezone = ZoneInfo(scope.timezone)
+    source = measured.evidence(contributor, timezone) if measured and outcome.rows else []
+    if is_measured:
+        ids = [record_id for record_id, _ in source]
+    page_ids = [] if is_measured else ids[offset : offset + limit]
     model = {
         "order": db.Order,
         "order_item": db.OrderItem,
         "unavailability_period": db.MenuItemUnavailability,
-    }[metric.record_kind]
+    }.get(record_kind)
     records = (
         session.scalars(
             select(model).where(model.restaurant_id == tenant, model.id.in_(page_ids))
         ).all()
-        if page_ids
+        if model is not None and page_ids
         else []
     )
     by_id = {record.id: record for record in records}
     gross_by_order = {}
     discount_by_order = {}
-    if metric.record_kind == "order" and page_ids:
+    if record_kind == "order" and page_ids:
         gross_by_order = dict(
             session.execute(
                 select(
@@ -171,10 +180,12 @@ def inspect_evidence(
                 .group_by(db.OrderDiscount.order_id)
             ).all()
         )
-    entries = []
+    entries = [
+        EvidenceRecord(id=record_id, values=values)
+        for record_id, values in source[offset : offset + limit]
+    ]
     periods = {sale.id: sale.period for sale in change.sales} if change else {}
     parts = change.amounts(contributor) if change and contributor else {}
-    timezone = ZoneInfo(scope.timezone)
     names = (
         dict(
             session.execute(
@@ -184,15 +195,15 @@ def inspect_evidence(
                 )
             ).all()
         )
-        if metric.record_kind == "unavailability_period"
+        if record_kind == "unavailability_period"
         else {}
     )
     for record_id in page_ids:
         record = by_id.get(record_id)
         if record is None:
             continue
-        values = record_values(record, metric.record_kind)
-        if metric.record_kind == "order":
+        values = record_values(record, record_kind)
+        if record_kind == "order":
             local = record.created_at.astimezone(timezone)
             values["created_at"] = local.isoformat()
             if change is not None:
@@ -210,7 +221,7 @@ def inspect_evidence(
                 discounts=metrics.fixed(discount),
                 net_sales=metrics.fixed(gross - discount),
             )
-        elif metric.record_kind == "unavailability_period":
+        elif record_kind == "unavailability_period":
             start = max(record.started_at, scope.starts_at)
             end = min(record.ended_at or scope.now, scope.ends_at)
             values.update(
@@ -236,11 +247,13 @@ def inspect_evidence(
     session.commit()
     return EvidencePage(
         timezone=scope.timezone,
-        period_complete=((change and change.outcome.counted) or scope).ends_at <= scope.now,
+        period_complete=(outcome.counted or scope).ends_at <= scope.now,
         metric=query.metric,
         status="ok" if outcome.rows else "unavailable",
-        unavailable_reason=None if outcome.rows else metric.unavailable(query),
-        record_kind=metric.record_kind,
+        unavailable_reason=(
+            None if outcome.rows else outcome.unavailable_reason or metric.unavailable(query)
+        ),
+        record_kind=record_kind,
         record_count=len(ids),
         offset=offset,
         next_offset=offset + limit if offset + limit < len(ids) else None,
