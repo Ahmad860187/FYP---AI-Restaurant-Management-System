@@ -335,7 +335,9 @@ def test_guess_language():
     assert guess_language("شو كانت مبيعات الجمعة؟") == "ar"
     assert guess_language("sales on الجمعة") == "ar"
     assert guess_language("shu el mabi3 jem3a") == "en"
-    assert guess_language("Quelles sont les ventes de vendredi ?") == "en"
+    assert guess_language("Quelles sont les ventes de vendredi ?") == "fr"
+    assert guess_language("Le 15 novembre ?") == "fr"
+    assert guess_language("Sales of crème brûlée last Friday?") == "en"
     assert guess_language("٣ ٧") == "en"
     assert guess_language("") == "en"
 
@@ -475,7 +477,7 @@ def test_fill_replaces_placeholders_once():
 @pytest.mark.parametrize("sample", SAMPLES)
 def test_model_view_never_holds_restaurant_records_or_free_text(sample):
     res = sample()
-    for language in ("en", "ar"):
+    for language in ("en", "ar", "fr"):
         facts, values = model_view(res, language)
         sent = facts + json.dumps(values, ensure_ascii=False)
         assert str(RESTAURANT_ID) not in sent
@@ -548,7 +550,14 @@ def test_model_view_in_arabic_uses_arabic_weekdays_and_iso_dates():
     assert values["r1.label"] == "الجمعة"
     _, values = model_view(by_hour(), "ar")
     assert values["period"] == "الفترة من الاثنين 2026-11-09 إلى الأحد 2026-11-15"
-    assert model_view(top(), "fr") == model_view(top(), "en")
+
+
+def test_model_view_in_french_uses_french_dates_and_weekday_labels():
+    _, values = model_view(by_weekday(), "fr")
+    assert values["period"] == "vendredi 13 novembre 2026"
+    assert values["r1.label"] == "vendredi"
+    _, values = model_view(by_hour(), "fr")
+    assert values["period"] == "du lundi 9 novembre 2026 au dimanche 15 novembre 2026"
 
 
 def test_model_view_of_an_empty_result_has_only_the_period():
@@ -583,6 +592,21 @@ def test_fixed_sales_summary_in_arabic():
     assert fixed_answer(res, "ar") == (
         "يوم الجمعة 2026-11-13: عدد الطلبات 2، صافي المبيعات 22.25 USD، متوسط قيمة الطلب 11.13 USD."
     )
+
+
+def test_fixed_sales_summary_uses_the_french_singular_for_zero():
+    row = MetricRow(
+        label="USD",
+        key="USD",
+        measures=[
+            m("orders", "0", "orders"),
+            m("net_sales", "0.00", "USD"),
+            m("average_order_value", "0.00", "USD"),
+        ],
+    )
+    res = result("sales_summary", [row], {"channel": "all"})
+    assert "0 commande, " in fixed_answer(res, "fr")
+    assert "0 orders, " in fixed_answer(res, "en")
 
 
 def test_fixed_breakdowns():
@@ -641,9 +665,18 @@ def test_fixed_answers_show_only_the_results_numbers(sample, language):
     assert RESTAURANT_NAME not in text and str(RESTAURANT_ID) not in text
 
 
-def test_french_gets_the_english_sentences():
-    for sample in SAMPLES:
-        assert fixed_answer(sample(), "fr") == fixed_answer(sample(), "en")
+@pytest.mark.parametrize(
+    ("sample", "phrase"),
+    [
+        (summary, "2 commandes, ventes nettes de 22.25 USD"),
+        (by_hour, "ventes par heure"),
+        (by_weekday, "ventes par jour de la semaine"),
+        (top, "plats les plus vendus"),
+        (sold_out, "durée des ruptures de stock"),
+    ],
+)
+def test_fixed_answers_use_french_sentences(sample, phrase):
+    assert phrase in fixed_answer(sample(), "fr")
 
 
 @pytest.mark.parametrize("metric", sorted(EMPTY))
@@ -669,7 +702,9 @@ def test_fixed_answer_for_an_unknown_metric_lists_its_measures():
 def test_not_supported_answers(reason):
     english = not_supported_answer(reason, "en")
     arabic = not_supported_answer(reason, "ar")
-    assert english == not_supported_answer(reason, "fr")
+    french = not_supported_answer(reason, "fr")
+    assert "Vous pouvez poser des questions sur les ventes" in french
+    assert not numbers(french)
     assert english.endswith(
         "You can ask about sales totals and averages, sales by hour or weekday, top dishes, "
         "how long dishes were sold out, or why sales changed."
@@ -680,7 +715,7 @@ def test_not_supported_answers(reason):
 
 
 def test_not_supported_answers_give_each_reason():
-    for language in ("en", "ar"):
+    for language in ("en", "ar", "fr"):
         answers = {not_supported_answer(r, language) for r in get_args(NotSupportedReason)}
         assert len(answers) == len(get_args(NotSupportedReason))
     assert "personal data" in not_supported_answer("personal_data", "en")
@@ -719,7 +754,10 @@ def test_not_in_catalog_names_the_missing_data(kind):
 
     assert english.startswith("That needs ") and named_en in english
     assert arabic.startswith("يتطلب ذلك ") and named_ar in arabic
-    assert english == not_supported_answer("not_in_catalog", "fr", kind)
+    french = not_supported_answer("not_in_catalog", "fr", kind)
+    assert french.startswith("Pour y répondre, il faut des données sur ")
+    assert not numbers(french)
+    assert ("Le système les enregistre" in french) == is_recorded(kind)
     if is_recorded(kind):
         assert "the system records them, but I can't answer questions about them yet" in english
         assert "يسجّلها النظام، لكن" in arabic
@@ -735,7 +773,7 @@ def test_not_in_catalog_names_the_missing_data(kind):
 
 
 def test_missing_data_sentences_are_distinct_and_other_keeps_the_general_one():
-    for language in ("en", "ar"):
+    for language in ("en", "ar", "fr"):
         general = not_supported_answer("not_in_catalog", language)
         named = {not_supported_answer("not_in_catalog", language, kind) for kind in NAMED}
         assert len(named) == len(NAMED) and general not in named
@@ -755,7 +793,9 @@ def test_recorded_kinds_match_the_tables_that_exist():
 def test_unavailable_answers(reason):
     english = unavailable_answer(reason, "en")
     assert english.startswith("AI answers are unavailable right now: ")
-    assert english == unavailable_answer(reason, "fr")
+    french = unavailable_answer(reason, "fr")
+    assert french.startswith("Les réponses de l’assistant sont momentanément indisponibles")
+    assert not numbers(french)
     assert unavailable_answer(reason, "ar").startswith("إجابات الذكاء الاصطناعي غير متاحة الآن: ")
     assert not numbers(english + unavailable_answer(reason, "ar"))
 
@@ -777,7 +817,7 @@ def test_unavailable_answers_name_the_reason():
 
 def test_future_period_answer():
     assert future_period_answer("en").startswith("That period has not started yet")
-    assert future_period_answer("fr") == future_period_answer("en")
+    assert future_period_answer("fr").startswith("Cette période n’a pas encore commencé.")
     assert future_period_answer("ar").startswith("هذه الفترة لم تبدأ بعد")
 
 
@@ -802,11 +842,29 @@ def test_basis_states_branch_period_filters_and_defaults():
         f"Based on {RESTAURANT_NAME}, the dates asked for = Fri 13 Nov 2026 (secret description); "
         f"filters: channel all, limit 5, ranked_by quantity_sold. {DEFAULT_PERIOD}"
     )
-    assert basis(top(), "fr") == english
+    french = basis(top(), "fr")
+    assert RESTAURANT_NAME in french and "vendredi 13 novembre 2026" in french
+    assert "limite : 5, classement par : quantité vendue" in french
+    assert "les 7 derniers jours d’activité complets" in french
     arabic = basis(summary(), "ar")
     assert arabic.startswith(f"الفرع: {RESTAURANT_NAME}؛ الفترة: يوم الجمعة 2026-11-13")
     assert "Asia/Beirut" in arabic and "المرشحات: channel all" in arabic
     assert arabic.endswith("آخر 7 أيام عمل كاملة.")
+
+
+@pytest.mark.parametrize(
+    ("figure", "french_figure"),
+    [
+        ("food_cost", "coût des ingrédients"),
+        ("waiting_time", "temps d’attente"),
+        ("waste", "gaspillage"),
+    ],
+)
+def test_french_basis_names_operating_change_figures(figure, french_figure):
+    comparison = result("operating_change", [], {"figure": figure, "explained": "no"})
+    assert f"filtres : indicateur : {french_figure}, cause identifiée : non" in basis(
+        comparison, "fr"
+    )
 
 
 def test_arabic_basis_names_only_the_defaults_used():
@@ -894,7 +952,13 @@ def test_fixed_sales_change_names_the_main_contributors():
         "-100.00 USD (66.67% من التغيّر)؛ حسب الوقت: 20:00-22:00 -80.00 USD (53.33%)؛ "
         "حسب الطبق: Burger -60.00 USD (40.00%)."
     )
-    assert fixed_answer(sales_change(), "fr") == fixed_answer(sales_change(), "en")
+    french = fixed_answer(sales_change(), "fr")
+    assert (
+        "au dimanche 15 novembre 2026 : les ventes nettes sont passées de 1200.00 USD à 1050.00 USD"
+        in french
+    )
+    assert "Principales contributions par canal : à emporter -100.00 USD" in french
+    assert "par plat : Burger -60.00 USD" in french
 
 
 def test_fixed_sales_change_names_what_moved_the_other_way():
@@ -934,6 +998,10 @@ def test_fixed_sales_change_without_a_cause_never_invents_one():
         "لهذا التغيّر. تغيّر صافي المبيعات من 0.00 LBP إلى 900000.00 LBP (+900000.00 LBP)، "
         "ولا تُظهر البيانات سببًا واحدًا لهذا التغيّر."
     )
+    french = fixed_answer(res, "fr")
+    assert "les ventes nettes sont passées de 1000.00 USD à 1030.00 USD" in french
+    assert french.count("les données ne permettent pas d’identifier une cause unique") == 2
+    assert "Principales contributions" not in french
     empty = sales_change([], "no", tuesday, tuesday)
     assert fixed_answer(empty, "ar") == (
         "يوم الثلاثاء 2026-11-17 مقارنةً بيوم الثلاثاء 2026-11-10: "

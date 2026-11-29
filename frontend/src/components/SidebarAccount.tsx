@@ -6,13 +6,13 @@ import type { StaffAccess } from '../api/staff'
 import type { components } from '../api/schema'
 import { Icon } from './Icon'
 
-export type BriefStatus = 'hidden' | 'available' | 'ready'
+export type BriefNotice = components['schemas']['BriefNotice']
 
 export function SidebarAccount({
-  onBriefStatus,
+  onBriefNotice,
   onMenuAccess,
 }: {
-  onBriefStatus?: (status: BriefStatus) => void
+  onBriefNotice?: (notice: BriefNotice | null) => void
   onMenuAccess?: (allowed: boolean) => void
 }) {
   const { t } = useTranslation()
@@ -40,27 +40,27 @@ export function SidebarAccount({
           access.owner || access.permissions?.includes('menu.recipes.manage'),
         )
         const allowed =
-          access.owner || access.permissions?.includes('reports.read')
-        if (!allowed) onBriefStatus?.('hidden')
+          access.owner || access.permissions?.includes('brief.read')
+        if (!allowed) onBriefNotice?.(null)
         const [preview, notice] = await Promise.all([
           staffRequest<{ unread_weeks: string[] }>(
             tenantPath + '/staff/schedule?preview=true',
           ).catch(() => null),
-          allowed && onBriefStatus
-            ? staffRequest<components['schemas']['BriefNotice']>(
+          allowed && onBriefNotice
+            ? staffRequest<BriefNotice>(
                 tenantPath + '/insights/brief/notice',
               ).catch(() => null)
             : null,
         ])
         if (request !== version) return
         setScheduleNotice(Boolean(preview?.unread_weeks?.length))
-        if (allowed) onBriefStatus?.(notice?.shift ? 'ready' : 'available')
+        if (allowed) onBriefNotice?.(notice ?? { shift: null })
       } catch (error) {
         if (request !== version) return
         setAccount(null)
         onMenuAccess?.(false)
         setScheduleNotice(false)
-        onBriefStatus?.('hidden')
+        onBriefNotice?.(null)
         setStatus(
           error instanceof ApiFailure && error.status === 401
             ? 'signedOut'
@@ -76,7 +76,7 @@ export function SidebarAccount({
       setAccount(null)
       onMenuAccess?.(false)
       setScheduleNotice(false)
-      onBriefStatus?.('hidden')
+      onBriefNotice?.(null)
       update()
     }
     const poll = window.setInterval(() => {
@@ -96,7 +96,7 @@ export function SidebarAccount({
       window.removeEventListener('staff-schedule-seen', update)
       window.removeEventListener('focus', update)
     }
-  }, [onBriefStatus, onMenuAccess])
+  }, [onBriefNotice, onMenuAccess])
   return (
     <a className="sidebar-account" href="#/staff">
       <span className="sidebar-account-avatar" aria-hidden="true">

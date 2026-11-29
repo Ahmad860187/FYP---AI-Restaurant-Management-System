@@ -1,0 +1,42 @@
+.suggestion-list {
+  display: grid;
+  gap: 12px;
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+.suggestion-card {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.suggestion-card h3,
+.suggestion-card p {
+  margin: 0;
+}
+.suggestion-card h3 {
+  font-size: 1rem;
+}
+.suggestion-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.suggestion-reason {
+  display: block;
+  margin-block-start: 8px;
+  max-inline-size: 100%;
+  font: inherit;
+  resize: vertical;
+}
+.suggestion-evidence div {
+  padding-block: 8px;
+  border-block-end: 1px solid var(--border);
+}
+.suggestion-evidence dd {
+  margin: 4px 0 0;
+  color: var(--muted);
+}

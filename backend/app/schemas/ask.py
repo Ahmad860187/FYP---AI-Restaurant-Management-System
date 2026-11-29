@@ -75,8 +75,8 @@ class AskAnswer(BaseModel):
         description="`server` when fixed sentences were used instead of the model's wording."
     )
     language: Language = Field(
-        description="Language of `text`. Fixed sentences exist in English and Arabic only, so "
-        "a French question answered with fixed sentences gets `en`."
+        description="Language of `text`: English, Arabic (including Arabizi), or French. "
+        "Fixed responses also use this language."
     )
     basis: str | None = Field(
         None,

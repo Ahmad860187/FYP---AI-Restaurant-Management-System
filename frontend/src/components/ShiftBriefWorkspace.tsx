@@ -14,7 +14,7 @@ import { DailySalesFindings } from './DailySalesFindings'
 
 type Brief = components['schemas']['ShiftBrief']
 
-export function ShiftBriefWorkspace() {
+export function ShiftBriefWorkspace({ shiftId }: { shiftId?: string }) {
   const { t, i18n } = useTranslation()
   const [brief, setBrief] = useState<Brief | null>(null)
   const [error, setError] = useState('')
@@ -55,12 +55,15 @@ export function ShiftBriefWorkspace() {
   useEffect(() => {
     const controller = new AbortController()
     request.current = controller
+    const path = tenantPath + '/insights/brief'
+    const query =
+      shiftId === undefined ? '' : `?shift_id=${encodeURIComponent(shiftId)}`
     async function load() {
       try {
         await restoreSession()
         if (controller.signal.aborted) return
         const result = await staffRequest<Brief>(
-          tenantPath + '/insights/brief',
+          path + query,
           'GET',
           undefined,
           controller.signal,
@@ -69,6 +72,15 @@ export function ShiftBriefWorkspace() {
       } catch (failure) {
         if (!controller.signal.aborted) {
           setBrief(null)
+          if (
+            shiftId !== undefined &&
+            failure instanceof ApiFailure &&
+            failure.status === 404 &&
+            failure.code === 'shift_not_found'
+          ) {
+            setError('brief.shiftUnavailable')
+            return
+          }
           setError(
             failure instanceof ApiFailure && failure.status === 401
               ? 'evidence.signinRequired'
@@ -83,7 +95,7 @@ export function ShiftBriefWorkspace() {
     }
     void load()
     return () => controller.abort()
-  }, [reload])
+  }, [reload, shiftId])
   useEffect(() => {
     if (
       brief &&
@@ -129,6 +141,7 @@ export function ShiftBriefWorkspace() {
       {t('brief.refresh')}
     </button>
   )
+  const unavailableShift = error === 'brief.shiftUnavailable'
   return (
     <section
       ref={summary}
@@ -141,7 +154,11 @@ export function ShiftBriefWorkspace() {
       {error && (
         <p role="alert">
           {t(error as 'brief.failure', { defaultValue: error })}{' '}
-          <a href="#/staff">{t('staff.nav')}</a>
+          {unavailableShift ? (
+            <a href="#/brief">{t('brief.openCurrent')}</a>
+          ) : (
+            <a href="#/staff">{t('staff.nav')}</a>
+          )}
         </p>
       )}
       {brief && (
@@ -173,7 +190,8 @@ export function ShiftBriefWorkspace() {
             <section aria-label={t('brief.yesterdayLabel')}>
               <h2>
                 {t('brief.yesterday')}
-                {evidenceButton('sales')}
+                {brief.can_open_sales_records !== false &&
+                  evidenceButton('sales')}
               </h2>
               {brief.sales.rows.map((row, index) => {
                 const get = (name: string) =>
@@ -216,7 +234,8 @@ export function ShiftBriefWorkspace() {
             <section aria-label={t('brief.soldLabel')}>
               <h2>
                 {t('brief.sold', { count: sold.length })}
-                {evidenceButton('sold_out')}
+                {brief.can_open_sales_records !== false &&
+                  evidenceButton('sold_out')}
               </h2>
               <p className="brief-highlight">
                 {sold[0].label} · {t('brief.hours', { count: hours(sold[0]) })}
@@ -244,7 +263,10 @@ export function ShiftBriefWorkspace() {
             />
           )}
           {brief.daily_findings?.status === 'unusual' && (
-            <DailySalesFindings daily={brief.daily_findings} />
+            <DailySalesFindings
+              daily={brief.daily_findings}
+              canOpenRecords={brief.can_open_sales_records !== false}
+            />
           )}
           {brief.missing_inputs.length > 0 && (
             <p className="brief-missing">
@@ -260,7 +282,10 @@ export function ShiftBriefWorkspace() {
               <summary>{t('brief.basis')}</summary>
               {brief.daily_findings &&
                 brief.daily_findings.status !== 'unusual' && (
-                  <DailySalesFindings daily={brief.daily_findings} />
+                  <DailySalesFindings
+                    daily={brief.daily_findings}
+                    canOpenRecords={brief.can_open_sales_records !== false}
+                  />
                 )}
               <p>
                 {t('brief.generated', {
@@ -306,7 +331,7 @@ export function ShiftBriefWorkspace() {
           </div>
         </>
       )}
-      {!brief && refreshButton}
+      {!brief && !unavailableShift && refreshButton}
     </section>
   )
 }

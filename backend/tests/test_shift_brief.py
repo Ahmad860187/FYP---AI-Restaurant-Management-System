@@ -300,10 +300,98 @@ def test_scheduled_brief_includes_forecast_prep_and_previous_shift_action(friday
     assert (
         client.get(prep_path.replace(str(R), str(OTHER_ID)), params=prep_params).status_code == 404
     )
+    # The chef opens the brief's evidence with brief.read (SCRUM-88), not reports.read.
     enroll(client, "Kitchen")
     login(client, "test.waiter")
-    assert client.get(demand_path, params=params).status_code == 403
-    assert client.get(prep_path, params=prep_params).status_code == 403
+    assert client.get(demand_path, params=params).status_code == 200
+    assert client.get(prep_path, params=prep_params).status_code == 200
+
+
+def test_notice_brief_uses_the_announced_shift_during_a_handoff(friday, saturday):
+    client, engine, _ = friday
+    week = date(2026, 11, 9)
+    previous_id, active_id, upcoming_id = uuid4(), uuid4(), uuid4()
+    with Session(engine) as session, session.begin():
+        owner = session.scalar(
+            select(db.StaffMember).where(db.StaffMember.restaurant_id == R, db.StaffMember.is_owner)
+        )
+        session.add(db.StaffWeek(restaurant_id=R, week_start=week, version=1))
+        session.flush()
+        for shift_id, start, end in [
+            (previous_id, "08:00", "09:00"),
+            (active_id, "09:00", "10:30"),
+            (upcoming_id, "10:30", "12:00"),
+        ]:
+            session.add(
+                db.StaffShift(
+                    id=shift_id,
+                    restaurant_id=R,
+                    week_start=week,
+                    member_id=owner.id,
+                    starts_at=utc(f"2026-11-14T{start}"),
+                    ends_at=utc(f"2026-11-14T{end}"),
+                )
+            )
+
+    notice = client.get(URL + "/notice")
+    assert notice.status_code == 200, notice.text
+    announced_id = notice.json()["shift"]["id"]
+    assert announced_id == str(upcoming_id)
+    assert client.get(URL).json()["next_shift"]["id"] == str(active_id)
+
+    selected = client.get(URL, params={"shift_id": announced_id})
+    assert selected.status_code == 200, selected.text
+    assert selected.json()["next_shift"]["id"] == announced_id
+    assert selected.json()["delivery"] == "pre_shift"
+    assert selected.json()["previous_shift"]["shift"]["id"] == str(previous_id)
+
+    saturday.now = utc("2026-11-14T10:30")
+    started = client.get(URL, params={"shift_id": announced_id})
+    assert started.status_code == 200, started.text
+    assert started.json()["next_shift"]["id"] == announced_id
+    assert started.json()["delivery"] == "on_demand"
+    assert started.json()["previous_shift"]["shift"]["id"] == str(active_id)
+    assert client.get(URL, params={"shift_id": str(active_id)}).status_code == 404
+
+
+def test_targeted_brief_rejects_shifts_outside_the_signed_in_members_schedule(friday, saturday):
+    client, engine, _ = friday
+    enroll(client)
+    week = date(2026, 11, 9)
+    shift_ids = []
+    with Session(engine) as session, session.begin():
+        coworker = session.scalars(
+            select(db.StaffMember)
+            .join(db.StaffUser, db.StaffUser.id == db.StaffMember.user_id)
+            .where(db.StaffMember.restaurant_id == R, db.StaffUser.login == "test.waiter")
+        ).one()
+        other_owner = session.scalars(
+            select(db.StaffMember).where(
+                db.StaffMember.restaurant_id == OTHER_ID, db.StaffMember.is_owner
+            )
+        ).one()
+        for member in (coworker, other_owner):
+            session.add(
+                db.StaffWeek(restaurant_id=member.restaurant_id, week_start=week, version=1)
+            )
+            session.flush()
+            shift_id = uuid4()
+            shift_ids.append(shift_id)
+            session.add(
+                db.StaffShift(
+                    id=shift_id,
+                    restaurant_id=member.restaurant_id,
+                    week_start=week,
+                    member_id=member.id,
+                    starts_at=utc("2026-11-14T10:30"),
+                    ends_at=utc("2026-11-14T12:00"),
+                )
+            )
+
+    for shift_id in shift_ids:
+        response = client.get(URL, params={"shift_id": str(shift_id)})
+        assert response.status_code == 404, response.text
+        assert response.json()["code"] == "shift_not_found"
 
 
 def test_active_shift_keeps_its_prep_date_after_business_day_rollover(friday, saturday):
@@ -361,10 +449,12 @@ def test_price_rises_keep_precision_count_limit_and_tenant_scope(friday, saturda
                         changed_at=utc(f"2026-11-13T{hour}:00"),
                     )
                 )
-        # Outside the previous day, a price reduction and a rise within the restaurant's
-        # tolerance (exactly 5%, SCRUM-88) must not be reported.
+        # A price reduction and a rise within the restaurant's tolerance (exactly 5%,
+        # SCRUM-88) are not reported. A rise this morning, before the shift, is: the
+        # brief covers yesterday's start up to now, so it is never missed.
         for at, old, new in [
-            ("2026-11-14T02:00", "1", "2"),
+            ("2026-11-14T02:00", "1", "2"),  # Saturday 04:00, before "now" (10:00 UTC)
+            ("2026-11-14T11:00", "1", "3"),  # after "now" (10:00 UTC): not yet
             ("2026-11-13T14:00", "2", "1"),
             ("2026-11-13T15:00", "1", "1.05"),
         ]:
@@ -380,22 +470,48 @@ def test_price_rises_keep_precision_count_limit_and_tenant_scope(friday, saturda
         other_id = str(ingredients[1].id)
         session.commit()
     brief = client.get(URL).json()
-    assert brief["price_rise_count"] == 4 and len(brief["price_rises"]) == 3
-    assert all(rise["new_unit_cost"] == "0.234567" for rise in brief["price_rises"])
+    assert brief["price_rise_count"] == 5 and len(brief["price_rises"]) == 3
+    assert [rise["changed_at"] for rise in brief["price_rises"]] == [
+        "2026-11-14T02:00:00Z",  # this morning's rise comes first
+        "2026-11-13T13:00:00Z",
+        "2026-11-13T12:00:00Z",
+    ]
+    assert (brief["price_rises_since"], brief["price_rises_until"]) == (
+        "2026-11-13T02:00:00Z",
+        "2026-11-14T10:00:00Z",
+    )
     assert other_id not in str(brief)
-    assert brief["price_rises"][0]["changed_at"] == "2026-11-13T13:00:00Z"
+    assert brief["can_open_sales_records"] is True  # the owner
+    # The evidence pages cover exactly the brief's window when given its end.
+    until = brief["price_rises_until"]
+    same = client.get(
+        URL + "/price-evidence", params={"business_date": "2026-11-13", "until": until}
+    )
+    assert (same.json()["starts_at"], same.json()["ends_at"]) == (brief["price_rises_since"], until)
+    assert same.json()["record_count"] == brief["price_rise_count"]
+    earlier = client.get(
+        URL + "/price-evidence",
+        params={"business_date": "2026-11-13", "until": "2026-11-14T02:00:00Z"},
+    ).json()
+    assert earlier["record_count"] == 4  # this morning's 04:00 rise is not yet included
+    before_start = client.get(
+        URL + "/price-evidence",
+        params={"business_date": "2026-11-13", "until": "2026-11-12T00:00:00Z"},
+    )
+    assert before_start.status_code == 422
     first = client.get(URL + "/price-evidence?business_date=2026-11-13&limit=2")
     assert first.status_code == 200, first.text
     assert first.headers["cache-control"] == "no-store"
     second = client.get(URL + "/price-evidence?business_date=2026-11-13&limit=2&offset=2").json()
     page = first.json()
-    assert page["record_count"] == 4 and page["next_offset"] == 2
-    assert second["next_offset"] is None
-    records = page["records"] + second["records"]
+    assert page["record_count"] == 5 and page["next_offset"] == 2
+    third = client.get(URL + "/price-evidence?business_date=2026-11-13&limit=2&offset=4").json()
+    assert second["next_offset"] == 4 and third["next_offset"] is None
+    records = page["records"] + second["records"] + third["records"]
     assert records[:3] == brief["price_rises"]
-    assert len({r["source_id"] for r in records}) == 4
+    assert len({r["source_id"] for r in records}) == 5
     assert other_id not in str(records)
-    assert all(r["old_unit_cost"] == "0.123456" for r in records)
+    assert all(r["old_unit_cost"] == "0.123456" for r in records[1:])
     assert page["timezone"] == "Asia/Beirut"
     with Session(engine) as session:
         assert session.scalar(
@@ -564,7 +680,7 @@ def test_price_evidence_reaches_records_beyond_fifty_with_stable_timestamp_ties(
     assert records[:3] == client.get(URL).json()["price_rises"]
 
 
-def test_price_evidence_uses_inclusive_start_and_exclusive_end_of_business_day(friday, saturday):
+def test_price_evidence_runs_from_the_business_day_start_up_to_now(friday, saturday):
     client, engine, _ = friday
     with Session(engine) as session, session.begin():
         ingredient = db.Ingredient(
@@ -577,10 +693,11 @@ def test_price_evidence_uses_inclusive_start_and_exclusive_end_of_business_day(f
         session.add(ingredient)
         session.flush()
         for stamp in (
-            "2026-11-13T01:59:59",
-            "2026-11-13T02:00",
+            "2026-11-13T01:59:59",  # Thursday's business day: out
+            "2026-11-13T02:00",  # Friday 04:00: in
             "2026-11-14T01:59:59",
-            "2026-11-14T02:00",
+            "2026-11-14T02:00",  # Saturday morning, before the shift: in (SCRUM-88)
+            "2026-11-14T10:00",  # exactly "now": not yet (exclusive end)
         ):
             session.add(
                 db.IngredientCostChange(
@@ -592,10 +709,11 @@ def test_price_evidence_uses_inclusive_start_and_exclusive_end_of_business_day(f
                 )
             )
     page = client.get(URL + "/price-evidence?business_date=2026-11-13").json()
-    assert page["record_count"] == 2
+    assert page["record_count"] == 3
     assert {record["changed_at"] for record in page["records"]} == {
         "2026-11-13T02:00:00Z",
         "2026-11-14T01:59:59Z",
+        "2026-11-14T02:00:00Z",
     }
 
 
@@ -654,3 +772,173 @@ def test_price_rises_show_the_rise_and_the_dishes_they_hit(friday_recipes, satur
     ]
     assert (by_name["Salt"]["rise_percent"], by_name["Salt"]["dishes"]) == (None, [])
     assert evidence["records"] == brief["price_rises"]
+
+
+def test_the_kitchen_role_reads_the_brief_but_not_the_owner_reports(friday, saturday):
+    client, engine, _ = friday
+    enroll(client, "Kitchen")
+    login(client, "test.waiter")  # the enrolled member, here with the Kitchen role
+
+    brief = client.get(URL)
+    assert brief.status_code == 200
+    # Sales and sold-out records still need reports.read, so the screen hides them.
+    assert brief.json()["can_open_sales_records"] is False
+    evidence = client.get(URL + "/price-evidence?business_date=2026-11-13")
+    assert evidence.status_code == 200, evidence.text
+    # Older supplier costs are report data: outside the brief's window they need reports.read.
+    with Session(engine) as session, session.begin():
+        item = db.Ingredient(
+            restaurant_id=R, name="Sumac", base_unit="g", unit_cost=Decimal("0.3"), currency="USD"
+        )
+        session.add(item)
+        session.flush()
+        session.add(
+            db.IngredientCostChange(
+                restaurant_id=R,
+                ingredient_id=item.id,
+                old_unit_cost=Decimal("0.1"),
+                new_unit_cost=Decimal("0.3"),
+                changed_at=utc("2026-11-05T12:00"),
+            )
+        )
+    for params in (
+        {"business_date": "2026-11-05"},
+        {"business_date": "2026-11-13", "since": "2026-11-04T02:00:00Z"},
+        {
+            "business_date": brief.json()["business_date"],
+            "since": "2026-11-04T02:00:00Z",
+            "until": brief.json()["price_rises_until"],
+            "brief_id": brief.json()["price_evidence_brief_id"],
+        },
+    ):
+        older = client.get(URL + "/price-evidence", params=params)
+        assert older.status_code == 403, params
+        assert older.json()["code"] == "permission_denied"
+    with Session(engine) as session:
+        denials = session.scalars(
+            select(db.StaffAudit)
+            .join(db.StaffUser, db.StaffAudit.actor_id == db.StaffUser.id)
+            .where(
+                db.StaffUser.login == "test.waiter",
+                db.StaffAudit.restaurant_id == R,
+                db.StaffAudit.action == "reports.read",
+                db.StaffAudit.outcome == "denied",
+                db.StaffAudit.target == "evidence:brief_prices",
+            )
+        ).all()
+        assert len(denials) == 3
+    # Order-level sales of any past hour still need reports.read, even inside the brief.
+    historical = client.get(
+        URL + "/daily-sales-evidence", params={"business_date": "2026-11-10", "hour": 20}
+    )
+    assert historical.status_code == 403
+    # brief.read opens only the brief: the owner reports still need reports.read.
+    assert client.get(BASE + "/insights/giveaways").status_code == 403
+    assert client.get(BASE + "/insights/price-rises").status_code == 403
+
+
+def test_a_waiter_still_cannot_read_the_brief(friday, saturday):
+    client, _, _ = friday
+    enroll(client, "Waiter")
+    login(client, "test.waiter")
+
+    assert client.get(URL).status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("last_service", "rise_at", "expected_start"),
+    [
+        (date(2026, 11, 14), "2026-11-14T20:00", "2026-11-14T02:00:00Z"),
+        (date(2026, 10, 10), "2026-11-16T20:00", "2026-10-17T09:45:00Z"),
+    ],
+    ids=["chef_rotation", "31_day_window"],
+)
+def test_a_rise_after_the_last_service_is_in_another_chefs_first_brief(
+    friday, saturday, last_service, rise_at, expected_start
+):
+    client, engine, _ = friday
+    _, chef = enroll(client, "Kitchen")
+    week = last_service - timedelta(days=last_service.weekday())
+    with Session(engine) as session, session.begin():
+        owner = session.scalar(
+            select(db.StaffMember).where(db.StaffMember.restaurant_id == R, db.StaffMember.is_owner)
+        )
+        session.add(db.StaffWeek(restaurant_id=R, week_start=week, version=1))
+        session.flush()
+        # Tuesday is the Kitchen chef's first shift. Another shift is in progress
+        # when the chef opens the notice and must not count as a completed service.
+        session.add(db.StaffWeek(restaurant_id=R, week_start=date(2026, 11, 16), version=1))
+        session.flush()
+        session.add(
+            db.StaffShift(
+                restaurant_id=R,
+                week_start=date(2026, 11, 16),
+                member_id=chef["id"],
+                starts_at=utc("2026-11-17T10:30"),
+                ends_at=utc("2026-11-17T19:00"),
+            )
+        )
+        session.add(
+            db.StaffShift(
+                restaurant_id=R,
+                week_start=date(2026, 11, 16),
+                member_id=owner.id,
+                starts_at=utc("2026-11-17T09:30"),
+                ends_at=utc("2026-11-17T10:15"),
+            )
+        )
+        session.add(
+            db.StaffShift(
+                restaurant_id=R,
+                week_start=week,
+                member_id=owner.id,
+                starts_at=utc(f"{last_service}T10:30"),
+                ends_at=utc(f"{last_service}T19:00"),
+            )
+        )
+        item = db.Ingredient(
+            restaurant_id=R, name="Tahini", base_unit="g", unit_cost=Decimal("0.2"), currency="USD"
+        )
+        session.add(item)
+        session.flush()
+        session.add(
+            db.IngredientCostChange(
+                restaurant_id=R,
+                ingredient_id=item.id,
+                old_unit_cost=Decimal("0.1"),
+                new_unit_cost=Decimal("0.2"),
+                changed_at=utc(rise_at),
+            )
+        )
+    saturday.today = date(2026, 11, 17)  # Tuesday
+    saturday.now = utc("2026-11-17T09:45")
+    login(client, "test.waiter")  # the Kitchen chef, who has no earlier shift
+
+    notice = client.get(URL + "/notice").json()
+    brief = client.get(URL, params={"shift_id": notice["shift"]["id"]}).json()
+
+    # The window reaches back to the restaurant's previous service, not just Monday.
+    assert brief["previous_shift"] is None
+    assert brief["price_rises_since"] == expected_start
+    assert [rise["changed_at"] for rise in brief["price_rises"]] == [rise_at + ":00Z"]
+    window = {
+        "business_date": brief["business_date"],
+        "since": brief["price_rises_since"],
+        "until": brief["price_rises_until"],
+    }
+    current = client.get(URL + "/price-evidence", params=window)
+    assert current.status_code == 200, current.text
+
+    # Opening evidence later, including after another shift ends, uses the issued window.
+    window["brief_id"] = brief["price_evidence_brief_id"]
+    for now in (saturday.now + timedelta(seconds=1), utc("2026-11-17T10:16")):
+        saturday.now = now
+        response = client.get(URL + "/price-evidence", params=window)
+        assert response.status_code == 200, response.text
+        assert response.json()["records"] == brief["price_rises"]
+    evidence = response.json()
+    assert evidence["record_count"] == brief["price_rise_count"] == 1
+    assert (evidence["starts_at"], evidence["ends_at"]) == (
+        brief["price_rises_since"],
+        brief["price_rises_until"],
+    )

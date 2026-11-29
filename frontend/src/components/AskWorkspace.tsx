@@ -8,7 +8,7 @@ import type { StaffAccess } from '../api/staff'
 import { ConnectionRequired } from '../connectivity'
 import type en from '../i18n/locales/en.json'
 import { AskContributorEvidence } from './AskContributorEvidence'
-import { DailySalesSuggestions } from './DailySalesFindings'
+import { DailySuggestions } from './DailySuggestions'
 import './AskWorkspace.css'
 
 // Shown as written, whatever the screen language: the server answers in the
@@ -146,7 +146,7 @@ export function AskWorkspace() {
   const filters = Object.entries(interpretation?.filters ?? {})
   return (
     <section className="ask-workspace" aria-label={t('ask.label')}>
-      {allowed && <DailySalesSuggestions />}
+      {allowed && <DailySuggestions />}
       {allowed && (
         <form
           className="ask-panel ask-form"
@@ -244,7 +244,6 @@ export function AskWorkspace() {
         {result?.unavailable && (
           <div className="ask-reason">
             <p>{t('ask.noData')}</p>
-            <p dir="auto">{result.unavailable.message}</p>
           </div>
         )}
         {answer?.status === 'answered' && (
@@ -257,7 +256,9 @@ export function AskWorkspace() {
         {answer?.basis && (
           <section className="ask-basis" aria-labelledby="ask-basis-heading">
             <h3 id="ask-basis-heading">{t('ask.basedOn')}</h3>
-            <p dir="auto">{answer.basis}</p>
+            <p lang={answer.language} dir="auto">
+              {answer.basis}
+            </p>
             {interpretation && (
               <dl>
                 <dt>{t('ask.branch')}</dt>

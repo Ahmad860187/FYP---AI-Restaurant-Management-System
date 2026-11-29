@@ -117,13 +117,15 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `POST /api/v1/restaurants/{restaurant_id}/orders/{order_id}/discounts` | Give a discount (`percent` or `amount`) with a mandatory reason; `discounts.apply`, CSRF/Origin and `Idempotency-Key`. The server computes the amount. | US-003a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/metrics` | Catalog of safe metrics: name, description and JSON Schema of parameters, plus today's business date; `reports.read`. | US-026a |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/metrics/query` | Compute one metric with the interpretation it used and its evidence; `reports.read`, CSRF/Origin. Read-only; audited as `reports.read`. | US-026a |
-| `GET /api/v1/restaurants/{restaurant_id}/insights/brief` | Completed-day figures, demand and prep for the current or next shift, and previous-shift warnings; `reports.read`. | US-027a |
-| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/notice` | A brief notice for the signed-in member's published shift during the hour before it starts; `reports.read`, no-store. | US-027a |
-| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence` | Recorded price rises for an explicit `business_date`, with bounded `offset`/`limit`; `reports.read`, no-store, audited. | US-028 |
-| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/daily-sales-evidence` | Orders behind one completed-day sales finding and its historical comparison; `reports.read`, no-store, audited. | SCRUM-72 |
-| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/demand-evidence` | Matching-weekday counts and paged contributing orders for one forecast daypart. Use the brief’s prep `business_date` and `today` (as `as_of`); `reports.read`, no-store, audited. | SCRUM-72 |
-| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/prep-evidence` | Paged orders and stockout exclusions for a brief dish and daypart, using the brief’s reference date and its zero-booking assumption; `reports.read`, no-store, audited. | SCRUM-72 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief` | Completed-day figures, prep, previous-shift warnings and price rises. Accepts the notice's optional `shift_id`. Returns the price window and `price_evidence_brief_id`. Requires `brief.read`, granted to Kitchen, Head Chef and Manager by default. | US-027a |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/notice` | A brief notice for the signed-in member's published shift during the hour before it starts; `brief.read`, no-store. | US-027a |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence` | Pages price rises in the current brief or the original window sent with `brief_id`, `since` and `until`. Historical ranges outside the brief require `reports.read`. Returns `starts_at` and `ends_at`. Reads and access denials are audited. | US-028 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/daily-sales-evidence` | Orders behind one completed-day sales finding and its historical comparison; `reports.read` (order-level sales), no-store, audited. | SCRUM-72 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/demand-evidence` | Matching-weekday counts and paged contributing orders for one forecast daypart. Use the brief’s prep `business_date` and `today` (as `as_of`); `brief.read`, no-store, audited. | SCRUM-72 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/prep-evidence` | Paged orders and stockout exclusions for a brief dish and daypart, using the brief’s reference date and its zero-booking assumption; `brief.read`, no-store, audited. | SCRUM-72 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/daily-findings` | The latest completed business day's findings shared by the brief and Daily suggestions. Requires `reports.read` and returns `Cache-Control: no-store`. | SCRUM-147 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/suggestions` | Up to three actions with an estimated effect, the assumption behind it, supporting figures and source references. The read requires `reports.read`. | SCRUM-148 |
+| `POST /api/v1/restaurants/{restaurant_id}/insights/suggestions/{suggestion_id}/decision` | Owners can decide in this release. Managers with `reports.read` can view the list. A price approval also requires `menu.prices.update`. Decisions are append-only and retries return the first decision. Requires a staff session, Origin and CSRF. | SCRUM-148 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/prep-suggestions/evidence` | Orders, booking input and stockout exclusions for a single dish and daypart; `kitchen.read`, no-store, audited. | SCRUM-72 |
 | `GET /api/v1/restaurants/{restaurant_id}/staff/payroll/evidence` | Published shifts and clock punches behind one payroll row; `staff.payroll.read`, no-store, audited. | SCRUM-72 |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/ask` | Ask in plain language (English, Arabic, Arabizi, French). The model picks one metric and words the answer; the server fills every figure and adds a `basis` sentence (branch, period, filters). `reports.read`, CSRF/Origin; audited as `reports.read`. Returns 200 with `status: "unavailable"` when AI cannot answer. The owner screen is `#/ask` (SCRUM-67). | US-026a |
@@ -138,6 +140,19 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `GET /api/v1/restaurants/{restaurant_id}/insights/margin-losers/{menu_item_id}/suggestion` | For a dish on that list: the price that restores its margin, the margin restored, a break-even and the expected effect on demand with its 95% range, from the dish's own price history. `reports.read`, no-store, one snapshot; audited. Never changes a price. Backend only. | US-037b |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/margin-losers/{menu_item_id}/suggestion/approve` | The owner approves a price explicitly (the suggestion or another); applied like any price change and recorded for measuring. `menu.prices.update`, CSRF/Origin, no-store. | US-037c |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/price-changes/{approval_id}/effect` | Margin per open day before and after an approved price change, with a 95% range; `measuring` until its window is complete. `reports.read`, no-store, one snapshot; audited. | US-037c |
+
+### Daily Suggestions (SCRUM-148)
+
+Daily Suggestions uses the latest published sales findings, recorded margin losses,
+upcoming prep targets and active table warnings. The figures describe conditional sales or
+margin recovery, ingredient cost per extra portion, or delay above the usual wait. The
+business date uses the restaurant's timezone. Declines suppress the action until the
+underlying facts change. A conflicting decision or a stale suggestion returns `409`.
+Each decision is archived with the owner and the proposal's supporting facts. Staff
+follow up on manual actions. For a proposal with `price_change`, the approval request
+must include the exact displayed `confirmed_price`. The change uses the shared menu price,
+and the decision returns the `price_approval_id` for measuring its effect. The decision,
+price and audit events commit together. The API refuses stale confirmations.
 
 ### Placing an order
 
@@ -255,7 +270,7 @@ For `sales_change` specifically:
 
 ### Asking in plain language (SCRUM-65 part 2, ADR-0004)
 
-**Scope.** The endpoint is SCRUM-65 part 2. The owner screen is `#/ask` (SCRUM-67): it sends only `{"question"}` (the server detects the language), shows `text` as sent, the `basis` and interpretation, the figure rows, and a translated explanation for every `unavailable_reason`, `not_supported_reason` and `no_data` result. The backend covers SCRUM-66 AC3 (a question the data cannot answer gets no number, and the answer names what is missing; see **Missing data** below; the screen shows that sentence), and does part of SCRUM-67 (AC4: the model words answers in Arabic, English or French; fixed sentences for the original metrics are English or Arabic only) and SCRUM-144 (AC2: Arabizi questions are answered in Arabic). Voice notes and asking the owner to confirm an unclear question (SCRUM-144 AC1, AC3) are not done.
+**Scope.** The endpoint is SCRUM-65 part 2. The owner screen is `#/ask` (SCRUM-67): it sends only `{"question"}` (the server detects the language), shows `text` as sent, the `basis` and interpretation, the figure rows, and a translated explanation for every `unavailable_reason`, `not_supported_reason` and `no_data` result. The backend covers SCRUM-66 AC3 (a question the data cannot answer gets no number, and the answer names what is missing; see **Missing data** below; the screen shows that sentence), and answers in Arabic, English or French for SCRUM-67 AC4, including fixed responses, and covers part of SCRUM-144 (AC2: Arabizi questions are answered in Arabic). Voice notes and asking the owner to confirm an unclear question (SCRUM-144 AC1, AC3) are not done.
 
 **AI is off by default** (`AI_ENABLED=false`). Turn it on only after the ADR-0004 Rule 6 quality test (60 team-written questions, run by hand against the real model) has passed; that test is not part of this endpoint's PR.
 
@@ -264,7 +279,7 @@ For `sales_change` specifically:
 1. **Choose:** the model gets the question (phone numbers and emails removed), the catalog above, today's business date, the timezone and the currency. It picks one metric and its parameters, or says the question is not supported (outside the catalog, personal data, another restaurant or branch, or a change request). It never sees the restaurant's id or name; the server runs the metric for the session's restaurant. A question about another restaurant or branch is answered `not_supported` (`other_restaurant`), never with this restaurant's figures; arguments the catalog rejects give `not_understood`.
 2. **Word:** the model gets the aggregated rows (dish names, hours, weekdays, figures) and writes 1–3 sentences that refer to the period and every figure through placeholders such as `{{period}}`, `{{r1.net_sales}}` and, for a filter holding a number such as the top-dishes limit, `{{filter.limit}}`. The server fills them in. The reply is rejected, and the server's fixed sentence used instead (`worded_by: "server"`), when it has an unknown placeholder, any number (any script) outside placeholders (not even one equal to a filter value or typed in the question), a placeholder joined to a digit, a separator, a sign or another placeholder, or an invisible format character.
 
-The response is `AskAnswer`: `status` (`answered`, `not_supported`, `unavailable`), `text`, `language` (the language of `text`: Arabic for Arabic script and Arabizi, French for operational comparisons or when the model worded it, otherwise English; fixed sentences are English or Arabic, so a French question answered with them gets `en`), `worded_by` (`model` or `server`), the reason when not answered, `missing`, `basis` and `result`. `basis` is set on every answered response, whoever worded the text: the server's sentence naming the branch, the period as dates with how it was read, the filters and any default used (AC1, AC2), also for a period that has not started yet. `result` is the full metric result with its interpretation, rows and evidence for the chart and table.
+The response is `AskAnswer`: `status` (`answered`, `not_supported`, `unavailable`), `text`, `language` (the language of `text`: English, Arabic (including Arabizi), or French, including fixed replies), `worded_by` (`model` or `server`), the reason when not answered, `missing`, `basis` and `result`. `basis` is set on every answered response, whoever worded the text: the server's sentence naming the branch, the period as dates with how it was read, the filters and any default used (AC1, AC2), also for a period that has not started yet. `result` is the full metric result with its interpretation, rows and evidence for the chart and table.
 
 **Missing data** (SCRUM-66 AC3). With `not_supported_reason: not_in_catalog` the model also picks, from a fixed list, the kind of data the question needs; free text from the model is never kept or shown, and an unknown or absent kind becomes `other`. The answer then carries `missing: {kind, recorded}` and its fixed sentence names that data, with no figure. `recorded: true` means the system records the data but questions about it cannot be answered yet: `food_cost` (ingredients, recipes, ingredient cost changes), `stock` (stock movements), `payments` (payment methods and tips), `discount_reasons` (discounts by reason), `kitchen_times` (kitchen status history). `recorded: false` means no table holds it: `guest_feedback`, `reservations`, `labour` (staff hours, labour cost, payroll), `delivery_platforms`, `weather_events`, `competitor_prices`, `marketing`, and `other`, which keeps the general sentence. `missing` is null for every other reason. A metric with no rows is different: the answer is `answered` with `result.status: unavailable` (`no_data`) and a message saying what is missing for that period, never a zero.
 
@@ -324,19 +339,31 @@ Each evidence response reads from a single database snapshot. `offset` starts at
 The brief's View evidence controls open records in place, without reselecting
 the date. Sales and sold-out history send the original `evidence.recompute`
 body to the evidence endpoint. Ingredient price rises use
-`GET .../insights/brief/price-evidence?business_date=YYYY-MM-DD&offset=0&limit=50`:
-all rises above the restaurant's tolerance (the SCRUM-88 rule) in that
-restaurant's 04:00-to-04:00 business day, latest first,
-with exact recorded costs, source IDs, timestamps and a total event count.
+`GET .../insights/brief/price-evidence` with the brief's `business_date`,
+`price_rises_since` as `since`, `price_rises_until` as `until`, and
+`price_evidence_brief_id` as `brief_id`. The server checks those exact bounds
+against the brief issued to this staff member in the current session. The response
+lists qualifying rises latest first with recorded costs and any linked supplier
+invoice source.
 The default page size is 50, maximum 100; offsets must be 0–2147483647.
 Each page uses a consistent database snapshot after authorization and records
 an `evidence:brief_prices` audit entry. This is cost-change history, not invoice
 evidence. Figures and records are current reads, not saved historical snapshots;
 the screen warns when recomputed rows or counts differ from the original brief.
 
-`GET /restaurants/{restaurant_id}/insights/brief` requires `reports.read` and
+`GET /restaurants/{restaurant_id}/insights/brief` requires `brief.read` and
 returns yesterday's completed business-day sales, sold-out history and the latest
-three recorded ingredient price rises above the tolerance with their total count. Money stays
+three recorded ingredient price rises above the tolerance with their total count.
+Price rises run up to now from the start of yesterday or, if earlier, from the start of
+the business day of the restaurant's previous service (the last published shift,
+anyone's), at most 31 days back
+(`price_rises_since`, `price_rises_until`). A rise confirmed earlier today, or after
+the last shift before days without one, is in the next brief (SCRUM-88 AC1). `brief.read` (SCRUM-88, migration
+`0040`) opens the brief and its operational evidence pages. It is granted to
+Kitchen, Head Chef and Manager roles and to every role that could already read reports.
+Sales, sold-out and daily-sales records behind the brief require `reports.read`.
+The screen shows the corresponding actions when `can_open_sales_records` is true.
+The price-evidence drawer labels the window in the restaurant's timezone. Money stays
 in exact strings and separate currencies; input gaps are listed explicitly.
 
 The brief and Daily suggestions use the same hourly sales findings. A finding's
@@ -346,18 +373,21 @@ reconcile that contributor across the two named dates.
 The response is `no-store`. Each report reads a database snapshot started after
 authorization and audits successful access.
 
-The brief uses the member's active published shift or, between shifts, their next
-published shift. Estimates use the business date on which that shift starts.
+By default, the brief uses the member's active published shift or, between
+shifts, their next published shift. A notice links to its announced shift via
+the optional `shift_id` query parameter. The endpoint returns `404` if that shift
+has ended, has been removed, or belongs to another member. Estimates use the
+business date on which the selected shift starts.
 The forecast is the median of recorded matching weekday order counts rounded up,
 with the underlying dates, counts and orders. Prep uses the existing portion
 estimates with zero booked tables assumed and shows the contributing orders and
 recorded stockouts for excluded dates. Both evidence requests reuse the brief's
 business date and reference date when paging or retrying. Warnings and recorded
-actions come from the last shift that ended by the selected shift's start, or
-by the current time when no shift is selected. Each warning includes its source
-order and order-item ID. A service-wide slowdown includes the ID and counts of
-its saved note. That note stores aggregate counts for the first slowdown check
-of the day.
+actions come from the last completed shift that ended by the selected shift's
+start. When no shift is selected, the cutoff is the current time. Each warning
+includes its source order and order-item ID. A service-wide slowdown includes
+the ID and counts of its saved note. That note stores aggregate counts for the
+first slowdown check of the day.
 The app polls for a brief notice while the workspace is visible and shows a
 direct link during the hour before the member's next shift.
 

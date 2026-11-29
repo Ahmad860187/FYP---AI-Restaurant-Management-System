@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { components } from '../api/schema'
-import { staffRequest, tenantPath } from '../api/staff'
 import { SourceEvidence } from './SourceEvidence'
 
 type Schemas = components['schemas']
@@ -43,45 +43,20 @@ function FindingCause({
 
 export function DailySalesFindings({
   daily,
-  suggestions = false,
+  canOpenRecords = true,
 }: {
   daily: Daily
-  suggestions?: boolean
+  canOpenRecords?: boolean
 }) {
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   const [source, setSource] = useState<{
     finding: Finding
     trigger: HTMLButtonElement
   } | null>(null)
-  const path =
-    source &&
-    '/insights/brief/daily-sales-evidence?' +
-      new URLSearchParams({
-        business_date: daily.business_date,
-        hour: String(source.finding.hour),
-      })
-  const stateMessage = (status: Daily['status'], missing: string[]) => {
-    if (status === 'unavailable') return t('sourceEvidence.dailyUnavailable')
-    if (status === 'insufficient_history')
-      return t('sourceEvidence.dailyMissing', { dates: missing.join(', ') })
-    return t('sourceEvidence.dailyNormal')
-  }
-  const heading = t(
-    suggestions
-      ? 'sourceEvidence.dailySuggestions'
-      : 'sourceEvidence.dailyHeading',
-  )
+  const heading = t('sourceEvidence.dailyHeading')
   return (
     <section aria-label={heading}>
       <h2>{heading}</h2>
-      {suggestions && (
-        <p>
-          {t('brief.covers', {
-            date: daily.business_date,
-            timezone: daily.timezone,
-          })}
-        </p>
-      )}
       {daily.status === 'unusual' ? (
         <>
           <p>{t('sourceEvidence.dailyBasis')}</p>
@@ -92,161 +67,169 @@ export function DailySalesFindings({
                   {hourLabel(finding.hour)} · {finding.difference}{' '}
                   {daily.currency}
                 </bdi>{' '}
-                <button
-                  className="brief-evidence-link"
-                  aria-haspopup="dialog"
-                  onClick={(event) =>
-                    setSource({ finding, trigger: event.currentTarget })
-                  }
-                >
-                  {t(
-                    suggestions
-                      ? 'sourceEvidence.dailyReviewOrders'
-                      : 'evidence.view',
-                  )}
-                </button>
+                {canOpenRecords && (
+                  <button
+                    className="brief-evidence-link"
+                    aria-haspopup="dialog"
+                    onClick={(event) =>
+                      setSource({ finding, trigger: event.currentTarget })
+                    }
+                  >
+                    {t('evidence.view')}
+                  </button>
+                )}
                 <FindingCause finding={finding} currency={daily.currency} />
               </li>
             ))}
           </ul>
         </>
       ) : (
-        <p>{stateMessage(daily.status, daily.missing_dates)}</p>
+        <DailyFindingState
+          status={daily.status}
+          missing={daily.missing_dates}
+        />
       )}
-      {source && path && (
-        <SourceEvidence<Schemas['DailySalesEvidence']>
-          id="daily-sales-source-records"
-          context={hourLabel(source.finding.hour) + ' · ' + daily.business_date}
-          path={path}
+      {canOpenRecords && source && (
+        <DailySalesOrderEvidence
+          businessDate={daily.business_date}
+          hour={source.finding.hour}
+          finding={source.finding}
           close={() => {
             setSource(null)
             source.trigger.focus()
           }}
-        >
-          {(page) => (
-            <>
-              <p>{t('sourceEvidence.dailyBasis')}</p>
-              {JSON.stringify(page.finding) !==
-                JSON.stringify(source.finding) && (
-                <p role="alert">{t('brief.evidenceChanged')}</p>
-              )}
-              {!page.finding && (
-                <p>
-                  {page.status === 'unusual'
-                    ? t('sourceEvidence.dailyHourNormal')
-                    : stateMessage(page.status, page.missing_dates)}
-                </p>
-              )}
-              {page.finding && (
-                <>
-                  <p>
-                    {t('sourceEvidence.dailyFigures', {
-                      observed: page.finding.observed,
-                      expected: page.finding.expected,
-                      lower: page.finding.lower,
-                      upper: page.finding.upper,
-                      difference: page.finding.difference,
-                      currency: page.currency,
-                    })}
-                  </p>
-                  <FindingCause
-                    finding={page.finding}
-                    currency={page.currency}
-                  />
-                  <ul>
-                    {page.finding.history.map((sample) => (
-                      <li key={sample.business_date}>
-                        <bdi>
-                          {sample.business_date} · {sample.net_sales}{' '}
-                          {page.currency}
-                        </bdi>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
-              <ul className="brief-evidence-records">
-                {page.records.map((order) => (
-                  <li key={order.id}>
-                    <strong>
-                      {t('sourceEvidence.order', {
-                        number: order.display_number,
-                      })}
-                    </strong>{' '}
-                    <bdi>
-                      {order.business_date} ·{' '}
-                      {new Date(order.placed_at).toLocaleString(i18n.language, {
-                        timeZone: page.timezone,
-                      })}
-                    </bdi>
-                    <p>
-                      {t('sourceEvidence.salesOrder', {
-                        gross: order.gross_sales,
-                        discount: order.discounts,
-                        net: order.net_sales,
-                        currency: page.currency,
-                      })}
-                    </p>
-                    {order.cause_amount != null && (
-                      <p>
-                        {t('sourceEvidence.dailyCauseAmount', {
-                          amount: order.cause_amount,
-                          currency: page.currency,
-                        })}
-                      </p>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </SourceEvidence>
+        />
       )}
     </section>
   )
 }
 
-export function DailySalesSuggestions() {
+function DailyFindingState({
+  status,
+  missing,
+  withinHour,
+}: {
+  status: Daily['status']
+  missing: string[]
+  withinHour?: boolean
+}) {
   const { t } = useTranslation()
-  const [daily, setDaily] = useState<Daily | 'unavailable' | null>(null)
-  useEffect(() => {
-    let controller: AbortController | undefined
-    function load() {
-      controller?.abort()
-      const request = new AbortController()
-      controller = request
-      void staffRequest<Daily>(
-        tenantPath + '/insights/daily-findings',
-        'GET',
-        undefined,
-        request.signal,
-      )
-        .then((result) => {
-          if (!request.signal.aborted) setDaily(result)
-        })
-        .catch(() => {
-          if (!request.signal.aborted) setDaily('unavailable')
-        })
-    }
-    function changeSession() {
-      setDaily(null)
-      load()
-    }
-    load()
-    window.addEventListener('staff-session-changed', changeSession)
-    return () => {
-      controller?.abort()
-      window.removeEventListener('staff-session-changed', changeSession)
-    }
-  }, [])
-
+  if (status === 'unavailable')
+    return <p>{t('sourceEvidence.dailyUnavailable')}</p>
+  if (status === 'insufficient_history')
+    return (
+      <p>{t('sourceEvidence.dailyMissing', { dates: missing.join(', ') })}</p>
+    )
   return (
-    <div className="ask-panel">
-      {daily === null && <p role="status">{t('app.loading')}</p>}
-      {daily === 'unavailable' && <p role="alert">{t('evidence.failure')}</p>}
-      {daily && daily !== 'unavailable' && (
-        <DailySalesFindings daily={daily} suggestions />
+    <p>
+      {t(
+        withinHour && status === 'unusual'
+          ? 'sourceEvidence.dailyHourNormal'
+          : 'sourceEvidence.dailyNormal',
       )}
-    </div>
+    </p>
+  )
+}
+
+export function DailySalesOrderEvidence({
+  businessDate,
+  hour,
+  finding,
+  snapshot,
+  close,
+}: {
+  businessDate: string
+  hour: number
+  finding?: Finding
+  snapshot?: ReactNode
+  close: () => void
+}) {
+  const { t, i18n } = useTranslation()
+  const path =
+    '/insights/brief/daily-sales-evidence?' +
+    new URLSearchParams({ business_date: businessDate, hour: String(hour) })
+  return (
+    <SourceEvidence<Schemas['DailySalesEvidence']>
+      id="daily-sales-source-records"
+      context={hourLabel(hour) + ' · ' + businessDate}
+      path={path}
+      close={close}
+    >
+      {(page) => (
+        <>
+          {snapshot}
+          <p>{t('sourceEvidence.dailyBasis')}</p>
+          {finding &&
+            JSON.stringify(page.finding) !== JSON.stringify(finding) && (
+              <p role="alert">{t('brief.evidenceChanged')}</p>
+            )}
+          {!page.finding && (
+            <DailyFindingState
+              status={page.status}
+              missing={page.missing_dates}
+              withinHour
+            />
+          )}
+          {page.finding && (
+            <>
+              <p>
+                {t('sourceEvidence.dailyFigures', {
+                  observed: page.finding.observed,
+                  expected: page.finding.expected,
+                  lower: page.finding.lower,
+                  upper: page.finding.upper,
+                  difference: page.finding.difference,
+                  currency: page.currency,
+                })}
+              </p>
+              <FindingCause finding={page.finding} currency={page.currency} />
+              <ul>
+                {page.finding.history.map((sample) => (
+                  <li key={sample.business_date}>
+                    <bdi>
+                      {sample.business_date} · {sample.net_sales}{' '}
+                      {page.currency}
+                    </bdi>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <ul className="brief-evidence-records">
+            {page.records.map((order) => (
+              <li key={order.id}>
+                <strong>
+                  {t('sourceEvidence.order', {
+                    number: order.display_number,
+                  })}
+                </strong>{' '}
+                <bdi>
+                  {order.business_date} ·{' '}
+                  {new Date(order.placed_at).toLocaleString(i18n.language, {
+                    timeZone: page.timezone,
+                  })}
+                </bdi>
+                <p>
+                  {t('sourceEvidence.salesOrder', {
+                    gross: order.gross_sales,
+                    discount: order.discounts,
+                    net: order.net_sales,
+                    currency: page.currency,
+                  })}
+                </p>
+                {order.cause_amount != null && (
+                  <p>
+                    {t('sourceEvidence.dailyCauseAmount', {
+                      amount: order.cause_amount,
+                      currency: page.currency,
+                    })}
+                  </p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </SourceEvidence>
   )
 }

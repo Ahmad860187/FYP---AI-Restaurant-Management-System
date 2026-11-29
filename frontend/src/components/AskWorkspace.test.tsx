@@ -98,14 +98,12 @@ beforeEach(() => {
   api.staffRequest.mockImplementation((path: string) => {
     if (path.endsWith('/staff/access'))
       return Promise.resolve({ owner: true, permissions })
-    if (path.endsWith('/insights/daily-findings'))
+    if (path.endsWith('/insights/suggestions'))
       return Promise.resolve({
         business_date: '2026-11-24',
         timezone: 'Asia/Beirut',
-        currency: 'USD',
-        status: 'normal',
-        missing_dates: [],
-        findings: [],
+        can_decide: true,
+        suggestions: [],
       })
     if (path.includes('/insights/evidence?')) return evidenceReply(path)
     return reply()
@@ -137,9 +135,14 @@ test('sends only the question to the ask endpoint and explains a disabled assist
     }),
   ).toBeVisible()
   expect(screen.getByText(unavailable.text)).toBeVisible()
+  const suggestions = await screen.findByRole('region', {
+    name: 'Daily suggestions',
+  })
   expect(
-    await screen.findByRole('region', { name: 'Daily suggestions' }),
-  ).toHaveTextContent('No unusual sales were found for this check.')
+    await within(suggestions).findByText(
+      'No suggestions for this business day.',
+    ),
+  ).toBeVisible()
   expect(api.staffRequest).toHaveBeenCalledWith(
     '/restaurants/test/insights/ask',
     'POST',
@@ -255,7 +258,9 @@ test('says when there is no data instead of showing a zero', async () => {
     Promise.resolve({
       ...answered,
       worded_by: 'server',
-      text: 'There were no orders last week.',
+      language: 'fr',
+      text: 'Aucune commande sur cette période.',
+      basis: 'Établissement : Mise Demo.',
       result: {
         ...answered.result!,
         status: 'unavailable',
@@ -263,13 +268,22 @@ test('says when there is no data instead of showing a zero', async () => {
         rows: [],
       },
     })
-  await ask('Sales last week?')
+  await ask('Quelles étaient les ventes ?')
   expect(
     await screen.findByText(
       'No records match this period, so there is no figure to show.',
     ),
   ).toBeVisible()
-  expect(screen.getByText('No orders in this period.')).toBeVisible()
+  expect(
+    screen.getByText('Aucune commande sur cette période.'),
+  ).toHaveAttribute('lang', 'fr')
+  expect(screen.getByText('Établissement : Mise Demo.')).toHaveAttribute(
+    'lang',
+    'fr',
+  )
+  expect(
+    screen.queryByText('No orders in this period.'),
+  ).not.toBeInTheDocument()
   expect(screen.queryByRole('table')).not.toBeInTheDocument()
 })
 
