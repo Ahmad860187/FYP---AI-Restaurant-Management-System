@@ -5993,13 +5993,132 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/orders/{order_id}/table-incidents": {
+      "post": {
+        "tags": [
+          "alerts"
+        ],
+        "summary": "Log a service request or remake on an open dine-in bill",
+        "description": "Record one event without changing the kitchen ticket, inventory or bill.\n\nPaid and fully discounted bills have no balance and are closed to new incidents.",
+        "operationId": "record_table_incident_api_v1_restaurants__restaurant_id__orders__order_id__table_incidents_post",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Reuse the same UUID when retrying a log entry.",
+              "title": "Idempotency-Key"
+            },
+            "description": "Reuse the same UUID when retrying a log entry."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TableIncidentCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/restaurants/{restaurant_id}/service-alerts": {
       "get": {
         "tags": [
           "alerts"
         ],
-        "summary": "Check tables and list today's table warnings",
-        "description": "Judges every open dine-in table, records a warning the first time a visit leaves\nits normal range, and lists today's warnings (SCRUM-105). Repeating the request never\nwarns twice about the same visit. 404 `restaurant_not_found`.",
+        "summary": "Check tables and list today's warnings for an eligible manager",
+        "description": "Judge open dine-in visits and share warnings when no manager has clocked in.",
         "operationId": "get_service_alerts_api_v1_restaurants__restaurant_id__service_alerts_get",
         "parameters": [
           {
@@ -6083,7 +6202,7 @@
           "alerts"
         ],
         "summary": "Record what the manager did about a table warning",
-        "description": "One touch, attached to the visit's warning (SCRUM-107). The first record stays,\nso a double tap is safe. 404 `alert_not_found`.",
+        "description": "One touch, attached to the visit's warning (SCRUM-107). The first record stays.",
         "operationId": "record_alert_action_api_v1_restaurants__restaurant_id__service_alerts__alert_id__action_post",
         "parameters": [
           {
@@ -6969,6 +7088,8 @@
             "enum": [
               "serve_ready",
               "check_station",
+              "check_guest",
+              "confirm_remake",
               "other"
             ],
             "title": "Action"
@@ -7581,33 +7702,91 @@
               "2026-10-18T12:00:00Z"
             ]
           },
-          "item_name": {
+          "kind": {
             "type": "string",
-            "title": "Item Name",
-            "description": "The dish that waits longest beyond its normal range."
+            "enum": [
+              "wait",
+              "service_request",
+              "remake"
+            ],
+            "title": "Kind",
+            "default": "wait"
+          },
+          "item_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Name"
           },
           "station_name": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Station Name"
           },
           "waited_minutes": {
-            "type": "integer",
-            "title": "Waited Minutes",
-            "description": "Minutes since it was ordered, when detected."
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waited Minutes"
           },
           "usual_minutes": {
-            "type": "integer",
-            "title": "Usual Minutes",
-            "description": "The top of the dish's normal range: 90% of its orders are served within it."
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usual Minutes"
+          },
+          "incident_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Incident Count"
+          },
+          "usual_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usual Count"
           },
           "suggestion": {
             "type": "string",
             "enum": [
               "serve_ready",
-              "check_station"
+              "check_station",
+              "check_guest",
+              "confirm_remake"
             ],
-            "title": "Suggestion",
-            "description": "`serve_ready`: the dish is ready at the pass, take it to the table. `check_station`: ask its station and tell the guests how long."
+            "title": "Suggestion"
           },
           "action": {
             "anyOf": [
@@ -7616,6 +7795,8 @@
                 "enum": [
                   "serve_ready",
                   "check_station",
+                  "check_guest",
+                  "confirm_remake",
                   "other"
                 ]
               },
@@ -7646,9 +7827,28 @@
             "$ref": "#/components/schemas/ForecastOrderSource"
           },
           "order_item_id": {
-            "type": "string",
-            "format": "uuid",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Order Item Id"
+          },
+          "incident_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Incident Id"
           }
         },
         "type": "object",
@@ -7656,10 +7856,6 @@
           "id",
           "table_label",
           "detected_at",
-          "item_name",
-          "station_name",
-          "waited_minutes",
-          "usual_minutes",
           "suggestion",
           "order",
           "order_item_id"
@@ -12455,6 +12651,11 @@
             "type": "string",
             "title": "Business Date"
           },
+          "on_duty": {
+            "type": "boolean",
+            "title": "On Duty",
+            "description": "Whether the caller can receive warnings, including the no-clock-in fallback."
+          },
           "alerts": {
             "items": {
               "$ref": "#/components/schemas/TableAlert"
@@ -12489,6 +12690,7 @@
         "type": "object",
         "required": [
           "business_date",
+          "on_duty",
           "alerts",
           "learning"
         ],
@@ -12848,33 +13050,91 @@
               "2026-10-18T12:00:00Z"
             ]
           },
-          "item_name": {
+          "kind": {
             "type": "string",
-            "title": "Item Name",
-            "description": "The dish that waits longest beyond its normal range."
+            "enum": [
+              "wait",
+              "service_request",
+              "remake"
+            ],
+            "title": "Kind",
+            "default": "wait"
+          },
+          "item_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Name"
           },
           "station_name": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Station Name"
           },
           "waited_minutes": {
-            "type": "integer",
-            "title": "Waited Minutes",
-            "description": "Minutes since it was ordered, when detected."
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waited Minutes"
           },
           "usual_minutes": {
-            "type": "integer",
-            "title": "Usual Minutes",
-            "description": "The top of the dish's normal range: 90% of its orders are served within it."
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usual Minutes"
+          },
+          "incident_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Incident Count"
+          },
+          "usual_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usual Count"
           },
           "suggestion": {
             "type": "string",
             "enum": [
               "serve_ready",
-              "check_station"
+              "check_station",
+              "check_guest",
+              "confirm_remake"
             ],
-            "title": "Suggestion",
-            "description": "`serve_ready`: the dish is ready at the pass, take it to the table. `check_station`: ask its station and tell the guests how long."
+            "title": "Suggestion"
           },
           "action": {
             "anyOf": [
@@ -12883,6 +13143,8 @@
                 "enum": [
                   "serve_ready",
                   "check_station",
+                  "check_guest",
+                  "confirm_remake",
                   "other"
                 ]
               },
@@ -12915,14 +13177,28 @@
           "id",
           "table_label",
           "detected_at",
-          "item_name",
-          "station_name",
-          "waited_minutes",
-          "usual_minutes",
           "suggestion"
         ],
         "title": "TableAlert",
-        "description": "One deteriorating table visit, worded on the screen as table, one line, one action."
+        "description": "One deteriorating table visit: the table, one line of context and one action."
+      },
+      "TableIncidentCreate": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "service_request",
+              "remake"
+            ],
+            "title": "Kind"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "TableIncidentCreate"
       },
       "TakeawayOrderCreate": {
         "properties": {

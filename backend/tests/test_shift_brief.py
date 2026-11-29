@@ -88,7 +88,7 @@ def test_still_sold_out_requires_an_open_sold_out_period(friday, saturday):
 def test_scheduled_brief_includes_forecast_prep_and_previous_shift_action(friday, saturday):
     client, engine, orders = friday
     week = date(2026, 11, 9)
-    previous_id, next_id, following_id = uuid4(), uuid4(), uuid4()
+    previous_id, next_id, following_id, incident_id = (uuid4() for _ in range(4))
     with Session(engine) as session, session.begin():
         owner = session.scalar(
             select(db.StaffMember).where(db.StaffMember.restaurant_id == R, db.StaffMember.is_owner)
@@ -134,6 +134,31 @@ def test_scheduled_brief_includes_forecast_prep_and_previous_shift_action(friday
             )
         )
         dinner_line_id = dinner_line.id
+        session.add(
+            db.TableServiceIncident(
+                id=incident_id,
+                restaurant_id=R,
+                idempotency_key=uuid4(),
+                order_id=dinner_line.order_id,
+                recorded_by=owner.id,
+                kind="remake",
+                recorded_at=utc("2026-11-13T17:45"),
+            )
+        )
+        session.flush()
+        session.add(
+            db.ServiceAlert(
+                restaurant_id=R,
+                business_date=date(2026, 11, 13),
+                table_label="T2",
+                detected_at=utc("2026-11-13T17:50"),
+                incident_id=incident_id,
+                kind="remake",
+                incident_count=1,
+                usual_count=0,
+                suggestion="confirm_remake",
+            )
+        )
         session.add(
             db.ServiceAlert(
                 restaurant_id=R,
@@ -205,10 +230,14 @@ def test_scheduled_brief_includes_forecast_prep_and_previous_shift_action(friday
     assert dish["lunch"] == 4
     previous = brief["previous_shift"]
     assert previous["shift"]["id"] == str(previous_id)
-    [warning] = previous["warnings"]
+    warning, incident_warning = previous["warnings"]
     assert warning["table_label"] == "T1" and warning["action"] == "check_station"
     assert warning["order"]["id"] == str(orders["dinner"])
     assert warning["order_item_id"] == str(dinner_line_id)
+    assert incident_warning["kind"] == "remake"
+    assert incident_warning["order"]["id"] == str(orders["dinner"])
+    assert incident_warning["incident_id"] == str(incident_id)
+    assert incident_warning["order_item_id"] is None
     [note] = previous["service_notes"]
     assert (note["slow_tables"], note["open_tables"]) == (3, 4)
     assert note["id"]
