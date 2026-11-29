@@ -4,6 +4,11 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
   page,
 }) => {
   let empty = false
+  const announcedShift = {
+    id: 'db9b393a-fe62-4846-8af2-57fe37e98a40',
+    starts_at: '2026-11-25T07:30:00Z',
+    ends_at: '2026-11-25T12:00:00Z',
+  }
   // A shared ingredient: the collapsed highlight must still fit one phone screen.
   const sharedDishes = Array.from({ length: 24 }, (_, index) => ({
     menu_item_id: `dish-${index + 1}`,
@@ -21,6 +26,7 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
     if (path.endsWith('/staff/session'))
       json = { login: 'synthetic.owner', csrf_token: 'synthetic' }
     if (path.endsWith('/staff/access')) json = { owner: true }
+    if (path.endsWith('/insights/brief/notice')) json = { shift: announcedShift }
     if (path.endsWith('/insights/brief'))
       json = {
         restaurant_name: 'Synthetic restaurant',
@@ -187,7 +193,15 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
     }
     await route.fulfill({ json })
   })
-  await page.goto('/#/brief')
+  await page.goto('/#/menu')
+  const briefRequest = page.waitForRequest((request) =>
+    new URL(request.url()).pathname.endsWith('/insights/brief'),
+  )
+  await page.getByRole('link', { name: 'Your pre-shift brief is ready' }).click()
+  await expect(page).toHaveURL(`/#/brief?shift_id=${announcedShift.id}`)
+  expect(
+    new URL((await briefRequest).url()).searchParams.get('shift_id'),
+  ).toBe(announcedShift.id)
   await expect(page.getByText(/USD\s*22.25/)).toBeVisible()
   await expect(
     page.getByRole('region', { name: 'Ingredient price rises' }),

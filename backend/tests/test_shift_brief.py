@@ -277,6 +277,53 @@ def test_scheduled_brief_includes_forecast_prep_and_previous_shift_action(friday
     assert client.get(prep_path, params=prep_params).status_code == 403
 
 
+def test_notice_brief_uses_the_announced_shift_during_a_handoff(friday, saturday):
+    client, engine, _ = friday
+    week = date(2026, 11, 9)
+    previous_id, active_id, upcoming_id = uuid4(), uuid4(), uuid4()
+    with Session(engine) as session, session.begin():
+        owner = session.scalar(
+            select(db.StaffMember).where(db.StaffMember.restaurant_id == R, db.StaffMember.is_owner)
+        )
+        session.add(db.StaffWeek(restaurant_id=R, week_start=week, version=1))
+        session.flush()
+        for shift_id, start, end in [
+            (previous_id, "08:00", "09:00"),
+            (active_id, "09:00", "10:30"),
+            (upcoming_id, "10:30", "12:00"),
+        ]:
+            session.add(
+                db.StaffShift(
+                    id=shift_id,
+                    restaurant_id=R,
+                    week_start=week,
+                    member_id=owner.id,
+                    starts_at=utc(f"2026-11-14T{start}"),
+                    ends_at=utc(f"2026-11-14T{end}"),
+                )
+            )
+
+    notice = client.get(URL + "/notice")
+    assert notice.status_code == 200, notice.text
+    announced_id = notice.json()["shift"]["id"]
+    assert announced_id == str(upcoming_id)
+    assert client.get(URL).json()["next_shift"]["id"] == str(active_id)
+
+    selected = client.get(URL, params={"shift_id": announced_id})
+    assert selected.status_code == 200, selected.text
+    assert selected.json()["next_shift"]["id"] == announced_id
+    assert selected.json()["delivery"] == "pre_shift"
+    assert selected.json()["previous_shift"]["shift"]["id"] == str(previous_id)
+
+    saturday.now = utc("2026-11-14T10:30")
+    started = client.get(URL, params={"shift_id": announced_id})
+    assert started.status_code == 200, started.text
+    assert started.json()["next_shift"]["id"] == announced_id
+    assert started.json()["delivery"] == "on_demand"
+    assert started.json()["previous_shift"]["shift"]["id"] == str(active_id)
+    assert client.get(URL, params={"shift_id": str(active_id)}).status_code == 404
+
+
 def test_active_shift_keeps_its_prep_date_after_business_day_rollover(friday, saturday):
     client, engine, _ = friday
     week = date(2026, 11, 9)

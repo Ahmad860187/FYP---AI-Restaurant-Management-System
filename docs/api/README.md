@@ -325,18 +325,21 @@ reconcile that contributor across the two named dates.
 The response is `no-store`. Each report reads a database snapshot started after
 authorization and audits successful access.
 
-The brief uses the member's active published shift or, between shifts, their next
-published shift. Estimates use the business date on which that shift starts.
+By default, the brief uses the member's active published shift or, between
+shifts, their next published shift. A notice links to its announced shift via
+the optional `shift_id` query parameter. The endpoint returns `404` if that shift
+has ended, has been removed, or belongs to another member. Estimates use the
+business date on which the selected shift starts.
 The forecast is the median of recorded matching weekday order counts rounded up,
 with the underlying dates, counts and orders. Prep uses the existing portion
 estimates with zero booked tables assumed and shows the contributing orders and
 recorded stockouts for excluded dates. Both evidence requests reuse the brief's
 business date and reference date when paging or retrying. Warnings and recorded
-actions come from the last shift that ended by the selected shift's start, or
-by the current time when no shift is selected. Each warning includes its source
-order and order-item ID. A service-wide slowdown includes the ID and counts of
-its saved note. That note stores aggregate counts for the first slowdown check
-of the day.
+actions come from the last completed shift that ended by the selected shift's
+start. When no shift is selected, the cutoff is the current time. Each warning
+includes its source order and order-item ID. A service-wide slowdown includes
+the ID and counts of its saved note. That note stores aggregate counts for the
+first slowdown check of the day.
 The app polls for a brief notice while the workspace is visible and shows a
 direct link during the hour before the member's next shift.
 
