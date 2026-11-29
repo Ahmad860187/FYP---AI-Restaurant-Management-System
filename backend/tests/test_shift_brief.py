@@ -271,10 +271,11 @@ def test_scheduled_brief_includes_forecast_prep_and_previous_shift_action(friday
     assert (
         client.get(prep_path.replace(str(R), str(OTHER_ID)), params=prep_params).status_code == 404
     )
+    # The chef opens the brief's evidence with brief.read (SCRUM-88), not reports.read.
     enroll(client, "Kitchen")
     login(client, "test.waiter")
-    assert client.get(demand_path, params=params).status_code == 403
-    assert client.get(prep_path, params=prep_params).status_code == 403
+    assert client.get(demand_path, params=params).status_code == 200
+    assert client.get(prep_path, params=prep_params).status_code == 200
 
 
 def test_active_shift_keeps_its_prep_date_after_business_day_rollover(friday, saturday):
@@ -332,10 +333,12 @@ def test_price_rises_keep_precision_count_limit_and_tenant_scope(friday, saturda
                         changed_at=utc(f"2026-11-13T{hour}:00"),
                     )
                 )
-        # Outside the previous day, a price reduction and a rise within the restaurant's
-        # tolerance (exactly 5%, SCRUM-88) must not be reported.
+        # A price reduction and a rise within the restaurant's tolerance (exactly 5%,
+        # SCRUM-88) are not reported. A rise this morning, before the shift, is: the
+        # brief covers yesterday's start up to now, so it is never missed.
         for at, old, new in [
-            ("2026-11-14T02:00", "1", "2"),
+            ("2026-11-14T02:00", "1", "2"),  # Saturday 04:00, before "now" (10:00 UTC)
+            ("2026-11-14T11:00", "1", "3"),  # after "now" (10:00 UTC): not yet
             ("2026-11-13T14:00", "2", "1"),
             ("2026-11-13T15:00", "1", "1.05"),
         ]:
@@ -351,22 +354,30 @@ def test_price_rises_keep_precision_count_limit_and_tenant_scope(friday, saturda
         other_id = str(ingredients[1].id)
         session.commit()
     brief = client.get(URL).json()
-    assert brief["price_rise_count"] == 4 and len(brief["price_rises"]) == 3
-    assert all(rise["new_unit_cost"] == "0.234567" for rise in brief["price_rises"])
+    assert brief["price_rise_count"] == 5 and len(brief["price_rises"]) == 3
+    assert [rise["changed_at"] for rise in brief["price_rises"]] == [
+        "2026-11-14T02:00:00Z",  # this morning's rise comes first
+        "2026-11-13T13:00:00Z",
+        "2026-11-13T12:00:00Z",
+    ]
+    assert (brief["price_rises_since"], brief["price_rises_until"]) == (
+        "2026-11-13T02:00:00Z",
+        "2026-11-14T10:00:00Z",
+    )
     assert other_id not in str(brief)
-    assert brief["price_rises"][0]["changed_at"] == "2026-11-13T13:00:00Z"
     first = client.get(URL + "/price-evidence?business_date=2026-11-13&limit=2")
     assert first.status_code == 200, first.text
     assert first.headers["cache-control"] == "no-store"
     second = client.get(URL + "/price-evidence?business_date=2026-11-13&limit=2&offset=2").json()
     page = first.json()
-    assert page["record_count"] == 4 and page["next_offset"] == 2
-    assert second["next_offset"] is None
-    records = page["records"] + second["records"]
+    assert page["record_count"] == 5 and page["next_offset"] == 2
+    third = client.get(URL + "/price-evidence?business_date=2026-11-13&limit=2&offset=4").json()
+    assert second["next_offset"] == 4 and third["next_offset"] is None
+    records = page["records"] + second["records"] + third["records"]
     assert records[:3] == brief["price_rises"]
-    assert len({r["source_id"] for r in records}) == 4
+    assert len({r["source_id"] for r in records}) == 5
     assert other_id not in str(records)
-    assert all(r["old_unit_cost"] == "0.123456" for r in records)
+    assert all(r["old_unit_cost"] == "0.123456" for r in records[1:])
     assert page["timezone"] == "Asia/Beirut"
     with Session(engine) as session:
         assert session.scalar(
@@ -535,7 +546,7 @@ def test_price_evidence_reaches_records_beyond_fifty_with_stable_timestamp_ties(
     assert records[:3] == client.get(URL).json()["price_rises"]
 
 
-def test_price_evidence_uses_inclusive_start_and_exclusive_end_of_business_day(friday, saturday):
+def test_price_evidence_runs_from_the_business_day_start_up_to_now(friday, saturday):
     client, engine, _ = friday
     with Session(engine) as session, session.begin():
         ingredient = db.Ingredient(
@@ -548,10 +559,11 @@ def test_price_evidence_uses_inclusive_start_and_exclusive_end_of_business_day(f
         session.add(ingredient)
         session.flush()
         for stamp in (
-            "2026-11-13T01:59:59",
-            "2026-11-13T02:00",
+            "2026-11-13T01:59:59",  # Thursday's business day: out
+            "2026-11-13T02:00",  # Friday 04:00: in
             "2026-11-14T01:59:59",
-            "2026-11-14T02:00",
+            "2026-11-14T02:00",  # Saturday morning, before the shift: in (SCRUM-88)
+            "2026-11-14T10:00",  # exactly "now": not yet (exclusive end)
         ):
             session.add(
                 db.IngredientCostChange(
@@ -563,10 +575,11 @@ def test_price_evidence_uses_inclusive_start_and_exclusive_end_of_business_day(f
                 )
             )
     page = client.get(URL + "/price-evidence?business_date=2026-11-13").json()
-    assert page["record_count"] == 2
+    assert page["record_count"] == 3
     assert {record["changed_at"] for record in page["records"]} == {
         "2026-11-13T02:00:00Z",
         "2026-11-14T01:59:59Z",
+        "2026-11-14T02:00:00Z",
     }
 
 
@@ -625,3 +638,24 @@ def test_price_rises_show_the_rise_and_the_dishes_they_hit(friday_recipes, satur
     ]
     assert (by_name["Salt"]["rise_percent"], by_name["Salt"]["dishes"]) == (None, [])
     assert evidence["records"] == brief["price_rises"]
+
+
+def test_the_kitchen_role_reads_the_brief_but_not_the_owner_reports(friday, saturday):
+    client, _, _ = friday
+    enroll(client, "Kitchen")
+    login(client, "test.waiter")  # the enrolled member, here with the Kitchen role
+
+    assert client.get(URL).status_code == 200
+    evidence = client.get(URL + "/price-evidence?business_date=2026-11-13")
+    assert evidence.status_code == 200, evidence.text
+    # brief.read opens only the brief: the owner reports still need reports.read.
+    assert client.get(BASE + "/insights/giveaways").status_code == 403
+    assert client.get(BASE + "/insights/price-rises").status_code == 403
+
+
+def test_a_waiter_still_cannot_read_the_brief(friday, saturday):
+    client, _, _ = friday
+    enroll(client, "Waiter")
+    login(client, "test.waiter")
+
+    assert client.get(URL).status_code == 403

@@ -1,6 +1,8 @@
 """Known action keys. Unknown actions are never authorized by an owner wildcard."""
 
 PAYROLL_READ = "staff.payroll.read"
+# The pre-shift brief and its evidence, without the other owner reports (SCRUM-88).
+BRIEF_READ = "brief.read"
 
 SENSITIVE = frozenset(
     {
@@ -14,10 +16,10 @@ SENSITIVE = frozenset(
 )
 OPERATIONAL = frozenset({"orders.read", "orders.create", "kitchen.read", "kitchen.update"})
 SCHEDULE_MANAGE = "staff.schedule.manage"
-PERMISSIONS = SENSITIVE | OPERATIONAL | {SCHEDULE_MANAGE}
+PERMISSIONS = SENSITIVE | OPERATIONAL | {SCHEDULE_MANAGE, BRIEF_READ}
 DEFAULT_ROLES = {
-    "Manager": OPERATIONAL | {SCHEDULE_MANAGE},
+    "Manager": OPERATIONAL | {SCHEDULE_MANAGE, BRIEF_READ},
     "Waiter": frozenset({"orders.read", "orders.create"}),
     "Cashier": frozenset({"orders.read", "orders.create"}),
-    "Kitchen": frozenset({"kitchen.read", "kitchen.update"}),
+    "Kitchen": frozenset({"kitchen.read", "kitchen.update", BRIEF_READ}),
 }

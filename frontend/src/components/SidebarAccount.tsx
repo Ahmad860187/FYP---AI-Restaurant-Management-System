@@ -35,7 +35,7 @@ export function SidebarAccount({
         setAccount({ login: session.login, owner: access.owner })
         setStatus('signedIn')
         const allowed =
-          access.owner || access.permissions?.includes('reports.read')
+          access.owner || access.permissions?.includes('brief.read')
         if (!allowed) onBriefStatus?.('hidden')
         const [preview, notice] = await Promise.all([
           staffRequest<{ unread_weeks: string[] }>(

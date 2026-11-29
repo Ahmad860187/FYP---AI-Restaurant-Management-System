@@ -36,6 +36,7 @@ const permissions = [
   'kitchen.update',
   'staff.schedule.manage',
   'staff.payroll.read',
+  'brief.read',
 ]
 export function StaffWorkspace() {
   const { t, i18n } = useTranslation()
@@ -65,6 +66,7 @@ export function StaffWorkspace() {
     'kitchen.update': t('staff.updateKitchen'),
     'staff.schedule.manage': t('schedule.permission'),
     'staff.payroll.read': t('hours.permission'),
+    'brief.read': t('staff.readBrief'),
   }
 
   const [session, setSession] = useState<StaffSession | null>(null)

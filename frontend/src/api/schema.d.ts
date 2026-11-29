@@ -775,7 +775,9 @@ export interface paths {
         };
         /**
          * Price Evidence
-         * @description Page the cost rises above the tolerance for an explicit restaurant business day.
+         * @description Page the cost rises above the tolerance from the start of ``business_date`` up to
+         *     now: the brief's window, so a rise confirmed before a later shift of the same day is
+         *     never missed (SCRUM-88).
          */
         get: operations["price_evidence_api_v1_restaurants__restaurant_id__insights_brief_price_evidence_get"];
         put?: never;
@@ -3769,6 +3771,20 @@ export interface components {
             price_rise_count: number;
             /** Price Rises */
             price_rises: components["schemas"]["BriefPriceRise"][];
+            /**
+             * Price Rises Since
+             * Format: date-time
+             * @description Rises are counted from the start of the previous completed business day…
+             * @example 2026-10-18T12:00:00Z
+             */
+            price_rises_since: string;
+            /**
+             * Price Rises Until
+             * Format: date-time
+             * @description …up to when the brief was read, so one confirmed earlier today is in it.
+             * @example 2026-10-18T12:00:00Z
+             */
+            price_rises_until: string;
             /** Missing Inputs */
             missing_inputs: string[];
             /** Still Sold Out */

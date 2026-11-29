@@ -266,6 +266,7 @@
     "readOrders": "Read staff orders",
     "createOrders": "Create staff orders",
     "readKitchen": "View kitchen tickets",
+    "readBrief": "Read the pre-shift brief",
     "updateKitchen": "Advance kitchen tickets",
     "Manager": "Manager",
     "Waiter": "Waiter",

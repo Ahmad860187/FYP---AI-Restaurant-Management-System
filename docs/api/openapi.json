@@ -4399,7 +4399,7 @@
           "insights"
         ],
         "summary": "Price Evidence",
-        "description": "Page the cost rises above the tolerance for an explicit restaurant business day.",
+        "description": "Page the cost rises above the tolerance from the start of ``business_date`` up to\nnow: the brief's window, so a rise confirmed before a later shift of the same day is\nnever missed (SCRUM-88).",
         "operationId": "price_evidence_api_v1_restaurants__restaurant_id__insights_brief_price_evidence_get",
         "parameters": [
           {
@@ -12608,6 +12608,24 @@
             "type": "array",
             "title": "Price Rises"
           },
+          "price_rises_since": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Price Rises Since",
+            "description": "Rises are counted from the start of the previous completed business day…",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          },
+          "price_rises_until": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Price Rises Until",
+            "description": "…up to when the brief was read, so one confirmed earlier today is in it.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          },
           "missing_inputs": {
             "items": {
               "type": "string"
@@ -12673,6 +12691,8 @@
           "sold_out",
           "price_rise_count",
           "price_rises",
+          "price_rises_since",
+          "price_rises_until",
           "missing_inputs",
           "still_sold_out",
           "notes",

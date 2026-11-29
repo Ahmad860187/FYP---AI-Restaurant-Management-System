@@ -587,7 +587,7 @@ class StaffRole(Base):
             "permissions <@ ARRAY['discounts.apply','orders.void','payments.refund',"
             "'menu.prices.update','reports.read','orders.read','orders.create',"
             "'kitchen.read','kitchen.update','staff.schedule.manage',"
-            "'staff.payroll.read']::varchar[]",
+            "'staff.payroll.read','brief.read']::varchar[]",
             name="permissions_known",
         ),
     )

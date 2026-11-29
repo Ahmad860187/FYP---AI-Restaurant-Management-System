@@ -16,6 +16,7 @@ from app.dependencies import DatabaseSession
 from app.errors import error_responses
 from app.insights import daily_findings, metrics, prep_suggestions, price_rises
 from app.invoices import price_source
+from app.permissions import BRIEF_READ
 from app.recipes import dishes_using_ingredients
 from app.schemas.alerts import ServiceNote, TableAlert
 from app.schemas.common import UtcDatetime
@@ -87,6 +88,12 @@ class ShiftBrief(BaseModel):
     sold_out: MetricResult
     price_rise_count: int
     price_rises: list[BriefPriceRise]
+    price_rises_since: UtcDatetime = Field(
+        description="Rises are counted from the start of the previous completed business day…"
+    )
+    price_rises_until: UtcDatetime = Field(
+        description="…up to when the brief was read, so one confirmed earlier today is in it."
+    )
     missing_inputs: list[str]
     still_sold_out: list[str]
     notes: list[str]
@@ -198,7 +205,7 @@ def _previous_shift(
 
 @router.get("/brief/notice", response_model=BriefNotice)
 def brief_notice(
-    access: Annotated[Access, Depends(require("reports.read"))],
+    access: Annotated[Access, Depends(require(BRIEF_READ))],
     session: DatabaseSession,
     response: Response,
 ) -> BriefNotice:
@@ -250,24 +257,27 @@ def _price_record(
 @router.get("/brief/price-evidence", response_model=BriefPriceEvidence)
 def price_evidence(
     business_date: date,
-    access: Annotated[Access, Depends(require("reports.read"))],
+    access: Annotated[Access, Depends(require(BRIEF_READ))],
     session: DatabaseSession,
     response: Response,
     offset: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> BriefPriceEvidence:
-    """Page the cost rises above the tolerance for an explicit restaurant business day."""
+    """Page the cost rises above the tolerance from the start of ``business_date`` up to
+    now: the brief's window, so a rise confirmed before a later shift of the same day is
+    never missed (SCRUM-88)."""
     tenant = access.member.restaurant_id
     session.commit()
     session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
     response.headers["Cache-Control"] = "no-store"
-    _, _, scope = metrics.resolve_scope(
+    restaurant, _, scope = metrics.resolve_scope(
         session,
         tenant,
         SalesSummaryQuery(metric="sales_summary", period=Period(start_date=business_date)),
     )
     change = db.IngredientCostChange
-    query = price_rises.evidence_query(tenant, scope.starts_at, scope.ends_at)
+    until = restaurant.now
+    query = price_rises.evidence_query(tenant, scope.starts_at, until)
     count = session.scalar(select(func.count()).select_from(query.subquery()))
     records = _price_records(
         session,
@@ -280,7 +290,7 @@ def price_evidence(
         db.StaffAudit(
             restaurant_id=tenant,
             actor_id=access.user_id,
-            action="reports.read",
+            action=BRIEF_READ,
             outcome="allowed",
             target="evidence:brief_prices",
         )
@@ -326,7 +336,7 @@ def read_daily_findings(
 def daily_sales_evidence(
     business_date: date,
     hour: Annotated[int, Query(ge=0, le=23)],
-    access: Annotated[Access, Depends(require("reports.read"))],
+    access: Annotated[Access, Depends(require(BRIEF_READ))],
     session: DatabaseSession,
     response: Response,
     offset: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
@@ -342,7 +352,7 @@ def daily_sales_evidence(
         db.StaffAudit(
             restaurant_id=tenant,
             actor_id=access.user_id,
-            action="reports.read",
+            action=BRIEF_READ,
             outcome="allowed",
             target="evidence:daily_sales",
         )
@@ -353,7 +363,7 @@ def daily_sales_evidence(
 
 @router.get("/brief", response_model=ShiftBrief, summary="Read the pre-shift brief")
 def read_brief(
-    access: Annotated[Access, Depends(require("reports.read"))],
+    access: Annotated[Access, Depends(require(BRIEF_READ))],
     session: DatabaseSession,
     response: Response,
 ) -> ShiftBrief:
@@ -406,7 +416,10 @@ def read_brief(
     )
     change = db.IngredientCostChange
     scope = sales.interpretation.period
-    query = price_rises.evidence_query(tenant, scope.starts_at, scope.ends_at)
+    # Rises since yesterday began, up to now: one confirmed before this shift, even
+    # earlier today, is in this brief (SCRUM-88 AC1 "appears in the next brief").
+    prices_until = context.now
+    query = price_rises.evidence_query(tenant, scope.starts_at, prices_until)
     count = session.scalar(select(func.count()).select_from(query.subquery()))
     prices = _price_records(
         session,
@@ -431,7 +444,7 @@ def read_brief(
         db.StaffAudit(
             restaurant_id=tenant,
             actor_id=access.user_id,
-            action="reports.read",
+            action=BRIEF_READ,
             outcome="allowed",
             target="shift_brief",
         )
@@ -448,6 +461,8 @@ def read_brief(
         still_sold_out=still_sold_out,
         price_rise_count=count,
         price_rises=prices,
+        price_rises_since=scope.starts_at,
+        price_rises_until=prices_until,
         daily_findings=hourly_findings,
         missing_inputs=missing,
         next_shift=next_shift,
@@ -483,7 +498,7 @@ def brief_demand_evidence(
     business_date: date,
     part: prep_suggestions.Part,
     as_of: date,
-    access: Annotated[Access, Depends(require("reports.read"))],
+    access: Annotated[Access, Depends(require(BRIEF_READ))],
     session: DatabaseSession,
     response: Response,
     offset: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
@@ -496,7 +511,7 @@ def brief_demand_evidence(
     result = prep_suggestions.demand_evidence(
         session, access.member.restaurant_id, business_date, part, as_of, offset, limit
     )
-    _audit_prep_evidence(session, access, "reports.read", "evidence:brief_demand")
+    _audit_prep_evidence(session, access, BRIEF_READ, "evidence:brief_demand")
     return result
 
 
@@ -506,7 +521,7 @@ def brief_prep_evidence(
     item_id: UUID,
     part: prep_suggestions.Part,
     as_of: date,
-    access: Annotated[Access, Depends(require("reports.read"))],
+    access: Annotated[Access, Depends(require(BRIEF_READ))],
     session: DatabaseSession,
     response: Response,
     offset: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
@@ -524,7 +539,7 @@ def brief_prep_evidence(
         offset,
         limit,
         as_of,
-        permission="reports.read",
+        permission=BRIEF_READ,
         target="evidence:brief_prep",
     )
 
