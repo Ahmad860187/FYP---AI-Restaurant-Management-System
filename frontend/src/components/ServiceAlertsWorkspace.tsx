@@ -97,7 +97,20 @@ export function ServiceAlertsWorkspace() {
         ])
         if (current()) {
           setLoads(next)
-          setTables(table)
+          // A check that started before an action was recorded must not bring its
+          // buttons back: an action already recorded here is kept (the server keeps
+          // the first record too).
+          setTables((current) =>
+            table && current
+              ? {
+                  ...table,
+                  alerts: table.alerts.map((alert) => {
+                    const known = current.alerts.find((a) => a.id === alert.id)
+                    return known?.action && !alert.action ? known : alert
+                  }),
+                }
+              : table,
+          )
           setError('')
         }
       } catch (e) {
@@ -185,7 +198,21 @@ export function ServiceAlertsWorkspace() {
         </p>
       )}
       {tables?.alerts.map((alert) => (
-        <TableAlertCard alert={alert} key={alert.id} />
+        <TableAlertCard
+          alert={alert}
+          key={alert.id}
+          onRecorded={(updated) =>
+            setTables(
+              (current) =>
+                current && {
+                  ...current,
+                  alerts: current.alerts.map((a) =>
+                    a.id === updated.id ? updated : a,
+                  ),
+                },
+            )
+          }
+        />
       ))}
       {tables?.learning && (
         <p className="alerts-learning">{t('alerts.tablesLearning')}</p>

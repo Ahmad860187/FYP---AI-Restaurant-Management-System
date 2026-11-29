@@ -650,6 +650,9 @@
     "serviceSlowAction": "Have the kitchen work oldest orders first, and tell every table how long.",
     "heldBack_one": "{{count}} more slow table is not warned separately: the limit of 5 warnings this service is reached.",
     "heldBack_other": "{{count}} more slow tables are not warned separately: the limit of 5 warnings this service is reached.",
-    "serviceSlowSince": "First found slow today at {{time}}."
+    "serviceSlowSince": "First found slow today at {{time}}.",
+    "handledOtherwise": "Handled another way",
+    "recorded": "Done: {{action}} ({{time}})",
+    "actionFailed": "Could not record that. Try again."
   }
 }

@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from app.schemas.common import UtcDatetime
+from app.schemas.common import RequestModel, UtcDatetime
 
 
 class TableAlert(BaseModel):
@@ -26,6 +26,17 @@ class TableAlert(BaseModel):
             "`check_station`: ask its station and tell the guests how long."
         )
     )
+    action: Literal["serve_ready", "check_station", "other"] | None = Field(
+        default=None,
+        description="What the manager recorded doing about it, in one touch (SCRUM-107).",
+    )
+    acted_at: UtcDatetime | None = None
+
+
+class AlertAction(RequestModel):
+    """One touch: the suggested action was done, or the manager handled it another way."""
+
+    action: Literal["serve_ready", "check_station", "other"]
 
 
 class ServiceNote(BaseModel):

@@ -1212,6 +1212,8 @@ class AiQuestion(Base):
 
 
 ALERT_SUGGESTIONS = ("serve_ready", "check_station")
+# What the manager did (SCRUM-107): the suggested action, or something else.
+ALERT_ACTIONS = (*ALERT_SUGGESTIONS, "other")
 
 
 class ServiceAlert(Base):
@@ -1239,9 +1241,14 @@ class ServiceAlert(Base):
     waited_minutes: Mapped[int] = mapped_column(Integer)
     usual_minutes: Mapped[int] = mapped_column(Integer)
     suggestion: Mapped[str] = mapped_column(String(30))
+    # The manager's one-touch record of what they did (SCRUM-107); the first one stays.
+    action: Mapped[str | None] = mapped_column(String(30))
+    acted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    acted_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
 
     __table_args__ = (
         ForeignKeyConstraint(["restaurant_id"], ["restaurants.id"], ondelete="RESTRICT"),
+        ForeignKeyConstraint(["acted_by"], ["staff_users.id"], ondelete="RESTRICT"),
         ForeignKeyConstraint(
             ["restaurant_id", "order_item_id"],
             ["order_items.restaurant_id", "order_items.id"],
@@ -1253,6 +1260,12 @@ class ServiceAlert(Base):
         CheckConstraint("waited_minutes > usual_minutes", name="waited_beyond_usual"),
         CheckConstraint("usual_minutes > 0", name="usual_minutes_positive"),
         CheckConstraint(_in("suggestion", ALERT_SUGGESTIONS), name="suggestion_known"),
+        CheckConstraint(f"action IS NULL OR {_in('action', ALERT_ACTIONS)}", name="action_known"),
+        CheckConstraint(
+            "(action IS NULL AND acted_at IS NULL AND acted_by IS NULL)"
+            " OR (action IS NOT NULL AND acted_at IS NOT NULL AND acted_by IS NOT NULL)",
+            name="action_recorded_whole",
+        ),
     )
 
 

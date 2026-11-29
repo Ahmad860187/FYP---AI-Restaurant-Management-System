@@ -13,6 +13,7 @@ const api = vi.hoisted(() => ({
   staffRequest: vi.fn(),
   getStationLoads: vi.fn(),
   getServiceAlerts: vi.fn(),
+  recordAlertAction: vi.fn(),
 }))
 vi.mock('../api/staff', () => ({
   restoreSession: api.restoreSession,
@@ -20,7 +21,10 @@ vi.mock('../api/staff', () => ({
   tenantPath: '/restaurants/test',
 }))
 vi.mock('../api/kitchen', () => ({ getStationLoads: api.getStationLoads }))
-vi.mock('../api/alerts', () => ({ getServiceAlerts: api.getServiceAlerts }))
+vi.mock('../api/alerts', () => ({
+  getServiceAlerts: api.getServiceAlerts,
+  recordAlertAction: api.recordAlertAction,
+}))
 
 const load = (changes: Partial<StationLoad>): StationLoad => ({
   station_id: 'grill',
@@ -365,6 +369,115 @@ test('replacing a slow read does not report its cancellation as an error', async
     expect(api.getStationLoads).toHaveBeenCalledTimes(2)
     expect(screen.queryByText(/Aborted/)).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('one touch on the suggested action records it on the visit warning', async () => {
+  api.staffRequest.mockResolvedValue({
+    owner: false,
+    permissions: ['orders.read', 'kitchen.read'],
+  })
+  api.getStationLoads.mockResolvedValue([])
+  api.getServiceAlerts.mockResolvedValue({
+    business_date: '2026-11-27',
+    alerts: [tableAlert],
+    learning: false,
+    service_note: null,
+    not_notified: 0,
+  })
+  api.recordAlertAction.mockResolvedValue({
+    ...tableAlert,
+    action: 'check_station',
+    acted_at: '2026-11-27T19:05:00Z',
+  })
+  render(<ServiceAlertsWorkspace />)
+  fireEvent.click(
+    await screen.findByRole('button', {
+      name: 'Ask Cold mezze about Hummus and tell the guests how long.',
+    }),
+  )
+  expect(
+    await screen.findByText(
+      /^Done: Ask Cold mezze about Hummus and tell the guests how long\./,
+    ),
+  ).toBeVisible()
+  expect(api.recordAlertAction).toHaveBeenCalledExactlyOnceWith(
+    'alert-1',
+    'check_station',
+  )
+  expect(
+    screen.queryByRole('button', { name: 'Handled another way' }),
+  ).toBeNull()
+})
+
+test('the manager can record that they handled it another way', async () => {
+  api.staffRequest.mockResolvedValue({
+    owner: false,
+    permissions: ['orders.read', 'kitchen.read'],
+  })
+  api.getStationLoads.mockResolvedValue([])
+  api.getServiceAlerts.mockResolvedValue({
+    business_date: '2026-11-27',
+    alerts: [tableAlert],
+    learning: false,
+    service_note: null,
+    not_notified: 0,
+  })
+  api.recordAlertAction.mockRejectedValueOnce(new Error('offline'))
+  render(<ServiceAlertsWorkspace />)
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Handled another way' }),
+  )
+  expect(
+    await screen.findByText('Could not record that. Try again.'),
+  ).toBeVisible()
+  expect(api.recordAlertAction).toHaveBeenCalledWith('alert-1', 'other')
+})
+
+test('a check that started before the action does not bring the buttons back', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    api.staffRequest.mockResolvedValue({
+      owner: false,
+      permissions: ['orders.read', 'kitchen.read'],
+    })
+    api.getStationLoads.mockResolvedValue([])
+    const before = {
+      business_date: '2026-11-27',
+      alerts: [tableAlert],
+      learning: false,
+      service_note: null,
+      not_notified: 0,
+    }
+    let late: (value: unknown) => void = () => {}
+    api.getServiceAlerts
+      .mockResolvedValueOnce(before)
+      .mockImplementationOnce(() => new Promise((resolve) => (late = resolve)))
+    api.recordAlertAction.mockResolvedValue({
+      ...tableAlert,
+      action: 'check_station',
+      acted_at: '2026-11-27T19:05:00Z',
+    })
+    render(<ServiceAlertsWorkspace />)
+    const action = await screen.findByRole('button', {
+      name: 'Ask Cold mezze about Hummus and tell the guests how long.',
+    })
+    // The next check starts, then the manager taps while it is still on its way.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ALERTS_REFRESH_MS)
+    })
+    fireEvent.click(action)
+    await screen.findByText(/^Done: /)
+    await act(async () => {
+      late(before)
+      await Promise.resolve()
+    })
+    expect(screen.getByText(/^Done: /)).toBeVisible()
+    expect(
+      screen.queryByRole('button', { name: 'Handled another way' }),
+    ).toBeNull()
   } finally {
     vi.useRealTimers()
   }
