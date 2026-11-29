@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from math import ceil
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
@@ -13,6 +14,7 @@ from sqlalchemy.orm import Session
 from app import models as db
 from app import table_incidents
 from app.errors import ApiError
+from app.insights.prep_suggestions import daypart_windows
 from app.permissions import SCHEDULE_MANAGE
 from app.schemas.alerts import AlertAction, ServiceAlerts, ServiceNote, TableAlert
 
@@ -192,11 +194,16 @@ def record_action(
 def check_tables(
     session: Session, restaurant_id: UUID, member_id: UUID, user_id: UUID
 ) -> ServiceAlerts:
-    today = business_date(session, restaurant_id)
+    timezone = session.execute(
+        select(db.Restaurant.timezone).where(db.Restaurant.id == restaurant_id)
+    ).scalar_one()
+    zone = ZoneInfo(timezone)
+    now = datetime.now(UTC)
+    local_now = now.astimezone(zone)
+    today = (local_now - timedelta(hours=db.BUSINESS_DAY_ROLLOVER_HOURS)).date()
     # One check at a time per restaurant and day: read, decide and insert under the lock.
     session.execute(_LOCK, {"restaurant": str(restaurant_id), "today": today.isoformat()})
-    now = datetime.now(UTC)
-    manager = on_duty_manager(session, restaurant_id, now)
+    manager = on_duty_manager(session, restaurant_id, datetime.now(UTC))
     if manager is not None and manager != member_id:
         return ServiceAlerts(
             business_date=today.isoformat(), on_duty=False, alerts=[], learning=False
@@ -325,12 +332,19 @@ def check_tables(
             .on_conflict_do_nothing(index_elements=["restaurant_id", "business_date"])
         )
 
+    service_start, service_end = next(
+        (start, end)
+        for start, end in daypart_windows(today, zone).values()
+        if start <= local_now < end
+    )
     sent = session.scalar(
         select(func.count())
         .select_from(db.ServiceAlert)
         .where(
             db.ServiceAlert.restaurant_id == restaurant_id,
             db.ServiceAlert.business_date == today,
+            db.ServiceAlert.detected_at >= service_start,
+            db.ServiceAlert.detected_at < service_end,
         )
     )
     to_send = [(table, entry) for table, entry in new if not slow or entry.kind != "wait"][

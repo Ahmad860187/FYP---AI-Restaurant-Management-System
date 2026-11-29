@@ -127,7 +127,8 @@ def _quantities(
     return baseline, max(baseline, ceil(booked + median(map(Fraction, takeaways))))
 
 
-def _part_windows(day: date, zone: ZoneInfo):
+def daypart_windows(day: date, zone: ZoneInfo) -> dict[Part, tuple[datetime, datetime]]:
+    """Return the restaurant-local windows in a business day."""
     starts = [datetime.combine(day, time(hour), zone) for hour in START_HOURS.values()]
     ends = [*starts[1:], starts[0] + timedelta(days=1)]
     return dict(zip(START_HOURS, zip(starts, ends, strict=True), strict=True))
@@ -140,7 +141,7 @@ def _sold_out_days(
     intervals = []
     for day in days:
         intervals.extend(
-            (day, part, start, end) for part, (start, end) in _part_windows(day, zone).items()
+            (day, part, start, end) for part, (start, end) in daypart_windows(day, zone).items()
         )
     rollover = time(db.BUSINESS_DAY_ROLLOVER_HOURS)
     window_start = datetime.combine(min(days), rollover, zone)
@@ -392,7 +393,7 @@ def evidence(
     item_out = db.MenuItemUnavailability
     zone = ZoneInfo(plan.timezone)
     for excluded in basis.sold_out_dates:
-        start, end = _part_windows(excluded, zone)[part]
+        start, end = daypart_windows(excluded, zone)[part]
         stockout = session.scalar(
             select(item_out)
             .where(
