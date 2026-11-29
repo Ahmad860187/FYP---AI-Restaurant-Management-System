@@ -75,6 +75,13 @@
   line-height: 1.65;
   color: var(--muted);
 }
+.shift-brief .brief-compact-details summary {
+  padding-block: 0.25rem;
+}
+.shift-brief .brief-next-shift {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
 .shift-brief button {
   min-block-size: 40px;
   padding: 0.55rem 0.9rem;

@@ -408,6 +408,12 @@
     "invalid": "Enter a tip with no more than two decimal places."
   },
   "brief": {
+    "ready": "Your pre-shift brief is ready",
+    "nextShift": "Next shift {{time}}",
+    "currentShift": "Current shift {{time}}",
+    "forecastBasis": "Forecast records",
+    "forecastMethod": "Median order counts from comparable weekdays, rounded up.",
+    "prepBasis": "Historical prep estimates with zero booked tables assumed.",
     "title": "Shift brief",
     "loading": "Preparing your brief…",
     "failure": "The brief could not be loaded.",
@@ -599,14 +605,22 @@
       "quantity_sold": "Quantity sold",
       "sales": "Sales",
       "times_sold_out": "Times sold out",
-      "hours_sold_out": "Hours sold out"
+      "hours_sold_out": "Hours sold out",
+      "before": "Before",
+      "after": "After",
+      "change": "Change",
+      "change_percent": "Change",
+      "share_of_change_percent": "Share of the change",
+      "points": "Points of the earlier sales"
     },
     "units": {
       "orders": "orders",
       "days": "days",
       "items": "items",
       "periods": "times",
-      "hours": "hours"
+      "hours": "hours",
+      "percent": "%",
+      "points": "points"
     }
   },
   "kitchenTiming": {

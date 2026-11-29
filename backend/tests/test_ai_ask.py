@@ -510,6 +510,88 @@ def test_a_period_in_the_future_gets_a_fixed_sentence(ai):
     assert recorded(engine) == [("answered", "sales_summary", 1, 0, 0)]
 
 
+def test_an_unexplained_change_keeps_the_servers_no_cause_sentence(ai):
+    """SCRUM-143 AC3 through the ask flow: Friday (22.25 USD) against Thursday (9.00 USD, one
+    order) has too few orders to point at a cause, so only the totals are given and the model
+    never words the answer: a valid placeholder beside an invented cause would pass ``check``.
+    """
+    client, engine, orders, fake = ai
+    fake.choice = Choice("sales_change", {"period": FRIDAY}, "en")
+    no_cause = (
+        "Fri 13 Nov 2026 compared with Thu 12 Nov 2026: net sales went from 9.00 USD to "
+        "22.25 USD (+13.25 USD, +147.22%); the data does not show a single cause for the "
+        "change."
+    )
+    for wording in (
+        "Sales changed by {{r1.change}} because rain kept customers away.",
+        "On {{period}} net sales changed by {{r1.change}}; the data does not show a cause.",
+    ):
+        fake.calls.clear()
+        fake.wording = Wording(wording)
+        answer = post(client, "Why were sales different on Friday than the day before?")
+        assert (answer["status"], answer["worded_by"], answer["text"]) == (
+            "answered",
+            "server",
+            no_cause,
+        )
+        assert "rain" not in answer["text"]
+        assert fake.names == ["choose"]  # the wording call is never made
+
+    result = answer["result"]
+    assert [row["key"] for row in result["rows"]] == ["total:USD"]
+    filters = result["interpretation"]["filters"]
+    assert (filters["compared_with"], filters["explained"]) == ("2026-11-12..2026-11-12", "no")
+    assert sorted(result["evidence"]["record_ids"]) == sorted(
+        [orders["thursday"], orders["dinner"], orders["late"]]
+    )
+    assert "same number of business days just before" in answer["basis"]
+    assert recorded(engine)[-1][:3] == ("answered", "sales_change", 1)
+
+
+def test_an_explained_change_is_worded_by_the_model_without_any_ids(ai):
+    """With a cause found (takeaway orders lost), the model words the answer from the rows,
+    and no order, dish or restaurant id reaches it (review of #61)."""
+    from tests.test_sales_change import BODY, SCENARIOS, plant
+
+    client, engine, _, fake = ai
+    placed = plant(engine, SCENARIOS[0])
+    arguments = {key: BODY[key] for key in ("period", "compare_to", "limit")}
+    fake.choice = Choice("sales_change", arguments, "en")
+    fake.wording = Wording(
+        "Net sales changed by {{r1.change}}; {{r2.label}} explains "
+        "{{r2.share_of_change_percent}}% of it."
+    )
+    answer = post(client, "Why did sales fall on Tuesday?")
+
+    assert (answer["status"], answer["worded_by"]) == ("answered", "model")
+    assert answer["text"].startswith("Net sales changed by -")
+    assert "Takeaway explains" in answer["text"]
+    assert answer["result"]["interpretation"]["filters"]["explained"] == "yes"
+    assert fake.names == ["choose", "word"]
+    sent = json.dumps(fake.calls, default=repr, ensure_ascii=False)
+    menu = [str(seed_id(f"menu:{key}")) for key in ("hummus", "chicken", "fries", "lemonade")]
+    private = [*map(str, placed), *menu, str(RESTAURANT_ID), RESTAURANT_ID.hex]
+    assert [value for value in private if value in sent] == []
+
+
+def test_a_bad_comparison_period_is_answered_not_raised(ai):
+    client, engine, _, fake = ai
+    fake.choice = Choice(
+        "sales_change", {"period": FRIDAY, "compare_to": {"start_date": "2099-01-01"}}, "en"
+    )
+    future = post(client, "Why are sales lower than next year?")
+    assert (future["text"], future["worded_by"]) == (future_period_answer("en"), "server")
+    assert future["basis"].startswith(f"Asked about Thu 1 Jan 2099 for {branch(engine)};")
+
+    fake.choice = Choice("sales_change", {"period": FRIDAY, "compare_to": FRIDAY}, "en")
+    overlap = post(client, "Why did Friday change compared to Friday?")
+    assert (overlap["status"], overlap["not_supported_reason"]) == (
+        "not_supported",
+        "not_understood",
+    )
+    assert fake.names.count("word") == 0
+
+
 @pytest.mark.parametrize(
     ("wording", "worded_by", "language"),
     [("Ventes nettes {{period}} : {{r1.net_sales}}.", "model", "fr"), ("", "server", "en")],
@@ -620,6 +702,7 @@ def test_server_budget(ai, monkeypatch, budget, answered):
         ("sales_breakdown", {"by": "hour", "period": FRIDAY}),
         ("top_dishes", {"period": FRIDAY}),
         ("sold_out_time", {"period": FRIDAY}),
+        ("sales_change", {"period": FRIDAY}),
     ],
 )
 def test_only_the_redacted_question_and_aggregates_reach_the_model(ai, metric, arguments):
@@ -629,10 +712,14 @@ def test_only_the_redacted_question_and_aggregates_reach_the_model(ai, metric, a
     fake.wording = Wording("On {{period}}: {{r1.label}}.")
     answer = post(client, question)
 
-    assert (answer["status"], answer["worded_by"]) == ("answered", "model")
+    # A change with no cause found keeps the server's sentence (no wording call).
+    filters = answer["result"]["interpretation"]["filters"]
+    no_cause = metric == "sales_change" and filters.get("explained") != "yes"
+    worded_by, calls = ("server", 1) if no_cause else ("model", 2)
+    assert (answer["status"], answer["worded_by"]) == ("answered", worded_by)
     redacted = redact(question)
     assert redacted == "Friday figures? Call [phone] or [phone], or mail [email]"
-    assert [call["question"] for _, call in fake.calls] == [redacted, redacted]
+    assert [call["question"] for _, call in fake.calls] == [redacted] * calls
     sent = json.dumps(fake.calls, default=repr, ensure_ascii=False)
     with Session(engine) as session:
         ids = [
