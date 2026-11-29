@@ -17,9 +17,7 @@ SENSITIVE_ACTIONS = """
 
 def upgrade() -> None:
     # Retain tenant and actor IDs when source tables are archived or reset.
-    op.execute(
-        "CREATE TABLE staff_sensitive_events (LIKE staff_access_events INCLUDING DEFAULTS)"
-    )
+    op.execute("CREATE TABLE staff_sensitive_events (LIKE staff_access_events INCLUDING DEFAULTS)")
     op.create_primary_key(op.f("pk_staff_sensitive_events"), "staff_sensitive_events", ["id"])
     op.create_index(
         "ix_staff_sensitive_events_tenant_time",

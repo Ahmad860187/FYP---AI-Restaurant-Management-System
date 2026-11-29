@@ -635,7 +635,9 @@ class StaffSensitiveAudit(_StaffAuditFields, Base):
     """Append-only history keeps actor and restaurant IDs if the originals are retired."""
 
     __tablename__ = "staff_sensitive_events"
-    __table_args__ = (Index("ix_staff_sensitive_events_tenant_time", "restaurant_id", "created_at"),)
+    __table_args__ = (
+        Index("ix_staff_sensitive_events_tenant_time", "restaurant_id", "created_at"),
+    )
 
 
 class StaffLoginLimit(Base):

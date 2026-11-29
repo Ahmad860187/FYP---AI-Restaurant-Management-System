@@ -327,7 +327,10 @@ def events(
     event = aliased(StaffAudit, unarchived.union_all(archived).subquery())
     return list(
         session.scalars(
-            select(event).order_by(event.created_at.desc(), event.id.desc()).offset(offset).limit(50)
+            select(event)
+            .order_by(event.created_at.desc(), event.id.desc())
+            .offset(offset)
+            .limit(50)
         )
     )
 
