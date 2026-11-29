@@ -1254,3 +1254,29 @@ class ServiceAlert(Base):
         CheckConstraint("usual_minutes > 0", name="usual_minutes_positive"),
         CheckConstraint(_in("suggestion", ALERT_SUGGESTIONS), name="suggestion_known"),
     )
+
+
+class ServiceWideNote(Base):
+    """One note to the manager on duty that the whole restaurant is slow (SCRUM-106).
+
+    Sent instead of a warning per table when at least half of the judged open tables
+    are deteriorating, at most once per business day.
+    """
+
+    __tablename__ = "service_wide_notes"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    business_date: Mapped[date] = mapped_column(Date)
+    detected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    slow_tables: Mapped[int] = mapped_column(Integer)
+    open_tables: Mapped[int] = mapped_column(Integer)
+
+    __table_args__ = (
+        ForeignKeyConstraint(["restaurant_id"], ["restaurants.id"], ondelete="RESTRICT"),
+        UniqueConstraint("restaurant_id", "business_date"),
+        CheckConstraint("slow_tables > 0", name="slow_tables_positive"),
+        CheckConstraint("open_tables >= slow_tables", name="open_tables_cover_slow"),
+    )

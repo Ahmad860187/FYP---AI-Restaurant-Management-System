@@ -6470,6 +6470,23 @@
             "type": "boolean",
             "title": "Learning",
             "description": "True when no dish on an open table has enough served orders (20 in 30 days) to know its normal range yet, so no table can be judged."
+          },
+          "service_note": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ServiceNote"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only while this check finds the whole restaurant slow: at least 3 tables, and at least half of the open tables that can be judged, deteriorating at once. Recorded once per business day."
+          },
+          "not_notified": {
+            "type": "integer",
+            "title": "Not Notified",
+            "description": "Deteriorating tables without a warning right now, because the restaurant is slow (the note covers them) or the cap of 5 warnings per service is reached.",
+            "default": 0
           }
         },
         "type": "object",
@@ -6479,6 +6496,37 @@
           "learning"
         ],
         "title": "ServiceAlerts"
+      },
+      "ServiceNote": {
+        "properties": {
+          "detected_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Detected At",
+            "description": "When the whole restaurant was first found slow this business day; a later slowdown the same day keeps this time, so the screen labels it as the first.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          },
+          "slow_tables": {
+            "type": "integer",
+            "title": "Slow Tables",
+            "description": "Deteriorating tables at this check."
+          },
+          "open_tables": {
+            "type": "integer",
+            "title": "Open Tables",
+            "description": "Open tables that could be judged at this check."
+          }
+        },
+        "type": "object",
+        "required": [
+          "detected_at",
+          "slow_tables",
+          "open_tables"
+        ],
+        "title": "ServiceNote",
+        "description": "The whole restaurant is slow: one note instead of a warning per table (SCRUM-106)."
       },
       "SessionView": {
         "properties": {

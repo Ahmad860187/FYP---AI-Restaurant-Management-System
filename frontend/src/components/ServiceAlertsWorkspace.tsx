@@ -151,6 +151,39 @@ export function ServiceAlertsWorkspace() {
       {!loads && !error && allowed !== null && (
         <p role="status">{t('alerts.checking')}</p>
       )}
+      {tables?.service_note && (
+        <article
+          className="alert-card"
+          role="alert"
+          aria-label={t('alerts.serviceSlow')}
+        >
+          <h2>{t('alerts.serviceSlow')}</h2>
+          <p>
+            {t('alerts.serviceSlowDetail', {
+              slow: tables.service_note.slow_tables,
+              open: tables.service_note.open_tables,
+            })}
+          </p>
+          <p>
+            {t('alerts.serviceSlowSince', {
+              time: new Date(
+                tables.service_note.detected_at,
+              ).toLocaleTimeString(language, {
+                hour: '2-digit',
+                minute: '2-digit',
+              }),
+            })}
+          </p>
+          <p className="alert-action">
+            <strong>{t('alerts.serviceSlowAction')}</strong>
+          </p>
+        </article>
+      )}
+      {!!tables?.not_notified && !tables.service_note && (
+        <p className="alerts-learning">
+          {t('alerts.heldBack', { count: tables.not_notified })}
+        </p>
+      )}
       {tables?.alerts.map((alert) => (
         <TableAlertCard alert={alert} key={alert.id} />
       ))}

@@ -15,6 +15,14 @@ A warning is about the visit's line furthest beyond its range, with one suggeste
 Minutes are compared as shown: a line is beyond its range only when its whole minutes
 waited exceed the range rounded up.
 
+So the manager is not flooded (SCRUM-106), warnings are capped at MAX_TABLE_WARNINGS
+per service (a business day), worst first; the lock makes the cap hold across
+overlapping checks. When at least SLOW_MIN_TABLES tables, and at least half of the open
+tables that can be judged, are deteriorating at once, the whole restaurant is slow: one
+service-wide note is recorded (once per business day) instead of a warning per table.
+The note is shown only while a check still finds the restaurant slow, with that check's
+figures, and no table warning is added meanwhile.
+
 Only waiting time is measured: the product does not record guest service requests or
 remakes yet, so those signals cannot be judged.
 """
@@ -28,11 +36,13 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app import models as db
-from app.schemas.alerts import ServiceAlerts, TableAlert
+from app.schemas.alerts import ServiceAlerts, ServiceNote, TableAlert
 
 LOOKBACK_DAYS = 30
 MIN_SAMPLES = 20
 NORMAL_PERCENTILE = 0.9
+MAX_TABLE_WARNINGS = 5
+SLOW_MIN_TABLES = 3
 
 _LOCK = text("SELECT pg_advisory_xact_lock(155105, hashtext(:restaurant || ':' || :today))")
 
@@ -155,10 +165,12 @@ def check_tables(session: Session, restaurant_id: UUID, now: datetime) -> Servic
     )
 
     worst: dict[str, tuple[float, object, int, int]] = {}
+    judged: set[str] = set()
     for line in lines:
         usual = normal.get(line.menu_item_id)
         if usual is None:
             continue
+        judged.add(line.table_label)
         waited = (now - line.ordered_at).total_seconds()
         usual_minutes, waited_minutes = max(1, ceil(usual / 60)), int(waited // 60)
         if waited_minutes <= usual_minutes:
@@ -167,9 +179,41 @@ def check_tables(session: Session, restaurant_id: UUID, now: datetime) -> Servic
         if line.table_label not in worst or beyond > worst[line.table_label][0]:
             worst[line.table_label] = (beyond, line, waited_minutes, usual_minutes)
 
-    for table, (_, line, waited_minutes, usual_minutes) in worst.items():
-        if table in last_warned and last_warned[table] >= visit_start[table]:
-            continue  # this visit already has its warning
+    # Visits that still need their warning (a visit already warned is not counted again).
+    new = sorted(
+        (
+            (table, entry)
+            for table, entry in worst.items()
+            if not (table in last_warned and last_warned[table] >= visit_start[table])
+        ),
+        key=lambda item: -item[1][0],
+    )
+    slow = len(worst) >= SLOW_MIN_TABLES and 2 * len(worst) >= len(judged)
+    if slow:
+        session.execute(
+            insert(db.ServiceWideNote)
+            .values(
+                restaurant_id=restaurant_id,
+                business_date=today,
+                detected_at=now,
+                slow_tables=len(worst),
+                open_tables=len(judged),
+            )
+            .on_conflict_do_nothing(index_elements=["restaurant_id", "business_date"])
+        )
+        to_send = []
+    else:
+        sent = session.scalar(
+            select(func.count())
+            .select_from(db.ServiceAlert)
+            .where(
+                db.ServiceAlert.restaurant_id == restaurant_id,
+                db.ServiceAlert.business_date == today,
+            )
+        )
+        to_send = new[: max(0, MAX_TABLE_WARNINGS - sent)]
+
+    for _, (_, line, waited_minutes, usual_minutes) in to_send:
         session.execute(
             insert(db.ServiceAlert)
             .values(
@@ -195,8 +239,24 @@ def check_tables(session: Session, restaurant_id: UUID, now: datetime) -> Servic
         )
         .order_by(db.ServiceAlert.detected_at.desc(), db.ServiceAlert.id)
     ).all()
+    noted_at = (
+        session.scalar(
+            select(db.ServiceWideNote.detected_at).where(
+                db.ServiceWideNote.restaurant_id == restaurant_id,
+                db.ServiceWideNote.business_date == today,
+            )
+        )
+        if slow
+        else None
+    )
     return ServiceAlerts(
         business_date=today.isoformat(),
         alerts=[TableAlert.model_validate(alert, from_attributes=True) for alert in alerts],
         learning=bool(lines) and not normal,
+        service_note=(
+            ServiceNote(detected_at=noted_at, slow_tables=len(worst), open_tables=len(judged))
+            if slow
+            else None
+        ),
+        not_notified=len(new) - len(to_send),
     )

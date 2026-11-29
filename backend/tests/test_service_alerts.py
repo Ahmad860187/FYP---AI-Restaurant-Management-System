@@ -264,3 +264,95 @@ def test_only_the_manager_on_duty_sees_table_warnings(staff_api):
     assert response.status_code == 201, response.text
     login(client, "test.cook")
     assert client.get(BASE + "/service-alerts").status_code == 403
+
+
+def test_warnings_are_capped_per_service_worst_first(staff_api):
+    client, engine = staff_api
+    login(client)
+    served_history(engine, station(client, "Cold mezze"))
+    # 7 slow tables among 15 that can be judged: not the whole restaurant, so capped.
+    slow = [place(client, f"S{n}", 20 + n) for n in range(7)]
+    fine = [place(client, f"F{n}", 2) for n in range(8)]
+    backdate(engine, *slow, *fine)
+
+    result = alerts(client)
+    assert result["service_note"] is None
+    # AC3: 5 warnings per service, the tables waiting longest first; 2 are held back.
+    assert sorted(a["table_label"] for a in result["alerts"]) == ["S2", "S3", "S4", "S5", "S6"]
+    assert result["not_notified"] == 2
+    assert len(alerts(client)["alerts"]) == 5
+
+
+def test_a_slow_restaurant_gets_one_service_wide_note_instead(staff_api):
+    client, engine = staff_api
+    login(client)
+    served_history(engine, station(client, "Cold mezze"))
+    # 3 of the 4 open tables are slow at once: the whole restaurant is slow.
+    backdate(
+        engine,
+        place(client, "T1", 25),
+        place(client, "T2", 30),
+        place(client, "T3", 40),
+        place(client, "T4", 2),
+    )
+    first = alerts(client)
+    assert first["alerts"] == []
+    assert first["not_notified"] == 3
+    note = first["service_note"]
+    assert (note["slow_tables"], note["open_tables"]) == (3, 4)
+    # Once per business day.
+    assert alerts(client)["service_note"] == note
+
+
+def test_two_slow_tables_are_still_warned_one_by_one(staff_api):
+    client, engine = staff_api
+    login(client)
+    served_history(engine, station(client, "Cold mezze"))
+    backdate(engine, place(client, "T1", 25), place(client, "T2", 30))
+    result = alerts(client)
+    assert result["service_note"] is None
+    assert sorted(a["table_label"] for a in result["alerts"]) == ["T1", "T2"]
+
+
+def test_the_slow_note_is_shown_only_while_the_restaurant_is_slow(staff_api):
+    client, engine = staff_api
+    login(client)
+    served_history(engine, station(client, "Cold mezze"))
+    lunch = [place(client, f"L{n}", 30 + n) for n in range(3)] + [place(client, "L9", 2)]
+    backdate(engine, *lunch)
+    assert alerts(client)["service_note"]["slow_tables"] == 3
+    for order in lunch:
+        serve(client, order)
+    # Evening: two slow tables are not the whole restaurant, so no stale lunch note,
+    # and they are warned one by one.
+    backdate(engine, place(client, "E1", 30), place(client, "E2", 35))
+    evening = alerts(client)
+    assert evening["service_note"] is None
+    assert sorted(a["table_label"] for a in evening["alerts"]) == ["E1", "E2"]
+
+
+def test_an_overlapping_check_waits_for_the_one_in_progress(staff_api):
+    """The cap holds across screens: a second check waits for the lock of the first."""
+    import threading
+
+    from app.service_alerts import _LOCK, _TODAY
+
+    client, engine = staff_api
+    login(client)
+    served_history(engine, station(client, "Cold mezze"))
+    backdate(engine, *[place(client, f"S{n}", 20 + n) for n in range(7)])
+    backdate(engine, *[place(client, f"F{n}", 2) for n in range(8)])
+    done = []
+    with Session(engine) as holder:
+        today = holder.execute(_TODAY, {"restaurant": RESTAURANT_ID}).scalar_one()
+        holder.execute(_LOCK, {"restaurant": str(RESTAURANT_ID), "today": today.isoformat()})
+        # Another check is mid-way: it has recorded five warnings but not committed.
+        reader = threading.Thread(target=lambda: done.append(alerts(client)))
+        reader.start()
+        reader.join(timeout=1.5)
+        assert reader.is_alive()  # blocked on the lock, not counting on its own
+        holder.rollback()
+    reader.join(timeout=10)
+    assert len(done[0]["alerts"]) == 5
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(ServiceAlert)) == 5
