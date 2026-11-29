@@ -620,6 +620,16 @@
     "failed": "Impossible d'enregistrer le temps habituel. Réessayez."
   },
   "prep": {
+    "pastDate": "Choisissez aujourd’hui ou une date de service ultérieure.",
+    "needHistory": "{{available}} jours comparables enregistrés sur {{needed}} nécessaires.",
+    "basis": "Voir les données utilisées",
+    "typical": "Quantité habituelle {{quantity}}",
+    "bookingsRaised": "Les réservations ont augmenté la quantité suggérée.",
+    "soldOutExcluded": "Dates exclues pour rupture de stock {{dates}}",
+    "costs": "Coût d’une préparation excessive ou insuffisante",
+    "wastePerPortion": "Coût des ingrédients par portion en trop · {{amount}}",
+    "salesPerPortion": "Vente potentielle par portion manquante · {{amount}}",
+    "missingCost": "Indisponible",
     "heading": "Quantités à préparer",
     "bookingsHelp": "Indiquez le nombre de tables réservées pour chaque service. Saisissez 0 en l’absence de réservation. Les suggestions utilisent les ventes du même jour de la semaine.",
     "date": "Date de service",

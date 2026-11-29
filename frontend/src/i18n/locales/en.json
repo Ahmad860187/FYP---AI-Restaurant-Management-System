@@ -618,6 +618,16 @@
     "failed": "Could not save the usual time. Try again."
   },
   "prep": {
+    "pastDate": "Choose today or a future business date.",
+    "needHistory": "{{available}} comparable days recorded, {{needed}} required.",
+    "basis": "View basis",
+    "typical": "Typical quantity {{quantity}}",
+    "bookingsRaised": "Bookings raised the suggestion.",
+    "soldOutExcluded": "Excluded sold-out dates {{dates}}",
+    "costs": "Cost of over- or under-preparing",
+    "wastePerPortion": "Ingredient cost per extra portion · {{amount}}",
+    "salesPerPortion": "Potential sale per missing portion · {{amount}}",
+    "missingCost": "Unavailable",
     "heading": "Preparation quantities",
     "bookingsHelp": "Enter the number of booked tables for each part of the day. Use 0 when there are no bookings. Suggestions use sales from matching weekdays.",
     "date": "Business date",

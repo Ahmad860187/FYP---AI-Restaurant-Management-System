@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { staffRequest, tenantPath } from '../api/staff'
+import { ApiFailure } from '../api/restaurant'
 import type { components } from '../api/schema'
 
 const parts = ['morning', 'lunch', 'evening'] as const
@@ -9,6 +10,7 @@ type Plan = components['schemas']['PrepPlan']
 export function PrepSuggestions() {
   const { t } = useTranslation()
   const [plan, setPlan] = useState<Plan | null>(null)
+  const [minDate, setMinDate] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -22,13 +24,17 @@ export function PrepSuggestions() {
     for (const part of parts)
       query.set(part + '_bookings', String(data.get(part)))
     try {
-      setPlan(
-        await staffRequest<Plan>(
-          tenantPath + '/insights/prep-suggestions?' + query.toString(),
-        ),
+      const next = await staffRequest<Plan>(
+        tenantPath + '/insights/prep-suggestions?' + query.toString(),
       )
+      setMinDate(next.today)
+      setPlan(next)
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : t('prep.error'))
+      setError(
+        failure instanceof ApiFailure && failure.code === 'prep_date_in_past'
+          ? t('prep.pastDate')
+          : t('prep.error'),
+      )
     } finally {
       setBusy(false)
     }
@@ -47,7 +53,7 @@ export function PrepSuggestions() {
       >
         <label>
           {t('prep.date')}
-          <input type="date" name="business_date" required />
+          <input type="date" name="business_date" min={minDate} required />
         </label>
         {parts.map((part) => (
           <label key={part}>
@@ -74,8 +80,13 @@ export function PrepSuggestions() {
               count: plan.sample_days,
             })}
           </p>
-          {plan.sample_days === 0 ? (
-            <p>{t('prep.noHistory')}</p>
+          {plan.sample_days < plan.minimum_sample_days ? (
+            <p>
+              {t('prep.needHistory', {
+                available: plan.sample_days,
+                needed: plan.minimum_sample_days,
+              })}
+            </p>
           ) : (
             <table>
               <thead>
@@ -86,15 +97,73 @@ export function PrepSuggestions() {
                       {t(`prep.${part}`)}
                     </th>
                   ))}
+                  <th scope="col">{t('prep.costs')}</th>
                 </tr>
               </thead>
               <tbody>
                 {plan.rows.map((row) => (
                   <tr key={row.item_id}>
                     <th scope="row">{row.item}</th>
-                    {parts.map((part) => (
-                      <td key={part}>{row[part] ?? t('prep.noItemHistory')}</td>
-                    ))}
+                    {parts.map((part) => {
+                      const basis = row.basis[part]
+                      const shortHistory =
+                        basis.dates.length < plan.minimum_sample_days
+                      return (
+                        <td key={part}>
+                          {row[part] ??
+                            (shortHistory
+                              ? t('prep.needHistory', {
+                                  available: basis.dates.length,
+                                  needed: plan.minimum_sample_days,
+                                })
+                              : t('prep.noItemHistory'))}
+                          {(basis.dates.length > 0 ||
+                            basis.sold_out_dates.length > 0) && (
+                            <details>
+                              <summary>{t('prep.basis')}</summary>
+                              {basis.typical_quantity != null && (
+                                <p>
+                                  {t('prep.typical', {
+                                    quantity: basis.typical_quantity,
+                                  })}
+                                </p>
+                              )}
+                              {basis.bookings_raised_quantity && (
+                                <p>{t('prep.bookingsRaised')}</p>
+                              )}
+                              {basis.dates.length > 0 && (
+                                <p>{basis.dates.join(', ')}</p>
+                              )}
+                              {basis.sold_out_dates.length > 0 && (
+                                <p>
+                                  {t('prep.soldOutExcluded', {
+                                    dates: basis.sold_out_dates.join(', '),
+                                  })}
+                                </p>
+                              )}
+                            </details>
+                          )}
+                        </td>
+                      )
+                    })}
+                    <td>
+                      <p>
+                        {t('prep.wastePerPortion', {
+                          amount:
+                            row.waste_per_extra_portion == null
+                              ? t('prep.missingCost')
+                              : `${row.waste_per_extra_portion} ${plan.currency}`,
+                        })}
+                      </p>
+                      <p>
+                        {t('prep.salesPerPortion', {
+                          amount:
+                            row.sales_per_missing_portion == null
+                              ? t('prep.missingCost')
+                              : `${row.sales_per_missing_portion} ${plan.currency}`,
+                        })}
+                      </p>
+                    </td>
                   </tr>
                 ))}
               </tbody>

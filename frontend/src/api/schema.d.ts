@@ -1807,6 +1807,20 @@ export interface components {
              */
             description: string;
         };
+        /** PrepBasis */
+        PrepBasis: {
+            /** Dates */
+            dates: string[];
+            /** Sold Out Dates */
+            sold_out_dates: string[];
+            /** Typical Quantity */
+            typical_quantity?: number | null;
+            /**
+             * Bookings Raised Quantity
+             * @default false
+             */
+            bookings_raised_quantity: boolean;
+        };
         /** PrepPlan */
         PrepPlan: {
             /**
@@ -1814,10 +1828,19 @@ export interface components {
              * Format: date
              */
             business_date: string;
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
             /** Timezone */
             timezone: string;
+            /** Currency */
+            currency: string;
             /** Sample Days */
             sample_days: number;
+            /** Minimum Sample Days */
+            minimum_sample_days: number;
             /** Rows */
             rows: components["schemas"]["PrepSuggestion"][];
         };
@@ -1836,6 +1859,14 @@ export interface components {
             lunch: number | null;
             /** Evening */
             evening: number | null;
+            /** Waste Per Extra Portion */
+            waste_per_extra_portion: string | null;
+            /** Sales Per Missing Portion */
+            sales_per_missing_portion: string | null;
+            /** Basis */
+            basis: {
+                [key: string]: components["schemas"]["PrepBasis"];
+            };
         };
         /** PriceChange */
         PriceChange: {
