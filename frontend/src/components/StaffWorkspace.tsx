@@ -62,6 +62,8 @@ export function StaffWorkspace() {
 
   const [session, setSession] = useState<StaffSession | null>(null)
   const [access, setAccess] = useState<StaffAccess | null>(null)
+  const canManageSchedule =
+    access?.permissions.includes('staff.schedule.manage') ?? false
   const [roles, setRoles] = useState<StaffRole[]>([])
   const [members, setMembers] = useState<StaffMember[]>([])
   const [events, setEvents] = useState<StaffEvent[]>([])
@@ -220,8 +222,8 @@ export function StaffWorkspace() {
       </section>
       {access && (
         <StaffSchedule
-          key={access.user_id}
-          canManage={access.permissions.includes('staff.schedule.manage')}
+          key={access.user_id + ':' + canManageSchedule}
+          canManage={canManageSchedule}
         />
       )}
       {access?.owner && (

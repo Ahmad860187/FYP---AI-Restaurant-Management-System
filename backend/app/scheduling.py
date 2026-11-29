@@ -22,9 +22,7 @@ def monday(day: date) -> date:
 def to_utc(when: datetime, timezone: ZoneInfo) -> datetime:
     """Reject local wall times that are nonexistent or ambiguous during clock changes."""
     try:
-        candidates = {
-            when.replace(tzinfo=timezone, fold=fold).astimezone(UTC) for fold in (0, 1)
-        }
+        candidates = {when.replace(tzinfo=timezone, fold=fold).astimezone(UTC) for fold in (0, 1)}
         [instant] = [
             utc for utc in candidates if utc.astimezone(timezone).replace(tzinfo=None) == when
         ]

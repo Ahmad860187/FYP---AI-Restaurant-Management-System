@@ -15,6 +15,7 @@ export function StaffSchedule({ canManage }: { canManage: boolean }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [published, setPublished] = useState(false)
+  const loadingWeek = !schedule && !error
 
   function show(next: Schedule) {
     setSchedule(next)
@@ -88,10 +89,11 @@ export function StaffSchedule({ canManage }: { canManage: boolean }) {
             type="date"
             value={week}
             onChange={(event) => setWeek(event.target.value)}
+            disabled={busy || loadingWeek}
             required
           />
         </label>
-        <button disabled={busy}>{t('schedule.open')}</button>
+        <button disabled={busy || loadingWeek}>{t('schedule.open')}</button>
       </form>
       {schedule && (
         <>
@@ -128,12 +130,15 @@ export function StaffSchedule({ canManage }: { canManage: boolean }) {
                       {t('schedule.employee')}
                       <select
                         required
+                        aria-label={t('schedule.employee')}
                         value={shift.member_id}
                         onChange={(event) => {
                           const member_id = event.target.value
                           setShifts((items) =>
                             items.map((item, position) =>
-                              position === index ? { ...item, member_id } : item,
+                              position === index
+                                ? { ...item, member_id }
+                                : item,
                             ),
                           )
                         }}
@@ -173,7 +178,9 @@ export function StaffSchedule({ canManage }: { canManage: boolean }) {
                     <button
                       type="button"
                       onClick={() =>
-                        setShifts((items) => items.filter((_, i) => i !== index))
+                        setShifts((items) =>
+                          items.filter((_, i) => i !== index),
+                        )
                       }
                     >
                       {t('schedule.remove')}
@@ -191,7 +198,9 @@ export function StaffSchedule({ canManage }: { canManage: boolean }) {
                 >
                   {t('schedule.add')}
                 </button>
-                <button className="primary-button">{t('schedule.publish')}</button>
+                <button className="primary-button">
+                  {t('schedule.publish')}
+                </button>
               </fieldset>
             </form>
           ) : (
@@ -207,7 +216,9 @@ export function StaffSchedule({ canManage }: { canManage: boolean }) {
           {!canManage && !schedule.shifts.length && (
             <p>
               {t(
-                schedule.version ? 'schedule.noShifts' : 'schedule.notPublished',
+                schedule.version
+                  ? 'schedule.noShifts'
+                  : 'schedule.notPublished',
               )}
             </p>
           )}

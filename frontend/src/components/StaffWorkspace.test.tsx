@@ -25,6 +25,15 @@ const session = {
   csrf_token: 'csrf',
   restaurants: ['test'],
 }
+const emptySchedule = {
+  week_start: '2026-11-23',
+  timezone: 'Asia/Beirut',
+  version: 0,
+  published_at: null,
+  published_weeks: [],
+  members: [],
+  shifts: [],
+}
 beforeEach(async () => {
   await i18n.changeLanguage('en')
   vi.clearAllMocks()
@@ -67,6 +76,7 @@ test('a non-owner sees permitted tools and server refusals, without owner admini
   api.staffRequest.mockImplementation(async (path: string) => {
     if (path.endsWith('/staff/access'))
       return { user_id: 'user', owner: false, permissions: ['reports.read'] }
+    if (path.endsWith('/staff/schedule')) return emptySchedule
     throw new ApiFailure(
       403,
       'permission_denied',
@@ -90,6 +100,7 @@ test('owner edits submit selected permissions with the displayed version', async
       return { user_id: 'user', owner: true, permissions: [] }
     if (path.endsWith('/staff/roles'))
       return [{ id: 'role', name: 'Waiter', permissions: [], version: 3 }]
+    if (path.endsWith('/staff/schedule')) return emptySchedule
     return []
   })
   await signIn()
@@ -108,4 +119,44 @@ test('owner edits submit selected permissions with the displayed version', async
   expect(await screen.findByRole('status')).toHaveTextContent(
     'Permissions saved.',
   )
+})
+
+test('losing the schedule grant clears the manager roster before the personal view arrives', async () => {
+  let canManage = true
+  api.staffRequest.mockImplementation(async (path: string) => {
+    if (path.endsWith('/staff/access'))
+      return {
+        user_id: 'user',
+        owner: false,
+        permissions: canManage ? ['staff.schedule.manage'] : [],
+      }
+    if (path.endsWith('/staff/schedule?manage=true')) {
+      return {
+        ...emptySchedule,
+        members: [{ id: 'other', login: 'Other employee', active: true }],
+        shifts: [
+          {
+            member_id: 'other',
+            starts_at: '2026-11-23T08:00:00',
+            ends_at: '2026-11-23T09:00:00',
+          },
+        ],
+      }
+    }
+    if (path.endsWith('/staff/schedule')) return new Promise(() => {})
+    throw new Error('Unexpected route')
+  })
+
+  await signIn()
+  expect(
+    await screen.findByRole('option', { name: 'Other employee' }),
+  ).toBeInTheDocument()
+  canManage = false
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh access' }))
+  await waitFor(() =>
+    expect(
+      screen.queryByRole('button', { name: 'Publish schedule' }),
+    ).not.toBeInTheDocument(),
+  )
+  expect(screen.queryByText(/2026-11-23 08:00/)).not.toBeInTheDocument()
 })
