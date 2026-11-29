@@ -6,14 +6,25 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from test_staff_access import BASE, PASSWORD, login
-from test_staff_access import staff_api as staff_api
 
 from app.models import Ingredient, Restaurant, StockMovement
 from scripts.seed import RESTAURANT_ID, seed_id
+from tests.conftest import reset_demo_rows
+from tests.test_staff_access import BASE, PASSWORD, login
+from tests.test_staff_access import staff_api as staff_api
 
 PATH = BASE + "/menu/configuration"
 DISH = str(seed_id("menu:chicken"))
+
+
+@pytest.fixture
+def editor_api(staff_api):
+    _, engine = staff_api
+    try:
+        yield staff_api
+    finally:
+        with engine.begin() as connection:
+            reset_demo_rows(connection)
 
 
 def ingredient(engine, name, unit, cost, allergen, tenant=RESTAURANT_ID):
@@ -56,8 +67,8 @@ def save(client, path, body):
 @pytest.mark.parametrize(
     ("role", "expected"), [("Manager", 200), ("Head Chef", 200), ("Kitchen", 403), ("Waiter", 403)]
 )
-def test_editor_uses_staff_scope_and_csrf(staff_api, role, expected):
-    client, _ = staff_api
+def test_editor_uses_staff_scope_and_csrf(editor_api, role, expected):
+    client, _ = editor_api
     assert client.get(PATH).status_code == 401
     login(client)
     roles = client.get(BASE + "/staff/roles").json()
@@ -82,8 +93,8 @@ def test_editor_uses_staff_scope_and_csrf(staff_api, role, expected):
     assert client.get(PATH.replace(str(RESTAURANT_ID), str(uuid4()))).status_code == 404
 
 
-def test_nested_recipe_edits_recost_dishes_and_guard_invalid_graphs(staff_api):
-    client, engine = staff_api
+def test_nested_recipe_edits_recost_dishes_and_guard_invalid_graphs(editor_api):
+    client, engine = editor_api
     login(client)
     flour = ingredient(engine, "Flour", "g", "0.01", "gluten")
     seeds = ingredient(engine, "Sesame seeds", "g", "0.02", "sesame")
@@ -129,8 +140,8 @@ def test_nested_recipe_edits_recost_dishes_and_guard_invalid_graphs(staff_api):
     )
 
 
-def test_modifier_replacement_updates_new_orders_and_retirement_preserves_history(staff_api):
-    client, engine = staff_api
+def test_modifier_replacement_updates_new_orders_and_retirement_preserves_history(editor_api):
+    client, engine = editor_api
     login(client)
     bread = ingredient(engine, "Flatbread", "piece", "0.30", "gluten")
     cheese = ingredient(engine, "Halloumi", "g", "0.02", "milk")
