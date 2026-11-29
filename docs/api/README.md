@@ -280,7 +280,7 @@ The response is `AskAnswer`: `status` (`answered`, `not_supported`, `unavailable
 - **Dishes** are those whose recipe uses the ingredient now, directly or through a sub-recipe. The tolerance is also today's. Neither is a snapshot from the time of the change.
 - An empty `findings` list means no recorded rise was above the tolerance in the period.
 
-A finding with a linked confirmed invoice line includes `supplier` and `invoice`. The line shows the supplier, invoice date and reference when available, the original quantity and unit cost, and the exact rate converted to the ingredient’s base unit. Other recorded cost changes have `supplier: null` and omit `invoice`. The pre-shift brief applies the same tolerance rule to its count, latest three findings and `brief/price-evidence`.
+A finding with a linked confirmed invoice line includes `supplier` and `invoice`. The line shows the supplier, invoice date and reference when available, the original quantity and unit cost, and the exact rate converted to the ingredient’s base unit. Other recorded cost changes have `supplier: null` and omit `invoice`. The pre-shift brief applies the same tolerance rule to its count, latest three findings and `brief/price-evidence`, and each of those records also carries the same `rise_percent` and `dishes` as a finding here, so the brief shows how much an ingredient rose and which dishes it hits (SCRUM-88).
 
 ### Source records for payroll, preparation and daily sales (SCRUM-72)
 

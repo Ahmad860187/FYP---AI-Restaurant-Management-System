@@ -7611,6 +7611,25 @@
         "title": "BillSummary",
         "description": "One of today's bills in the cashier's list."
       },
+      "BriefDish": {
+        "properties": {
+          "menu_item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Item Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "menu_item_id",
+          "name"
+        ],
+        "title": "BriefDish"
+      },
       "BriefNotice": {
         "properties": {
           "shift": {
@@ -7716,6 +7735,26 @@
               "2026-10-18T12:00:00Z"
             ]
           },
+          "rise_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rise Percent",
+            "description": "Rounded up to 0.01, as in `…/insights/price-rises`. Null from a zero cost."
+          },
+          "dishes": {
+            "items": {
+              "$ref": "#/components/schemas/BriefDish"
+            },
+            "type": "array",
+            "title": "Dishes",
+            "description": "Dishes whose recipe uses the ingredient now, directly or in a sub-recipe."
+          },
           "invoice": {
             "anyOf": [
               {
@@ -7736,7 +7775,9 @@
           "new_unit_cost",
           "currency",
           "base_unit",
-          "changed_at"
+          "changed_at",
+          "rise_percent",
+          "dishes"
         ],
         "title": "BriefPriceRise"
       },

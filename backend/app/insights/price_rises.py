@@ -106,7 +106,7 @@ def find(
         PriceRise(
             change=event,
             ingredient=item,
-            rise_percent=_percent(event.old_unit_cost, event.new_unit_cost),
+            rise_percent=rise_percent(event.old_unit_cost, event.new_unit_cost),
             dishes=dishes[item.id],
             invoice=price_source(invoice, line),
         )
@@ -114,7 +114,7 @@ def find(
     ]
 
 
-def _percent(old: Decimal, new: Decimal) -> Decimal | None:
+def rise_percent(old: Decimal, new: Decimal) -> Decimal | None:
     """Rounded up to 0.01, so a reported rise never shows as equal to the tolerance."""
     if old == 0:
         return None
