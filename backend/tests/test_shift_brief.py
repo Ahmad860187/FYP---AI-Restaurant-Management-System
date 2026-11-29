@@ -1,9 +1,10 @@
 """Real-record brief tests; clock fixed to Saturday after Friday's business day."""
 
-from datetime import date
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import select
@@ -226,6 +227,70 @@ def test_missing_records_produce_no_sales_figures(staff_api, saturday):
     brief = client.get(URL).json()
     assert brief["sales"]["status"] == "unavailable" and brief["sales"]["rows"] == []
     assert brief["sold_out"]["rows"] == [] and brief["price_rises"] == []
+    assert brief["daily_findings"]["status"] == "unavailable"
+    assert brief["daily_findings"]["findings"] == []
+
+
+def test_daily_finding_reconciles_target_and_all_eight_baseline_days(staff_api, saturday):
+    client, engine = staff_api
+    login(client)
+    target = date(2026, 11, 13)
+    weeks = [target - timedelta(weeks=n) for n in range(8, 0, -1)]
+    zone = ZoneInfo("Asia/Beirut")
+    with Session(engine) as session, session.begin():
+        item = session.get(db.MenuItem, seed_id("menu:chicken"))
+        actor = session.scalar(select(db.StaffUser.id).where(db.StaffUser.login == "test.owner"))
+        for day in [*weeks, target]:
+            # An after-midnight sale is still part of the previous business day.
+            placed = datetime.combine(day + timedelta(days=1), time(1, 30), zone)
+            add_order(
+                session,
+                R,
+                placed,
+                [(item, 1, "30.00" if day == target else "100.00")],
+                discount="5.00" if day == target else None,
+                by=actor,
+            )
+        # An order from a different hour must never enter the source page.
+        add_order(
+            session, R, datetime.combine(target, time(12), zone), [(item, 1, "5.00")], by=actor
+        )
+    daily = client.get(URL).json()["daily_findings"]
+    assert daily["status"] == "unusual"
+    finding = next(row for row in daily["findings"] if row["hour"] == 1)
+    assert [Decimal(finding[k]) for k in ("observed", "expected", "difference")] == [25, 100, -75]
+    assert [sample["business_date"] for sample in finding["history"]] == [
+        day.isoformat() for day in weeks
+    ]
+    path = URL + "/daily-sales-evidence"
+    params = {"business_date": target.isoformat(), "hour": 1, "limit": 8}
+    first = client.get(path, params=params)
+    assert first.status_code == 200, first.text
+    assert first.headers["Cache-Control"] == "no-store"
+    page = first.json()
+    assert page["finding"] == finding
+    assert page["record_count"] == 9 and page["next_offset"] == 8
+    assert [Decimal(order["net_sales"]) for order in page["records"]] == [100] * 8
+    second = client.get(path, params={**params, "offset": 8}).json()
+    [record] = second["records"]
+    assert second["next_offset"] is None
+    assert record["business_date"] == target.isoformat()
+    assert [Decimal(record[k]) for k in ("gross_sales", "discounts", "net_sales")] == [30, 5, 25]
+
+    assert client.get(path, params={**params, "hour": 24}).status_code == 422
+    assert client.get(path, params={**params, "business_date": "2026-11-14"}).status_code == 422
+    assert client.get(path.replace(str(R), str(OTHER_ID)), params=params).status_code == 404
+    enroll(client)
+    login(client, "test.waiter")
+    assert client.get(path, params=params).status_code == 403
+
+
+def test_daily_missing_history_has_no_published_figure(friday, saturday):
+    client, _, _ = friday
+    result = client.get(URL).json()["daily_findings"]
+    assert result["status"] == "insufficient_history"
+    assert len(result["missing_dates"]) == 8
+    assert result["findings"] == []
 
 
 def test_brief_requires_report_permission_and_rejects_another_tenant(staff_api):
