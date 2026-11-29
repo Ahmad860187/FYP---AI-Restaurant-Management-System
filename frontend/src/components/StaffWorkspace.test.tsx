@@ -116,8 +116,9 @@ test('owner edits submit selected permissions with the displayed version', async
       { version: 3, permissions: ['discounts.apply'] },
     ),
   )
-  expect(await screen.findByRole('status')).toHaveTextContent(
-    'Permissions saved.',
+  expect(await screen.findByText('Permissions saved.')).toHaveAttribute(
+    'role',
+    'status',
   )
 })
 
