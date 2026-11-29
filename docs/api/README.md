@@ -394,3 +394,19 @@ Orders include restaurant-local `created_at` and `bucket_key`; sold-out records
 include tenant-joined `dish_name`, clipped `counted_from`/`counted_until` and exact
 `counted_hours` (sum then round once to two decimals). The UI compares source IDs
 and counts, not elapsed live hours; these are current records, not saved snapshots.
+
+## Recipe and modifier configuration
+
+The **Recipes & modifiers** staff workspace uses `GET /restaurants/{restaurant_id}/menu/configuration`
+to load the restaurant's dishes, ingredients, recipes and modifier impacts. The two write routes are
+`PUT /restaurants/{restaurant_id}/menu/configuration/recipes/{recipe_id}` and
+`PUT /restaurants/{restaurant_id}/menu/configuration/modifiers/{modifier_id}`.
+All require `menu.recipes.manage`. Owners, Managers and Head Chefs have this grant by default.
+Staff writes use the existing session, Origin and CSRF checks.
+
+Provide a new UUID and `version: 0` to create an entry. For an edit, send its returned version
+and all components or effects. The response is the updated configuration. A stale version
+returns 409 `configuration_changed`. A recipe with `menu_item_id: null` is a standalone
+sub-recipe. A modifier is retired by setting `is_active: false`; past order snapshots
+remain available. When editing a draft recipe the menu keeps its existing allergen labels and
+adds known ones until the full recipe is confirmed.

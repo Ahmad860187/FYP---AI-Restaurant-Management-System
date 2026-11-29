@@ -587,7 +587,7 @@ class StaffRole(Base):
             "permissions <@ ARRAY['discounts.apply','orders.void','payments.refund',"
             "'menu.prices.update','reports.read','orders.read','orders.create',"
             "'kitchen.read','kitchen.update','staff.schedule.manage',"
-            "'staff.payroll.read']::varchar[]",
+            "'staff.payroll.read','menu.recipes.manage']::varchar[]",
             name="permissions_known",
         ),
     )
@@ -922,6 +922,7 @@ class Recipe(Base):
     restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
     menu_item_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     name: Mapped[str] = mapped_column(String(200))
+    version: Mapped[int] = mapped_column(Integer, server_default=text("1"))
     yield_quantity: Mapped[Decimal] = mapped_column(RECIPE_QUANTITY)
     yield_unit: Mapped[str] = mapped_column(String(10))
     # Set by the chef once every component is entered (SCRUM-43). Until then the
@@ -1018,6 +1019,9 @@ class Modifier(Base):
     """
 
     __tablename__ = "modifiers"
+
+    version: Mapped[int] = mapped_column(Integer, server_default=text("1"))
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     restaurant_id: Mapped[uuid.UUID] = _restaurant_id()

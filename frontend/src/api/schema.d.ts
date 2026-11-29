@@ -26,6 +26,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/menu/configuration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Menu Configuration
+         * @description Read recipes, modifier impacts and the restaurant's editable catalog.
+         */
+        get: operations["get_menu_configuration_api_v1_restaurants__restaurant_id__menu_configuration_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/menu/configuration/recipes/{recipe_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Recipe
+         * @description Create or replace a dish recipe or sub-recipe.
+         */
+        put: operations["put_recipe_api_v1_restaurants__restaurant_id__menu_configuration_recipes__recipe_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/menu/configuration/modifiers/{modifier_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Put Modifier
+         * @description Create, replace or deactivate a dish modifier.
+         */
+        put: operations["put_modifier_api_v1_restaurants__restaurant_id__menu_configuration_modifiers__modifier_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/restaurants/{restaurant_id}/orders": {
         parameters: {
             query?: never;
@@ -1393,6 +1453,67 @@ export interface components {
             /** Ends At */
             ends_at: string | null;
         };
+        /** ConfiguredModifier */
+        ConfiguredModifier: {
+            /**
+             * Version
+             * @description Use 0 to create a new modifier.
+             */
+            version: number;
+            /**
+             * Menu Item Id
+             * Format: uuid
+             */
+            menu_item_id: string;
+            /** Name */
+            name: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Effects */
+            effects: components["schemas"]["ModifierEffectConfig-Output"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            impact: components["schemas"]["ModifierImpactView"] | null;
+            /** Configuration Error */
+            configuration_error?: string | null;
+        };
+        /** ConfiguredRecipe */
+        ConfiguredRecipe: {
+            /**
+             * Version
+             * @description Use 0 to create a new recipe.
+             */
+            version: number;
+            /** Name */
+            name: string;
+            /** Menu Item Id */
+            menu_item_id: string | null;
+            /** Yield Quantity */
+            yield_quantity: string;
+            /**
+             * Yield Unit
+             * @enum {string}
+             */
+            yield_unit: "g" | "kg" | "ml" | "l" | "piece";
+            /** Is Complete */
+            is_complete: boolean;
+            /** Components */
+            components: components["schemas"]["RecipeComponentConfig-Output"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Unit Cost */
+            unit_cost: string;
+            /** Allergens */
+            allergens: string[];
+            /** Allergens Complete */
+            allergens_complete: boolean;
+        };
         /** CostChangeEvidence */
         CostChangeEvidence: {
             /**
@@ -1942,6 +2063,21 @@ export interface components {
             /** Environment */
             environment: string;
         };
+        /** IngredientReference */
+        IngredientReference: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Base Unit
+             * @enum {string}
+             */
+            base_unit: "g" | "kg" | "ml" | "l" | "piece";
+        };
         /**
          * Interpretation
          * @description What the figures cover. One restaurant is one branch in this system.
@@ -2342,6 +2478,18 @@ export interface components {
                 [key: string]: components["schemas"]["CategoryTranslation"];
             };
         };
+        /** MenuConfiguration */
+        MenuConfiguration: {
+            currency: components["schemas"]["Currency"];
+            /** Dishes */
+            dishes: components["schemas"]["NamedReference"][];
+            /** Ingredients */
+            ingredients: components["schemas"]["IngredientReference"][];
+            /** Recipes */
+            recipes: components["schemas"]["ConfiguredRecipe"][];
+            /** Modifiers */
+            modifiers: components["schemas"]["ConfiguredModifier"][];
+        };
         /** MenuItem */
         MenuItem: {
             /**
@@ -2476,6 +2624,66 @@ export interface components {
              */
             recorded: boolean;
         };
+        /** ModifierConfig */
+        ModifierConfig: {
+            /**
+             * Version
+             * @description Use 0 to create a new modifier.
+             */
+            version: number;
+            /**
+             * Menu Item Id
+             * Format: uuid
+             */
+            menu_item_id: string;
+            /** Name */
+            name: string;
+            /** Is Active */
+            is_active: boolean;
+            /** Effects */
+            effects: components["schemas"]["ModifierEffectConfig-Input"][];
+        };
+        /** ModifierEffectConfig */
+        "ModifierEffectConfig-Input": {
+            /** Ingredient Id */
+            ingredient_id?: string | null;
+            /** Sub Recipe Id */
+            sub_recipe_id?: string | null;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "add" | "remove";
+            /** Quantity */
+            quantity?: number | string | null;
+            /** Unit */
+            unit?: ("g" | "kg" | "ml" | "l" | "piece") | null;
+        };
+        /** ModifierEffectConfig */
+        "ModifierEffectConfig-Output": {
+            /** Ingredient Id */
+            ingredient_id?: string | null;
+            /** Sub Recipe Id */
+            sub_recipe_id?: string | null;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "add" | "remove";
+            /** Quantity */
+            quantity?: string | null;
+            /** Unit */
+            unit?: ("g" | "kg" | "ml" | "l" | "piece") | null;
+        };
+        /** ModifierImpactView */
+        ModifierImpactView: {
+            /** Cost Delta */
+            cost_delta: string;
+            /** Allergens Added */
+            allergens_added: string[];
+            /** Allergens Removed */
+            allergens_removed: string[];
+        };
         /**
          * Money
          * @description Server-computed amount. Clients display it and never do money arithmetic on floats.
@@ -2488,6 +2696,16 @@ export interface components {
              */
             amount: string;
             currency: components["schemas"]["Currency"];
+        };
+        /** NamedReference */
+        NamedReference: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
         };
         /** Order */
         Order: {
@@ -3030,6 +3248,61 @@ export interface components {
             findings: components["schemas"]["PriceRiseFinding"][];
             /** Notes */
             notes: string[];
+        };
+        /** RecipeComponentConfig */
+        "RecipeComponentConfig-Input": {
+            /** Ingredient Id */
+            ingredient_id?: string | null;
+            /** Sub Recipe Id */
+            sub_recipe_id?: string | null;
+            /** Quantity */
+            quantity: number | string;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "g" | "kg" | "ml" | "l" | "piece";
+            /** Yield Percent */
+            yield_percent: number | string;
+        };
+        /** RecipeComponentConfig */
+        "RecipeComponentConfig-Output": {
+            /** Ingredient Id */
+            ingredient_id?: string | null;
+            /** Sub Recipe Id */
+            sub_recipe_id?: string | null;
+            /** Quantity */
+            quantity: string;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "g" | "kg" | "ml" | "l" | "piece";
+            /** Yield Percent */
+            yield_percent: string;
+        };
+        /** RecipeConfig */
+        RecipeConfig: {
+            /**
+             * Version
+             * @description Use 0 to create a new recipe.
+             */
+            version: number;
+            /** Name */
+            name: string;
+            /** Menu Item Id */
+            menu_item_id: string | null;
+            /** Yield Quantity */
+            yield_quantity: number | string;
+            /**
+             * Yield Unit
+             * @enum {string}
+             */
+            yield_unit: "g" | "kg" | "ml" | "l" | "piece";
+            /** Is Complete */
+            is_complete: boolean;
+            /** Components */
+            components: components["schemas"]["RecipeComponentConfig-Input"][];
         };
         /** RoleView */
         RoleView: {
@@ -3673,6 +3946,235 @@ export interface operations {
             };
             /** @description Unprocessable Content */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_menu_configuration_api_v1_restaurants__restaurant_id__menu_configuration_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuConfiguration"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_recipe_api_v1_restaurants__restaurant_id__menu_configuration_recipes__recipe_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipe_id: string;
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecipeConfig"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuConfiguration"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_modifier_api_v1_restaurants__restaurant_id__menu_configuration_modifiers__modifier_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                modifier_id: string;
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModifierConfig"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MenuConfiguration"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
