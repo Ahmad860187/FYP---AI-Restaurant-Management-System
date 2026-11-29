@@ -70,6 +70,11 @@ const StaffWorkspace = lazy(() =>
     default: module.StaffWorkspace,
   })),
 )
+const GiveawaysWorkspace = lazy(() =>
+  import('./components/GiveawaysWorkspace').then((module) => ({
+    default: module.GiveawaysWorkspace,
+  })),
+)
 const AskWorkspace = lazy(() =>
   import('./components/AskWorkspace').then((module) => ({
     default: module.AskWorkspace,
@@ -146,6 +151,7 @@ function App() {
   const evidenceRoute = route === '/insights'
   const briefRoute = route === '/brief'
   const alertsRoute = route === '/alerts'
+  const giveawaysRoute = route === '/giveaways'
   const knownRoute = [
     '/menu',
     '/orders/new',
@@ -156,6 +162,7 @@ function App() {
     '/brief',
     '/insights',
     '/alerts',
+    '/giveaways',
   ].includes(route)
   const quantity = lines.reduce((total, line) => total + line.quantity, 0)
   const items = menu ? menuItems(menu, language, t('menu.otherCategory')) : []
@@ -351,6 +358,14 @@ function App() {
             <span>{t('nav.bills')}</span>
           </a>
           <a
+            href="#/giveaways"
+            aria-label={t('giveaways.nav')}
+            aria-current={giveawaysRoute ? 'page' : undefined}
+          >
+            <Icon name="search" />
+            <span>{t('giveaways.nav')}</span>
+          </a>
+          <a
             href="#/ask"
             aria-label={t('nav.ask')}
             aria-current={askRoute ? 'page' : undefined}
@@ -374,23 +389,25 @@ function App() {
           <div className="breadcrumb">
             {t('app.workspaceCrumb')} <Icon name="chevron" size={13} />
             <strong>
-              {evidenceRoute
-                ? t('heading.evidence')
-                : briefRoute
-                  ? t('heading.brief')
-                  : askRoute
-                    ? t('nav.ask')
-                    : staff
-                      ? t('staff.nav')
-                      : billsRoute
-                        ? t('nav.bills')
-                        : alertsRoute
-                          ? t('nav.alerts')
-                          : kitchen
-                            ? t('nav.kitchen')
-                            : route === '/orders/new'
-                              ? t('nav.newOrder')
-                              : t('nav.newOrder')}
+              {giveawaysRoute
+                ? t('giveaways.nav')
+                : evidenceRoute
+                  ? t('heading.evidence')
+                  : briefRoute
+                    ? t('heading.brief')
+                    : askRoute
+                      ? t('nav.ask')
+                      : staff
+                        ? t('staff.nav')
+                        : billsRoute
+                          ? t('nav.bills')
+                          : alertsRoute
+                            ? t('nav.alerts')
+                            : kitchen
+                              ? t('nav.kitchen')
+                              : route === '/orders/new'
+                                ? t('nav.newOrder')
+                                : t('nav.newOrder')}
             </strong>
           </div>
           <div className="topbar-actions">
@@ -421,7 +438,7 @@ function App() {
             <span className="page-heading-icon" aria-hidden="true">
               <Icon
                 name={
-                  evidenceRoute
+                  evidenceRoute || giveawaysRoute
                     ? 'search'
                     : briefRoute
                       ? 'clock'
@@ -440,29 +457,35 @@ function App() {
             </span>
             <div>
               <h1>
-                {evidenceRoute
-                  ? t('heading.evidence')
-                  : briefRoute
-                    ? t('heading.brief')
-                    : askRoute
-                      ? t('heading.ask')
-                      : staff
-                        ? t('staff.heading')
-                        : billsRoute
-                          ? t('heading.bills')
-                          : alertsRoute
-                            ? t('heading.alerts')
-                            : !knownRoute
-                              ? t('heading.notFound')
-                              : kitchen
-                                ? t('heading.kitchen')
-                                : route === '/orders/new'
-                                  ? t('heading.newOrder')
-                                  : t('heading.newOrder')}
+                {giveawaysRoute
+                  ? t('giveaways.label')
+                  : evidenceRoute
+                    ? t('heading.evidence')
+                    : briefRoute
+                      ? t('heading.brief')
+                      : askRoute
+                        ? t('heading.ask')
+                        : staff
+                          ? t('staff.heading')
+                          : billsRoute
+                            ? t('heading.bills')
+                            : alertsRoute
+                              ? t('heading.alerts')
+                              : !knownRoute
+                                ? t('heading.notFound')
+                                : kitchen
+                                  ? t('heading.kitchen')
+                                  : route === '/orders/new'
+                                    ? t('heading.newOrder')
+                                    : t('heading.newOrder')}
               </h1>
             </div>
           </div>
-          {evidenceRoute ? (
+          {giveawaysRoute ? (
+            <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
+              <GiveawaysWorkspace />
+            </Suspense>
+          ) : evidenceRoute ? (
             <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
               <EvidenceWorkspace />
             </Suspense>
@@ -734,6 +757,7 @@ function App() {
         !kitchen &&
         !briefRoute &&
         !evidenceRoute &&
+        !giveawaysRoute &&
         !askRoute &&
         !alertsRoute &&
         knownRoute &&
