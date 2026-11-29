@@ -93,10 +93,9 @@ class SoldOutTimeQuery(_Query):
     metric: Literal["sold_out_time"]
 
 
-class SalesChangeQuery(_OrderQuery):
-    """Why net sales changed between two periods: contributors by channel, hour and dish."""
+class ComparisonQuery(_OrderQuery):
+    """A comparison of two periods for the same restaurant."""
 
-    metric: Literal["sales_change"]
     period: Period | None = Field(
         None, description="The period to explain. Omitted: the last 7 complete business days."
     )
@@ -109,8 +108,29 @@ class SalesChangeQuery(_OrderQuery):
     limit: int = Field(2, ge=1, le=5, description="Contributors listed per dimension.")
 
 
+class SalesChangeQuery(ComparisonQuery):
+    """Why net sales changed between two periods: contributors by channel, hour and dish."""
+
+    metric: Literal["sales_change"]
+
+
+class OperatingChangeQuery(ComparisonQuery):
+    """Why food cost, waiting time or food waste changed between two periods."""
+
+    metric: Literal["operating_change"]
+    figure: Literal["food_cost", "waiting_time", "waste"] = Field(
+        description="food_cost is ingredient usage for sold dishes; waiting_time is order to "
+        "service; waste is recorded food waste."
+    )
+
+
 MetricQuery = (
-    SalesSummaryQuery | SalesBreakdownQuery | TopDishesQuery | SoldOutTimeQuery | SalesChangeQuery
+    SalesSummaryQuery
+    | SalesBreakdownQuery
+    | TopDishesQuery
+    | SoldOutTimeQuery
+    | SalesChangeQuery
+    | OperatingChangeQuery
 )
 """Body of POST /insights/metrics/query, discriminated by `metric`."""
 

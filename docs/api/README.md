@@ -87,12 +87,13 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `POST /api/v1/restaurants/{restaurant_id}/orders` | Place an order, from a waiter or a guest's phone at the table. No account needed. Requires `Idempotency-Key`. | US-001, US-019b |
 | `GET /api/v1/restaurants/{restaurant_id}/orders/{order_id}` | Read one order: `orders.read` or matching `Order-Receipt-Key`. | |
 | `GET /api/v1/restaurants/{restaurant_id}/stations` | Stations a kitchen screen can choose; `kitchen.read`. | US-019 |
-| `POST /api/v1/restaurants/{restaurant_id}/service-alerts/{alert_id}/action` | One touch: record what the manager did about a table warning (`serve_ready`, `check_station` or `other`), attached to the visit's warning. The first record stays, so a double tap is safe; `orders.read` and `kitchen.read` plus CSRF/Origin. 404 `alert_not_found`. | SCRUM-107 |
-| `GET /api/v1/restaurants/{restaurant_id}/service-alerts` | Judges every open dine-in table, records a warning the first time a visit leaves its normal waiting range, and lists today's table warnings; `orders.read` and `kitchen.read` (the manager on duty). | SCRUM-105 |
+| `POST /api/v1/restaurants/{restaurant_id}/orders/{order_id}/table-incidents` | Log one `service_request` or `remake` against today's open dine-in bill. Requires `orders.create`, CSRF/Origin and an `Idempotency-Key`. | SCRUM-105 |
+| `GET /api/v1/restaurants/{restaurant_id}/service-alerts` | Checks open dine-in visits and lists today's warnings for the on-duty manager, or for any eligible caller when nobody has clocked in. Requires `orders.read`, `kitchen.read` and `staff.schedule.manage`. | SCRUM-105 |
+| `POST /api/v1/restaurants/{restaurant_id}/service-alerts/{alert_id}/action` | Record the suggested action or `other`. Requires the same duty eligibility, grants and CSRF/Origin. The first action is retained. | SCRUM-107 |
 | `GET /api/v1/restaurants/{restaurant_id}/stations/load` | Each station's open items against its measured normal level: `learning`, `normal` or `overloaded` with the tables affected and the expected delay; `kitchen.read`. | SCRUM-108 |
 | `GET /api/v1/restaurants/{restaurant_id}/stations/{station_id}/queue` | Authoritative open tickets for one station, oldest first; `kitchen.read`. | US-019 |
 | `PATCH /api/v1/restaurants/{restaurant_id}/order-lines/{order_line_id}` | One-touch status advance; `kitchen.update` plus CSRF/Origin. | US-019 |
-| `PUT /api/v1/restaurants/{restaurant_id}/menu-items/{menu_item_id}/default-prep-time` | The head chef's default preparation time for a dish (`minutes`, 1–240, or `null`); `kitchen.update` plus CSRF/Origin. 404 `menu_item_not_found`. | SCRUM-145 |
+| `PUT /api/v1/restaurants/{restaurant_id}/menu-items/{menu_item_id}/default-prep-time` | Set or clear a dish's default preparation time (`minutes`, 1–240, or `null`). Requires `kitchen.prep_time.manage` plus CSRF/Origin. 404 `menu_item_not_found`. | SCRUM-145 |
 | `PUT /api/v1/restaurants/{restaurant_id}/menu-items/{menu_item_id}/availability` | Set `status` to `unavailable` with a `reason` (`sold_out`, `missing_ingredient`, `equipment`, `other`) and optional `note` (up to 140 characters), or `available` to restore the dish. Repeating the same status preserves history. `kitchen.update` plus CSRF/Origin. 404 `menu_item_not_found`. | SCRUM-38 |
 | `POST /api/v1/staff/session` | Sign in; allowed Origin required. Returns session metadata and CSRF token, sets session cookie. | US-014 |
 | `GET /api/v1/staff/session` | Restore current session and CSRF token. | US-014 |
@@ -134,6 +135,8 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `POST /api/v1/restaurants/{restaurant_id}/supplier-invoices` | Confirm a supplier invoice and record its ingredient costs. Owner only (`staff.manage`), CSRF/Origin and `Idempotency-Key`. `Cache-Control: no-store`. | SCRUM-72 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/margin-losers` | Dishes ranked by margin lost between the start and end of the period times dishes sold, with the cost changes behind each; dishes without a known margin listed apart. `reports.read`, no-store, one snapshot; audited as `reports.read`. Backend only: no screen calls it yet. | US-037a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/margin-losers/{menu_item_id}/suggestion` | For a dish on that list: the price that restores its margin, the margin restored, a break-even and the expected effect on demand with its 95% range, from the dish's own price history. `reports.read`, no-store, one snapshot; audited. Never changes a price. Backend only. | US-037b |
+| `POST /api/v1/restaurants/{restaurant_id}/insights/margin-losers/{menu_item_id}/suggestion/approve` | The owner approves a price explicitly (the suggestion or another); applied like any price change and recorded for measuring. `menu.prices.update`, CSRF/Origin, no-store. | US-037c |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/price-changes/{approval_id}/effect` | Margin per open day before and after an approved price change, with a 95% range; `measuring` until its window is complete. `reports.read`, no-store, one snapshot; audited. | US-037c |
 
 ### Placing an order
 
@@ -165,9 +168,15 @@ Idempotency-Key: 6f1c2a3e-8a4b-4c1d-9e2f-0a1b2c3d4e5f
 
 **Start times (SCRUM-145):** each line not started yet carries `start_at`, when to start it so the order's lines across all stations are ready together. A dish's usual time is the median of its started-to-ready times over the last 30 days. With fewer than 5 of them, the head chef's default for the dish is used (10 minutes when none is set) and `start_time_estimated` is true. The plan is computed on every queue read: a started line is expected ready at its start plus its usual time, a line not started can be ready at the earliest now plus its usual time, the order's target is the latest of those, and each line not started starts at the target minus its usual time. Start times are advice only; any line can be started at any time.
 
-**Table warnings (SCRUM-105):** a visit is a dine-in table's orders in the current business day. It is deteriorating when one of its lines has waited, since it was ordered, longer than its dish's normal range: the 90th percentile of that dish's order-to-served times in the last 30 days, once it has 20 served orders (dishes with fewer are not judged, and `learning` is true when no open dish can be judged). Minutes are compared as shown: a line is beyond its range only when its whole minutes waited exceed the range rounded up. The first time a visit is found, one warning is stored about its line furthest beyond its range, with one suggestion: `serve_ready` when the dish is ready at the pass, otherwise `check_station`. A table's current visit runs back from its open lines through every earlier line that was still open when a later one was ordered, so a second course is the same visit, while an order after every line was served starts a new one. A table counts as already warned when its latest warning came at or after the start of its current visit, so a later party at the same table is warned again; at most one warning exists per order line. Detection runs on each read of the alerts, under a lock per restaurant and business day, so the manager's screen raises it within 15 seconds; nothing is recorded while no manager has the screen open, and `detected_at` is when it was first seen. Only waiting time is judged: guest service requests and remakes are not recorded anywhere in the product yet.
+Owners and the default Head Chef role can edit prep-time defaults. Owners can grant `kitchen.prep_time.manage` to a customized role in Staff. The upgrade grants it to existing Head Chef roles with the original grant set. Saved edits are audited.
 
-**Capped warnings (SCRUM-106):** at most 5 table warnings per service (a business day), the tables furthest beyond their range first; the per-restaurant, per-day lock makes the cap hold across overlapping checks. When at least 3 tables, and at least half of the open tables that can be judged, are deteriorating at the same check, the whole restaurant is slow: one service-wide note is recorded (once per business day) instead of a warning per table. `service_note` is returned only while a check still finds the restaurant slow, with that check's `slow_tables` and `open_tables` and the time the restaurant was first found slow that business day (`detected_at`, shown as "First found slow today at …", since a later slowdown the same day keeps it); no table warning is added meanwhile. `not_notified` counts the visits left without their own warning at that check.
+**Table warnings (SCRUM-105):** an outstanding line is late when its whole minutes past order placement exceed the dish's rounded-up 90th-percentile wait across at least 20 served lines in the past 30 days. For service requests and remakes, staff use **Bills → Table service** to record events against an open dine-in bill, including after food is served. Logging an event only records the incident. Incident thresholds start at one request or zero remakes. After 20 completed dine-in bills with telemetry coverage in the past 30 days, the threshold is the greater of that starting value and the restaurant's 90th-percentile count per bill. A visit is flagged when its count exceeds the threshold.
+
+The current visit runs back from the latest order at a table through overlapping food service and earlier unpaid bills with incidents. The incident count includes every open bill at the table, even if the food on an earlier bill was served before dessert was ordered. Paid and fully discounted bills are closed to new incidents. The visit receives at most one warning, even if another signal later qualifies. If both a wait and an incident qualify, the warning describes the incident. A later party at the same table can receive its own warning after the earlier visit clears.
+
+Polling from the Alerts screen detects warnings under a restaurant/business-day lock. The longest continuously clocked-in eligible manager is designated during overlapping punches. Outstanding warnings are visible to the next designated manager so they can be acted on at handoff. If nobody is clocked in, authorized managers share the alert list and can act. Warnings created in that fallback have no assigned recipient.
+
+**Capped warnings (SCRUM-106):** at most 5 table warnings per restaurant business day, with incidents first and waits ordered by excess wait. When at least 3 tables and at least half of the tables with a known wait baseline are waiting longer than normal, a service-wide note covers wait-only warnings. Incident warnings still count toward the same daily cap. The note is recorded once per business day and returned only while the slowdown is present. `not_notified` counts visits without their own warning at that check.
 
 **Recording an action (SCRUM-107):** the warning card's suggested action is a button; one tap records it as done, and "Handled another way" records `other`. The record (action, time and the staff account) is stored on the visit's warning and returned with it, so the card then shows what was done and when.
 
@@ -213,6 +222,7 @@ Part 1 is the deterministic layer only: no language model, prompt or key. The bo
 | `top_dishes` | `limit` (1–20, default 5), `channel` | Dishes by quantity sold, with sales per currency (before order discounts). |
 | `sold_out_time` | none | Dishes marked sold out: times and hours inside the period. |
 | `sales_change` | `compare_to` (a period), `limit` (1–5, default 2), `channel` | Why net sales changed between two periods (SCRUM-143): per currency a total row, then its main contributors by channel, time of day and dish. See below. |
+| `operating_change` | `figure` (`food_cost`, `waiting_time`, `waste`), `compare_to`, `limit`, `channel` | Ingredient cost of sold dishes, order-to-served waits, or unavailable waste observations. |
 
 - **Period:** business days, each 04:00 to 04:00 in the restaurant's timezone (`Asia/Beirut`). Give one of `preset` (`today`, `yesterday`, `this_week`, `last_week`, `last_7_days`, `this_month`, `last_month`), `weekday` (the most recent *completed* one; `weeks_back` goes further) or `start_date` with an optional inclusive `end_date` (at most 366 days). With none, the last 7 complete business days are used and `defaults_applied` says so.
 - **Interpretation** (AC1, AC2): restaurant id and name (one restaurant is one branch), timezone, the period as dates and UTC instants with a sentence such as `last week = Mon 9 Nov 2026 to Sun 15 Nov 2026 (business days run 04:00 to 04:00 Asia/Beirut)`, the filters, `defaults_applied` and `notes` (e.g. today still in progress).
@@ -223,7 +233,14 @@ Part 1 is the deterministic layer only: no language model, prompt or key. The bo
 
 ### Why a number changed (SCRUM-143)
 
-`sales_change` explains a change in **net sales only**; the catalog has no food cost, waste or waiting-time metric yet (follow-ups, as is showing contributors on the owner ask screen).
+The owner Ask screen opens source evidence from the total and contributor rows for net sales, recorded ingredient cost and waiting time. The drawer pages current records for both periods by row key.
+
+- **Food cost:** `figure: food_cost` uses historical stock deductions linked to sold order lines and the ingredient unit cost effective at sale. Costs exclude purchasing spend, waste and overhead. Missing sale deductions or price history can make a comparison unavailable, including for synthetic orders generated without stock movements. Source orders include the quantities, unit prices and ledger record IDs behind their cost.
+- **Waiting time:** `figure: waiting_time` measures time from order placement to each line’s first recorded served event. Its contributor rows are weighted portions of the difference in mean wait, grouped by station, dish, two-hour band or channel. Each grouping is a separate view of the same change. Source lines carry placement and service times, the measured wait and their weighted portion of the row.
+- **Waste:** `figure: waste` returns `unavailable` with an explanation and no figures until SCRUM-47 records actual waste.
+- **Ask wording:** Food cost, waiting time and waste comparisons use server-written answers in English, Arabic or French. The comparison tool catalog changes require another official ADR-0004 Rule 6 run before enabling the model.
+
+For `sales_change` specifically:
 
 - **Periods:** `period` is explained; `compare_to` defaults to the same number of business days just before (with `period.weekday`, the same weekday one week earlier), said in `defaults_applied`. Overlap is `422 compare_overlaps`, a comparison after the period `422 compare_after_period`, a future start `422 period_in_future`. Both periods must have the same number of days (`422 compare_length_differs`), except a month or month so far against a whole month, where the longer one is cut to the shorter one's days from the 1st. **Same length of time:** when the period includes today, both periods are counted up to the same time of day (orders placed later on the compared days are left out), so the hours today has not had yet are never a cause; both cases are said in `defaults_applied`. `interpretation.period`, `evidence.recompute` and the evidence page's `period_complete` report the business days actually counted (1–30 October against September), and the "counted up to" note appears only when today was cut at the time it is now. `filters.compared_with` holds its dates (`2026-11-09..2026-11-15`); `evidence.recompute` pins both periods.
 - **Split:** per currency, from the same orders as `sales_summary`. Each order's net sales go to its channel, its two-hour band of restaurant time (`20:00-22:00`) and its dishes (line sales before discounts) plus one `Discounts` contributor, so each split adds up exactly to the change. A split is listed only when its largest contributor moving the same way as the total explains at least 40% of the change **and** grew or fell at least 15 points faster than the rest of that split (so a channel with 90% of sales can still be the cause, while one that only moved with everything else is not). Then up to `limit` contributors moving the same way that each stand out the same way, largest first (ties by label), and up to `limit` contributors moving the other way whose size is at least 40% of the change (negative `share_of_change_percent`).
@@ -360,6 +377,14 @@ direct link during the hour before the member's next shift.
 - **`demand`:** estimated only from the dish's own recorded menu price changes (`menu_item_prices`). For each change, average dishes per open day (a day with any order) in up to 28 business days before and after, stopping at the next change and before today, gives an arc elasticity; the 95% range comes from the day-to-day spread. A change needs 7 open days on each side and some sales before it. `basis` lists every change used. Without one, `status` is `not_enough_history` and no figure is given. An arc projection only exists between a fall to zero and a rise from nothing (`elasticity × arc price change` in [−2, 2)); when the point estimate or either bound falls outside it, `status` is `out_of_range`, with the elasticity and its `basis` but no figure, and the break-even is still given. Seasons or events are not separated out.
 - Nothing is changed: no automatic or demand-based repricing (CF-04). Approving a price and measuring it is SCRUM-92.
 
+### Approving a price and measuring it (SCRUM-92)
+
+No price changes from a suggestion without the owner's explicit approval (US-037c AC3).
+
+- **Approve:** `POST …/margin-losers/{menu_item_id}/suggestion/approve` with `period` (the list the suggestion came from), `seen_price` (the price the owner saw), `price` (the price approved: the suggestion, or another) and `measure_days` (7–56, default 14). The price is changed through the same code as `PUT …/menu-items/{item_id}/price`, so open POS and QR menus refresh and it is audited as `menu.prices.update`; a `price_change_approvals` row (migration `0036`) keeps the old, new and suggested price, the dish's recipe cost at that moment (`cost_per_dish`, frozen), the period, who and when. 409 `price_changed` if the price is no longer `seen_price` (checked before, against the recomputed suggestion, and again under the row lock, so a price changed meanwhile is never overwritten), 409 `margin_recovered`, 422 `price_unchanged`, and 404 as for the suggestion.
+- **Measure:** `GET …/price-changes/{approval_id}/effect`. The `measure_days` business days before the day the price took effect and the same number after it (the change day is left out). Until the after window is complete, `status` is `measuring` and no figure is shown. Then margin per open day = dishes sold that day × (price − `cost_per_dish`), so later ingredient changes never move a result. The old price must have held through the whole before window and the approved price through the whole after window; another price in effect (a manual edit or a later approval; saving the same amount again is not a change) gives `price_changed` and no figure: the change, the verdict and both windows' `margin_per_day` are null, while the sales counts stay. `margin_change_per_day` is after − before with a 95% range from the day-to-day spread; `verdict` is `gain`, `loss` or `uncertain` (the range includes zero), never a firm number when uncertain. Fewer than 7 open days on a side, or no complete recipe, gives `not_enough_days`.
+- Seasons, events or other menu changes are not separated out. Approving several suggestions at once and the one-tap daily list are SCRUM-148, which can reuse this record.
+
 ## Impact on other tickets
 
 - **SCRUM-128 (database, PR #13):** UUID primary keys; `restaurant_id` on every restaurant-owned table; `NUMERIC(14,2)` prices; one menu currency on `restaurants`; `menu_categories` and item `sort_order`; a station per menu item; order lines snapshot name, unit price and allergen labels; `display_number` unique per restaurant per business day; `idempotency_key NOT NULL` + `request_hash` on `orders` with a unique `(restaurant_id, idempotency_key)`; line status CHECK without `cancelled`.
@@ -407,8 +432,29 @@ See [the screen and acceptance scope](../design/SCRUM-72.md).
 Evidence requests are capped at 31 inclusive business days. Each page recomputes
 the bounded period, then selects at most 100 projected records. This caps time range,
 not row count. Top-dish drill-down accepts `menu_item_id` for a returned ranked dish;
-`sales_change` accepts `contributor` (a returned row key, see SCRUM-143 above).
+the comparison metrics accept `contributor` (a returned row key, see SCRUM-143 above).
 Orders include restaurant-local `created_at` and `bucket_key`; sold-out records
 include tenant-joined `dish_name`, clipped `counted_from`/`counted_until` and exact
 `counted_hours` (sum then round once to two decimals). The UI compares source IDs
 and counts, not elapsed live hours; these are current records, not saved snapshots.
+
+## Recipe and modifier configuration
+
+The **Recipes & modifiers** staff workspace uses `GET /restaurants/{restaurant_id}/menu/configuration`
+to load the restaurant's dishes, ingredients, recipes and modifier impacts. The two write routes are
+`PUT /restaurants/{restaurant_id}/menu/configuration/recipes/{recipe_id}` and
+`PUT /restaurants/{restaurant_id}/menu/configuration/modifiers/{modifier_id}`.
+All require `menu.recipes.manage`. Owners and the default Manager and Head Chef roles
+have the grant. The upgrade preserves permissions on existing custom roles, including
+existing roles named Head Chef. Owners can grant access to those roles explicitly.
+
+Successful saves record the editor, old and new entry versions, and any changes to the
+published or modifier-specific dish allergen set in the staff audit log.
+Staff writes use the existing session, Origin and CSRF checks.
+
+Provide a new UUID and `version: 0` to create an entry. For an edit, send its returned version
+and all components or effects. The response is the updated configuration. A stale version
+returns 409 `configuration_changed`. A recipe with `menu_item_id: null` is a standalone
+sub-recipe. A modifier is retired by setting `is_active: false`; past order snapshots
+remain available. When editing a draft recipe the menu keeps its existing allergen labels and
+adds known ones until the full recipe is confirmed.

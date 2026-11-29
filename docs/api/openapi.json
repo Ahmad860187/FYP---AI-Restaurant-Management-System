@@ -60,6 +60,318 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/menu/configuration": {
+      "get": {
+        "tags": [
+          "menu-configuration"
+        ],
+        "summary": "Get Menu Configuration",
+        "description": "Read recipes, modifier impacts and the restaurant's editable catalog.",
+        "operationId": "get_menu_configuration_api_v1_restaurants__restaurant_id__menu_configuration_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuConfiguration"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/menu/configuration/recipes/{recipe_id}": {
+      "put": {
+        "tags": [
+          "menu-configuration"
+        ],
+        "summary": "Put Recipe",
+        "description": "Create or replace a dish recipe or sub-recipe.",
+        "operationId": "put_recipe_api_v1_restaurants__restaurant_id__menu_configuration_recipes__recipe_id__put",
+        "parameters": [
+          {
+            "name": "recipe_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Recipe Id"
+            }
+          },
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecipeConfig"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuConfiguration"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/menu/configuration/modifiers/{modifier_id}": {
+      "put": {
+        "tags": [
+          "menu-configuration"
+        ],
+        "summary": "Put Modifier",
+        "description": "Create, replace or deactivate a dish modifier.",
+        "operationId": "put_modifier_api_v1_restaurants__restaurant_id__menu_configuration_modifiers__modifier_id__put",
+        "parameters": [
+          {
+            "name": "modifier_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Modifier Id"
+            }
+          },
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModifierConfig"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MenuConfiguration"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/restaurants/{restaurant_id}/orders": {
       "post": {
         "tags": [
@@ -672,7 +984,7 @@
           "kitchen"
         ],
         "summary": "Set a dish's default preparation time",
-        "description": "Used for start times while the dish has too little history (SCRUM-145 AC3).\n\n404 `restaurant_not_found` or `menu_item_not_found`.",
+        "description": "Used for start times while the dish has too little history (SCRUM-145 AC3).\n\nRequires `kitchen.prep_time.manage`, granted to owners and the default Head Chef role.\n404 `restaurant_not_found` or `menu_item_not_found`.",
         "operationId": "set_default_prep_time_api_v1_restaurants__restaurant_id__menu_items__menu_item_id__default_prep_time_put",
         "parameters": [
           {
@@ -3954,6 +4266,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/SalesChangeQuery"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OperatingChangeQuery"
                   }
                 ],
                 "discriminator": {
@@ -3963,7 +4278,8 @@
                     "sales_breakdown": "#/components/schemas/SalesBreakdownQuery",
                     "top_dishes": "#/components/schemas/TopDishesQuery",
                     "sold_out_time": "#/components/schemas/SoldOutTimeQuery",
-                    "sales_change": "#/components/schemas/SalesChangeQuery"
+                    "sales_change": "#/components/schemas/SalesChangeQuery",
+                    "operating_change": "#/components/schemas/OperatingChangeQuery"
                   }
                 },
                 "title": "Query"
@@ -4135,7 +4451,7 @@
           "insights"
         ],
         "summary": "Inspect Evidence",
-        "description": "Recompute a metric and page its actual contributing records, not caller IDs.\n\nSend the finding's evidence.recompute body to pin its business dates. Results\nreflect current records, not a historical snapshot; later pages can change if\norders or availability change. reports.read plus CSRF/Origin are required.\nFor sales_change, `contributor` is a row key of the result (e.g.\n`channel:takeaway:USD`) and pages the orders of both periods behind it, each with\n`contributor_amount`, its own part of that row.",
+        "description": "Recompute a metric and page its actual contributing records, not caller IDs.\n\nSend the finding's evidence.recompute body to pin its business dates. Results\nreflect current records, not a historical snapshot; later pages can change if\norders or availability change. reports.read plus CSRF/Origin are required.\nFor a comparison, `contributor` is a returned row key (e.g. `channel:takeaway:USD`).\nIt pages the source records of both periods, with their individual contribution amounts.",
         "operationId": "inspect_evidence_api_v1_restaurants__restaurant_id__insights_evidence_post",
         "parameters": [
           {
@@ -4228,6 +4544,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/SalesChangeQuery"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OperatingChangeQuery"
                   }
                 ],
                 "discriminator": {
@@ -4237,7 +4556,8 @@
                     "sales_breakdown": "#/components/schemas/SalesBreakdownQuery",
                     "top_dishes": "#/components/schemas/TopDishesQuery",
                     "sold_out_time": "#/components/schemas/SoldOutTimeQuery",
-                    "sales_change": "#/components/schemas/SalesChangeQuery"
+                    "sales_change": "#/components/schemas/SalesChangeQuery",
+                    "operating_change": "#/components/schemas/OperatingChangeQuery"
                   }
                 },
                 "title": "Query"
@@ -5993,13 +6313,132 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/orders/{order_id}/table-incidents": {
+      "post": {
+        "tags": [
+          "alerts"
+        ],
+        "summary": "Log a service request or remake on an open dine-in bill",
+        "description": "Record one event without changing the kitchen ticket, inventory or bill.\n\nPaid and fully discounted bills have no balance and are closed to new incidents.",
+        "operationId": "record_table_incident_api_v1_restaurants__restaurant_id__orders__order_id__table_incidents_post",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Order Id"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "Reuse the same UUID when retrying a log entry.",
+              "title": "Idempotency-Key"
+            },
+            "description": "Reuse the same UUID when retrying a log entry."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TableIncidentCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/restaurants/{restaurant_id}/service-alerts": {
       "get": {
         "tags": [
           "alerts"
         ],
-        "summary": "Check tables and list today's table warnings",
-        "description": "Judges every open dine-in table, records a warning the first time a visit leaves\nits normal range, and lists today's warnings (SCRUM-105). Repeating the request never\nwarns twice about the same visit. 404 `restaurant_not_found`.",
+        "summary": "Check tables and list today's warnings for an eligible manager",
+        "description": "Judge open dine-in visits and share warnings when no manager has clocked in.",
         "operationId": "get_service_alerts_api_v1_restaurants__restaurant_id__service_alerts_get",
         "parameters": [
           {
@@ -6083,7 +6522,7 @@
           "alerts"
         ],
         "summary": "Record what the manager did about a table warning",
-        "description": "One touch, attached to the visit's warning (SCRUM-107). The first record stays,\nso a double tap is safe. 404 `alert_not_found`.",
+        "description": "One touch, attached to the visit's warning (SCRUM-107). The first record stays.",
         "operationId": "record_alert_action_api_v1_restaurants__restaurant_id__service_alerts__alert_id__action_post",
         "parameters": [
           {
@@ -6875,6 +7314,224 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/insights/margin-losers/{menu_item_id}/suggestion/approve": {
+      "post": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "Approve a price for a dish losing margin",
+        "description": "`menu.prices.update`, CSRF/Origin, no-store. The only way a suggestion changes a price:\nthe owner names the price explicitly. It is applied like any price change (open POS and\nQR menus refresh, audited as `menu.prices.update`) and recorded with the suggestion, so\nits effect is measured over `measure_days` business days before and after.\n\n- 404 `dish_not_on_list` / `margin_unknown_now`: as for the suggestion.\n- 409 `margin_recovered`: nothing to approve, the margin is back.\n- 409 `price_changed`: the price is no longer `seen_price`; reopen the suggestion.\n- 422 `price_unchanged`: `price` equals the current price.",
+        "operationId": "approve_price_api_v1_restaurants__restaurant_id__insights_margin_losers__menu_item_id__suggestion_approve_post",
+        "parameters": [
+          {
+            "name": "menu_item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Item Id"
+            }
+          },
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceApproval"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovedPriceChange"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/insights/price-changes/{approval_id}/effect": {
+      "get": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "Measure an approved price change",
+        "description": "Read-only, `reports.read`, no-store, one snapshot, audited. Margin per open day in\nthe `measure_days` business days before and after the approved change, with a 95%\nrange, once the after window is complete; `measuring` until then.\n\n- 404 `not_found`: no such approval in the restaurant.",
+        "operationId": "price_change_effect_api_v1_restaurants__restaurant_id__insights_price_changes__approval_id__effect_get",
+        "parameters": [
+          {
+            "name": "approval_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Approval Id"
+            }
+          },
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceChangeEffect"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -6969,6 +7626,8 @@
             "enum": [
               "serve_ready",
               "check_station",
+              "check_guest",
+              "confirm_remake",
               "other"
             ],
             "title": "Action"
@@ -6981,6 +7640,78 @@
         ],
         "title": "AlertAction",
         "description": "One touch: the suggested action was done, or the manager handled it another way."
+      },
+      "ApprovedPriceChange": {
+        "properties": {
+          "approval_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Approval Id"
+          },
+          "menu_item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Item Id"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "old_price": {
+            "type": "string",
+            "title": "Old Price"
+          },
+          "new_price": {
+            "type": "string",
+            "title": "New Price"
+          },
+          "suggested_price": {
+            "type": "string",
+            "title": "Suggested Price"
+          },
+          "period_start": {
+            "type": "string",
+            "title": "Period Start"
+          },
+          "period_end": {
+            "type": "string",
+            "title": "Period End"
+          },
+          "measure_days": {
+            "type": "integer",
+            "title": "Measure Days"
+          },
+          "approved_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Approved At",
+            "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          },
+          "price_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Price Id",
+            "description": "The menu price record the approval opened."
+          }
+        },
+        "type": "object",
+        "required": [
+          "approval_id",
+          "menu_item_id",
+          "currency",
+          "old_price",
+          "new_price",
+          "suggested_price",
+          "period_start",
+          "period_end",
+          "measure_days",
+          "approved_at",
+          "price_id"
+        ],
+        "title": "ApprovedPriceChange"
       },
       "AskAnswer": {
         "properties": {
@@ -7581,33 +8312,91 @@
               "2026-10-18T12:00:00Z"
             ]
           },
-          "item_name": {
+          "kind": {
             "type": "string",
-            "title": "Item Name",
-            "description": "The dish that waits longest beyond its normal range."
+            "enum": [
+              "wait",
+              "service_request",
+              "remake"
+            ],
+            "title": "Kind",
+            "default": "wait"
+          },
+          "item_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Name"
           },
           "station_name": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Station Name"
           },
           "waited_minutes": {
-            "type": "integer",
-            "title": "Waited Minutes",
-            "description": "Minutes since it was ordered, when detected."
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waited Minutes"
           },
           "usual_minutes": {
-            "type": "integer",
-            "title": "Usual Minutes",
-            "description": "The top of the dish's normal range: 90% of its orders are served within it."
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usual Minutes"
+          },
+          "incident_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Incident Count"
+          },
+          "usual_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usual Count"
           },
           "suggestion": {
             "type": "string",
             "enum": [
               "serve_ready",
-              "check_station"
+              "check_station",
+              "check_guest",
+              "confirm_remake"
             ],
-            "title": "Suggestion",
-            "description": "`serve_ready`: the dish is ready at the pass, take it to the table. `check_station`: ask its station and tell the guests how long."
+            "title": "Suggestion"
           },
           "action": {
             "anyOf": [
@@ -7616,6 +8405,8 @@
                 "enum": [
                   "serve_ready",
                   "check_station",
+                  "check_guest",
+                  "confirm_remake",
                   "other"
                 ]
               },
@@ -7646,9 +8437,28 @@
             "$ref": "#/components/schemas/ForecastOrderSource"
           },
           "order_item_id": {
-            "type": "string",
-            "format": "uuid",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Order Item Id"
+          },
+          "incident_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Incident Id"
           }
         },
         "type": "object",
@@ -7656,10 +8466,6 @@
           "id",
           "table_label",
           "detected_at",
-          "item_name",
-          "station_name",
-          "waited_minutes",
-          "usual_minutes",
           "suggestion",
           "order",
           "order_item_id"
@@ -7761,6 +8567,166 @@
           "ends_at"
         ],
         "title": "ClockView"
+      },
+      "ConfiguredModifier": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Version",
+            "description": "Use 0 to create a new modifier."
+          },
+          "menu_item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Item Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "effects": {
+            "items": {
+              "$ref": "#/components/schemas/ModifierEffectConfig-Output"
+            },
+            "type": "array",
+            "title": "Effects"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "impact": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModifierImpactView"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "configuration_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Configuration Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "menu_item_id",
+          "name",
+          "is_active",
+          "effects",
+          "id",
+          "impact"
+        ],
+        "title": "ConfiguredModifier"
+      },
+      "ConfiguredRecipe": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Version",
+            "description": "Use 0 to create a new recipe."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "menu_item_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Menu Item Id"
+          },
+          "yield_quantity": {
+            "type": "string",
+            "title": "Yield Quantity"
+          },
+          "yield_unit": {
+            "type": "string",
+            "enum": [
+              "g",
+              "kg",
+              "ml",
+              "l",
+              "piece"
+            ],
+            "title": "Yield Unit"
+          },
+          "is_complete": {
+            "type": "boolean",
+            "title": "Is Complete"
+          },
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/RecipeComponentConfig-Output"
+            },
+            "type": "array",
+            "title": "Components"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "unit_cost": {
+            "type": "string",
+            "title": "Unit Cost"
+          },
+          "allergens": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Allergens"
+          },
+          "allergens_complete": {
+            "type": "boolean",
+            "title": "Allergens Complete"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "name",
+          "menu_item_id",
+          "yield_quantity",
+          "yield_unit",
+          "is_complete",
+          "components",
+          "id",
+          "unit_cost",
+          "allergens",
+          "allergens_complete"
+        ],
+        "title": "ConfiguredRecipe"
       },
       "CostChangeEvidence": {
         "properties": {
@@ -8598,6 +9564,61 @@
         ],
         "title": "DishAvailability"
       },
+      "EffectWindow": {
+        "properties": {
+          "start_date": {
+            "type": "string",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "type": "string",
+            "title": "End Date"
+          },
+          "open_days": {
+            "type": "integer",
+            "title": "Open Days",
+            "description": "Days in the window with any order."
+          },
+          "dishes_sold": {
+            "type": "integer",
+            "title": "Dishes Sold"
+          },
+          "dishes_per_day": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dishes Per Day",
+            "description": "To 0.01."
+          },
+          "margin_per_day": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Per Day",
+            "description": "Dishes per open day x (price - the frozen cost), to the cent. Null when `status` is `price_changed`, since another price was in effect."
+          }
+        },
+        "type": "object",
+        "required": [
+          "start_date",
+          "end_date",
+          "open_days",
+          "dishes_sold",
+          "dishes_per_day",
+          "margin_per_day"
+        ],
+        "title": "EffectWindow"
+      },
       "Enroll": {
         "properties": {
           "login": {
@@ -9211,6 +10232,37 @@
         ],
         "title": "HealthResponse",
         "description": "Stable response returned by the service health endpoint."
+      },
+      "IngredientReference": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "base_unit": {
+            "type": "string",
+            "enum": [
+              "g",
+              "kg",
+              "ml",
+              "l",
+              "piece"
+            ],
+            "title": "Base Unit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "base_unit"
+        ],
+        "title": "IngredientReference"
       },
       "Interpretation": {
         "properties": {
@@ -10073,6 +11125,50 @@
         ],
         "title": "MenuCategory"
       },
+      "MenuConfiguration": {
+        "properties": {
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          },
+          "dishes": {
+            "items": {
+              "$ref": "#/components/schemas/NamedReference"
+            },
+            "type": "array",
+            "title": "Dishes"
+          },
+          "ingredients": {
+            "items": {
+              "$ref": "#/components/schemas/IngredientReference"
+            },
+            "type": "array",
+            "title": "Ingredients"
+          },
+          "recipes": {
+            "items": {
+              "$ref": "#/components/schemas/ConfiguredRecipe"
+            },
+            "type": "array",
+            "title": "Recipes"
+          },
+          "modifiers": {
+            "items": {
+              "$ref": "#/components/schemas/ConfiguredModifier"
+            },
+            "type": "array",
+            "title": "Modifiers"
+          }
+        },
+        "type": "object",
+        "required": [
+          "currency",
+          "dishes",
+          "ingredients",
+          "recipes",
+          "modifiers"
+        ],
+        "title": "MenuConfiguration"
+      },
       "MenuItem": {
         "properties": {
           "id": {
@@ -10349,6 +11445,221 @@
         ],
         "title": "MissingDataInfo"
       },
+      "ModifierConfig": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Version",
+            "description": "Use 0 to create a new modifier."
+          },
+          "menu_item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Item Id"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "effects": {
+            "items": {
+              "$ref": "#/components/schemas/ModifierEffectConfig-Input"
+            },
+            "type": "array",
+            "title": "Effects"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "menu_item_id",
+          "name",
+          "is_active",
+          "effects"
+        ],
+        "title": "ModifierConfig"
+      },
+      "ModifierEffectConfig-Input": {
+        "properties": {
+          "ingredient_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingredient Id"
+          },
+          "sub_recipe_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sub Recipe Id"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "add",
+              "remove"
+            ],
+            "title": "Action"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "g",
+                  "kg",
+                  "ml",
+                  "l",
+                  "piece"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "title": "ModifierEffectConfig"
+      },
+      "ModifierEffectConfig-Output": {
+        "properties": {
+          "ingredient_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingredient Id"
+          },
+          "sub_recipe_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sub Recipe Id"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "add",
+              "remove"
+            ],
+            "title": "Action"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "g",
+                  "kg",
+                  "ml",
+                  "l",
+                  "piece"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "title": "ModifierEffectConfig"
+      },
+      "ModifierImpactView": {
+        "properties": {
+          "cost_delta": {
+            "type": "string",
+            "title": "Cost Delta"
+          },
+          "allergens_added": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Allergens Added"
+          },
+          "allergens_removed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Allergens Removed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "cost_delta",
+          "allergens_added",
+          "allergens_removed"
+        ],
+        "title": "ModifierImpactView"
+      },
       "Money": {
         "properties": {
           "amount": {
@@ -10371,6 +11682,93 @@
         ],
         "title": "Money",
         "description": "Server-computed amount. Clients display it and never do money arithmetic on floats."
+      },
+      "NamedReference": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "NamedReference"
+      },
+      "OperatingChangeQuery": {
+        "properties": {
+          "period": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Period"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The period to explain. Omitted: the last 7 complete business days."
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrderChannel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Omitted: every channel."
+          },
+          "compare_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Period"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The period to compare with; it must not overlap `period`. Omitted: the same number of business days just before, or with `period.weekday` the same weekday one week earlier."
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "description": "Contributors listed per dimension.",
+            "default": 2
+          },
+          "metric": {
+            "type": "string",
+            "const": "operating_change",
+            "title": "Metric"
+          },
+          "figure": {
+            "type": "string",
+            "enum": [
+              "food_cost",
+              "waiting_time",
+              "waste"
+            ],
+            "title": "Figure",
+            "description": "food_cost is ingredient usage for sold dishes; waiting_time is order to service; waste is recorded food waste."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "metric",
+          "figure"
+        ],
+        "title": "OperatingChangeQuery",
+        "description": "Why food cost, waiting time or food waste changed between two periods."
       },
       "Order": {
         "properties": {
@@ -11543,6 +12941,42 @@
         ],
         "title": "PreviousShift"
       },
+      "PriceApproval": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/Period",
+            "description": "The period of the list the suggestion came from."
+          },
+          "seen_price": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,11})\\.[0-9]{2}$",
+            "title": "Seen Price",
+            "description": "The current price the owner saw. Refused if it changed since."
+          },
+          "price": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,11})\\.[0-9]{2}$",
+            "title": "Price",
+            "description": "The price the owner approves: the suggestion, or another they choose."
+          },
+          "measure_days": {
+            "type": "integer",
+            "maximum": 56.0,
+            "minimum": 7.0,
+            "title": "Measure Days",
+            "description": "Business days measured before and after the change.",
+            "default": 14
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "period",
+          "seen_price",
+          "price"
+        ],
+        "title": "PriceApproval"
+      },
       "PriceChange": {
         "properties": {
           "amount": {
@@ -11557,6 +12991,120 @@
           "amount"
         ],
         "title": "PriceChange"
+      },
+      "PriceChangeEffect": {
+        "properties": {
+          "approval": {
+            "$ref": "#/components/schemas/ApprovedPriceChange"
+          },
+          "effective_date": {
+            "type": "string",
+            "title": "Effective Date",
+            "description": "Business date the new price started."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "measuring",
+              "measured",
+              "not_enough_days",
+              "price_changed"
+            ],
+            "title": "Status",
+            "description": "`measuring` until `measured_from`; `not_enough_days` when either window has fewer than 7 open days; `price_changed` when another price was in effect in a window (a manual edit or a later approval), so no figure is given."
+          },
+          "measured_from": {
+            "type": "string",
+            "title": "Measured From",
+            "description": "First business day the result is complete."
+          },
+          "cost_per_dish": {
+            "type": "string",
+            "title": "Cost Per Dish",
+            "description": "Recipe cost of one dish when approved, frozen for both windows."
+          },
+          "before": {
+            "$ref": "#/components/schemas/EffectWindow"
+          },
+          "after": {
+            "$ref": "#/components/schemas/EffectWindow"
+          },
+          "margin_change_per_day": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Change Per Day",
+            "description": "after - before, to the cent."
+          },
+          "margin_change_low": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Change Low",
+            "description": "Low end of the 95% range."
+          },
+          "margin_change_high": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Change High"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "gain",
+                  "loss",
+                  "uncertain"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict",
+            "description": "`uncertain` when the 95% range includes zero: never a firm number."
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "approval",
+          "effective_date",
+          "status",
+          "measured_from",
+          "cost_per_dish",
+          "before",
+          "after",
+          "margin_change_per_day",
+          "margin_change_low",
+          "margin_change_high",
+          "verdict",
+          "notes"
+        ],
+        "title": "PriceChangeEffect"
       },
       "PriceRiseFinding": {
         "properties": {
@@ -11860,6 +13408,205 @@
         ],
         "title": "PriceSuggestion"
       },
+      "RecipeComponentConfig-Input": {
+        "properties": {
+          "ingredient_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingredient Id"
+          },
+          "sub_recipe_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sub Recipe Id"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "g",
+              "kg",
+              "ml",
+              "l",
+              "piece"
+            ],
+            "title": "Unit"
+          },
+          "yield_percent": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 100.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Yield Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "quantity",
+          "unit",
+          "yield_percent"
+        ],
+        "title": "RecipeComponentConfig"
+      },
+      "RecipeComponentConfig-Output": {
+        "properties": {
+          "ingredient_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ingredient Id"
+          },
+          "sub_recipe_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sub Recipe Id"
+          },
+          "quantity": {
+            "type": "string",
+            "title": "Quantity"
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "g",
+              "kg",
+              "ml",
+              "l",
+              "piece"
+            ],
+            "title": "Unit"
+          },
+          "yield_percent": {
+            "type": "string",
+            "title": "Yield Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "quantity",
+          "unit",
+          "yield_percent"
+        ],
+        "title": "RecipeComponentConfig"
+      },
+      "RecipeConfig": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Version",
+            "description": "Use 0 to create a new recipe."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "menu_item_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Menu Item Id"
+          },
+          "yield_quantity": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Yield Quantity"
+          },
+          "yield_unit": {
+            "type": "string",
+            "enum": [
+              "g",
+              "kg",
+              "ml",
+              "l",
+              "piece"
+            ],
+            "title": "Yield Unit"
+          },
+          "is_complete": {
+            "type": "boolean",
+            "title": "Is Complete"
+          },
+          "components": {
+            "items": {
+              "$ref": "#/components/schemas/RecipeComponentConfig-Input"
+            },
+            "type": "array",
+            "title": "Components"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "name",
+          "menu_item_id",
+          "yield_quantity",
+          "yield_unit",
+          "is_complete",
+          "components"
+        ],
+        "title": "RecipeConfig"
+      },
       "RestoreDishAvailability": {
         "properties": {
           "status": {
@@ -12007,11 +13754,6 @@
             ],
             "description": "Omitted: every channel."
           },
-          "metric": {
-            "type": "string",
-            "const": "sales_change",
-            "title": "Metric"
-          },
           "compare_to": {
             "anyOf": [
               {
@@ -12030,6 +13772,11 @@
             "title": "Limit",
             "description": "Contributors listed per dimension.",
             "default": 2
+          },
+          "metric": {
+            "type": "string",
+            "const": "sales_change",
+            "title": "Metric"
           }
         },
         "additionalProperties": false,
@@ -12455,6 +14202,11 @@
             "type": "string",
             "title": "Business Date"
           },
+          "on_duty": {
+            "type": "boolean",
+            "title": "On Duty",
+            "description": "Whether the caller can receive warnings, including the no-clock-in fallback."
+          },
           "alerts": {
             "items": {
               "$ref": "#/components/schemas/TableAlert"
@@ -12489,6 +14241,7 @@
         "type": "object",
         "required": [
           "business_date",
+          "on_duty",
           "alerts",
           "learning"
         ],
@@ -12848,33 +14601,91 @@
               "2026-10-18T12:00:00Z"
             ]
           },
-          "item_name": {
+          "kind": {
             "type": "string",
-            "title": "Item Name",
-            "description": "The dish that waits longest beyond its normal range."
+            "enum": [
+              "wait",
+              "service_request",
+              "remake"
+            ],
+            "title": "Kind",
+            "default": "wait"
+          },
+          "item_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Name"
           },
           "station_name": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Station Name"
           },
           "waited_minutes": {
-            "type": "integer",
-            "title": "Waited Minutes",
-            "description": "Minutes since it was ordered, when detected."
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Waited Minutes"
           },
           "usual_minutes": {
-            "type": "integer",
-            "title": "Usual Minutes",
-            "description": "The top of the dish's normal range: 90% of its orders are served within it."
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usual Minutes"
+          },
+          "incident_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Incident Count"
+          },
+          "usual_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Usual Count"
           },
           "suggestion": {
             "type": "string",
             "enum": [
               "serve_ready",
-              "check_station"
+              "check_station",
+              "check_guest",
+              "confirm_remake"
             ],
-            "title": "Suggestion",
-            "description": "`serve_ready`: the dish is ready at the pass, take it to the table. `check_station`: ask its station and tell the guests how long."
+            "title": "Suggestion"
           },
           "action": {
             "anyOf": [
@@ -12883,6 +14694,8 @@
                 "enum": [
                   "serve_ready",
                   "check_station",
+                  "check_guest",
+                  "confirm_remake",
                   "other"
                 ]
               },
@@ -12915,14 +14728,28 @@
           "id",
           "table_label",
           "detected_at",
-          "item_name",
-          "station_name",
-          "waited_minutes",
-          "usual_minutes",
           "suggestion"
         ],
         "title": "TableAlert",
-        "description": "One deteriorating table visit, worded on the screen as table, one line, one action."
+        "description": "One deteriorating table visit: the table, one line of context and one action."
+      },
+      "TableIncidentCreate": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "service_request",
+              "remake"
+            ],
+            "title": "Kind"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "title": "TableIncidentCreate"
       },
       "TakeawayOrderCreate": {
         "properties": {

@@ -181,7 +181,12 @@ def _answer(
     session.commit()  # ends the read before the second call
     fixed = _answered(result, fixed_answer(result, language), "server", language)
     remaining = deadline - monotonic()
-    if result.status != "ok" or remaining <= 0 or _no_cause(result):
+    if (
+        result.status != "ok"
+        or remaining <= 0
+        or result.metric == "operating_change"
+        or _no_cause(result)
+    ):
         return fixed
 
     view = model_view(result, language)

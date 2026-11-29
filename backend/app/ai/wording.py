@@ -17,6 +17,7 @@ from datetime import date
 from decimal import Decimal
 from typing import NamedTuple
 
+from app.insights.change import MIN_CHANGE_PERCENT, MIN_ORDERS, SMALL_CHANGE, TOO_FEW_ORDERS
 from app.insights.periods import (
     COMPARE_DAYS_BEFORE,
     COMPARE_SAME_DAYS,
@@ -423,8 +424,9 @@ def _one(row: MetricRow, name: str) -> str:
     return _values(row, name)[0]
 
 
-def _count(value: str, noun: str) -> str:
-    return f"{value} {noun}" if value == "1" else f"{value} {noun}s"
+def _count(value: str, noun: str, language: Language = "en") -> str:
+    singular = value == "1" or (language == "fr" and value == "0")
+    return f"{value} {noun}" if singular else f"{value} {noun}s"
 
 
 def _summary(row: MetricRow, label: str, words: Language) -> str:
@@ -433,7 +435,10 @@ def _summary(row: MetricRow, label: str, words: Language) -> str:
     if words == "ar":
         return f"عدد الطلبات {orders}، صافي المبيعات {net}، متوسط قيمة الطلب {average}"
     if words == "fr":
-        return f"{_count(orders, 'commande')}, ventes nettes de {net}, panier moyen de {average}"
+        return (
+            f"{_count(orders, 'commande', words)}, ventes nettes de {net}, "
+            f"panier moyen de {average}"
+        )
     return f"{_count(orders, 'order')}, net sales {net}, average order {average}"
 
 
@@ -442,7 +447,7 @@ def _breakdown(row: MetricRow, label: str, words: Language) -> str:
     if words == "ar":
         return f"{label} (عدد الطلبات {orders}، صافي المبيعات {net})"
     if words == "fr":
-        return f"{label} ({_count(orders, 'commande')}, ventes nettes de {net})"
+        return f"{label} ({_count(orders, 'commande', words)}, ventes nettes de {net})"
     return f"{label} ({_count(orders, 'order')}, net sales {net})"
 
 
@@ -451,7 +456,7 @@ def _dishes(row: MetricRow, label: str, words: Language) -> str:
     if words == "ar":
         return f"{label} (الكمية المباعة {sold}، المبيعات {' و'.join(sales)})"
     if words == "fr":
-        return f"{label} ({_count(sold, 'portion')}, ventes de {' et '.join(sales)})"
+        return f"{label} ({_count(sold, 'portion', words)}, ventes de {' et '.join(sales)})"
     return f"{label} ({sold} sold, sales {' and '.join(sales)})"
 
 
@@ -551,7 +556,102 @@ def _changes(result: MetricResult, head: str, words: Language) -> str:
     sentences = [_change(rows, words) for rows in groups]
     if words in ("en", "fr"):
         sentences[1:] = [text[0].upper() + text[1:] for text in sentences[1:]]
-    return f"{head}: {'. '.join(sentences)}."
+    separator = " : " if words == "fr" else ": "
+    return f"{head}{separator}{'. '.join(sentences)}."
+
+
+_MEASURED_TOPICS = {
+    "food_cost": (
+        "Ingredient cost of sold dishes",
+        "تكلفة مكوّنات الأطباق المباعة",
+        "Coût des ingrédients des plats vendus",
+    ),
+    "waiting_time": (
+        "Average wait from ordering to service",
+        "متوسط الانتظار من الطلب حتى التقديم",
+        "Attente moyenne entre la commande et le service",
+    ),
+    "waste": (
+        "Food waste is not recorded yet.",
+        "لم يبدأ تسجيل هدر الطعام بعد.",
+        "Le gaspillage alimentaire n’est pas encore enregistré.",
+    ),
+}
+
+
+_MEASURED_REASONS = {
+    TOO_FEW_ORDERS: (
+        f"One of the periods has fewer than {MIN_ORDERS} orders in the recorded data.",
+        f"تحتوي إحدى الفترتين على أقل من {MIN_ORDERS} طلبات في البيانات المسجلة.",
+        f"L'une des périodes compte moins de {MIN_ORDERS} commandes dans les données enregistrées.",
+    ),
+    SMALL_CHANGE: (
+        f"The change is below {MIN_CHANGE_PERCENT}%.",
+        f"التغيّر أقل من {MIN_CHANGE_PERCENT}٪.",
+        f"La variation est inférieure à {MIN_CHANGE_PERCENT} %.",
+    ),
+    "no earlier ingredient cost to compare with": (
+        "The earlier period has no ingredient cost to compare with.",
+        "لا توجد تكلفة مكوّنات في الفترة السابقة لإجراء المقارنة.",
+        "La période précédente ne présente aucun coût d'ingrédients à comparer.",
+    ),
+    "the change rounds to zero minutes": (
+        "The change rounds to zero minutes.",
+        "التغيّر بعد التقريب يساوي صفر دقيقة.",
+        "La variation arrondie est de zéro minute.",
+    ),
+}
+
+
+def _measured_comparison(result: MetricResult, language: Language) -> str:
+    """Use recorded amounts and stable wording for operational comparisons."""
+    index = ("en", "ar", "fr").index(language)
+    interpretation = result.interpretation
+    figure = interpretation.filters["figure"]
+    topic = _MEASURED_TOPICS[figure][index]
+    period = interpretation.period
+    previous = interpretation.filters.get("compared_with", "")
+    compared = ("compared with", "مقارنةً بـ", "par rapport à")[index]
+    head = f"{period.start_date}–{period.end_date} {compared} {previous.replace('..', '–')}"
+    if not result.rows:
+        if figure == "waste":
+            return f"{head}. {topic}"
+        missing = (
+            "The recorded data is insufficient to compare both periods.",
+            "البيانات المسجّلة غير كافية لمقارنة الفترتين.",
+            "Les données enregistrées sont insuffisantes pour comparer les deux périodes.",
+        )[index]
+        return f"{head}. {topic}. {missing}"
+
+    minutes = ("min", "دقيقة", "min")[index]
+
+    def change_amount(row: MetricRow, name: str) -> str:
+        measure = next(measure for measure in row.measures if measure.name == name)
+        return f"{measure.value} {minutes if measure.unit == 'minutes' else measure.unit}"
+
+    totals = [
+        f"{change_amount(row, 'before')} → {change_amount(row, 'after')}"
+        for row in result.rows
+        if _group(row) == "total"
+    ]
+    amounts = [
+        f"{row.label} ({change_amount(row, 'change')})"
+        for row in result.rows
+        if _group(row) != "total"
+    ]
+    text = f"{head}. {topic} — {', '.join(totals)}."
+    if amounts:
+        contributors = ("Main contributors", "أبرز العوامل", "Principaux contributeurs")[index]
+        return f"{text} {contributors} — {', '.join(amounts)}."
+    for note in interpretation.notes:
+        if note in _MEASURED_REASONS:
+            return f"{text} {_MEASURED_REASONS[note][index]}"
+    unclear = (
+        "The data does not identify a clear contributor.",
+        "البيانات لا تحدّد عاملاً واضحاً.",
+        "Les données ne font ressortir aucun contributeur clair.",
+    )[index]
+    return f"{text} {unclear}"
 
 
 _FR_MEASURES = {
@@ -655,6 +755,8 @@ def fixed_answer(result: MetricResult, language: Language) -> str:
     Values remain the server's exact figures. An unavailable result says so with the period;
     no figure is ever replaced by a zero.
     """
+    if result.metric == "operating_change":
+        return _measured_comparison(result, language)
     words = language
     period = _head(result, words)
     if result.status == "unavailable" or not result.rows:
@@ -672,13 +774,15 @@ def fixed_answer(result: MetricResult, language: Language) -> str:
     comma, joiner = ("، ", "؛ ") if words == "ar" else (", ", "; ")
     topic = _topic(result, words)
     head = f"{period}{comma}{topic}" if topic else period
-    return f"{head}: {joiner.join(items)}."
+    separator = " : " if words == "fr" else ": "
+    return f"{head}{separator}{joiner.join(items)}."
 
 
 _FR_FILTERS = {
     "by": "groupement",
     "channel": "canal",
     "compared_with": "période de comparaison",
+    "figure": "indicateur",
     "explained": "cause identifiée",
     "limit": "limite",
     "ranked_by": "classement par",
@@ -687,7 +791,10 @@ _FR_FILTERS = {
 _FR_FILTER_VALUES = {
     "all": "tous",
     "dine_in": "sur place",
+    "food_cost": "coût des ingrédients",
     "takeaway": "à emporter",
+    "waiting_time": "temps d’attente",
+    "waste": "gaspillage",
     "hour": "heure",
     "weekday": "jour de la semaine",
     "no": "non",

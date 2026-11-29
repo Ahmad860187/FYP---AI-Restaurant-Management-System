@@ -17,7 +17,7 @@ export const ALERTS_REFRESH_MS = 15000
 /**
  * Service alerts for the manager on the floor. A deteriorating table is one warning
  * with one suggested action (SCRUM-105, for staff with both the orders and kitchen
- * grants). An overloaded station is one warning naming its tables and the expected
+ * grants and the current time-clock assignment). An overloaded station is one warning naming its tables and the expected
  * delay (SCRUM-108); a station with too little timing data says it is still learning.
  */
 export function ServiceAlertsWorkspace() {
@@ -25,7 +25,7 @@ export function ServiceAlertsWorkspace() {
   const language = i18n.resolvedLanguage || 'en'
   const [auth, setAuth] = useState(true)
   const [allowed, setAllowed] = useState<boolean | null>(null)
-  const [onDuty, setOnDuty] = useState(false)
+  const [canReadTables, setCanReadTables] = useState(false)
   const [loads, setLoads] = useState<StationLoad[] | null>(null)
   const [tables, setTables] = useState<ServiceAlerts | null>(null)
   const [error, setError] = useState('')
@@ -40,7 +40,7 @@ export function ServiceAlertsWorkspace() {
     generation.current += 1
     setAuth(true)
     setAllowed(null)
-    setOnDuty(false)
+    setCanReadTables(false)
     setLoads(null)
     setTables(null)
     setError('')
@@ -63,7 +63,10 @@ export function ServiceAlertsWorkspace() {
           tenantPath + '/staff/access',
         )
         if (!current()) return
-        setOnDuty(access.permissions.includes('orders.read'))
+        setCanReadTables(
+          access.permissions.includes('orders.read') &&
+            access.permissions.includes('staff.schedule.manage'),
+        )
         setAllowed(access.permissions.includes('kitchen.read'))
       } catch (e) {
         if (!current()) return
@@ -93,7 +96,7 @@ export function ServiceAlertsWorkspace() {
       try {
         const [next, table] = await Promise.all([
           getStationLoads(request.signal),
-          onDuty ? getServiceAlerts(request.signal) : null,
+          canReadTables ? getServiceAlerts(request.signal) : null,
         ])
         if (current()) {
           setLoads(next)
@@ -133,7 +136,7 @@ export function ServiceAlertsWorkspace() {
       clearInterval(timer)
       controller?.abort()
     }
-  }, [allowed, onDuty, session, t])
+  }, [allowed, canReadTables, session, t])
 
   if (!auth)
     return (
@@ -164,6 +167,7 @@ export function ServiceAlertsWorkspace() {
       {!loads && !error && allowed !== null && (
         <p role="status">{t('alerts.checking')}</p>
       )}
+      {tables?.on_duty === false && <p>{t('alerts.offDuty')}</p>}
       {tables?.service_note && (
         <article
           className="alert-card"

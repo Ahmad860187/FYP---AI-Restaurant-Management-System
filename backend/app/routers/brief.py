@@ -64,7 +64,8 @@ class BriefShift(BaseModel):
 
 class BriefTableAlert(TableAlert):
     order: prep_suggestions.ForecastOrderSource
-    order_item_id: UUID
+    order_item_id: UUID | None
+    incident_id: UUID | None = None
 
 
 class BriefServiceNote(ServiceNote):
@@ -148,12 +149,14 @@ def _previous_shift(
     if shift is None:
         return None
     warning, note, line, order = db.ServiceAlert, db.ServiceWideNote, db.OrderItem, db.Order
+    incident = db.TableServiceIncident
     return PreviousShift(
         shift=BriefShift.model_validate(shift, from_attributes=True),
         warnings=[
             BriefTableAlert(
                 **TableAlert.model_validate(row, from_attributes=True).model_dump(),
                 order_item_id=row.order_item_id,
+                incident_id=row.incident_id,
                 order=prep_suggestions.ForecastOrderSource(
                     id=source.id,
                     business_date=source.business_date,
@@ -164,14 +167,20 @@ def _previous_shift(
             )
             for row, source in session.execute(
                 select(warning, order)
-                .join(
+                .outerjoin(
                     line,
                     (line.restaurant_id == warning.restaurant_id)
                     & (line.id == warning.order_item_id),
                 )
+                .outerjoin(
+                    incident,
+                    (incident.restaurant_id == warning.restaurant_id)
+                    & (incident.id == warning.incident_id),
+                )
                 .join(
                     order,
-                    (order.restaurant_id == line.restaurant_id) & (order.id == line.order_id),
+                    (order.restaurant_id == warning.restaurant_id)
+                    & (order.id == func.coalesce(line.order_id, incident.order_id)),
                 )
                 .where(
                     warning.restaurant_id == tenant,

@@ -355,6 +355,65 @@ class MenuItemPrice(Base):
     )
 
 
+# How long an approved price change is measured, in business days after it (SCRUM-92).
+PRICE_MEASURE_DAYS_DEFAULT = 14
+PRICE_MEASURE_DAYS_RANGE = (7, 56)
+
+
+class PriceChangeApproval(Base):
+    """A menu price change the owner explicitly approved from a suggestion (SCRUM-92).
+
+    Append-only: it keeps the price before and after, what the system suggested, the
+    period the suggestion was made for, who approved and when, and how many business
+    days after the change its effect is measured. The price itself is changed through
+    ``app.menu_prices.set_price``; ``price_id`` is the price row that approval opened.
+    """
+
+    __tablename__ = "price_change_approvals"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    menu_item_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    price_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    currency: Mapped[str] = mapped_column(String(3))
+    old_price: Mapped[Decimal] = mapped_column(MONEY)
+    new_price: Mapped[Decimal] = mapped_column(MONEY)
+    suggested_price: Mapped[Decimal] = mapped_column(MONEY)
+    # The recipe cost of one dish when approved, frozen so a later ingredient change
+    # cannot rewrite a measured result (to 0.000001, as in SCRUM-90).
+    cost_per_dish: Mapped[Decimal] = mapped_column(UNIT_COST)
+    period_start: Mapped[date] = mapped_column(Date)
+    period_end: Mapped[date] = mapped_column(Date)
+    measure_days: Mapped[int] = mapped_column(
+        SmallInteger, server_default=text(str(PRICE_MEASURE_DAYS_DEFAULT))
+    )
+    approved_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    approved_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["restaurant_id", "menu_item_id"],
+            ["menu_items.restaurant_id", "menu_items.id"],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(["price_id"], ["menu_item_prices.id"], ondelete="RESTRICT"),
+        ForeignKeyConstraint(["approved_by"], ["staff_users.id"], ondelete="RESTRICT"),
+        UniqueConstraint("price_id"),
+        CheckConstraint(_in("currency", SUPPORTED_CURRENCIES), name="currency_supported"),
+        CheckConstraint(
+            "new_price >= 0 AND suggested_price >= 0 AND cost_per_dish >= 0",
+            name="prices_not_negative",
+        ),
+        CheckConstraint("new_price <> old_price", name="price_changes"),
+        CheckConstraint("period_end >= period_start", name="period_ordered"),
+        CheckConstraint(
+            f"measure_days BETWEEN {PRICE_MEASURE_DAYS_RANGE[0]} AND {PRICE_MEASURE_DAYS_RANGE[1]}",
+            name="measure_days_range",
+        ),
+        Index("ix_price_change_approvals_item", "restaurant_id", "menu_item_id", "approved_at"),
+    )
+
+
 class MenuItemUnavailability(Base):
     """One period during which a dish could not be sold (SCRUM-38, US-009).
 
@@ -587,7 +646,7 @@ class StaffRole(Base):
             "permissions <@ ARRAY['discounts.apply','orders.void','payments.refund',"
             "'menu.prices.update','reports.read','orders.read','orders.create',"
             "'kitchen.read','kitchen.update','staff.schedule.manage',"
-            "'staff.payroll.read']::varchar[]",
+            "'staff.payroll.read','menu.recipes.manage','kitchen.prep_time.manage']::varchar[]",
             name="permissions_known",
         ),
     )
@@ -922,6 +981,7 @@ class Recipe(Base):
     restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
     menu_item_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     name: Mapped[str] = mapped_column(String(200))
+    version: Mapped[int] = mapped_column(Integer, server_default=text("1"))
     yield_quantity: Mapped[Decimal] = mapped_column(RECIPE_QUANTITY)
     yield_unit: Mapped[str] = mapped_column(String(10))
     # Set by the chef once every component is entered (SCRUM-43). Until then the
@@ -1019,6 +1079,9 @@ class Modifier(Base):
 
     __tablename__ = "modifiers"
 
+    version: Mapped[int] = mapped_column(Integer, server_default=text("1"))
+    is_active: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+
     id: Mapped[uuid.UUID] = _uuid_pk()
     restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
     menu_item_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
@@ -1057,6 +1120,7 @@ class ModifierEffect(Base):
     sub_recipe_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     quantity: Mapped[Decimal | None] = mapped_column(RECIPE_QUANTITY)
     unit: Mapped[str | None] = mapped_column(String(10))
+    sort_order: Mapped[int] = mapped_column(Integer, server_default=text("0"))
     created_at: Mapped[datetime] = _created_at()
 
     __table_args__ = (
@@ -1410,19 +1474,55 @@ class AiQuestion(Base):
     )
 
 
-ALERT_SUGGESTIONS = ("serve_ready", "check_station")
-# What the manager did (SCRUM-107): the suggested action, or something else.
+TABLE_INCIDENT_KINDS = ("service_request", "remake")
+ALERT_SUGGESTIONS = ("serve_ready", "check_station", "check_guest", "confirm_remake")
 ALERT_ACTIONS = (*ALERT_SUGGESTIONS, "other")
+ALERT_SIGNAL_FIELDS = (
+    "(kind = 'wait' AND order_item_id IS NOT NULL AND item_name IS NOT NULL"
+    " AND station_name IS NOT NULL AND usual_minutes > 0 AND waited_minutes > usual_minutes"
+    " AND usual_minutes IS NOT NULL AND waited_minutes IS NOT NULL"
+    " AND incident_id IS NULL AND incident_count IS NULL AND usual_count IS NULL)"
+    " OR (kind IN ('service_request', 'remake') AND incident_id IS NOT NULL"
+    " AND usual_count >= 0 AND incident_count > usual_count"
+    " AND usual_count IS NOT NULL AND incident_count IS NOT NULL"
+    " AND order_item_id IS NULL AND item_name IS NULL AND station_name IS NULL"
+    " AND waited_minutes IS NULL AND usual_minutes IS NULL)"
+)
+
+
+class TableServiceIncident(Base):
+    """One staff-recorded event on a dine-in bill, with safe retries."""
+
+    __tablename__ = "table_service_incidents"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    idempotency_key: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    order_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    recorded_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    kind: Mapped[str] = mapped_column(String(20))
+    recorded_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["restaurant_id", "order_id"],
+            ["orders.restaurant_id", "orders.id"],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "recorded_by"],
+            ["staff_memberships.restaurant_id", "staff_memberships.id"],
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("restaurant_id", "id"),
+        UniqueConstraint("restaurant_id", "idempotency_key"),
+        Index("ix_table_service_incidents_restaurant_order", "restaurant_id", "order_id"),
+        CheckConstraint(_in("kind", TABLE_INCIDENT_KINDS), name="kind_known"),
+    )
 
 
 class ServiceAlert(Base):
-    """One warning to the manager on duty about a deteriorating table visit (SCRUM-105).
-
-    A table is already warned for its current visit when its latest warning came after
-    its oldest open line was ordered, so a later party at the same table is warned again.
-    One warning per line at most. Facts are stored, not text, so the screen words them in
-    the reader's language.
-    """
+    """One localized warning per deteriorating visit, addressed to its on-duty manager."""
 
     __tablename__ = "service_alerts"
 
@@ -1433,14 +1533,18 @@ class ServiceAlert(Base):
     detected_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
-    # The line that waits longest beyond its dish's normal range, as it was when detected.
-    order_item_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
-    item_name: Mapped[str] = mapped_column(String(200))
-    station_name: Mapped[str] = mapped_column(String(100))
-    waited_minutes: Mapped[int] = mapped_column(Integer)
-    usual_minutes: Mapped[int] = mapped_column(Integer)
+    # Existing warnings predate recipient tracking.
+    recipient_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    kind: Mapped[str] = mapped_column(String(20), server_default=text("'wait'"))
+    order_item_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    item_name: Mapped[str | None] = mapped_column(String(200))
+    station_name: Mapped[str | None] = mapped_column(String(100))
+    waited_minutes: Mapped[int | None] = mapped_column(Integer)
+    usual_minutes: Mapped[int | None] = mapped_column(Integer)
+    incident_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    incident_count: Mapped[int | None] = mapped_column(Integer)
+    usual_count: Mapped[int | None] = mapped_column(Integer)
     suggestion: Mapped[str] = mapped_column(String(30))
-    # The manager's one-touch record of what they did (SCRUM-107); the first one stays.
     action: Mapped[str | None] = mapped_column(String(30))
     acted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     acted_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
@@ -1449,15 +1553,24 @@ class ServiceAlert(Base):
         ForeignKeyConstraint(["restaurant_id"], ["restaurants.id"], ondelete="RESTRICT"),
         ForeignKeyConstraint(["acted_by"], ["staff_users.id"], ondelete="RESTRICT"),
         ForeignKeyConstraint(
+            ["restaurant_id", "recipient_id"],
+            ["staff_memberships.restaurant_id", "staff_memberships.id"],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
             ["restaurant_id", "order_item_id"],
             ["order_items.restaurant_id", "order_items.id"],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "incident_id"],
+            ["table_service_incidents.restaurant_id", "table_service_incidents.id"],
             ondelete="RESTRICT",
         ),
         UniqueConstraint("restaurant_id", "order_item_id"),
         Index("ix_service_alerts_restaurant_id_business_date", "restaurant_id", "business_date"),
         CheckConstraint("btrim(table_label) <> ''", name="table_label_not_blank"),
-        CheckConstraint("waited_minutes > usual_minutes", name="waited_beyond_usual"),
-        CheckConstraint("usual_minutes > 0", name="usual_minutes_positive"),
+        CheckConstraint(ALERT_SIGNAL_FIELDS, name="signal_fields"),
         CheckConstraint(_in("suggestion", ALERT_SUGGESTIONS), name="suggestion_known"),
         CheckConstraint(f"action IS NULL OR {_in('action', ALERT_ACTIONS)}", name="action_known"),
         CheckConstraint(

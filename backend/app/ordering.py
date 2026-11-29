@@ -83,7 +83,7 @@ def get_menu(session: Session, restaurant_id: UUID) -> menu.Menu:
     choices: dict[UUID, list[menu.MenuModifier]] = defaultdict(list)
     for modifier in session.scalars(
         select(db.Modifier)
-        .where(db.Modifier.restaurant_id == restaurant_id)
+        .where(db.Modifier.restaurant_id == restaurant_id, db.Modifier.is_active.is_(True))
         .order_by(db.Modifier.menu_item_id, db.Modifier.sort_order, db.Modifier.name)
     ):
         choices[modifier.menu_item_id].append(menu.MenuModifier(id=modifier.id, name=modifier.name))
@@ -287,6 +287,7 @@ def create_order(
                         select(db.Modifier).where(
                             db.Modifier.restaurant_id == restaurant_id,
                             db.Modifier.id.in_(requested_modifiers),
+                            db.Modifier.is_active.is_(True),
                         )
                     )
                 }

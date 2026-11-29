@@ -26,6 +26,7 @@ from app.ai.wording import (
     redact,
     unavailable_answer,
 )
+from app.insights.change import SMALL_CHANGE, TOO_FEW_ORDERS
 from app.insights.periods import COMPARE_DAYS_BEFORE, COMPARE_SAME_WEEKDAY, DEFAULT_PERIOD, show
 from app.schemas.ask import MissingData, NotSupportedReason, UnavailableReason, is_recorded
 from app.schemas.insights import (
@@ -89,6 +90,30 @@ def result(
             recompute={"metric": metric, "restaurant_hint": str(RESTAURANT_ID)},
         ),
     )
+
+
+@pytest.mark.parametrize(
+    ("reason", "figure", "language", "expected"),
+    [
+        (TOO_FEW_ORDERS, "food_cost", "en", "fewer than 5 orders"),
+        (TOO_FEW_ORDERS, "waiting_time", "ar", "أقل من 5"),
+        (TOO_FEW_ORDERS, "waiting_time", "fr", "moins de 5 commandes"),
+        (SMALL_CHANGE, "waiting_time", "en", "below 3%"),
+        (SMALL_CHANGE, "food_cost", "ar", "أقل من 3٪"),
+        (SMALL_CHANGE, "food_cost", "fr", "inférieure à 3 %"),
+    ],
+)
+def test_measured_comparison_explains_the_reason_for_totals_only(
+    reason, figure, language, expected
+):
+    totals = MetricRow(
+        label="Recorded total",
+        key="total",
+        measures=[m("before", "10.00", "USD"), m("after", "10.10", "USD")],
+    )
+    comparison = result("operating_change", [totals], {"figure": figure, "explained": "no"})
+    comparison.interpretation.notes.append(reason)
+    assert expected in fixed_answer(comparison, language)
 
 
 USD_SUMMARY = MetricRow(
@@ -569,6 +594,21 @@ def test_fixed_sales_summary_in_arabic():
     )
 
 
+def test_fixed_sales_summary_uses_the_french_singular_for_zero():
+    row = MetricRow(
+        label="USD",
+        key="USD",
+        measures=[
+            m("orders", "0", "orders"),
+            m("net_sales", "0.00", "USD"),
+            m("average_order_value", "0.00", "USD"),
+        ],
+    )
+    res = result("sales_summary", [row], {"channel": "all"})
+    assert "0 commande, " in fixed_answer(res, "fr")
+    assert "0 orders, " in fixed_answer(res, "en")
+
+
 def test_fixed_breakdowns():
     assert fixed_answer(by_hour(), "en") == (
         "Mon 9 Nov 2026 to Sun 15 Nov 2026, sales by hour: "
@@ -812,6 +852,21 @@ def test_basis_states_branch_period_filters_and_defaults():
     assert arabic.endswith("آخر 7 أيام عمل كاملة.")
 
 
+@pytest.mark.parametrize(
+    ("figure", "french_figure"),
+    [
+        ("food_cost", "coût des ingrédients"),
+        ("waiting_time", "temps d’attente"),
+        ("waste", "gaspillage"),
+    ],
+)
+def test_french_basis_names_operating_change_figures(figure, french_figure):
+    comparison = result("operating_change", [], {"figure": figure, "explained": "no"})
+    assert f"filtres : indicateur : {french_figure}, cause identifiée : non" in basis(
+        comparison, "fr"
+    )
+
+
 def test_arabic_basis_names_only_the_defaults_used():
     """A comparison default is never read as 'no period was given' (SCRUM-143 review)."""
     asked = summary()
@@ -898,7 +953,10 @@ def test_fixed_sales_change_names_the_main_contributors():
         "حسب الطبق: Burger -60.00 USD (40.00%)."
     )
     french = fixed_answer(sales_change(), "fr")
-    assert "les ventes nettes sont passées de 1200.00 USD à 1050.00 USD" in french
+    assert (
+        "au dimanche 15 novembre 2026 : les ventes nettes sont passées de 1200.00 USD à 1050.00 USD"
+        in french
+    )
     assert "Principales contributions par canal : à emporter -100.00 USD" in french
     assert "par plat : Burger -60.00 USD" in french
 
