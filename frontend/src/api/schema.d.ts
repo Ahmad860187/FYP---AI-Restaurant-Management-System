@@ -1475,26 +1475,26 @@ export interface components {
             units_sold: number;
             /**
              * Price Then
-             * @description Menu price when the period started.
+             * @description Menu price when the period started; exact decimal.
              */
             price_then: string;
             /** Price Now */
             price_now: string;
             /**
              * Cost Then
-             * @description Recipe cost of one dish when the period started.
+             * @description Recipe cost of one dish when the period started, rounded half up to 0.000001 (the precision of ingredient costs). Every figure below is exact from it.
              */
             cost_then: string;
             /** Cost Now */
             cost_now: string;
             /**
              * Margin Lost Per Dish
-             * @description (price_then - cost_then) - (price_now - cost_now).
+             * @description (price_then - cost_then) - (price_now - cost_now), exact.
              */
             margin_lost_per_dish: string;
             /**
              * Margin Lost
-             * @description margin_lost_per_dish x units_sold; the rank.
+             * @description margin_lost_per_dish x units_sold, exact; the rank.
              */
             margin_lost: string;
             /**

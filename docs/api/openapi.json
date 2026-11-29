@@ -5614,7 +5614,7 @@
           "price_then": {
             "type": "string",
             "title": "Price Then",
-            "description": "Menu price when the period started."
+            "description": "Menu price when the period started; exact decimal."
           },
           "price_now": {
             "type": "string",
@@ -5623,7 +5623,7 @@
           "cost_then": {
             "type": "string",
             "title": "Cost Then",
-            "description": "Recipe cost of one dish when the period started."
+            "description": "Recipe cost of one dish when the period started, rounded half up to 0.000001 (the precision of ingredient costs). Every figure below is exact from it."
           },
           "cost_now": {
             "type": "string",
@@ -5632,12 +5632,12 @@
           "margin_lost_per_dish": {
             "type": "string",
             "title": "Margin Lost Per Dish",
-            "description": "(price_then - cost_then) - (price_now - cost_now)."
+            "description": "(price_then - cost_then) - (price_now - cost_now), exact."
           },
           "margin_lost": {
             "type": "string",
             "title": "Margin Lost",
-            "description": "margin_lost_per_dish x units_sold; the rank."
+            "description": "margin_lost_per_dish x units_sold, exact; the rank."
           },
           "cost_changes": {
             "items": {

@@ -15,7 +15,7 @@ repricing); suggesting a price is SCRUM-91.
 import uuid
 from dataclasses import dataclass
 from datetime import date, datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import Select, and_, func, or_, select
 from sqlalchemy.orm import Session
@@ -32,6 +32,9 @@ from app.models import (
 from app.recipes import dish_costs_since
 
 UNRANKED_REASONS = ("no_recipe", "recipe_incomplete", "no_price")
+# A dish's cost is kept at the precision of ingredient costs, so every reported figure
+# is exact and margin_lost_per_dish x units_sold reproduces margin_lost.
+COST_STEP = Decimal("0.000001")
 
 
 @dataclass(frozen=True)
@@ -41,7 +44,7 @@ class MarginLoser:
     units_sold: int
     price_then: Decimal
     price_now: Decimal
-    cost_then: Decimal  # one dish, unrounded
+    cost_then: Decimal  # one dish, rounded half up to COST_STEP
     cost_now: Decimal
     # The cost changes since the start of the period that the dish uses, with the
     # ingredient's name, oldest first.
@@ -157,8 +160,8 @@ def report(
             units_sold=units,
             price_then=then,
             price_now=now,
-            cost_then=dish.cost_then,
-            cost_now=dish.cost_now,
+            cost_then=dish.cost_then.quantize(COST_STEP, ROUND_HALF_UP),
+            cost_now=dish.cost_now.quantize(COST_STEP, ROUND_HALF_UP),
             changes=[(item, label) for item, label in changes if item.ingredient_id in dish.uses],
         )
         if loser.margin_lost > 0:

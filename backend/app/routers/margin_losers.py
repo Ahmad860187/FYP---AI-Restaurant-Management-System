@@ -39,14 +39,17 @@ class MarginLoser(BaseModel):
     menu_item_id: UUID
     name: str
     units_sold: int = Field(description="Dishes sold in the period.")
-    price_then: str = Field(description="Menu price when the period started.")
+    price_then: str = Field(description="Menu price when the period started; exact decimal.")
     price_now: str
-    cost_then: str = Field(description="Recipe cost of one dish when the period started.")
+    cost_then: str = Field(
+        description="Recipe cost of one dish when the period started, rounded half up to "
+        "0.000001 (the precision of ingredient costs). Every figure below is exact from it."
+    )
     cost_now: str
     margin_lost_per_dish: str = Field(
-        description="(price_then - cost_then) - (price_now - cost_now)."
+        description="(price_then - cost_then) - (price_now - cost_now), exact."
     )
-    margin_lost: str = Field(description="margin_lost_per_dish x units_sold; the rank.")
+    margin_lost: str = Field(description="margin_lost_per_dish x units_sold, exact; the rank.")
     cost_changes: list[CostChangeEvidence] = Field(
         description="Cost changes since the period started of ingredients the dish uses."
     )
@@ -98,7 +101,9 @@ def list_margin_losers(
     # Authorization may have committed its audit; start the snapshot afterwards.
     session.commit()
     session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
-    _, resolved, scope = metrics.resolve_scope(session, tenant, SimpleNamespace(period=query))
+    # A plain Period, so a request without dates is recognised as the default period.
+    period = Period(**query.model_dump(include=set(Period.model_fields)))
+    _, resolved, scope = metrics.resolve_scope(session, tenant, SimpleNamespace(period=period))
     found = margin_losers.report(session, tenant, resolved.start, resolved.end, scope.starts_at)
     result = MarginLosers(
         period=PeriodUsed(
@@ -115,12 +120,12 @@ def list_margin_losers(
                 menu_item_id=dish.menu_item_id,
                 name=dish.name,
                 units_sold=dish.units_sold,
-                price_then=metrics.fixed(dish.price_then),
-                price_now=metrics.fixed(dish.price_now),
-                cost_then=metrics.fixed(dish.cost_then),
-                cost_now=metrics.fixed(dish.cost_now),
-                margin_lost_per_dish=metrics.fixed(dish.margin_lost_per_dish),
-                margin_lost=metrics.fixed(dish.margin_lost),
+                price_then=format(dish.price_then, "f"),
+                price_now=format(dish.price_now, "f"),
+                cost_then=format(dish.cost_then, "f"),
+                cost_now=format(dish.cost_now, "f"),
+                margin_lost_per_dish=format(dish.margin_lost_per_dish, "f"),
+                margin_lost=format(dish.margin_lost, "f"),
                 cost_changes=[
                     CostChangeEvidence(
                         source_id=change.id,
@@ -150,7 +155,9 @@ def list_margin_losers(
             "Margin is menu price minus recipe cost. Both are compared between the start "
             "of the period and today, with today's recipes, so only ingredient cost and "
             "menu price changes move it. Costs come from the recorded cost history.",
-            "Money is rounded to cents from exact values; the rank uses the exact values.",
+            "A dish's cost is rounded half up to 0.000001, the precision of ingredient "
+            "costs; every other figure is exact from it, so margin_lost_per_dish x "
+            "units_sold always equals margin_lost.",
             "Dishes that sold none or lost no margin are not listed. Menu prices are never "
             "changed automatically.",
         ],

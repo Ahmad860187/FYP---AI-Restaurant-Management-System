@@ -269,7 +269,7 @@ shift delivery. See [scope and missing integrations](../design/SCRUM-68.md).
 - **Rank:** `margin_lost = margin_lost_per_dish × units_sold`, highest first, where `units_sold` counts the order lines on the period's business days. `ranked_count` is the number of losing dishes before `limit`. Dishes that sold none or lost no margin are not listed.
 - **Evidence:** each ranked dish has its prices and costs then and now, and `cost_changes`: the cost-change records (`source_id`, ingredient, old and new cost, `changed_at`) since the period started of ingredients it uses, directly or through a sub-recipe.
 - **`unranked`:** dishes whose margin cannot be computed, never ranked and never shown as zero, most sold first, with the first `reason` that applies: `no_recipe`, `recipe_incomplete` (the dish recipe or a sub-recipe is not marked complete) or `no_price` (no menu price at the start of the period or now).
-- Money is in the menu currency, rounded half up to cents from exact values; the rank uses the exact values. Menu prices are never changed; suggesting a price is SCRUM-91.
+- Money is in the menu currency as exact decimal strings. A dish's cost is rounded half up to 0.000001 (the precision of ingredient costs) and every other figure is exact from it, so `margin_lost_per_dish × units_sold` always equals `margin_lost`; round for display only. Menu prices are never changed; suggesting a price is SCRUM-91.
 
 ## Impact on other tickets
 

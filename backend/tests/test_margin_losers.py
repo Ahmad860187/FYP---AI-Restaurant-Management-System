@@ -203,17 +203,28 @@ def test_owner_reads_margin_losers_with_evidence_and_waiter_cannot(recipe_api):
         "units_sold": 5,
         "price_then": "16.50",
         "price_now": "16.50",
-        "cost_then": "0.05",
-        "cost_now": "0.06",
-        "margin_lost_per_dish": "0.01",
-        "margin_lost": "0.06",
+        "cost_then": "0.050000",
+        "cost_now": "0.062500",
+        "margin_lost_per_dish": "0.012500",
+        "margin_lost": "0.062500",
     }
+    # A sub-cent loss still reproduces its total from the reported figures.
+    assert Decimal(dish["margin_lost_per_dish"]) * dish["units_sold"] == Decimal(
+        dish["margin_lost"]
+    )
     assert (body["currency"], body["ranked_count"]) == ("USD", 1)
     assert {dish["reason"] for dish in body["unranked"]} == {"no_recipe"}
     with Session(engine) as session:
         audit = session.scalar(select(StaffAudit).where(StaffAudit.target == "margin_losers"))
         assert (audit.action, audit.outcome) == ("reports.read", "allowed")
     assert client.get(URL, params={"limit": 0}).status_code == 422
+    # Without dates, with or without a limit, the default period is used and said so.
+    for params in ({}, {"limit": 2}):
+        default = client.get(URL, params=params).json()
+        assert default["defaults_applied"] == [
+            "No period was given, so the last 7 complete business days were used."
+        ]
+        assert default["period"]["description"].startswith("last 7 days = ")
 
     enroll(client, "Waiter")
     login(client, "test.waiter")
