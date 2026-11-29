@@ -995,6 +995,7 @@
     "tooLong": "Choose at most 31 business days, so every figure can open its records.",
     "failed": "The report could not be loaded. Try again.",
     "nav": "Giveaways",
-    "open": "Giveaways report: discounts, voids, comps and refunds"
+    "open": "Giveaways report: discounts, voids, comps and refunds",
+    "pagesChanged": "The discounts changed while their pages were loading, so these records may not add up. Close and open them again."
   }
 }

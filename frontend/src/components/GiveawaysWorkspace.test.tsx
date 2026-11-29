@@ -277,3 +277,55 @@ test('a period with no discounts opens an empty, reconciled list', async () => {
     /These records sum to USD\s0\.00, the figure shown \(USD\s0\.00\)\./,
   )
 })
+
+test('records that change between pages are not shown as reconciled', async () => {
+  const many = (count: number, start: number) =>
+    Array.from({ length: count }, (_, i) =>
+      record(`r${start + i}`, start + i, '0.04', 'Long wait'),
+    )
+  api.staffRequest
+    .mockResolvedValueOnce(report)
+    .mockResolvedValueOnce({
+      period,
+      reason_id: 'wait',
+      record_count: 51,
+      totals: [{ currency: 'USD', amount: '2.25' }],
+      offset: 0,
+      next_offset: 50,
+      records: many(50, 1),
+    })
+    .mockResolvedValueOnce({
+      period,
+      reason_id: 'wait',
+      record_count: 52,
+      totals: [{ currency: 'USD', amount: '4.75' }],
+      offset: 50,
+      next_offset: null,
+      records: many(2, 51),
+    })
+  render(<GiveawaysWorkspace />)
+  const reasons = await screen.findByRole('table', {
+    name: 'Discounts by reason in USD',
+  })
+  fireEvent.click(
+    within(within(reasons).getAllByRole('row')[1]).getByRole('button', {
+      name: 'View records',
+    }),
+  )
+  const drawer = await screen.findByRole('dialog')
+  expect(
+    await within(drawer).findByText(/These records sum to USD\s2\.25/),
+  ).toBeVisible()
+
+  fireEvent.click(
+    within(drawer).getByRole('button', { name: 'Load more records' }),
+  )
+
+  expect(
+    await within(drawer).findByText(/changed while their pages were loading/),
+  ).toBeVisible()
+  expect(drawer).not.toHaveTextContent('the figure shown')
+  expect(
+    within(drawer).queryByRole('button', { name: 'Load more records' }),
+  ).toBeNull()
+})

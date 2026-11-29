@@ -997,6 +997,7 @@
     "tooLong": "Choisissez au plus 31 journées, pour que chaque chiffre ouvre ses détails.",
     "failed": "Le rapport n’a pas pu être chargé. Réessayez.",
     "nav": "Remises",
-    "open": "Rapport des remises, annulations, offerts et remboursements"
+    "open": "Rapport des remises, annulations, offerts et remboursements",
+    "pagesChanged": "Les remises ont changé pendant le chargement des pages ; ces enregistrements peuvent ne pas concorder. Fermez puis rouvrez-les."
   }
 }

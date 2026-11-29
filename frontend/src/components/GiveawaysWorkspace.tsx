@@ -330,7 +330,14 @@ function DiscountEvidence({
     ? opened.reason.amount
     : report.currencies.find((item) => item.currency === opened.currency)!
         .total_given_away
-  const next = pages.at(-1)?.next_offset ?? null
+  // Each page is its own read: if a later page reports another count or total, the
+  // records were edited between pages, so they cannot be shown as one reconciled list.
+  const drifted = pages.some(
+    (page) =>
+      page.record_count !== first.record_count ||
+      JSON.stringify(page.totals) !== JSON.stringify(first.totals),
+  )
+  const next = drifted ? null : (pages.at(-1)?.next_offset ?? null)
   return (
     <EvidenceDrawer
       id="giveaways-evidence"
@@ -341,7 +348,12 @@ function DiscountEvidence({
       busy={busy}
     >
       {error && <p role="alert">{error}</p>}
-      {first && cents(sum) === cents(figure) && (
+      {drifted && (
+        <p className="giveaways-reconcile" role="alert">
+          {t('giveaways.pagesChanged')}
+        </p>
+      )}
+      {first && !drifted && cents(sum) === cents(figure) && (
         <p className="giveaways-reconcile">
           {t('giveaways.reconcile', {
             sum: money(sum, opened.currency),
@@ -349,7 +361,7 @@ function DiscountEvidence({
           })}
         </p>
       )}
-      {first && cents(sum) !== cents(figure) && (
+      {first && !drifted && cents(sum) !== cents(figure) && (
         <p className="giveaways-reconcile" role="alert">
           {t('giveaways.changed', {
             sum: money(sum, opened.currency),
