@@ -17,6 +17,7 @@ from app.routers import (
     insights,
     kitchen,
     kitchen_events,
+    margin_losers,
     menu,
     orders,
     price_rises,
@@ -56,6 +57,7 @@ for module in (
     brief,
     price_rises,
     alerts,
+    margin_losers,
 ):
     app.include_router(module.router, prefix=API_PREFIX)
 

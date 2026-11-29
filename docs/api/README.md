@@ -119,6 +119,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence` | Recorded price rises for an explicit `business_date`, with bounded `offset`/`limit`; `reports.read`, no-store, audited. | US-028 |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/ask` | Ask in plain language (English, Arabic, Arabizi, French). The model picks one metric and words the answer; the server fills every figure and adds a `basis` sentence (branch, period, filters). `reports.read`, CSRF/Origin; audited as `reports.read`. Returns 200 with `status: "unavailable"` when AI cannot answer. The owner screen is `#/ask` (SCRUM-67). | US-026a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/price-rises` | Ingredient cost rises above the restaurant's tolerance, newest first, each with the dishes affected; `reports.read`. Read-only, `no-store`; audited as `reports.read`. Backend only: no screen calls it yet. | US-036a |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/margin-losers` | Dishes ranked by margin lost since the period started times dishes sold, with the cost changes behind each; dishes without a known margin listed apart. `reports.read`, no-store, one snapshot; audited as `reports.read`. Backend only: no screen calls it yet. | US-037a |
 
 ### Placing an order
 
@@ -258,6 +259,17 @@ in exact strings and separate currencies; input gaps are listed explicitly.
 Response is `no-store`; each report uses a database snapshot started after
 authorization and records its successful access. This is on-demand, not scheduled
 shift delivery. See [scope and missing integrations](../design/SCRUM-68.md).
+
+## Dishes losing the most margin (SCRUM-90)
+
+`GET …/insights/margin-losers` answers "where do I look first?" (US-037a AC1).
+
+- **Period:** the metric period query parameters, with the same rules and errors (default: the last 7 complete business days, said in `defaults_applied`), plus `limit` (1–50, default 10) for the ranked list.
+- **Margin** of a dish is its menu price minus its recipe cost (SCRUM-41). It is compared between the start of the period and today, both with **today's recipe**, so only ingredient cost changes (rebuilt exactly from `ingredient_cost_changes`) and menu price changes (`menu_item_prices` history) move it.
+- **Rank:** `margin_lost = margin_lost_per_dish × units_sold`, highest first, where `units_sold` counts the order lines on the period's business days. `ranked_count` is the number of losing dishes before `limit`. Dishes that sold none or lost no margin are not listed.
+- **Evidence:** each ranked dish has its prices and costs then and now, and `cost_changes`: the cost-change records (`source_id`, ingredient, old and new cost, `changed_at`) since the period started of ingredients it uses, directly or through a sub-recipe.
+- **`unranked`:** dishes whose margin cannot be computed, never ranked and never shown as zero, most sold first, with the first `reason` that applies: `no_recipe`, `recipe_incomplete` (the dish recipe or a sub-recipe is not marked complete) or `no_price` (no menu price at the start of the period or now).
+- Money is in the menu currency, rounded half up to cents from exact values; the rank uses the exact values. Menu prices are never changed; suggesting a price is SCRUM-91.
 
 ## Impact on other tickets
 

@@ -3880,6 +3880,204 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/insights/margin-losers": {
+      "get": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "List the dishes losing the most margin",
+        "description": "Read-only, `reports.read`, no-store. Dishes ranked by margin lost per dish since\nthe period started multiplied by how many sold in the period, highest first. Dishes\nwithout a recipe, with an unfinished recipe or without a price are in `unranked`.\n\nThe period is given as query parameters with the same rules as a metric period; with\nnone, the last 7 complete business days are used and `defaults_applied` says so.\nEvery figure is read from one database snapshot.\n\n- 422 `validation_error` / `period_in_future`: as for a metric query.\n- 404 `not_found`, 403 `permission_denied`: as for every staff report.",
+        "operationId": "list_margin_losers_api_v1_restaurants__restaurant_id__insights_margin_losers_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "preset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "today",
+                    "yesterday",
+                    "this_week",
+                    "last_week",
+                    "last_7_days",
+                    "this_month",
+                    "last_month"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Preset"
+            }
+          },
+          {
+            "name": "weekday",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "monday",
+                    "tuesday",
+                    "wednesday",
+                    "thursday",
+                    "friday",
+                    "saturday",
+                    "sunday"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The most recent completed business day on this weekday.",
+              "title": "Weekday"
+            },
+            "description": "The most recent completed business day on this weekday."
+          },
+          {
+            "name": "weeks_back",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 52,
+              "minimum": 0,
+              "description": "With `weekday`: 1 is the same weekday one week earlier.",
+              "default": 0,
+              "title": "Weeks Back"
+            },
+            "description": "With `weekday`: 1 is the same weekday one week earlier."
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start Date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Date"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "description": "How many ranked dishes to return.",
+              "default": 10,
+              "title": "Limit"
+            },
+            "description": "How many ranked dishes to return."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarginLosers"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -4460,6 +4658,52 @@
           "name"
         ],
         "title": "ChosenModifier"
+      },
+      "CostChangeEvidence": {
+        "properties": {
+          "source_id": {
+            "type": "integer",
+            "title": "Source Id",
+            "description": "The `ingredient_cost_changes` record."
+          },
+          "ingredient_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Ingredient Id"
+          },
+          "ingredient_name": {
+            "type": "string",
+            "title": "Ingredient Name"
+          },
+          "old_unit_cost": {
+            "type": "string",
+            "title": "Old Unit Cost",
+            "description": "Exact decimal string, per the ingredient's unit."
+          },
+          "new_unit_cost": {
+            "type": "string",
+            "title": "New Unit Cost"
+          },
+          "changed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Changed At",
+            "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "ingredient_id",
+          "ingredient_name",
+          "old_unit_cost",
+          "new_unit_cost",
+          "changed_at"
+        ],
+        "title": "CostChangeEvidence"
       },
       "Currency": {
         "type": "string",
@@ -5350,6 +5594,131 @@
           "password"
         ],
         "title": "Login"
+      },
+      "MarginLoser": {
+        "properties": {
+          "menu_item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Item Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "units_sold": {
+            "type": "integer",
+            "title": "Units Sold",
+            "description": "Dishes sold in the period."
+          },
+          "price_then": {
+            "type": "string",
+            "title": "Price Then",
+            "description": "Menu price when the period started."
+          },
+          "price_now": {
+            "type": "string",
+            "title": "Price Now"
+          },
+          "cost_then": {
+            "type": "string",
+            "title": "Cost Then",
+            "description": "Recipe cost of one dish when the period started."
+          },
+          "cost_now": {
+            "type": "string",
+            "title": "Cost Now"
+          },
+          "margin_lost_per_dish": {
+            "type": "string",
+            "title": "Margin Lost Per Dish",
+            "description": "(price_then - cost_then) - (price_now - cost_now)."
+          },
+          "margin_lost": {
+            "type": "string",
+            "title": "Margin Lost",
+            "description": "margin_lost_per_dish x units_sold; the rank."
+          },
+          "cost_changes": {
+            "items": {
+              "$ref": "#/components/schemas/CostChangeEvidence"
+            },
+            "type": "array",
+            "title": "Cost Changes",
+            "description": "Cost changes since the period started of ingredients the dish uses."
+          }
+        },
+        "type": "object",
+        "required": [
+          "menu_item_id",
+          "name",
+          "units_sold",
+          "price_then",
+          "price_now",
+          "cost_then",
+          "cost_now",
+          "margin_lost_per_dish",
+          "margin_lost",
+          "cost_changes"
+        ],
+        "title": "MarginLoser"
+      },
+      "MarginLosers": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/PeriodUsed"
+          },
+          "defaults_applied": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Defaults Applied"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "ranked": {
+            "items": {
+              "$ref": "#/components/schemas/MarginLoser"
+            },
+            "type": "array",
+            "title": "Ranked",
+            "description": "Highest margin lost first."
+          },
+          "ranked_count": {
+            "type": "integer",
+            "title": "Ranked Count",
+            "description": "Dishes losing margin, before `limit`."
+          },
+          "unranked": {
+            "items": {
+              "$ref": "#/components/schemas/UnrankedDish"
+            },
+            "type": "array",
+            "title": "Unranked",
+            "description": "Dishes whose margin cannot be computed, most sold first. Never ranked."
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "defaults_applied",
+          "currency",
+          "ranked",
+          "ranked_count",
+          "unranked",
+          "notes"
+        ],
+        "title": "MarginLosers"
       },
       "Measure": {
         "properties": {
@@ -7195,6 +7564,40 @@
           "message"
         ],
         "title": "Unavailable"
+      },
+      "UnrankedDish": {
+        "properties": {
+          "menu_item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Item Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "no_recipe",
+              "recipe_incomplete",
+              "no_price"
+            ],
+            "title": "Reason"
+          },
+          "units_sold": {
+            "type": "integer",
+            "title": "Units Sold"
+          }
+        },
+        "type": "object",
+        "required": [
+          "menu_item_id",
+          "name",
+          "reason",
+          "units_sold"
+        ],
+        "title": "UnrankedDish"
       },
       "ValidationError": {
         "properties": {
