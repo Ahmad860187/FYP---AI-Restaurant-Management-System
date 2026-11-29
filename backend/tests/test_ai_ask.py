@@ -373,11 +373,10 @@ def test_a_question_the_data_cannot_answer_names_what_is_missing(
     fake.choice = Choice(None, {}, language, "not_in_catalog", Usage(900, 40), kind)
     answer = post(client, question)
 
-    server_language = "ar" if language == "ar" else "en"
     assert answer == server_answer(
         "not_supported",
         not_supported_answer("not_in_catalog", language, kind),
-        language=server_language,
+        language=language,
         not_supported_reason="not_in_catalog",
         missing={"kind": kind, "recorded": is_recorded},
     )
@@ -593,22 +592,87 @@ def test_a_bad_comparison_period_is_answered_not_raised(ai):
 
 
 @pytest.mark.parametrize(
-    ("wording", "worded_by", "language"),
-    [("Ventes nettes {{period}} : {{r1.net_sales}}.", "model", "fr"), ("", "server", "en")],
-    ids=["model-french", "server-english"],
+    ("wording", "worded_by", "expected_text"),
+    [
+        (
+            Wording("Ventes nettes {{period}} : {{r1.net_sales}}."),
+            "model",
+            "Ventes nettes vendredi 13 novembre 2026 : 22.25 USD.",
+        ),
+        (
+            Wording("Ventes nettes {{period}} : 500 USD."),
+            "server",
+            "vendredi 13 novembre 2026 : 2 commandes, ventes nettes de 22.25 USD, "
+            "panier moyen de 11.13 USD.",
+        ),
+        (
+            ModelUnavailable("timeout"),
+            "server",
+            "vendredi 13 novembre 2026 : 2 commandes, ventes nettes de 22.25 USD, "
+            "panier moyen de 11.13 USD.",
+        ),
+    ],
+    ids=["model", "rejected-wording", "unavailable-wording"],
 )
-def test_french_questions_get_french_wording_or_english_fixed_sentences(
-    ai, wording, worded_by, language
-):
+def test_french_questions_keep_the_answer_in_french(ai, wording, worded_by, expected_text):
     client, _, _, fake = ai
     fake.choice = Choice("sales_summary", {"period": FRIDAY}, "fr")
-    fake.wording = Wording(wording)
+    fake.wording = wording
     answer = post(client, "Quelles étaient les ventes de vendredi ?")
 
-    assert (answer["worded_by"], answer["language"]) == (worded_by, language)
-    if worded_by == "server":
-        assert answer["text"] == FIXED
-    assert answer["basis"].startswith("Based on ")
+    assert (answer["worded_by"], answer["language"], answer["text"]) == (
+        worded_by,
+        "fr",
+        expected_text,
+    )
+    assert answer["basis"].startswith("Établissement : ")
+    assert "vendredi 13 novembre 2026" in answer["basis"]
+
+
+@pytest.mark.parametrize("fail_before_choice", ["disabled", "no_connection"])
+def test_french_unavailable_answer_before_the_model_identifies_language(
+    ai, monkeypatch, fail_before_choice
+):
+    client, _, _, fake = ai
+    if fail_before_choice == "disabled":
+        monkeypatch.setenv("AI_ENABLED", "false")
+    else:
+        fake.choice = ModelUnavailable(fail_before_choice)
+
+    # An unaccented question still has distinctive French words.
+    answer = post(client, "Combien de commandes avons-nous vendredi ?")
+
+    assert (answer["status"], answer["language"], answer["unavailable_reason"]) == (
+        "unavailable",
+        "fr",
+        fail_before_choice,
+    )
+    assert answer["text"].startswith("Les réponses de l’assistant")
+    assert fake.names == ([] if fail_before_choice == "disabled" else ["choose"])
+
+
+@pytest.mark.parametrize(
+    ("date", "text", "has_result"),
+    [
+        ("2099-01-01", "Cette période n’a pas encore commencé.", False),
+        ("2026-11-10", "Aucune commande enregistrée sur cette période.", True),
+    ],
+    ids=["future", "no-data"],
+)
+def test_french_questions_without_figures_get_a_french_fixed_sentence(ai, date, text, has_result):
+    client, _, _, fake = ai
+    fake.choice = Choice("sales_summary", {"period": {"start_date": date}}, "fr")
+
+    answer = post(client, "Quelles étaient les ventes ?")
+
+    assert (answer["status"], answer["worded_by"], answer["language"]) == (
+        "answered",
+        "server",
+        "fr",
+    )
+    assert text in answer["text"]
+    assert (answer["result"] is not None) == has_result
+    assert fake.names == ["choose"]
 
 
 def test_no_data_is_answered_by_the_server_without_a_second_call(ai):

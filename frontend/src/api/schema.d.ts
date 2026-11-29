@@ -1481,7 +1481,7 @@ export interface components {
             worded_by: "model" | "server";
             /**
              * Language
-             * @description Language of `text`. Fixed sentences exist in English and Arabic only, so a French question answered with fixed sentences gets `en`.
+             * @description Language of `text`: English, Arabic (including Arabizi), or French. Fixed responses also use this language.
              * @enum {string}
              */
             language: "en" | "ar" | "fr";
