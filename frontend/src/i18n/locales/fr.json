@@ -276,6 +276,27 @@
     "allowed": "autorisé",
     "denied": "refusé"
   },
+  "kitchenAvailability": {
+    "title": "Disponibilité des plats",
+    "dish": "Plat",
+    "pickDish": "Choisir un plat",
+    "unavailableDish": "{{name}} (indisponible)",
+    "empty": "Aucun plat ne figure au menu.",
+    "reason": "Motif",
+    "pickReason": "Choisir un motif",
+    "note": "Note (facultative)",
+    "mark": "Rendre indisponible",
+    "restore": "Rétablir la disponibilité",
+    "marked": "{{name}} est indisponible sur tous les canaux de commande.",
+    "restored": "{{name}} est de nouveau disponible.",
+    "saveFailed": "Impossible d’enregistrer la disponibilité du plat. Réessayez.",
+    "reasons": {
+      "sold_out": "Épuisé",
+      "missing_ingredient": "Ingrédient manquant",
+      "equipment": "Problème de matériel",
+      "other": "Autre"
+    }
+  },
   "kitchenActions": {
     "start": "Commencer la cuisson",
     "ready": "Marquer prêt",

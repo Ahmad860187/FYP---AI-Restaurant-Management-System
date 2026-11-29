@@ -286,6 +286,27 @@
     "allowed": "مسموح",
     "denied": "مرفوض"
   },
+  "kitchenAvailability": {
+    "title": "توفر الأطباق",
+    "dish": "الطبق",
+    "pickDish": "اختر طبقًا",
+    "unavailableDish": "{{name}} (غير متاح)",
+    "empty": "لا توجد أطباق في قائمة الطعام.",
+    "reason": "السبب",
+    "pickReason": "اختر السبب",
+    "note": "ملاحظة (اختيارية)",
+    "mark": "تحديد الطبق كغير متاح",
+    "restore": "إعادة إتاحة الطبق",
+    "marked": "{{name}} غير متاح عبر جميع قنوات الطلب.",
+    "restored": "{{name}} متاح من جديد.",
+    "saveFailed": "تعذّر حفظ حالة توفّر الطبق. حاول مجددًا.",
+    "reasons": {
+      "sold_out": "نفاد الكمية",
+      "missing_ingredient": "مكوّن غير متوفر",
+      "equipment": "مشكلة في المعدات",
+      "other": "سبب آخر"
+    }
+  },
   "kitchenActions": {
     "start": "بدء الطهي",
     "ready": "جاهز للتقديم",
