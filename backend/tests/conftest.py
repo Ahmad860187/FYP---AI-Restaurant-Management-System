@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 from alembic.config import Config
-from sqlalchemy import Engine, create_engine, text
+from sqlalchemy import Connection, Engine, create_engine, text
 from sqlalchemy.engine import make_url
 
 from alembic import command
@@ -82,3 +82,12 @@ def connection(migrated_engine: Engine) -> Iterator:
         transaction = connection.begin()
         yield connection
         transaction.rollback()
+
+
+def reset_demo_rows(connection: Connection) -> None:
+    """Reset only the synthetic test database with the migration protection restored."""
+    connection.execute(text("ALTER TABLE staff_sensitive_events DISABLE TRIGGER USER"))
+    connection.execute(
+        text("TRUNCATE restaurants, staff_users, staff_login_limits, staff_sensitive_events CASCADE")
+    )
+    connection.execute(text("ALTER TABLE staff_sensitive_events ENABLE TRIGGER USER"))
