@@ -5858,6 +5858,224 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/insights/margin-losers/{menu_item_id}/suggestion/approve": {
+      "post": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "Approve a price for a dish losing margin",
+        "description": "`menu.prices.update`, CSRF/Origin, no-store. The only way a suggestion changes a price:\nthe owner names the price explicitly. It is applied like any price change (open POS and\nQR menus refresh, audited as `menu.prices.update`) and recorded with the suggestion, so\nits effect is measured over `measure_days` business days before and after.\n\n- 404 `dish_not_on_list` / `margin_unknown_now`: as for the suggestion.\n- 409 `margin_recovered`: nothing to approve, the margin is back.\n- 409 `price_changed`: the price is no longer `seen_price`; reopen the suggestion.\n- 422 `price_unchanged`: `price` equals the current price.",
+        "operationId": "approve_price_api_v1_restaurants__restaurant_id__insights_margin_losers__menu_item_id__suggestion_approve_post",
+        "parameters": [
+          {
+            "name": "menu_item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Item Id"
+            }
+          },
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceApproval"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovedPriceChange"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/insights/price-changes/{approval_id}/effect": {
+      "get": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "Measure an approved price change",
+        "description": "Read-only, `reports.read`, no-store, one snapshot, audited. Margin per open day in\nthe `measure_days` business days before and after the approved change, with a 95%\nrange, once the after window is complete; `measuring` until then.\n\n- 404 `not_found`: no such approval in the restaurant.",
+        "operationId": "price_change_effect_api_v1_restaurants__restaurant_id__insights_price_changes__approval_id__effect_get",
+        "parameters": [
+          {
+            "name": "approval_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Approval Id"
+            }
+          },
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceChangeEffect"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -5964,6 +6182,78 @@
         ],
         "title": "AlertAction",
         "description": "One touch: the suggested action was done, or the manager handled it another way."
+      },
+      "ApprovedPriceChange": {
+        "properties": {
+          "approval_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Approval Id"
+          },
+          "menu_item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Item Id"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "old_price": {
+            "type": "string",
+            "title": "Old Price"
+          },
+          "new_price": {
+            "type": "string",
+            "title": "New Price"
+          },
+          "suggested_price": {
+            "type": "string",
+            "title": "Suggested Price"
+          },
+          "period_start": {
+            "type": "string",
+            "title": "Period Start"
+          },
+          "period_end": {
+            "type": "string",
+            "title": "Period End"
+          },
+          "measure_days": {
+            "type": "integer",
+            "title": "Measure Days"
+          },
+          "approved_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Approved At",
+            "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          },
+          "price_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Price Id",
+            "description": "The menu price record the approval opened."
+          }
+        },
+        "type": "object",
+        "required": [
+          "approval_id",
+          "menu_item_id",
+          "currency",
+          "old_price",
+          "new_price",
+          "suggested_price",
+          "period_start",
+          "period_end",
+          "measure_days",
+          "approved_at",
+          "price_id"
+        ],
+        "title": "ApprovedPriceChange"
       },
       "AskAnswer": {
         "properties": {
@@ -7012,6 +7302,61 @@
         ],
         "title": "DiscountReason",
         "description": "One entry in the restaurant's configured list of discount reasons."
+      },
+      "EffectWindow": {
+        "properties": {
+          "start_date": {
+            "type": "string",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "type": "string",
+            "title": "End Date"
+          },
+          "open_days": {
+            "type": "integer",
+            "title": "Open Days",
+            "description": "Days in the window with any order."
+          },
+          "dishes_sold": {
+            "type": "integer",
+            "title": "Dishes Sold"
+          },
+          "dishes_per_day": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dishes Per Day",
+            "description": "To 0.01."
+          },
+          "margin_per_day": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Per Day",
+            "description": "Dishes per open day x (price - cost now), to the cent."
+          }
+        },
+        "type": "object",
+        "required": [
+          "start_date",
+          "end_date",
+          "open_days",
+          "dishes_sold",
+          "dishes_per_day",
+          "margin_per_day"
+        ],
+        "title": "EffectWindow"
       },
       "Enroll": {
         "properties": {
@@ -9699,6 +10044,42 @@
         ],
         "title": "PrepSuggestion"
       },
+      "PriceApproval": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/Period",
+            "description": "The period of the list the suggestion came from."
+          },
+          "seen_price": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,11})\\.[0-9]{2}$",
+            "title": "Seen Price",
+            "description": "The current price the owner saw. Refused if it changed since."
+          },
+          "price": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,11})\\.[0-9]{2}$",
+            "title": "Price",
+            "description": "The price the owner approves: the suggestion, or another they choose."
+          },
+          "measure_days": {
+            "type": "integer",
+            "maximum": 56.0,
+            "minimum": 7.0,
+            "title": "Measure Days",
+            "description": "Business days measured before and after the change.",
+            "default": 14
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "period",
+          "seen_price",
+          "price"
+        ],
+        "title": "PriceApproval"
+      },
       "PriceChange": {
         "properties": {
           "amount": {
@@ -9713,6 +10094,126 @@
           "amount"
         ],
         "title": "PriceChange"
+      },
+      "PriceChangeEffect": {
+        "properties": {
+          "approval": {
+            "$ref": "#/components/schemas/ApprovedPriceChange"
+          },
+          "effective_date": {
+            "type": "string",
+            "title": "Effective Date",
+            "description": "Business date the new price started."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "measuring",
+              "measured",
+              "not_enough_days"
+            ],
+            "title": "Status",
+            "description": "`measuring` until `measured_from`; `not_enough_days` when either window has fewer than 7 open days or the dish has no complete recipe."
+          },
+          "measured_from": {
+            "type": "string",
+            "title": "Measured From",
+            "description": "First business day the result is complete."
+          },
+          "cost_now": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cost Now",
+            "description": "Recipe cost of one dish today, to 0.000001."
+          },
+          "before": {
+            "$ref": "#/components/schemas/EffectWindow"
+          },
+          "after": {
+            "$ref": "#/components/schemas/EffectWindow"
+          },
+          "margin_change_per_day": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Change Per Day",
+            "description": "after - before, to the cent."
+          },
+          "margin_change_low": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Change Low",
+            "description": "Low end of the 95% range."
+          },
+          "margin_change_high": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Change High"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "gain",
+                  "loss",
+                  "uncertain"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict",
+            "description": "`uncertain` when the 95% range includes zero: never a firm number."
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "approval",
+          "effective_date",
+          "status",
+          "measured_from",
+          "cost_now",
+          "before",
+          "after",
+          "margin_change_per_day",
+          "margin_change_low",
+          "margin_change_high",
+          "verdict",
+          "notes"
+        ],
+        "title": "PriceChangeEffect"
       },
       "PriceRiseFinding": {
         "properties": {

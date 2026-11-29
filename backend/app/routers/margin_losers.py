@@ -1,12 +1,14 @@
 """SCRUM-90: the dishes losing the most margin, with the records behind each figure."""
 
+from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 from types import SimpleNamespace
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from app.dependencies import DatabaseSession
 from app.errors import ApiError, error_responses
@@ -296,36 +298,25 @@ def _optional(value: Decimal | None) -> str | None:
     return None if value is None else format(value, "f")
 
 
-@router.get(
-    "/margin-losers/{menu_item_id}/suggestion",
-    response_model=PriceSuggestion,
-    summary="Suggest a price for a dish losing margin",
-    responses=error_responses(404),
-)
-def suggest_price(
-    menu_item_id: UUID,
-    period: Annotated[Period, Query()],
-    access: Annotated[Access, Depends(require("reports.read"))],
-    session: DatabaseSession,
-    response: Response,
-) -> PriceSuggestion:
-    """Read-only, `reports.read`, no-store. For a dish on the margin-losers list: the price that
-    restores its margin, the margin restored, and the expected effect on demand with its
-    95% range, estimated only from the dish's own past price changes. Nothing is changed;
-    approving a price is a separate step.
+@dataclass(frozen=True)
+class Suggestion:
+    """What the owner sees when opening a suggestion, shared with its approval (SCRUM-92)."""
 
-    The dish must be on the list for the same period (compared at the period's end). The
-    suggestion then uses today's prices and costs; if the margin has recovered since,
-    `status` is `margin_recovered` and nothing is suggested.
+    restaurant: Any
+    resolved: Any
+    scope: Any
+    found: margin_losers.MarginReport
+    dish: margin_losers.MarginLoser
+    advice: price_suggestion.PriceSuggestion | None  # None: the margin has recovered
 
-    - 404 `dish_not_on_list`: the dish is not on the margin-losers list for the period.
-    - 404 `margin_unknown_now`: on the list, but its margin cannot be computed today.
-    - 422 `validation_error` / `period_in_future`, 403 `permission_denied`: as for the list.
+
+def resolve_suggestion(
+    session: Session, tenant: UUID, menu_item_id: UUID, period: Period
+) -> Suggestion:
+    """The suggestion for a dish on the period's list.
+
+    - 404 `dish_not_on_list` / `margin_unknown_now`: see `suggest_price`.
     """
-    tenant = access.member.restaurant_id
-    response.headers["Cache-Control"] = "no-store"
-    session.commit()
-    session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
     restaurant, resolved, scope = metrics.resolve_scope(
         session, tenant, SimpleNamespace(period=period)
     )
@@ -363,6 +354,42 @@ def suggest_price(
             session, tenant, dish, found.currency, restaurant.timezone, restaurant.today
         )
     )
+    return Suggestion(restaurant, resolved, scope, found, dish, advice)
+
+
+@router.get(
+    "/margin-losers/{menu_item_id}/suggestion",
+    response_model=PriceSuggestion,
+    summary="Suggest a price for a dish losing margin",
+    responses=error_responses(404),
+)
+def suggest_price(
+    menu_item_id: UUID,
+    period: Annotated[Period, Query()],
+    access: Annotated[Access, Depends(require("reports.read"))],
+    session: DatabaseSession,
+    response: Response,
+) -> PriceSuggestion:
+    """Read-only, `reports.read`, no-store. For a dish on the margin-losers list: the price that
+    restores its margin, the margin restored, and the expected effect on demand with its
+    95% range, estimated only from the dish's own past price changes. Nothing is changed;
+    approving a price is a separate step.
+
+    The dish must be on the list for the same period (compared at the period's end). The
+    suggestion then uses today's prices and costs; if the margin has recovered since,
+    `status` is `margin_recovered` and nothing is suggested.
+
+    - 404 `dish_not_on_list`: the dish is not on the margin-losers list for the period.
+    - 404 `margin_unknown_now`: on the list, but its margin cannot be computed today.
+    - 422 `validation_error` / `period_in_future`, 403 `permission_denied`: as for the list.
+    """
+    tenant = access.member.restaurant_id
+    response.headers["Cache-Control"] = "no-store"
+    session.commit()
+    session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+    shown = resolve_suggestion(session, tenant, menu_item_id, period)
+    resolved, scope = shown.resolved, shown.scope
+    found, dish, advice = shown.found, shown.dish, shown.advice
     demand = None if advice is None else advice.demand
     result = PriceSuggestion(
         period=PeriodUsed(

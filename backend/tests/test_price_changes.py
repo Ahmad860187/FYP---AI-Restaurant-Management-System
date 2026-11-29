@@ -1,0 +1,226 @@
+"""Approving a price and measuring its effect (SCRUM-92) against migrated PostgreSQL.
+
+Synthetic data on the worked example of tests/test_recipes.py: the hummus plate costs
+0.445 today. Hummus went 6.50 -> 7.00 twenty days ago, measured over 14 days each side:
+
+    before  9 and 11 a day in turn (10 a day) x (6.50 - 0.445) = 60.55 a day
+    after   7 and 9 a day in turn  (8 a day)  x (7.00 - 0.445) = 52.44 a day
+    change                                                     = -8.11 a day
+    95% range: -8.11 +/- 4.85, all below zero, so a loss.
+"""
+
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from types import SimpleNamespace
+
+import pytest
+from sqlalchemy import select, text
+from sqlalchemy.orm import Session
+
+from app.insights import metrics, price_effect
+from app.models import (
+    Ingredient,
+    MenuItem,
+    MenuItemPrice,
+    PriceChangeApproval,
+    Recipe,
+    StaffAudit,
+    StaffUser,
+)
+from app.recipes import add_component, change_ingredient_cost, mark_recipe_complete
+from app.schemas.insights import Period
+from scripts.seed import RESTAURANT_ID as R
+from tests.test_insights import add_order
+from tests.test_margin_losers import _backdate_prices
+from tests.test_recipes import CHICKEN_ITEM, HUMMUS_ITEM
+from tests.test_recipes import kitchen as kitchen
+from tests.test_recipes import menu as menu
+from tests.test_recipes import session as session
+from tests.test_staff_access import BASE, enroll, login
+from tests.test_staff_access import staff_api as staff_api
+
+SUGGESTION = BASE + "/insights/margin-losers/{}/suggestion"
+APPROVE = SUGGESTION + "/approve"
+EFFECT = BASE + "/insights/price-changes/{}/effect"
+TODAY = {"preset": "today"}
+
+
+def _noon(days_ago: int) -> datetime:
+    return (datetime.now(UTC) - timedelta(days=days_ago)).replace(
+        hour=12, minute=0, second=0, microsecond=0
+    )
+
+
+def _approve_in_the_past(session: Session, days_ago: int, measure_days: int = 14):
+    """Hummus 6.50 -> 7.00 approved ``days_ago`` days ago, with its price history."""
+    owner = StaffUser(login="owner.price-effect", password_hash="synthetic-hash")
+    session.add(owner)
+    old = session.scalar(select(MenuItemPrice).where(MenuItemPrice.menu_item_id == HUMMUS_ITEM))
+    approved_at = _noon(days_ago)
+    old.amount, old.valid_from, old.valid_to = Decimal("6.50"), _noon(90), approved_at
+    session.flush()
+    new = MenuItemPrice(
+        restaurant_id=R,
+        menu_item_id=HUMMUS_ITEM,
+        currency="USD",
+        amount=Decimal("7.00"),
+        valid_from=approved_at,
+    )
+    session.add(new)
+    session.flush()
+    approval = PriceChangeApproval(
+        restaurant_id=R,
+        menu_item_id=HUMMUS_ITEM,
+        price_id=new.id,
+        currency="USD",
+        old_price=Decimal("6.50"),
+        new_price=Decimal("7.00"),
+        suggested_price=Decimal("7.00"),
+        period_start=approved_at.date() - timedelta(days=7),
+        period_end=approved_at.date() - timedelta(days=1),
+        measure_days=measure_days,
+        approved_by=owner.id,
+        approved_at=approved_at,
+    )
+    session.add(approval)
+    session.flush()
+    return approval
+
+
+@pytest.fixture
+def hummus(session: Session, menu):
+    for recipe in ("sauce", "hummus"):
+        mark_recipe_complete(session, R, menu[recipe])
+    return session.get(MenuItem, HUMMUS_ITEM)
+
+
+def _measure(session: Session, approval) -> price_effect.PriceEffect:
+    restaurant, _, _ = metrics.resolve_scope(session, R, SimpleNamespace(period=Period()))
+    return price_effect.measure(session, approval, restaurant.timezone, restaurant.today)
+
+
+def test_an_approved_change_is_measured_against_the_days_before_it(session, hummus):
+    approval = _approve_in_the_past(session, days_ago=20)
+    for step in range(14):
+        add_order(session, R, _noon(34 - step), [(hummus, 9 + 2 * (step % 2), "6.50")])
+        add_order(session, R, _noon(19 - step), [(hummus, 7 + 2 * (step % 2), "7.00")])
+
+    effect = _measure(session, approval)
+
+    assert effect.status == "measured"
+    assert (effect.before.open_days, effect.after.open_days) == (14, 14)
+    assert (effect.before.dishes_per_day, effect.after.dishes_per_day) == (10, 8)
+    assert effect.cost_now == Decimal("0.445")
+    assert effect.before.margin_per_day == Decimal("60.550")
+    assert effect.after.margin_per_day == Decimal("52.440")
+    assert effect.margin_change_per_day == Decimal("-8.110")
+    assert effect.margin_change_low < effect.margin_change_per_day < effect.margin_change_high < 0
+    assert effect.verdict == "loss"
+
+
+def test_a_change_is_measuring_until_its_window_is_complete(session, hummus):
+    approval = _approve_in_the_past(session, days_ago=3)
+
+    effect = _measure(session, approval)
+
+    assert effect.status == "measuring"
+    assert (effect.margin_change_per_day, effect.verdict) == (None, None)
+
+
+def test_too_few_open_days_are_not_a_result(session, hummus):
+    approval = _approve_in_the_past(session, days_ago=20)
+    add_order(session, R, _noon(25), [(hummus, 10, "6.50")])
+    add_order(session, R, _noon(15), [(hummus, 8, "7.00")])
+
+    effect = _measure(session, approval)
+
+    assert (effect.status, effect.verdict) == ("not_enough_days", None)
+
+
+@pytest.fixture
+def recipe_api(staff_api):
+    yield staff_api
+    with staff_api[1].begin() as connection:
+        connection.execute(
+            text("TRUNCATE price_change_approvals, recipes, ingredients, orders CASCADE")
+        )
+
+
+def _losing_chicken(engine) -> None:
+    """Chicken loses 0.0125 a dish today, so 16.50 is suggested as 16.52."""
+    with Session(engine) as session:
+        garlic = Ingredient(
+            restaurant_id=R, name="Garlic", base_unit="g", unit_cost=Decimal("0.01"), currency="USD"
+        )
+        plate = Recipe(
+            restaurant_id=R,
+            name="Chicken plate",
+            yield_quantity=1,
+            yield_unit="piece",
+            menu_item_id=CHICKEN_ITEM,
+        )
+        session.add_all([garlic, plate])
+        session.flush()
+        add_component(session, R, plate.id, ingredient_id=garlic.id, quantity=Decimal(5), unit="g")
+        mark_recipe_complete(session, R, plate.id)
+        _backdate_prices(session)
+        session.commit()
+        chicken = session.get(MenuItem, CHICKEN_ITEM)
+        add_order(session, R, datetime.now(UTC), [(chicken, 4, "16.50")])
+        change_ingredient_cost(session, R, garlic.id, Decimal("0.0125"))
+        session.commit()
+
+
+def _current_price(engine) -> Decimal:
+    with Session(engine) as session:
+        return session.scalar(
+            select(MenuItemPrice.amount).where(
+                MenuItemPrice.menu_item_id == CHICKEN_ITEM, MenuItemPrice.valid_to.is_(None)
+            )
+        )
+
+
+def test_a_price_changes_only_when_the_owner_approves_it(recipe_api):
+    client, engine = recipe_api
+    _losing_chicken(engine)
+    login(client)
+    suggestion = client.get(SUGGESTION.format(CHICKEN_ITEM), params=TODAY).json()
+    assert suggestion["suggested_price"] == "16.52"
+    assert _current_price(engine) == Decimal("16.50")  # opening a suggestion changes nothing
+
+    body = {"period": TODAY, "seen_price": "16.50", "price": "16.50"}
+    unchanged = client.post(APPROVE.format(CHICKEN_ITEM), json=body)
+    assert (unchanged.status_code, unchanged.json()["code"]) == (422, "price_unchanged")
+
+    # The owner may approve another price than the one suggested.
+    approved = client.post(APPROVE.format(CHICKEN_ITEM), json={**body, "price": "16.75"})
+
+    assert approved.status_code == 201, approved.text
+    record = approved.json()
+    assert {key: record[key] for key in ("old_price", "new_price", "suggested_price")} == {
+        "old_price": "16.50",
+        "new_price": "16.75",
+        "suggested_price": "16.52",
+    }
+    assert record["measure_days"] == 14
+    assert _current_price(engine) == Decimal("16.75")
+    with Session(engine) as session:
+        audit = session.scalar(select(StaffAudit).where(StaffAudit.action == "menu.prices.update"))
+        assert (audit.target, audit.detail) == (
+            str(CHICKEN_ITEM),
+            '{"before": "16.50", "after": "16.75"}',
+        )
+
+    # A second approval of what the owner saw before is refused: the price moved.
+    again = client.post(APPROVE.format(CHICKEN_ITEM), json={**body, "price": "16.52"})
+    assert (again.status_code, again.json()["code"]) == (409, "price_changed")
+
+    effect = client.get(EFFECT.format(record["approval_id"]))
+    assert effect.status_code == 200, effect.text
+    assert effect.headers["Cache-Control"] == "no-store"
+    assert (effect.json()["status"], effect.json()["verdict"]) == ("measuring", None)
+
+    enroll(client, "Waiter")
+    login(client, "test.waiter")
+    denied = client.post(APPROVE.format(CHICKEN_ITEM), json={**body, "seen_price": "16.75"})
+    assert denied.status_code == 403

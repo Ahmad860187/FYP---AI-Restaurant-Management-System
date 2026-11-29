@@ -342,6 +342,59 @@ class MenuItemPrice(Base):
     )
 
 
+# How long an approved price change is measured, in business days after it (SCRUM-92).
+PRICE_MEASURE_DAYS_DEFAULT = 14
+PRICE_MEASURE_DAYS_RANGE = (7, 56)
+
+
+class PriceChangeApproval(Base):
+    """A menu price change the owner explicitly approved from a suggestion (SCRUM-92).
+
+    Append-only: it keeps the price before and after, what the system suggested, the
+    period the suggestion was made for, who approved and when, and how many business
+    days after the change its effect is measured. The price itself is changed through
+    ``app.menu_prices.set_price``; ``price_id`` is the price row that approval opened.
+    """
+
+    __tablename__ = "price_change_approvals"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    menu_item_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    price_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    currency: Mapped[str] = mapped_column(String(3))
+    old_price: Mapped[Decimal] = mapped_column(MONEY)
+    new_price: Mapped[Decimal] = mapped_column(MONEY)
+    suggested_price: Mapped[Decimal] = mapped_column(MONEY)
+    period_start: Mapped[date] = mapped_column(Date)
+    period_end: Mapped[date] = mapped_column(Date)
+    measure_days: Mapped[int] = mapped_column(
+        SmallInteger, server_default=text(str(PRICE_MEASURE_DAYS_DEFAULT))
+    )
+    approved_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    approved_at: Mapped[datetime] = _created_at()
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["restaurant_id", "menu_item_id"],
+            ["menu_items.restaurant_id", "menu_items.id"],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(["price_id"], ["menu_item_prices.id"], ondelete="RESTRICT"),
+        ForeignKeyConstraint(["approved_by"], ["staff_users.id"], ondelete="RESTRICT"),
+        UniqueConstraint("price_id"),
+        CheckConstraint(_in("currency", SUPPORTED_CURRENCIES), name="currency_supported"),
+        CheckConstraint("new_price >= 0 AND suggested_price >= 0", name="prices_not_negative"),
+        CheckConstraint("new_price <> old_price", name="price_changes"),
+        CheckConstraint("period_end >= period_start", name="period_ordered"),
+        CheckConstraint(
+            f"measure_days BETWEEN {PRICE_MEASURE_DAYS_RANGE[0]} AND {PRICE_MEASURE_DAYS_RANGE[1]}",
+            name="measure_days_range",
+        ),
+        Index("ix_price_change_approvals_item", "restaurant_id", "menu_item_id", "approved_at"),
+    )
+
+
 class MenuItemUnavailability(Base):
     """One period during which a dish could not be sold (SCRUM-38, US-009).
 

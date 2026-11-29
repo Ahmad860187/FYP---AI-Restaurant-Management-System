@@ -1,0 +1,247 @@
+"""SCRUM-92: approve a suggested price explicitly, then measure its effect."""
+
+from decimal import Decimal
+from types import SimpleNamespace
+from typing import Annotated, Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, Response
+from pydantic import BaseModel, Field
+
+from app import menu_prices
+from app.dependencies import DatabaseSession
+from app.errors import ApiError, error_responses
+from app.insights import metrics, price_effect
+from app.models import (
+    PRICE_MEASURE_DAYS_DEFAULT,
+    PRICE_MEASURE_DAYS_RANGE,
+    PriceChangeApproval,
+    StaffAudit,
+)
+from app.routers.margin_losers import resolve_suggestion
+from app.schemas.common import RequestModel, UtcDatetime
+from app.schemas.insights import Period
+from app.staff_auth import Access, require
+
+router = APIRouter(
+    prefix="/restaurants/{restaurant_id}/insights",
+    tags=["insights"],
+    responses=error_responses(401, 403, 404, 409, 422, 503),
+)
+
+MONEY_PATTERN = r"^(0|[1-9][0-9]{0,11})\.[0-9]{2}$"
+CENT = Decimal("0.01")
+
+
+class PriceApproval(RequestModel):
+    period: Period = Field(description="The period of the list the suggestion came from.")
+    seen_price: Annotated[str, Field(pattern=MONEY_PATTERN)] = Field(
+        description="The current price the owner saw. Refused if it changed since."
+    )
+    price: Annotated[str, Field(pattern=MONEY_PATTERN)] = Field(
+        description="The price the owner approves: the suggestion, or another they choose."
+    )
+    measure_days: int = Field(
+        PRICE_MEASURE_DAYS_DEFAULT,
+        ge=PRICE_MEASURE_DAYS_RANGE[0],
+        le=PRICE_MEASURE_DAYS_RANGE[1],
+        description="Business days measured before and after the change.",
+    )
+
+
+class ApprovedPriceChange(BaseModel):
+    approval_id: UUID
+    menu_item_id: UUID
+    currency: str
+    old_price: str
+    new_price: str
+    suggested_price: str
+    period_start: str
+    period_end: str
+    measure_days: int
+    approved_at: UtcDatetime
+    price_id: UUID = Field(description="The menu price record the approval opened.")
+
+
+class EffectWindow(BaseModel):
+    start_date: str
+    end_date: str
+    open_days: int = Field(description="Days in the window with any order.")
+    dishes_sold: int
+    dishes_per_day: str | None = Field(description="To 0.01.")
+    margin_per_day: str | None = Field(
+        description="Dishes per open day x (price - cost now), to the cent."
+    )
+
+
+class PriceChangeEffect(BaseModel):
+    approval: ApprovedPriceChange
+    effective_date: str = Field(description="Business date the new price started.")
+    status: Literal["measuring", "measured", "not_enough_days"] = Field(
+        description="`measuring` until `measured_from`; `not_enough_days` when either window "
+        "has fewer than 7 open days or the dish has no complete recipe."
+    )
+    measured_from: str = Field(description="First business day the result is complete.")
+    cost_now: str | None = Field(description="Recipe cost of one dish today, to 0.000001.")
+    before: EffectWindow
+    after: EffectWindow
+    margin_change_per_day: str | None = Field(description="after - before, to the cent.")
+    margin_change_low: str | None = Field(description="Low end of the 95% range.")
+    margin_change_high: str | None
+    verdict: Literal["gain", "loss", "uncertain"] | None = Field(
+        description="`uncertain` when the 95% range includes zero: never a firm number."
+    )
+    notes: list[str]
+
+
+def _approved(approval: PriceChangeApproval) -> ApprovedPriceChange:
+    return ApprovedPriceChange(
+        approval_id=approval.id,
+        menu_item_id=approval.menu_item_id,
+        currency=approval.currency,
+        old_price=format(approval.old_price, "f"),
+        new_price=format(approval.new_price, "f"),
+        suggested_price=format(approval.suggested_price, "f"),
+        period_start=approval.period_start.isoformat(),
+        period_end=approval.period_end.isoformat(),
+        measure_days=approval.measure_days,
+        approved_at=approval.approved_at,
+        price_id=approval.price_id,
+    )
+
+
+@router.post(
+    "/margin-losers/{menu_item_id}/suggestion/approve",
+    response_model=ApprovedPriceChange,
+    status_code=201,
+    summary="Approve a price for a dish losing margin",
+)
+def approve_price(
+    menu_item_id: UUID,
+    body: PriceApproval,
+    access: Annotated[Access, Depends(require("menu.prices.update"))],
+    session: DatabaseSession,
+    response: Response,
+) -> ApprovedPriceChange:
+    """`menu.prices.update`, CSRF/Origin, no-store. The only way a suggestion changes a price:
+    the owner names the price explicitly. It is applied like any price change (open POS and
+    QR menus refresh, audited as `menu.prices.update`) and recorded with the suggestion, so
+    its effect is measured over `measure_days` business days before and after.
+
+    - 404 `dish_not_on_list` / `margin_unknown_now`: as for the suggestion.
+    - 409 `margin_recovered`: nothing to approve, the margin is back.
+    - 409 `price_changed`: the price is no longer `seen_price`; reopen the suggestion.
+    - 422 `price_unchanged`: `price` equals the current price.
+    """
+    tenant = access.member.restaurant_id
+    response.headers["Cache-Control"] = "no-store"
+    # A stale screen is refused first, whatever the list says now.
+    if menu_prices.current_price(session, tenant, menu_item_id) != Decimal(body.seen_price):
+        raise ApiError(409, "price_changed", "The price changed since; reopen the suggestion.")
+    shown = resolve_suggestion(session, tenant, menu_item_id, body.period)
+    if shown.advice is None:
+        raise ApiError(409, "margin_recovered", "The margin has recovered; nothing to approve.")
+    current, price = shown.dish.price_end, Decimal(body.price)
+    if price == current:
+        raise ApiError(422, "price_unchanged", "The approved price equals the current price.")
+    closed, opened = menu_prices.set_price(
+        session, tenant, menu_item_id, price, actor_id=access.user_id
+    )
+    if closed.amount != current:  # changed between the read and the row lock
+        raise ApiError(409, "price_changed", "The price changed since; reopen the suggestion.")
+    approval = PriceChangeApproval(
+        restaurant_id=tenant,
+        menu_item_id=menu_item_id,
+        price_id=opened.id,
+        currency=opened.currency,
+        old_price=current,
+        new_price=price,
+        suggested_price=shown.advice.suggested_price,
+        period_start=shown.resolved.start,
+        period_end=shown.resolved.end,
+        measure_days=body.measure_days,
+        approved_by=access.user_id,
+        approved_at=opened.valid_from,
+    )
+    session.add(approval)
+    session.flush()
+    result = _approved(approval)
+    session.commit()
+    return result
+
+
+def _money(value: Decimal | None) -> str | None:
+    return None if value is None else metrics.fixed(value)
+
+
+def _window(window: price_effect.Window) -> EffectWindow:
+    return EffectWindow(
+        start_date=window.start.isoformat(),
+        end_date=window.end.isoformat(),
+        open_days=window.open_days,
+        dishes_sold=window.dishes_sold,
+        dishes_per_day=_money(window.dishes_per_day),
+        margin_per_day=_money(window.margin_per_day),
+    )
+
+
+@router.get(
+    "/price-changes/{approval_id}/effect",
+    response_model=PriceChangeEffect,
+    summary="Measure an approved price change",
+)
+def price_change_effect(
+    approval_id: UUID,
+    access: Annotated[Access, Depends(require("reports.read"))],
+    session: DatabaseSession,
+    response: Response,
+) -> PriceChangeEffect:
+    """Read-only, `reports.read`, no-store, one snapshot, audited. Margin per open day in
+    the `measure_days` business days before and after the approved change, with a 95%
+    range, once the after window is complete; `measuring` until then.
+
+    - 404 `not_found`: no such approval in the restaurant.
+    """
+    tenant = access.member.restaurant_id
+    response.headers["Cache-Control"] = "no-store"
+    session.commit()
+    session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+    approval = price_effect.find(session, tenant, approval_id)
+    if approval is None:
+        raise ApiError(404, "not_found", "Not found.")
+    # Only the restaurant's timezone and business date are needed, not a period.
+    restaurant, _, _ = metrics.resolve_scope(session, tenant, SimpleNamespace(period=Period()))
+    effect = price_effect.measure(session, approval, restaurant.timezone, restaurant.today)
+    result = PriceChangeEffect(
+        approval=_approved(approval),
+        effective_date=effect.effective_date.isoformat(),
+        status=effect.status,
+        measured_from=effect.measured_from.isoformat(),
+        cost_now=None
+        if effect.cost_now is None
+        else format(effect.cost_now.quantize(Decimal("0.000001")), "f"),
+        before=_window(effect.before),
+        after=_window(effect.after),
+        margin_change_per_day=_money(effect.margin_change_per_day),
+        margin_change_low=_money(effect.margin_change_low),
+        margin_change_high=_money(effect.margin_change_high),
+        verdict=effect.verdict,
+        notes=[
+            "Margin per open day is dishes sold that day times (price - today's recipe "
+            "cost), so later ingredient changes do not move the result. The change day is "
+            "left out.",
+            "Seasons, events or other menu changes are not separated out: an `uncertain` "
+            "verdict means the change cannot be told apart from day-to-day variation.",
+        ],
+    )
+    session.add(
+        StaffAudit(
+            restaurant_id=tenant,
+            actor_id=access.user_id,
+            action="reports.read",
+            outcome="allowed",
+            target="price_changes:effect",
+        )
+    )
+    session.commit()
+    return result
