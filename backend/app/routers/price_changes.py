@@ -70,7 +70,8 @@ class EffectWindow(BaseModel):
     dishes_sold: int
     dishes_per_day: str | None = Field(description="To 0.01.")
     margin_per_day: str | None = Field(
-        description="Dishes per open day x (price - cost now), to the cent."
+        description="Dishes per open day x (price - the frozen cost), to the cent. Null when "
+        "`status` is `price_changed`, since another price was in effect."
     )
 
 

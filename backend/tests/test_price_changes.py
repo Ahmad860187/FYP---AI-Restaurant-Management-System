@@ -288,3 +288,22 @@ def test_a_price_changes_only_when_the_owner_approves_it(recipe_api):
     login(client, "test.waiter")
     denied = client.post(APPROVE.format(CHICKEN_ITEM), json={**body, "seen_price": "16.75"})
     assert denied.status_code == 403
+
+
+def test_after_a_manual_price_edit_the_effect_withholds_its_margins(recipe_api):
+    client, engine = recipe_api
+    _losing_chicken(engine)
+    login(client)
+    body = {"period": TODAY, "seen_price": "16.50", "price": "16.75"}
+    approval = client.post(APPROVE.format(CHICKEN_ITEM), json=body).json()
+    # A manager then sets another price by hand, the usual way.
+    manual = client.put(BASE + f"/menu-items/{CHICKEN_ITEM}/price", json={"amount": "15.00"})
+    assert manual.status_code == 200, manual.text
+
+    effect = client.get(EFFECT.format(approval["approval_id"])).json()
+
+    assert effect["status"] == "price_changed"
+    for window in (effect["before"], effect["after"]):
+        assert window["margin_per_day"] is None  # would value sales at the wrong price
+        assert isinstance(window["dishes_sold"], int)  # the facts stay
+    assert (effect["margin_change_per_day"], effect["verdict"]) == (None, None)

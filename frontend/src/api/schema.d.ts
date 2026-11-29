@@ -2061,7 +2061,7 @@ export interface components {
             dishes_per_day: string | null;
             /**
              * Margin Per Day
-             * @description Dishes per open day x (price - cost now), to the cent.
+             * @description Dishes per open day x (price - the frozen cost), to the cent. Null when `status` is `price_changed`, since another price was in effect.
              */
             margin_per_day: string | null;
         };

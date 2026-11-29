@@ -16,7 +16,7 @@ or other menu changes are not separated out.
 """
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from statistics import mean
@@ -167,6 +167,10 @@ def measure(
     )
     if not held:
         status = "price_changed"
+        # The margins assume the old and approved prices held; another price was in
+        # effect, so they would value sales at the wrong price. Sales counts are facts.
+        before = replace(before, margin_per_day=None)
+        after = replace(after, margin_per_day=None)
     elif today < measured_from:
         status = "measuring"
     elif min(before.open_days, after.open_days) < MIN_OPEN_DAYS:
