@@ -55,9 +55,7 @@ export function BriefShiftSections({ brief }: { brief: Brief }) {
                 {Object.entries(estimate.orders_by_date)
                   .map(
                     ([date, count]) =>
-                      formatDate(date) +
-                      ' · ' +
-                      t('brief.orders', { count }),
+                      formatDate(date) + ' · ' + t('brief.orders', { count }),
                   )
                   .join(' / ')}
               </p>
