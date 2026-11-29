@@ -74,6 +74,8 @@ def test_clock_retries_are_idempotent_and_payroll_requires_a_grant(staff_api, re
     assert client.put(CLOCK, json=close_body).json() == closed.json()
     assert client.put(CLOCK, json=body).status_code == 409
     assert client.get(PAYROLL, params=period).status_code == 403
+    scope = {**period, "member_id": employee["id"]}
+    assert client.get(PAYROLL + "/evidence", params=scope).status_code == 403
 
     zone = ZoneInfo(current["timezone"])
     with engine.begin() as conn:
@@ -127,6 +129,21 @@ def test_clock_retries_are_idempotent_and_payroll_requires_a_grant(staff_api, re
     }
     assert audit.target == f"{week.isoformat()}..{week.isoformat()}"
     assert set(json.loads(audit.detail)["members"]) == {str(member) for member in members}
+    page = client.get(PAYROLL + "/evidence", params={**scope, "limit": 1})
+    assert page.status_code == 200, page.text
+    assert page.headers["Cache-Control"] == "no-store"
+    first = page.json()
+    assert first["row"] == row and first["record_count"] == 2 and first["next_offset"] == 1
+    [planned] = first["records"]
+    second = client.get(PAYROLL + "/evidence", params={**scope, "offset": 1}).json()
+    [worked] = second["records"]
+    assert second["next_offset"] is None
+    assert planned["kind"] == "shift"
+    assert worked["kind"] == "punch"
+    assert planned["counted_until"] == worked["counted_until"]
+    assert planned["ends_at"] == worked["ends_at"] != planned["counted_until"]
+    assert planned["counted_microseconds"] // 1_000_000 == row["scheduled_seconds"]
+    assert worked["counted_microseconds"] // 1_000_000 == row["actual_seconds"]
 
 
 def test_payroll_reports_an_open_punch_and_excludes_other_restaurants(staff_api):
@@ -170,6 +187,19 @@ def test_payroll_reports_an_open_punch_and_excludes_other_restaurants(staff_api)
     assert rows["test.waiter"]["open_punch"] is True
     assert rows["test.waiter"]["actual_seconds"] == 0
     assert rows["test.owner"]["actual_seconds"] == 0
+    period = {"start_date": day.isoformat(), "end_date": day.isoformat()}
+    response = client.get(
+        PAYROLL + "/evidence",
+        params={
+            **period,
+            "member_id": rows["test.waiter"]["member_id"],
+        },
+    )
+    [source] = response.json()["records"]
+    assert source["kind"] == "punch" and source["counted_microseconds"] is None
+    assert source["ends_at"] is None and response.json()["row"] == rows["test.waiter"]
+    other = client.get(PAYROLL + "/evidence", params={**period, "member_id": other_member})
+    assert other.status_code == 404
 
 
 def test_payroll_explains_a_reversed_period(staff_api):

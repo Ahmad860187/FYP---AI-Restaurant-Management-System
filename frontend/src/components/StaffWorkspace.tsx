@@ -22,6 +22,7 @@ import { PayrollHours, StaffTimeClock } from './StaffHours'
 import './StaffWorkspace.css'
 import { requireConnection } from '../connectivity'
 import { money } from '../domain/menu'
+import { InvoiceEntry } from './InvoiceEntry'
 
 const permissions = [
   'discounts.apply',
@@ -246,6 +247,7 @@ export function StaffWorkspace() {
       )}
       {access?.owner && (
         <>
+          <InvoiceEntry />
           <section className="staff-card">
             <h2>{t('staff.rolePermissions')}</h2>
             <p>{t('staff.roleIntro')}</p>

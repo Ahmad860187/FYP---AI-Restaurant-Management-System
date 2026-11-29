@@ -4,9 +4,8 @@ A finding is one recorded cost change (``ingredient_cost_changes``, SCRUM-42) wh
 is above the restaurant's tolerance, with the dishes that use the ingredient. Findings are
 computed on read from those records, so nothing is estimated and nothing is stored twice.
 
-Not covered yet: the supplier and the invoice that caused the change. There is no invoice
-model (SCRUM-83), so ``supplier`` is always unknown and every recorded rise counts,
-whoever entered it.
+Confirmed invoice changes retain the exact source line. Other recorded changes are
+still available as cost history.
 """
 
 import uuid
@@ -17,8 +16,17 @@ from decimal import ROUND_UP, Decimal
 from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
-from app.models import Ingredient, IngredientCostChange, Recipe, Restaurant
+from app.invoices import price_source
+from app.models import (
+    Ingredient,
+    IngredientCostChange,
+    Recipe,
+    Restaurant,
+    SupplierInvoice,
+    SupplierInvoiceLine,
+)
 from app.recipes import dishes_using_ingredients
+from app.schemas.invoices import InvoicePriceSource
 
 PERCENT_STEP = Decimal("0.01")
 
@@ -30,6 +38,7 @@ class PriceRise:
     # None when the old cost was zero: a rise from nothing has no percentage.
     rise_percent: Decimal | None
     dishes: list[Recipe]  # dish recipes using the ingredient today, by name
+    invoice: InvoicePriceSource | None = None
 
 
 def tolerance_percent(session: Session, restaurant_id: uuid.UUID) -> Decimal:
@@ -53,39 +62,55 @@ def above_tolerance(query: Select) -> Select:
     )
 
 
+def evidence_query(restaurant_id: uuid.UUID, starts_at: datetime, ends_at: datetime) -> Select:
+    """Share the tolerance and source selection across findings and the brief."""
+    change, ingredient = IngredientCostChange, Ingredient
+    invoice, line = SupplierInvoice, SupplierInvoiceLine
+    return above_tolerance(
+        select(change, ingredient, invoice, line)
+        .join(
+            ingredient,
+            (ingredient.restaurant_id == change.restaurant_id)
+            & (ingredient.id == change.ingredient_id),
+        )
+        .outerjoin(
+            line,
+            (line.restaurant_id == change.restaurant_id)
+            & (line.ingredient_id == change.ingredient_id)
+            & (line.id == change.invoice_line_id),
+        )
+        .outerjoin(
+            invoice,
+            (invoice.restaurant_id == line.restaurant_id) & (invoice.id == line.invoice_id),
+        )
+        .where(
+            change.restaurant_id == restaurant_id,
+            change.changed_at >= starts_at,
+            change.changed_at < ends_at,
+        )
+    )
+
+
 def find(
     session: Session, restaurant_id: uuid.UUID, starts_at: datetime, ends_at: datetime
 ) -> list[PriceRise]:
-    """Rises above the tolerance recorded in ``[starts_at, ends_at)``, newest first.
-
-    See ``above_tolerance`` for the rule.
-    """
-
-    change, ingredient = IngredientCostChange, Ingredient
+    """Rises above the tolerance recorded in ``[starts_at, ends_at)``, newest first."""
+    change = IngredientCostChange
     rows = session.execute(
-        above_tolerance(
-            select(change, ingredient)
-            .join(
-                ingredient,
-                (ingredient.restaurant_id == change.restaurant_id)
-                & (ingredient.id == change.ingredient_id),
-            )
-            .where(
-                change.restaurant_id == restaurant_id,
-                change.changed_at >= starts_at,
-                change.changed_at < ends_at,
-            )
-        ).order_by(change.changed_at.desc(), change.id.desc())
+        evidence_query(restaurant_id, starts_at, ends_at).order_by(
+            change.changed_at.desc(), change.id.desc()
+        )
     ).all()
-    dishes = dishes_using_ingredients(session, restaurant_id, {item.id for _, item in rows})
+    dishes = dishes_using_ingredients(session, restaurant_id, {item.id for _, item, _, _ in rows})
     return [
         PriceRise(
             change=event,
             ingredient=item,
             rise_percent=_percent(event.old_unit_cost, event.new_unit_cost),
             dishes=dishes[item.id],
+            invoice=price_source(invoice, line),
         )
-        for event, item in rows
+        for event, item, invoice, line in rows
     ]
 
 

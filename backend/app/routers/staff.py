@@ -7,7 +7,7 @@ from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased
@@ -42,7 +42,7 @@ from app.schemas.staff import (
     RoleView,
     SessionView,
 )
-from app.schemas.time_clock import ClockChange, ClockView, PayrollReport
+from app.schemas.time_clock import ClockChange, ClockView, PayrollEvidence, PayrollReport
 from app.staff_auth import (
     DUMMY_HASH,
     HASHER,
@@ -534,3 +534,27 @@ def payroll_hours(
     session.commit()
     session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
     return time_clock.payroll(session, access, start_date, end_date)
+
+
+@router.get(
+    "/restaurants/{restaurant_id}/staff/payroll/evidence",
+    response_model=PayrollEvidence,
+    summary="Inspect the shifts and punches behind one payroll row",
+)
+def payroll_evidence(
+    member_id: UUID,
+    start_date: date,
+    end_date: date,
+    access: PayrollAccess,
+    session: DatabaseSession,
+    response: Response,
+    offset: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> PayrollEvidence:
+    """Return clipped source intervals under the same payroll permission as the report."""
+    response.headers["Cache-Control"] = "no-store"
+    session.commit()
+    session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+    return time_clock.payroll_evidence(
+        session, access, member_id, start_date, end_date, offset, limit
+    )

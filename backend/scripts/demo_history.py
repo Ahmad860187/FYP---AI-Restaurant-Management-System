@@ -380,7 +380,14 @@ def fingerprint(session: Session, spec: History) -> str:
         rows = session.execute(
             select(*columns).where(model.restaurant_id == R, criterion)
         ).mappings()
-        facts[model.__tablename__] = sorted(canonical(dict(row)) for row in rows)
+        values = []
+        for row in rows:
+            value = dict(row)
+            # Rows created before supplier invoices have no source line. Preserve their digest.
+            if model is db.IngredientCostChange and value.get("invoice_line_id") is None:
+                value.pop("invoice_line_id", None)
+            values.append(canonical(value))
+        facts[model.__tablename__] = sorted(values)
     return checksum(facts)
 
 

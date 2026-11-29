@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next'
 import { ApiFailure } from '../api/restaurant'
 import type { components } from '../api/schema'
 import { staffRequest, tenantPath } from '../api/staff'
+import { SourceEvidence } from './SourceEvidence'
 
 type Clock = components['schemas']['ClockView']
 type Report = components['schemas']['PayrollReport']
@@ -124,13 +125,18 @@ function csvLink(report: Report) {
 }
 
 export function PayrollHours() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [report, setReport] = useState<Report | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<PayrollError | null>(null)
+  const [source, setSource] = useState<{
+    row: Report['rows'][number]
+    trigger: HTMLButtonElement
+  } | null>(null)
 
   async function load(data: FormData) {
     if (busy) return
+    setSource(null)
     setReport(null)
     const startDate = String(data.get('start_date'))
     const endDate = String(data.get('end_date'))
@@ -197,8 +203,18 @@ export function PayrollHours() {
             </thead>
             <tbody>
               {report.rows.map((row) => (
-                <tr key={row.login}>
-                  <th scope="row">{row.login}</th>
+                <tr key={row.member_id}>
+                  <th scope="row">
+                    <div>{row.login}</div>
+                    <button
+                      aria-haspopup="dialog"
+                      onClick={(event) =>
+                        setSource({ row, trigger: event.currentTarget })
+                      }
+                    >
+                      {t('evidence.view')}
+                    </button>
+                  </th>
                   <td>{hours(row.scheduled_seconds)}</td>
                   <td>{hours(row.actual_seconds)}</td>
                   <td>{row.open_punch && t('hours.openPunch')}</td>
@@ -212,6 +228,89 @@ export function PayrollHours() {
           >
             {t('hours.csv')}
           </a>
+          {source && (
+            <SourceEvidence<components['schemas']['PayrollEvidence']>
+              id="payroll-source-records"
+              context={
+                source.row.login +
+                ' · ' +
+                report.start_date +
+                ' – ' +
+                report.end_date
+              }
+              path={
+                '/staff/payroll/evidence?' +
+                new URLSearchParams({
+                  member_id: source.row.member_id,
+                  start_date: report.start_date,
+                  end_date: report.end_date,
+                })
+              }
+              close={() => {
+                setSource(null)
+                source.trigger.focus()
+              }}
+            >
+              {(page) => {
+                const dateTime = (iso: string) =>
+                  new Date(iso).toLocaleString(i18n.language, {
+                    timeZone: page.timezone,
+                  })
+                const changed =
+                  page.row.actual_seconds !== source.row.actual_seconds ||
+                  page.row.scheduled_seconds !== source.row.scheduled_seconds ||
+                  page.row.open_punch !== source.row.open_punch
+                return (
+                  <>
+                    <p>{t('sourceEvidence.payrollBasis')}</p>
+                    {changed && (
+                      <p role="alert">{t('brief.evidenceChanged')}</p>
+                    )}
+                    <p>
+                      {t('sourceEvidence.payrollTotals', {
+                        scheduled: page.row.scheduled_seconds,
+                        actual: page.row.actual_seconds,
+                      })}
+                    </p>
+                    <ul className="brief-evidence-records">
+                      {page.records.map((record) => (
+                        <li key={record.kind + ':' + record.id}>
+                          <strong>
+                            {t(
+                              record.kind === 'shift'
+                                ? 'sourceEvidence.plannedInterval'
+                                : 'sourceEvidence.actualInterval',
+                            )}
+                          </strong>
+                          <p>
+                            {record.ends_at
+                              ? t('sourceEvidence.interval', {
+                                  start: dateTime(record.starts_at),
+                                  end: dateTime(record.ends_at),
+                                })
+                              : dateTime(record.starts_at)}
+                          </p>
+                          <p>
+                            {record.counted_microseconds === null ||
+                            !record.counted_from ||
+                            !record.counted_until
+                              ? t('sourceEvidence.unclosed')
+                              : t('sourceEvidence.includedInterval', {
+                                  start: dateTime(record.counted_from),
+                                  end: dateTime(record.counted_until),
+                                  seconds: (
+                                    record.counted_microseconds / 1_000_000
+                                  ).toFixed(6),
+                                })}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )
+              }}
+            </SourceEvidence>
+          )}
         </>
       )}
     </section>

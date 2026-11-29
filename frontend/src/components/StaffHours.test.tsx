@@ -105,12 +105,14 @@ test('payroll shows missing clock-outs and downloads literal staff names with ex
     timezone: 'Asia/Beirut',
     rows: [
       {
+        member_id: 'employee-a',
         login: '-synthetic',
         scheduled_seconds: 5400,
         actual_seconds: 900,
         open_punch: true,
       },
       {
+        member_id: 'employee-b',
         login: '@synthetic',
         scheduled_seconds: 1800,
         actual_seconds: 1800,
@@ -137,6 +139,74 @@ test('payroll shows missing clock-outs and downloads literal staff names with ex
     '"\'-synthetic",1.50,0.25,5400,900,true',
     '"\'@synthetic",0.50,0.50,1800,1800,false',
   ])
+})
+
+test('opens the scheduled and actual records for the selected payroll row', async () => {
+  const heading = {
+    start_date: '2026-11-23',
+    end_date: '2026-11-29',
+    timezone: 'Asia/Beirut',
+  }
+  const row = {
+    member_id: 'employee-a',
+    login: 'synthetic.employee',
+    scheduled_seconds: 3600,
+    actual_seconds: 0,
+    open_punch: true,
+  }
+  const interval = {
+    starts_at: '2026-11-23T08:00:00Z',
+    ends_at: '2026-11-23T09:00:00Z',
+    counted_from: '2026-11-23T08:00:00Z',
+    counted_until: '2026-11-23T09:00:00Z',
+    counted_microseconds: 3600000000,
+  }
+  staffRequest
+    .mockResolvedValueOnce({ ...heading, rows: [row] })
+    .mockResolvedValueOnce({
+      ...heading,
+      row,
+      record_count: 2,
+      next_offset: null,
+      records: [
+        { ...interval, id: 'shift-a', kind: 'shift' },
+        {
+          id: 'punch-a',
+          kind: 'punch',
+          starts_at: interval.starts_at,
+          ends_at: null,
+          counted_from: null,
+          counted_until: null,
+          counted_microseconds: null,
+        },
+      ],
+    })
+  render(<PayrollHours />)
+  chooseDates('2026-11-23', '2026-11-29')
+  const button = await screen.findByRole('button', { name: 'View evidence' })
+  HTMLDialogElement.prototype.showModal ??= function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close ??= function () {
+    this.open = false
+  }
+  fireEvent.click(button)
+  expect(await screen.findByText('Published shift')).toBeVisible()
+  expect(screen.getByText('Open punch · excluded from totals')).toBeVisible()
+  const requested = new URLSearchParams({
+    member_id: 'employee-a',
+    start_date: '2026-11-23',
+    end_date: '2026-11-29',
+    offset: '0',
+    limit: '50',
+  })
+  expect(staffRequest).toHaveBeenNthCalledWith(
+    2,
+    '/restaurants/test/staff/payroll/evidence?' + requested,
+    'GET',
+    undefined,
+    expect.any(AbortSignal),
+  )
 })
 
 test('payroll explains reversed and unsupported dates in the selected language', async () => {
