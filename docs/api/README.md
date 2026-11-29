@@ -125,7 +125,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/prep-evidence` | Paged orders and stockout exclusions for a brief dish and daypart, using the brief’s reference date and its zero-booking assumption; `reports.read`, no-store, audited. | SCRUM-72 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/daily-findings` | The latest completed business day's findings shared by the brief and Daily Suggestions. Requires `reports.read` and returns `Cache-Control: no-store`. | SCRUM-147 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/suggestions` | Up to three actions with an estimated effect, the assumption behind it, supporting figures and source references. The read requires `reports.read`. | SCRUM-148 |
-| `POST /api/v1/restaurants/{restaurant_id}/insights/suggestions/{suggestion_id}/decision` | Owner-only approval or decline of a current suggestion, with an optional reason for declining. Requires a staff session, Origin and CSRF. Concurrent requests and retries preserve the first decision. | SCRUM-148 |
+| `POST /api/v1/restaurants/{restaurant_id}/insights/suggestions/{suggestion_id}/decision` | Owner-only decision with an optional decline reason. Confirmed price actions apply and record the shared menu price change. Requires a staff session, Origin and CSRF. Retries preserve the first decision. | SCRUM-148 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/prep-suggestions/evidence` | Orders, booking input and stockout exclusions for a single dish and daypart; `kitchen.read`, no-store, audited. | SCRUM-72 |
 | `GET /api/v1/restaurants/{restaurant_id}/staff/payroll/evidence` | Published shifts and clock punches behind one payroll row; `staff.payroll.read`, no-store, audited. | SCRUM-72 |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/ask` | Ask in plain language (English, Arabic, Arabizi, French). The model picks one metric and words the answer; the server fills every figure and adds a `basis` sentence (branch, period, filters). `reports.read`, CSRF/Origin; audited as `reports.read`. Returns 200 with `status: "unavailable"` when AI cannot answer. The owner screen is `#/ask` (SCRUM-67). | US-026a |
@@ -137,6 +137,8 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `POST /api/v1/restaurants/{restaurant_id}/supplier-invoices` | Confirm a supplier invoice and record its ingredient costs. Owner only (`staff.manage`), CSRF/Origin and `Idempotency-Key`. `Cache-Control: no-store`. | SCRUM-72 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/margin-losers` | Dishes ranked by margin lost between the start and end of the period times dishes sold, with the cost changes behind each; dishes without a known margin listed apart. `reports.read`, no-store, one snapshot; audited as `reports.read`. Backend only: no screen calls it yet. | US-037a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/margin-losers/{menu_item_id}/suggestion` | For a dish on that list: the price that restores its margin, the margin restored, a break-even and the expected effect on demand with its 95% range, from the dish's own price history. `reports.read`, no-store, one snapshot; audited. Never changes a price. Backend only. | US-037b |
+| `POST /api/v1/restaurants/{restaurant_id}/insights/margin-losers/{menu_item_id}/suggestion/approve` | The owner approves a price explicitly (the suggestion or another); applied like any price change and recorded for measuring. `menu.prices.update`, CSRF/Origin, no-store. | US-037c |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/price-changes/{approval_id}/effect` | Margin per open day before and after an approved price change, with a 95% range; `measuring` until its window is complete. `reports.read`, no-store, one snapshot; audited. | US-037c |
 
 ### Daily Suggestions (SCRUM-148)
 
@@ -145,9 +147,11 @@ upcoming prep targets and active table warnings. The figures describe conditiona
 margin recovery, ingredient cost per extra portion, or delay above the usual wait. The
 business date uses the restaurant's timezone. Declines suppress the action until the
 underlying facts change. A conflicting decision or a stale suggestion returns `409`.
-Each new decision is archived with the owner and the proposal's supporting facts are
-saved. Approvals record intent in this slice. Staff carry out manual actions. A price
-change requires a later, explicit approval of the actual proposed price.
+Each decision is archived with the owner and the proposal's supporting facts. Staff
+follow up on manual actions. For a proposal with `price_change`, the approval request
+must include the exact displayed `confirmed_price`. The change uses the shared menu price,
+and the decision returns the `price_approval_id` for measuring its effect. The decision,
+price and audit events commit together. The API refuses stale confirmations.
 
 ### Placing an order
 
@@ -385,6 +389,14 @@ direct link during the hour before the member's next shift.
 - **`break_even_drop_percent`:** the share of dishes that can be lost at the suggested price before total margin falls below today's, `(new margin − margin now) / new margin`. Exact, no estimate; null when today's margin is not positive.
 - **`demand`:** estimated only from the dish's own recorded menu price changes (`menu_item_prices`). For each change, average dishes per open day (a day with any order) in up to 28 business days before and after, stopping at the next change and before today, gives an arc elasticity; the 95% range comes from the day-to-day spread. A change needs 7 open days on each side and some sales before it. `basis` lists every change used. Without one, `status` is `not_enough_history` and no figure is given. An arc projection only exists between a fall to zero and a rise from nothing (`elasticity × arc price change` in [−2, 2)); when the point estimate or either bound falls outside it, `status` is `out_of_range`, with the elasticity and its `basis` but no figure, and the break-even is still given. Seasons or events are not separated out.
 - Nothing is changed: no automatic or demand-based repricing (CF-04). Approving a price and measuring it is SCRUM-92.
+
+### Approving a price and measuring it (SCRUM-92)
+
+No price changes from a suggestion without the owner's explicit approval (US-037c AC3).
+
+- **Approve:** `POST …/margin-losers/{menu_item_id}/suggestion/approve` with `period` (the list the suggestion came from), `seen_price` (the price the owner saw), `price` (the price approved: the suggestion, or another) and `measure_days` (7–56, default 14). The price is changed through the same code as `PUT …/menu-items/{item_id}/price`, so open POS and QR menus refresh and it is audited as `menu.prices.update`; a `price_change_approvals` row (migration `0036`) keeps the old, new and suggested price, the dish's recipe cost at that moment (`cost_per_dish`, frozen), the period, who and when. 409 `price_changed` if the price is no longer `seen_price` (checked before, against the recomputed suggestion, and again under the row lock, so a price changed meanwhile is never overwritten), 409 `margin_recovered`, 422 `price_unchanged`, and 404 as for the suggestion.
+- **Measure:** `GET …/price-changes/{approval_id}/effect`. The `measure_days` business days before the day the price took effect and the same number after it (the change day is left out). Until the after window is complete, `status` is `measuring` and no figure is shown. Then margin per open day = dishes sold that day × (price − `cost_per_dish`), so later ingredient changes never move a result. The old price must have held through the whole before window and the approved price through the whole after window; another price in effect (a manual edit or a later approval; saving the same amount again is not a change) gives `price_changed` and no figure: the change, the verdict and both windows' `margin_per_day` are null, while the sales counts stay. `margin_change_per_day` is after − before with a 95% range from the day-to-day spread; `verdict` is `gain`, `loss` or `uncertain` (the range includes zero), never a firm number when uncertain. Fewer than 7 open days on a side, or no complete recipe, gives `not_enough_days`.
+- Seasons, events or other menu changes are not separated out. Approving several suggestions at once and the one-tap daily list are SCRUM-148, which can reuse this record.
 
 ## Impact on other tickets
 

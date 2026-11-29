@@ -24,6 +24,7 @@ def _candidate(seq, kind):
         title=f"Suggestion {seq}",
         effect_amount=Decimal("3.25"),
         effect_unit="minutes" if kind == "service" else "USD",
+        price_change=None,
         evidence={"summary": "Recorded comparison", "details": [{"label": "Orders", "value": "8"}]},
     )
 
@@ -69,7 +70,11 @@ def test_decline_refills_list_and_material_changes_can_reappear(staff_api, monke
     assert [row["kind"] for row in listing.json()["suggestions"]] == ["service", "cost", "sales"]
     response = _decision(client, 0, "declined", reason="  Already planned  ")
     assert response.status_code == 200, response.text
-    assert response.json() == {"decision": "declined", "execution_status": "not_requested"}
+    assert response.json() == {
+        "decision": "declined",
+        "execution_status": "not_requested",
+        "price_approval_id": None,
+    }
     assert _decision(client, 0, "declined").json() == response.json()
     assert _decision(client, 0, "approved").status_code == 409
     assert [row["kind"] for row in client.get(URL).json()["suggestions"]] == [
@@ -100,7 +105,11 @@ def test_approval_persists_without_execution_and_stale_ids_are_refused(staff_api
     assert _decision(client, 0, "approved", reason="invalid").status_code == 422
     response = _decision(client, 0, "approved")
     assert response.status_code == 200, response.text
-    assert response.json() == {"decision": "approved", "execution_status": "pending_integration"}
+    assert response.json() == {
+        "decision": "approved",
+        "execution_status": "manual",
+        "price_approval_id": None,
+    }
     assert _decision(client, 1, "approved").json()["execution_status"] == "manual"
     assert _decision(client, 0, "approved").json() == response.json()
     assert client.get(url).json() == original_menu

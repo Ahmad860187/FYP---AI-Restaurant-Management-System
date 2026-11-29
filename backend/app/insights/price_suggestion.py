@@ -81,12 +81,12 @@ def _arc(new: Decimal, old: Decimal) -> Decimal:
     return (new - old) * 2 / (new + old)
 
 
-def _business_date(at: datetime, timezone: str) -> date:
+def business_date(at: datetime, timezone: str) -> date:
     local = at.astimezone(ZoneInfo(timezone))
     return (local - timedelta(hours=BUSINESS_DAY_ROLLOVER_HOURS)).date()
 
 
-def _daily_sales(
+def daily_sales(
     session: Session, restaurant_id: uuid.UUID, item_id: uuid.UUID, start: date, end: date
 ) -> list[Decimal]:
     """Dishes sold on each day of ``start..end`` that the restaurant took any order."""
@@ -114,7 +114,7 @@ def _daily_sales(
     return [Decimal(sold.get(day, 0)) for day in session.scalars(open_days.distinct())]
 
 
-def _spread(days: list[Decimal]) -> Decimal:
+def spread(days: list[Decimal]) -> Decimal:
     """95% half-width of the mean of daily sales."""
     if len(days) < 2:
         return Decimal(0)
@@ -138,7 +138,7 @@ def past_changes(
         )
         .order_by(MenuItemPrice.valid_from)
     ).all()
-    dates = [_business_date(at, timezone) for at, _ in prices]
+    dates = [business_date(at, timezone) for at, _ in prices]
     measured = []
     for index in range(1, len(prices)):
         (_, old), (at, new) = prices[index - 1], prices[index]
@@ -147,14 +147,14 @@ def past_changes(
         # The change day mixes both prices and today is not over, so neither is measured.
         day, opened = dates[index], dates[index - 1]
         following = dates[index + 1] if index + 1 < len(prices) else today
-        before = _daily_sales(
+        before = daily_sales(
             session,
             restaurant_id,
             item_id,
             max(day - timedelta(WINDOW_DAYS), opened + timedelta(1)),
             day - timedelta(1),
         )
-        after = _daily_sales(
+        after = daily_sales(
             session,
             restaurant_id,
             item_id,
@@ -166,7 +166,7 @@ def past_changes(
         q0, q1 = Decimal(mean(before)), Decimal(mean(after))
         if q0 <= 0:
             continue
-        s0, s1, price = _spread(before), _spread(after), _arc(new, old)
+        s0, s1, price = spread(before), spread(after), _arc(new, old)
         bounds = [
             _arc(max(q1 + a, Decimal(0)), max(q0 + b, CENT)) / price
             for a in (-s1, s1)
@@ -223,6 +223,10 @@ def _demand(basis: list[PastPriceChange], new: Decimal, old: Decimal) -> DemandE
     )
 
 
+def recommended_price(dish: MarginLoser) -> Decimal:
+    return (dish.price_end + dish.margin_lost_per_dish).quantize(CENT, ROUND_UP)
+
+
 def suggest(
     session: Session,
     restaurant_id: uuid.UUID,
@@ -232,7 +236,7 @@ def suggest(
     today: date,
 ) -> PriceSuggestion:
     """``today`` is the restaurant's current business date."""
-    suggested = (dish.price_end + dish.margin_lost_per_dish).quantize(CENT, ROUND_UP)
+    suggested = recommended_price(dish)
     margin_now = dish.price_end - dish.cost_end
     margin_new = suggested - dish.cost_end
     break_even = None

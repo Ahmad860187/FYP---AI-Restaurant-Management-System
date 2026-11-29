@@ -20,9 +20,12 @@ export function decideSuggestion(
   id: string,
   decision: SuggestionDecision,
   reason: string,
+  confirmedPrice: string | undefined,
   signal: AbortSignal,
 ) {
-  const body = reason ? { decision, reason } : { decision }
+  const body: Schemas['SuggestionDecisionRequest'] = { decision }
+  if (reason) body.reason = reason
+  if (confirmedPrice !== undefined) body.confirmed_price = confirmedPrice
   return staffRequest<Schemas['SuggestionDecisionResult']>(
     path + '/' + encodeURIComponent(id) + '/decision',
     'POST',

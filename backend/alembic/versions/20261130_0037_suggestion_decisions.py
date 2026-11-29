@@ -7,8 +7,8 @@ from sqlalchemy.dialects.postgresql import JSONB
 
 from alembic import op
 
-revision: str = "0036"
-down_revision: str | None = "0035"
+revision: str = "0037"
+down_revision: str | None = "0036"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -21,6 +21,7 @@ def upgrade() -> None:
         sa.Column("business_date", sa.Date(), nullable=False),
         sa.Column("decision", sa.String(8), nullable=False),
         sa.Column("execution_status", sa.String(20), nullable=False),
+        sa.Column("price_approval_id", sa.UUID()),
         sa.Column("reason", sa.String(240)),
         sa.Column("proposal", JSONB(), nullable=False),
         sa.Column(
@@ -35,10 +36,21 @@ def upgrade() -> None:
             ondelete="CASCADE",
             name=op.f("fk_suggestion_decisions_restaurant_id_restaurants"),
         ),
+        sa.ForeignKeyConstraint(
+            ["price_approval_id"],
+            ["price_change_approvals.id"],
+            ondelete="RESTRICT",
+            name=op.f("fk_suggestion_decisions_price_approval_id_price_change_approvals"),
+        ),
+        sa.UniqueConstraint(
+            "price_approval_id", name=op.f("uq_suggestion_decisions_price_approval_id")
+        ),
         sa.CheckConstraint(
             "(decision = 'approved' AND reason IS NULL AND "
-            "execution_status IN ('manual', 'pending_integration')) OR "
-            "(decision = 'declined' AND execution_status = 'not_requested')",
+            "((execution_status = 'manual' AND price_approval_id IS NULL) OR "
+            "(execution_status = 'applied' AND price_approval_id IS NOT NULL))) OR "
+            "(decision = 'declined' AND execution_status = 'not_requested' "
+            "AND price_approval_id IS NULL)",
             name=op.f("ck_suggestion_decisions_valid_decision"),
         ),
     )

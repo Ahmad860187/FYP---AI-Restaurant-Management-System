@@ -1,13 +1,14 @@
 """Rank today’s actions and record an owner’s explicit decision (SCRUM-148)."""
 
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
+from decimal import Decimal
 from itertools import zip_longest
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -15,6 +16,8 @@ from app import models as db
 from app.dependencies import DatabaseSession
 from app.errors import ApiError, error_responses
 from app.insights import metrics, suggestions
+from app.routers.price_changes import PriceApproval, record_price_approval
+from app.schemas.insights import Period
 from app.schemas.suggestions import (
     DailySuggestion,
     DailySuggestions,
@@ -23,6 +26,7 @@ from app.schemas.suggestions import (
     SuggestionEffect,
     SuggestionEvidence,
     SuggestionId,
+    SuggestionPriceChange,
 )
 from app.staff_auth import Access, require
 
@@ -39,22 +43,36 @@ _SOURCE_ORDER = ("service", "cost", "sales", "prep")
 
 def _visible(session: Session, tenant: UUID, today: date) -> list[DailySuggestion]:
     candidates = suggestions.candidates(session, tenant, today)
-    if not candidates:
-        return []
     # A decision stays attached to its material facts across business days.
+    decision = db.SuggestionDecision
     decisions = {
         row.fingerprint: row
         for row in session.scalars(
-            select(db.SuggestionDecision).where(
-                db.SuggestionDecision.restaurant_id == tenant,
-                db.SuggestionDecision.fingerprint.in_([item.fingerprint for item in candidates]),
+            select(decision)
+            .where(
+                decision.restaurant_id == tenant,
+                or_(
+                    decision.fingerprint.in_([item.fingerprint for item in candidates]),
+                    and_(decision.business_date == today, decision.execution_status == "applied"),
+                ),
             )
+            .order_by(decision.created_at.desc(), decision.fingerprint)
         )
     }
     by_source: dict[str, list[DailySuggestion]] = defaultdict(list)
     seen: set[str] = set()
+    applied_dishes: set[str] = set()
+    # Applying a price can remove the original candidate. Keep its receipt visible today.
+    for recorded in decisions.values():
+        if recorded.business_date == today and recorded.execution_status == "applied":
+            receipt = DailySuggestion.model_validate(recorded.proposal)
+            receipt.decision = "approved"
+            receipt.execution_status = "applied"
+            receipt.price_approval_id = recorded.price_approval_id
+            by_source["cost"].append(receipt)
+            applied_dishes.add(receipt.subject)
     for item in candidates:
-        if item.fingerprint in seen:
+        if item.fingerprint in seen or (item.kind == "cost" and item.subject in applied_dishes):
             continue
         seen.add(item.fingerprint)
         recorded = decisions.get(item.fingerprint)
@@ -70,6 +88,7 @@ def _visible(session: Session, tenant: UUID, today: date) -> list[DailySuggestio
                     amount=format(item.effect_amount, "f"), unit=item.effect_unit
                 ),
                 evidence=SuggestionEvidence.model_validate(item.evidence),
+                price_change=item.price_change,
                 decision=recorded.decision if recorded else None,
                 execution_status=recorded.execution_status if recorded else None,
             )
@@ -104,16 +123,33 @@ def _saved_result(
 ) -> SuggestionDecisionResult:
     if stored.decision != request.decision:
         raise ApiError(409, "suggestion_already_decided", "A decision is already recorded.")
+    if stored.execution_status == "applied":
+        _check_confirmed_price(
+            request, SuggestionPriceChange.model_validate(stored.proposal["price_change"])
+        )
     return SuggestionDecisionResult(
-        decision=stored.decision, execution_status=stored.execution_status
+        decision=stored.decision,
+        execution_status=stored.execution_status,
+        price_approval_id=stored.price_approval_id,
     )
+
+
+def _check_confirmed_price(
+    request: SuggestionDecisionRequest, quote: SuggestionPriceChange | None
+) -> None:
+    if quote is None and request.confirmed_price is None:
+        return
+    if quote and request.confirmed_price is None:
+        raise ApiError(422, "price_confirmation_required", "Confirm the proposed price.")
+    if quote is None or request.confirmed_price != Decimal(quote.proposed_price):
+        raise ApiError(409, "suggestion_unavailable", "The suggestion changed. Refresh the list.")
 
 
 @router.post(
     "/{suggestion_id}/decision",
     response_model=SuggestionDecisionResult,
     responses=error_responses(409, 422),
-    summary="Record an owner’s approval or decline",
+    summary="Record an owner's decision and apply an explicitly confirmed price",
 )
 def decide_suggestion(
     suggestion_id: SuggestionId,
@@ -122,7 +158,7 @@ def decide_suggestion(
     session: DatabaseSession,
     response: Response,
 ) -> SuggestionDecisionResult:
-    """Retries return the first matching decision. An approval here records intent only."""
+    """An executable price and its decision commit together. Retries return the first result."""
     tenant = access.member.restaurant_id
     response.headers["Cache-Control"] = "no-store"
     stored = session.get(db.SuggestionDecision, (tenant, suggestion_id))
@@ -138,9 +174,8 @@ def decide_suggestion(
         if stored is not None:
             return _saved_result(stored, request)
         raise ApiError(409, "suggestion_unavailable", "The suggestion changed. Refresh the list.")
-    execution = "not_requested"
-    if request.decision == "approved":
-        execution = "pending_integration" if proposal.kind == "cost" else "manual"
+    quote = proposal.price_change if request.decision == "approved" else None
+    _check_confirmed_price(request, quote)
     decision = db.SuggestionDecision
     created = session.scalar(
         insert(decision)
@@ -149,7 +184,7 @@ def decide_suggestion(
             fingerprint=suggestion_id,
             business_date=today,
             decision=request.decision,
-            execution_status=execution,
+            execution_status="manual" if request.decision == "approved" else "not_requested",
             reason=request.reason,
             proposal=proposal.model_dump(mode="json"),
         )
@@ -159,6 +194,23 @@ def decide_suggestion(
     if created is None:
         created = session.get_one(decision, (tenant, suggestion_id))
     else:
+        if quote is not None:
+            approval = record_price_approval(
+                session,
+                tenant,
+                access.user_id,
+                UUID(proposal.subject),
+                PriceApproval(
+                    period=Period(
+                        start_date=today - timedelta(days=7), end_date=today - timedelta(days=1)
+                    ),
+                    seen_price=quote.current_price,
+                    price=quote.proposed_price,
+                ),
+                match_suggestion=True,
+            )
+            created.execution_status = "applied"
+            created.price_approval_id = approval.id
         session.add(
             db.StaffAudit(
                 restaurant_id=tenant,

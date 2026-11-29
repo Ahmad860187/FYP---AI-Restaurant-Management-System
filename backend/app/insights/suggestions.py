@@ -13,7 +13,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import models as db
-from app.insights import daily_findings, margin_losers, metrics, prep_suggestions
+from app.insights import daily_findings, margin_losers, metrics, prep_suggestions, price_suggestion
+from app.schemas.suggestions import SuggestionPriceChange
 
 Kind = Literal["sales", "cost", "prep", "service"]
 Fact = Decimal | str | int | None
@@ -39,6 +40,7 @@ class Candidate:
     effect_unit: str
     fingerprint: str
     evidence: Evidence
+    price_change: SuggestionPriceChange | None = None
 
 
 def _candidate(
@@ -51,6 +53,8 @@ def _candidate(
     details: dict[str, Fact],
     source: dict[str, str],
     facts: list[Fact],
+    *,
+    price_change: SuggestionPriceChange | None = None,
 ) -> Candidate:
     # Use the action and its underlying facts. Merely changing the render date or label
     # should never bring back the same declined opportunity.
@@ -66,6 +70,7 @@ def _candidate(
         effect_amount=amount,
         effect_unit=unit,
         fingerprint=sha256(serialized.encode()).hexdigest(),
+        price_change=price_change,
         evidence={
             "summary": summary,
             "details": [
@@ -133,17 +138,41 @@ def _costs(session: Session, tenant: UUID, today: date, timezone: str) -> list[C
     start, end = today - timedelta(days=7), today - timedelta(days=1)
     starts_at, ends_at = metrics._window(session, start, end, timezone)
     report = margin_losers.report(session, tenant, start, end, starts_at, ends_at)
+    if not report.ranked:
+        return []
+    current = margin_losers.report(
+        session, tenant, start, end, starts_at, ends_at, compare_now=True
+    ).computed
     results = []
     for dish in report.ranked[:50]:
         item_id = str(dish.menu_item_id)
+        live = current.get(dish.menu_item_id)
+        proposal = None
+        amount = dish.margin_lost
+        if live and live.margin_lost_per_dish > 0:
+            proposed = price_suggestion.recommended_price(live)
+            if proposed <= Decimal("999999999999.99"):
+                proposal = SuggestionPriceChange(
+                    current_price=f"{live.price_end:.2f}",
+                    proposed_price=f"{proposed:.2f}",
+                    currency=report.currency,
+                )
+                amount = (proposed - live.price_end) * dish.units_sold
         results.append(
             _candidate(
                 "cost",
                 item_id,
                 f"Review the margin on {dish.name}",
-                dish.margin_lost,
+                amount,
                 report.currency,
-                "Potential margin recovered by restoring the prior margin at the same volume.",
+                (
+                    "Potential margin recovered with the proposed price at the same volume."
+                    if proposal
+                    else (
+                        "Potential margin recovered by restoring the prior margin "
+                        "at the same volume."
+                    )
+                ),
                 {
                     "Sales window": f"{start} – {end}",
                     "Portions sold": dish.units_sold,
@@ -164,8 +193,12 @@ def _costs(session: Session, tenant: UUID, today: date, timezone: str) -> list[C
                     dish.price_end,
                     dish.cost_start,
                     dish.cost_end,
+                    live.cost_end if proposal else None,
+                    proposal.current_price if proposal else None,
+                    proposal.proposed_price if proposal else None,
                     *[str(change.id) for change, _ in dish.changes],
                 ],
+                price_change=proposal,
             )
         )
     return results

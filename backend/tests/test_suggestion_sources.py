@@ -5,12 +5,22 @@ from decimal import Decimal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from app import menu_prices
 from app.insights import daily_findings, metrics, prep_suggestions, suggestions
-from app.models import MenuItem, MenuItemPrice
-from app.recipes import change_ingredient_cost
+from app.models import (
+    Ingredient,
+    MenuItem,
+    MenuItemPrice,
+    PriceChangeApproval,
+    Recipe,
+    StaffSensitiveAudit,
+    StaffUser,
+    SuggestionDecision,
+)
+from app.recipes import add_component, change_ingredient_cost, mark_recipe_complete
 from app.schemas.common import Currency
 from scripts.seed import RESTAURANT_ID
 from tests.test_insights import add_order
@@ -21,8 +31,10 @@ from tests.test_recipes import kitchen as kitchen
 from tests.test_recipes import menu as menu
 from tests.test_recipes import session as session
 from tests.test_service_alerts import alerts, backdate, place, serve, served_history
-from tests.test_staff_access import login
+from tests.test_staff_access import BASE, login
 from tests.test_staff_access import staff_api as staff_api
+
+URL = BASE + "/insights/suggestions"
 
 
 def test_sales_candidates_only_use_recorded_shortfalls_and_fingerprint_the_facts():
@@ -120,12 +132,120 @@ def test_cost_candidate_matches_recorded_lost_margin_for_completed_days(session,
 
     [candidate] = suggestions._costs(session, tenant, today, context.timezone)
     assert candidate.subject == str(HUMMUS_ITEM)
-    assert (candidate.effect_amount, candidate.effect_unit) == (Decimal("0.50"), "USD")
+    assert (candidate.effect_amount, candidate.effect_unit) == (Decimal("0.52"), "USD")
+    assert candidate.price_change.proposed_price == "6.63"
     assert "at the same volume" in candidate.evidence["summary"]
     assert candidate.evidence["source"]["path"] == (
         f"/insights/margin-losers?start_date={start}&end_date={end}&limit=50"
     )
     assert {"label": "Portions sold", "value": "4"} in candidate.evidence["details"]
+
+
+def _menu_with_price_suggestion(client, engine):
+    login(client)
+    tenant = RESTAURANT_ID
+    with Session(engine) as session:
+        today = metrics._restaurant(session, tenant)
+        start_at, end_at = metrics._window(
+            session,
+            today.today - timedelta(days=7),
+            today.today - timedelta(days=1),
+            today.timezone,
+        )
+        ingredient = Ingredient(
+            restaurant_id=tenant,
+            name="Price suggestion test ingredient",
+            base_unit="g",
+            unit_cost=Decimal("0.01"),
+            currency="USD",
+        )
+        recipe = Recipe(
+            restaurant_id=tenant,
+            name="Hummus test recipe",
+            yield_quantity=1,
+            yield_unit="piece",
+            menu_item_id=HUMMUS_ITEM,
+        )
+        session.add_all([ingredient, recipe])
+        session.flush()
+        add_component(
+            session, tenant, recipe.id, ingredient_id=ingredient.id, quantity=Decimal(5), unit="g"
+        )
+        mark_recipe_complete(session, tenant, recipe.id)
+        session.execute(
+            update(MenuItemPrice)
+            .where(MenuItemPrice.menu_item_id == HUMMUS_ITEM)
+            .values(valid_from=start_at - timedelta(days=1))
+        )
+        change = change_ingredient_cost(session, tenant, ingredient.id, Decimal("0.013")).change
+        change.changed_at = end_at - timedelta(hours=3)
+        dish = session.get(MenuItem, HUMMUS_ITEM)
+        add_order(session, tenant, end_at - timedelta(hours=1), [(dish, 4, "6.50")])
+        session.commit()
+    result = client.get(URL)
+    assert result.status_code == 200, result.text
+    [proposal] = [row for row in result.json()["suggestions"] if row["subject"] == str(HUMMUS_ITEM)]
+    assert proposal["price_change"] == {
+        "current_price": "6.50",
+        "proposed_price": "6.52",
+        "currency": "USD",
+    }
+    return proposal
+
+
+def test_daily_price_confirmation_applies_once_and_links_audited_approval(staff_api):
+    client, engine = staff_api
+    proposal = _menu_with_price_suggestion(client, engine)
+    decision_url = f"{URL}/{proposal['id']}/decision"
+    assert client.post(decision_url, json={"decision": "approved"}).status_code == 422
+    wrong = client.post(decision_url, json={"decision": "approved", "confirmed_price": "6.53"})
+    assert wrong.status_code == 409
+    with Session(engine) as session:
+        assert menu_prices.current_price(session, RESTAURANT_ID, HUMMUS_ITEM) == Decimal("6.50")
+        assert session.get(SuggestionDecision, (RESTAURANT_ID, proposal["id"])) is None
+
+    confirmation = {"decision": "approved", "confirmed_price": "6.52"}
+    result = client.post(decision_url, json=confirmation)
+    assert result.status_code == 200, result.text
+    applied = result.json()
+    assert applied["execution_status"] == "applied"
+    approval_id = UUID(applied["price_approval_id"])
+    assert client.post(decision_url, json=confirmation).json() == applied
+    assert client.post(decision_url, json={"decision": "declined"}).status_code == 409
+    receipt = next(
+        row for row in client.get(URL).json()["suggestions"] if row["id"] == proposal["id"]
+    )
+    assert receipt["price_approval_id"] == str(approval_id)
+    effect = client.get(BASE + f"/insights/price-changes/{approval_id}/effect")
+    assert effect.status_code == 200, effect.text
+    with Session(engine) as session:
+        assert menu_prices.current_price(session, RESTAURANT_ID, HUMMUS_ITEM) == Decimal("6.52")
+        [approval] = session.scalars(select(PriceChangeApproval)).all()
+        assert approval.id == approval_id
+        [audit] = session.scalars(
+            select(StaffSensitiveAudit).where(
+                StaffSensitiveAudit.action == "suggestions.decide",
+                StaffSensitiveAudit.target == proposal["id"],
+            )
+        ).all()
+        assert audit.actor_id == approval.approved_by
+
+
+def test_daily_price_confirmation_does_not_overwrite_a_newer_price(staff_api):
+    client, engine = staff_api
+    proposal = _menu_with_price_suggestion(client, engine)
+    with Session(engine) as session:
+        actor = session.scalar(select(StaffUser.id).where(StaffUser.login == "test.owner"))
+        menu_prices.set_price(session, RESTAURANT_ID, HUMMUS_ITEM, Decimal("6.51"), actor_id=actor)
+        session.commit()
+    stale = client.post(
+        f"{URL}/{proposal['id']}/decision", json={"decision": "approved", "confirmed_price": "6.52"}
+    )
+    assert stale.status_code == 409, stale.text
+    with Session(engine) as session:
+        assert menu_prices.current_price(session, RESTAURANT_ID, HUMMUS_ITEM) == Decimal("6.51")
+        assert session.get(SuggestionDecision, (RESTAURANT_ID, proposal["id"])) is None
+        assert session.scalar(select(PriceChangeApproval.id)) is None
 
 
 def test_service_candidate_needs_an_open_line_and_a_persisted_warning(staff_api):

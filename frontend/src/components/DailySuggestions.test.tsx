@@ -131,12 +131,24 @@ test('opens paginated sales orders for the exact day and hour in a suggestion', 
   )
 })
 
-test('records an explicit approval and shows that the price application is pending', async () => {
+test('requires confirmation of the displayed price before applying it', async () => {
+  const priceSuggestion: Suggestion = {
+    ...suggestion,
+    price_change: {
+      current_price: '16.50',
+      proposed_price: '17.24',
+      currency: 'USD',
+    },
+  }
   staffRequest.mockImplementation((_path: string, method: string) =>
     Promise.resolve(
       method === 'POST'
-        ? { decision: 'approved', execution_status: 'pending_integration' }
-        : { ...day, suggestions: [suggestion] },
+        ? {
+            decision: 'approved',
+            execution_status: 'applied',
+            price_approval_id: 'approval-id',
+          }
+        : { ...day, suggestions: [priceSuggestion] },
     ),
   )
   render(<DailySuggestions />)
@@ -147,14 +159,18 @@ test('records an explicit approval and shows that the price application is pendi
     expect.anything(),
     expect.anything(),
   )
+  expect(screen.getByText('16.50 → 17.24 USD')).toBeVisible()
   fireEvent.click(button)
-  expect(
-    await screen.findByText('Approval recorded. Price change pending.'),
-  ).toBeVisible()
+  expect(staffRequest).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(staffRequest).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button', { name: /^Approve/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm price change' }))
+  expect(await screen.findByText('Price updated on all menus.')).toBeVisible()
   expect(staffRequest).toHaveBeenLastCalledWith(
     path + '/abc123/decision',
     'POST',
-    { decision: 'approved' },
+    { decision: 'approved', confirmed_price: '17.24' },
     expect.any(AbortSignal),
   )
   expect(

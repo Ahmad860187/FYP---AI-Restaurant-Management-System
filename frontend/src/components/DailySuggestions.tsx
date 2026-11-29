@@ -74,12 +74,18 @@ function SuggestionCard({
   suggestion: Suggestion
   canDecide: boolean
   busy: boolean
-  save: (decision: SuggestionDecision, reason?: string) => void
+  save: (
+    decision: SuggestionDecision,
+    reason?: string,
+    confirmedPrice?: string,
+  ) => void
   openEvidence: (trigger: HTMLButtonElement) => void
 }) {
   const { t } = useTranslation()
   const [reason, setReason] = useState('')
+  const [confirming, setConfirming] = useState(false)
   const effect = suggestion.expected_effect
+  const quote = suggestion.price_change
 
   return (
     <li className="suggestion-card">
@@ -105,37 +111,71 @@ function SuggestionCard({
       </button>
       {suggestion.decision === 'approved' && (
         <p role="status">
-          {suggestion.execution_status === 'pending_integration'
-            ? t('suggestions.pricePending')
+          {suggestion.execution_status === 'applied'
+            ? t('suggestions.priceApplied')
             : t('suggestions.approved')}
         </p>
       )}
       {canDecide && suggestion.decision == null && (
         <>
-          <div className="suggestion-actions">
-            <button
-              className="primary-button"
-              type="button"
-              disabled={busy}
-              aria-label={t('suggestions.approveFor', {
-                title: suggestion.title,
-              })}
-              onClick={() => save('approved')}
-            >
-              {t('suggestions.approve')}
-            </button>
-            <button
-              className="secondary-button"
-              type="button"
-              disabled={busy}
-              aria-label={t('suggestions.declineFor', {
-                title: suggestion.title,
-              })}
-              onClick={() => save('declined', reason.trim())}
-            >
-              {t('suggestions.decline')}
-            </button>
-          </div>
+          {quote && (
+            <p>
+              {t('suggestions.priceChange')}{' '}
+              <bdi>
+                {quote.current_price} → {quote.proposed_price} {quote.currency}
+              </bdi>
+            </p>
+          )}
+          {confirming && quote ? (
+            <div className="suggestion-actions">
+              <button
+                className="primary-button"
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  save('approved', undefined, quote.proposed_price)
+                }
+              >
+                {t('suggestions.confirmPrice')}
+              </button>
+              <button
+                className="secondary-button"
+                type="button"
+                disabled={busy}
+                onClick={() => setConfirming(false)}
+              >
+                {t('suggestions.cancel')}
+              </button>
+            </div>
+          ) : (
+            <div className="suggestion-actions">
+              <button
+                className="primary-button"
+                type="button"
+                disabled={busy}
+                aria-label={t('suggestions.approveFor', {
+                  title: suggestion.title,
+                })}
+                onClick={() => {
+                  if (quote) setConfirming(true)
+                  else save('approved')
+                }}
+              >
+                {t('suggestions.approve')}
+              </button>
+              <button
+                className="secondary-button"
+                type="button"
+                disabled={busy}
+                aria-label={t('suggestions.declineFor', {
+                  title: suggestion.title,
+                })}
+                onClick={() => save('declined', reason.trim())}
+              >
+                {t('suggestions.decline')}
+              </button>
+            </div>
+          )}
           <details>
             <summary>{t('suggestions.reason')}</summary>
             <textarea
@@ -202,7 +242,12 @@ export function DailySuggestions() {
 
   useEffect(() => () => pending.current?.abort(), [])
 
-  async function save(id: string, decision: SuggestionDecision, reason = '') {
+  async function save(
+    id: string,
+    decision: SuggestionDecision,
+    reason = '',
+    confirmedPrice?: string,
+  ) {
     if (pending.current) return
     const request = new AbortController()
     pending.current = request
@@ -214,6 +259,7 @@ export function DailySuggestions() {
         id,
         decision,
         reason,
+        confirmedPrice,
         request.signal,
       )
       if (request.signal.aborted) return
@@ -295,7 +341,6 @@ export function DailySuggestions() {
       )}
       {suggestions && suggestions.length > 0 && (
         <>
-          {list?.can_decide && <p>{t('suggestions.recordOnly')}</p>}
           <ul className="suggestion-list">
             {suggestions.map((suggestion) => (
               <SuggestionCard
@@ -303,8 +348,8 @@ export function DailySuggestions() {
                 suggestion={suggestion}
                 canDecide={list?.can_decide === true}
                 busy={busy}
-                save={(decision, reason) =>
-                  void save(suggestion.id, decision, reason)
+                save={(decision, reason, confirmedPrice) =>
+                  void save(suggestion.id, decision, reason, confirmedPrice)
                 }
                 openEvidence={(trigger) => setSource({ suggestion, trigger })}
               />
