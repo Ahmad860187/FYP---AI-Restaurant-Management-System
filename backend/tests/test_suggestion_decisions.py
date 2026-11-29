@@ -136,7 +136,7 @@ def test_approval_persists_without_execution_and_stale_ids_are_refused(staff_api
         return SimpleNamespace(**values)
 
     monkeypatch.setattr(metrics, "restaurant_context", tomorrow)
-    assert [row["id"] for row in client.get(URL).json()["suggestions"]] == [_id(1)]
+    assert client.get(URL).json()["suggestions"] == []
 
 
 def test_reports_permission_does_not_allow_recording_owner_decisions(staff_api, monkeypatch):
