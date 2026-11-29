@@ -452,7 +452,9 @@ def test_saved_price_reaches_menu_and_both_order_channels(staff_api):
         body = {"channel": channel, "lines": [{"menu_item_id": item_id, "quantity": 1}]}
         if channel == "dine_in":
             body["table_label"] = "T7"
-        response = client.post(BASE + "/orders", headers={"Idempotency-Key": str(uuid4())}, json=body)
+        response = client.post(
+            BASE + "/orders", headers={"Idempotency-Key": str(uuid4())}, json=body
+        )
         assert response.status_code == 201, response.text
         return response.json()
 

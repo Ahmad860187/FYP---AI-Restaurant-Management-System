@@ -197,24 +197,17 @@ describe('menu and order workspace', () => {
       screen.getByRole('button', { name: 'Add Hummus & warm pita' }),
     )
     const [first, ...rest] = menu.items
-    fetchMock.mockImplementation(async () =>
-      new Response(
-        JSON.stringify({
-          ...menu,
-          items: [
-            { ...first, price: { ...first.price, amount: '8.25' } },
-            ...rest,
-          ],
-        }),
-      ),
+    const changed = { ...first, price: { ...first.price, amount: '8.25' } }
+    const freshMenu = { ...menu, items: [changed, ...rest] }
+    fetchMock.mockImplementation(
+      async () => new Response(JSON.stringify(freshMenu)),
     )
     fireEvent(window, new Event('focus'))
     const order = within(
       screen.getByRole('complementary', { name: /current order/i }),
     )
-    expect(
-      (await order.findAllByText('USD 8.25', { exact: false })).length,
-    ).toBeGreaterThan(0)
+    const prices = await order.findAllByText('USD 8.25', { exact: false })
+    expect(prices.length).toBeGreaterThan(0)
   })
 
   it('shows a failed menu request and reloads it on retry', async () => {

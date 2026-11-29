@@ -90,22 +90,15 @@ describe('guest table menu (SCRUM-54)', () => {
       screen.getByRole('button', { name: 'Add Hummus & warm pita' }),
     )
     const [first, ...rest] = menu.items
-    fetchMock.mockImplementation(async () =>
-      new Response(
-        JSON.stringify({
-          ...menu,
-          items: [
-            { ...first, price: { ...first.price, amount: '8.25' } },
-            ...rest,
-          ],
-        }),
-      ),
+    const changed = { ...first, price: { ...first.price, amount: '8.25' } }
+    const freshMenu = { ...menu, items: [changed, ...rest] }
+    fetchMock.mockImplementation(
+      async () => new Response(JSON.stringify(freshMenu)),
     )
     fireEvent(window, new Event('focus'))
     const cart = screen.getByRole('button', { name: /view order/i })
-    expect(
-      (await screen.findAllByText('USD 8.25', { exact: false })).length,
-    ).toBeGreaterThan(0)
+    const prices = await screen.findAllByText('USD 8.25', { exact: false })
+    expect(prices.length).toBeGreaterThan(0)
     expect(cart).toHaveTextContent(/8\.25/)
   })
 
