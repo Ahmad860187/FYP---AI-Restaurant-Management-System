@@ -6492,7 +6492,7 @@
             "type": "string",
             "format": "date-time",
             "title": "Detected At",
-            "description": "When the whole restaurant was first found slow this business day.",
+            "description": "When the whole restaurant was first found slow this business day; a later slowdown the same day keeps this time, so the screen labels it as the first.",
             "examples": [
               "2026-10-18T12:00:00Z"
             ]
