@@ -2,23 +2,27 @@
 
 from datetime import UTC, datetime
 from http import HTTPStatus
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
 
-from app import kitchen_live, ordering, station_load
+from app import availability, kitchen_live, ordering, station_load
 from app.dependencies import DatabaseSession
-from app.errors import error_responses
+from app.errors import ApiError, error_responses
 from app.schemas.kitchen import (
     DefaultPrepTime,
     DefaultPrepTimeSet,
+    DishAvailability,
+    DishAvailabilityUpdate,
     LineStatusChange,
     LineStatusUpdate,
+    MarkDishUnavailable,
     Station,
     StationLoad,
     StationQueue,
 )
-from app.staff_auth import require
+from app.staff_auth import Access, require
 
 router = APIRouter(
     prefix="/restaurants/{restaurant_id}",
@@ -123,3 +127,38 @@ def set_default_prep_time(
     result = ordering.set_default_prep_time(session, restaurant_id, menu_item_id, update)
     session.commit()
     return result
+
+
+@router.put(
+    "/menu-items/{menu_item_id}/availability",
+    response_model=DishAvailability,
+    responses=error_responses(HTTPStatus.NOT_FOUND, HTTPStatus.UNPROCESSABLE_ENTITY),
+    summary="Mark a dish unavailable or restore it on every ordering channel",
+)
+def set_dish_availability(
+    restaurant_id: UUID,
+    menu_item_id: UUID,
+    update: DishAvailabilityUpdate,
+    session: DatabaseSession,
+    access: Annotated[Access, Depends(require("kitchen.update"))],
+) -> DishAvailability:
+    """Taking a dish off requires a reason. Repeating the same state preserves its history.
+
+    404 `menu_item_not_found` for a dish outside the restaurant's menu.
+    """
+    try:
+        if isinstance(update, MarkDishUnavailable):
+            availability.mark_unavailable(
+                session,
+                restaurant_id,
+                menu_item_id,
+                reason=update.reason,
+                note=update.note,
+                by=access.user_id,
+            )
+        else:
+            availability.restore(session, restaurant_id, menu_item_id, by=access.user_id)
+    except availability.MenuItemNotFoundError as exc:
+        raise ApiError(404, "menu_item_not_found", "Dish not found.") from exc
+    session.commit()
+    return DishAvailability(menu_item_id=menu_item_id, available=update.status == "available")

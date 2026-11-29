@@ -23,6 +23,12 @@ const api = vi.hoisted(() => ({
   getQueue: vi.fn(),
   advanceLine: vi.fn(),
   stationSocket: vi.fn(),
+  getMenu: vi.fn(),
+  setDishAvailability: vi.fn(),
+}))
+vi.mock('../api/restaurant', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../api/restaurant')>()),
+  getMenu: api.getMenu,
 }))
 vi.mock('../api/staff', () => ({
   restoreSession: api.restoreSession,
@@ -34,6 +40,7 @@ vi.mock('../api/kitchen', () => ({
   getQueue: api.getQueue,
   advanceLine: api.advanceLine,
   stationSocket: api.stationSocket,
+  setDishAvailability: api.setDishAvailability,
 }))
 let status: 'queued' | 'preparing' | 'ready' = 'queued'
 let requirements: string[] = []
@@ -161,6 +168,72 @@ test('going offline pauses status actions', async () => {
   )
   expect(screen.getByText('Offline · Actions paused')).toBeVisible()
   expect(api.advanceLine).not.toHaveBeenCalled()
+})
+
+test('kitchen staff confirm a reason to mark a dish unavailable and can restore it', async () => {
+  api.getMenu.mockResolvedValue({
+    items: [{ id: 'hummus', name: 'Hummus', available: true }],
+  })
+  let finish: ((value: unknown) => void) | undefined
+  api.setDishAvailability
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    .mockResolvedValueOnce({ menu_item_id: 'hummus', available: true })
+  render(<KitchenWorkspace />)
+  const toggle = await screen.findByRole('button', {
+    name: 'Dish availability',
+  })
+  expect(api.getMenu).not.toHaveBeenCalled()
+  fireEvent.click(toggle)
+  fireEvent.change(await screen.findByLabelText('Dish'), {
+    target: { value: 'hummus' },
+  })
+  const mark = screen.getByRole('button', { name: 'Mark unavailable' })
+  fireEvent.click(mark)
+  expect(api.setDishAvailability).not.toHaveBeenCalled()
+  fireEvent.change(screen.getByLabelText('Reason'), {
+    target: { value: 'sold_out' },
+  })
+  fireEvent.change(screen.getByLabelText('Note (optional)'), {
+    target: { value: 'No chickpeas' },
+  })
+  fireEvent.click(mark)
+  expect(screen.getByRole('button', { name: 'Saving…' })).toBeDisabled()
+  expect(api.setDishAvailability).toHaveBeenCalledExactlyOnceWith('hummus', {
+    status: 'unavailable',
+    reason: 'sold_out',
+    note: 'No chickpeas',
+  })
+  finish?.({ menu_item_id: 'hummus', available: false })
+  const restore = await screen.findByRole('button', {
+    name: 'Restore availability',
+  })
+  expect(
+    screen.getByRole('option', { name: 'Hummus (unavailable)' }),
+  ).toBeInTheDocument()
+  expect(screen.queryByLabelText('Reason')).not.toBeInTheDocument()
+  fireEvent.click(restore)
+  expect(api.setDishAvailability).toHaveBeenLastCalledWith('hummus', {
+    status: 'available',
+  })
+  expect(await screen.findByText('Hummus is available again.')).toBeVisible()
+})
+
+test('kitchen staff with read-only access cannot open dish availability', async () => {
+  api.staffRequest.mockResolvedValue({
+    owner: false,
+    permissions: ['kitchen.read'],
+  })
+  render(<KitchenWorkspace />)
+  await screen.findByRole('heading', { name: '1 × Hummus' })
+  expect(
+    screen.queryByRole('button', { name: 'Dish availability' }),
+  ).not.toBeInTheDocument()
+  expect(api.getMenu).not.toHaveBeenCalled()
 })
 
 test('an in-restaurant server keeps the station live while the browser reports offline', async () => {

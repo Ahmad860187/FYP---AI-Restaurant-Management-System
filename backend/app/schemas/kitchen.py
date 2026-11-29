@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, StrictInt, TypeAdapter
 
+from app.models import MAX_NOTES_LENGTH
 from app.schemas.common import RequestModel, UtcDatetime
 from app.schemas.orders import (
     ALLERGEN_REQUIREMENTS_DESCRIPTION,
@@ -132,6 +133,26 @@ class DefaultPrepTime(RequestModel):
 class DefaultPrepTimeSet(BaseModel):
     menu_item_id: UUID
     minutes: int | None
+
+
+class MarkDishUnavailable(RequestModel):
+    status: Literal["unavailable"]
+    reason: Literal["sold_out", "missing_ingredient", "equipment", "other"]
+    note: str | None = Field(default=None, max_length=MAX_NOTES_LENGTH, pattern=r"^[^\x00]*$")
+
+
+class RestoreDishAvailability(RequestModel):
+    status: Literal["available"]
+
+
+DishAvailabilityUpdate = Annotated[
+    MarkDishUnavailable | RestoreDishAvailability, Field(discriminator="status")
+]
+
+
+class DishAvailability(BaseModel):
+    menu_item_id: UUID
+    available: bool
 
 
 class LineStatusChange(BaseModel):

@@ -53,6 +53,11 @@ def test_brief_uses_completed_business_day_exact_sales_and_no_forecast(friday, s
     assert brief["delivery"] == "on_demand"
     assert len(brief["missing_inputs"]) == 4
     assert brief["price_rises"] == [] and brief["price_rise_count"] == 0
+    no_forecast = client.get(
+        URL + "/demand-evidence",
+        params={"business_date": "2026-11-14", "as_of": "2026-11-14", "part": "lunch"},
+    ).json()
+    assert no_forecast["estimate"] is None and no_forecast["records"] == []
     with Session(engine) as session:
         assert session.scalar(select(db.StaffAudit).where(db.StaffAudit.target == "shift_brief"))
 
@@ -108,11 +113,27 @@ def test_scheduled_brief_includes_forecast_prep_and_previous_shift_action(friday
         hummus = session.get(db.MenuItem, seed_id("menu:hummus"))
         for day, quantity in [("2026-10-24", 2), ("2026-10-31", 4), ("2026-11-07", 6)]:
             add_order(session, R, utc(day + "T11:00"), [(hummus, quantity, "6.50")])
+        add_order(session, R, utc("2026-10-17T11:00"), [(hummus, 1, "6.50")])
+        add_order(session, R, utc("2026-10-10T07:00"), [(hummus, 1, "6.50")])
+        session.add(
+            db.MenuItemUnavailability(
+                restaurant_id=R,
+                menu_item_id=hummus.id,
+                reason="sold_out",
+                started_at=utc("2026-10-17T10:30"),
+                ended_at=utc("2026-10-17T12:00"),
+            )
+        )
+        other_dish = session.scalar(
+            select(db.MenuItem).where(db.MenuItem.restaurant_id == OTHER_ID)
+        )
+        add_order(session, OTHER_ID, utc("2026-10-10T11:00"), [(other_dish, 1, "6.50")])
         dinner_line = session.scalar(
             select(db.OrderItem).where(
                 db.OrderItem.order_id == orders["dinner"], db.OrderItem.menu_item_id == hummus.id
             )
         )
+        dinner_line_id = dinner_line.id
         session.add(
             db.ServiceAlert(
                 restaurant_id=R,
@@ -170,7 +191,13 @@ def test_scheduled_brief_includes_forecast_prep_and_previous_shift_action(friday
     assert brief["delivery"] == "pre_shift" and brief["missing_inputs"] == []
     assert brief["prep"]["demand"]["lunch"] == {
         "expected_orders": 1,
-        "orders_by_date": {"2026-10-24": 1, "2026-10-31": 1, "2026-11-07": 1},
+        "orders_by_date": {
+            "2026-10-10": 0,
+            "2026-10-17": 1,
+            "2026-10-24": 1,
+            "2026-10-31": 1,
+            "2026-11-07": 1,
+        },
     }
     dish = next(
         row for row in brief["prep"]["rows"] if row["item_id"] == str(seed_id("menu:hummus"))
@@ -180,8 +207,45 @@ def test_scheduled_brief_includes_forecast_prep_and_previous_shift_action(friday
     assert previous["shift"]["id"] == str(previous_id)
     [warning] = previous["warnings"]
     assert warning["table_label"] == "T1" and warning["action"] == "check_station"
+    assert warning["order"]["id"] == str(orders["dinner"])
+    assert warning["order_item_id"] == str(dinner_line_id)
     [note] = previous["service_notes"]
     assert (note["slow_tables"], note["open_tables"]) == (3, 4)
+    assert note["id"]
+
+    params = {
+        "business_date": brief["prep"]["business_date"],
+        "as_of": brief["prep"]["today"],
+        "part": "lunch",
+        "limit": 2,
+    }
+    demand_path = URL + "/demand-evidence"
+    first = client.get(demand_path, params=params)
+    assert first.status_code == 200, first.text
+    assert first.headers["cache-control"] == "no-store"
+    demand = first.json()
+    assert demand["estimate"] == brief["prep"]["demand"]["lunch"]
+    assert demand["record_count"] == 4 and demand["next_offset"] == 2
+    second = client.get(demand_path, params={**params, "offset": 2}).json()
+    assert second["next_offset"] is None
+    assert [o["business_date"] for o in demand["records"] + second["records"]] == [
+        "2026-10-17",
+        "2026-10-24",
+        "2026-10-31",
+        "2026-11-07",
+    ]
+
+    prep_path = URL + "/prep-evidence"
+    prep_params = {**params, "item_id": dish["item_id"], "limit": 50}
+    response = client.get(prep_path, params=prep_params)
+    assert response.status_code == 200, response.text
+    assert response.headers["cache-control"] == "no-store"
+    evidence = response.json()
+    assert evidence["bookings"] == 0 and evidence["quantity"] == dish["lunch"]
+    assert evidence["basis"] == dish["basis"]["lunch"]
+    assert evidence["record_count"] == 3 and evidence["next_offset"] is None
+    assert [o["dish_quantity"] for o in evidence["records"]] == [2, 4, 6]
+    assert [o["business_date"] for o in evidence["stockouts"]] == ["2026-10-17"]
 
     saturday.now = utc("2026-11-14T10:30")
     assert client.get(URL + "/notice").json() == {"shift": None}
@@ -199,6 +263,18 @@ def test_scheduled_brief_includes_forecast_prep_and_previous_shift_action(friday
     following = client.get(URL).json()
     assert following["next_shift"]["id"] == str(following_id)
     assert following["previous_shift"]["shift"]["id"] == str(next_id)
+    saturday.today = date(2026, 11, 21)
+    saturday.now = utc("2026-11-21T10:00")
+    assert client.get(demand_path, params=params).json() == demand
+    assert client.get(prep_path, params=prep_params).json() == evidence
+    assert client.get(demand_path.replace(str(R), str(OTHER_ID)), params=params).status_code == 404
+    assert (
+        client.get(prep_path.replace(str(R), str(OTHER_ID)), params=prep_params).status_code == 404
+    )
+    enroll(client, "Kitchen")
+    login(client, "test.waiter")
+    assert client.get(demand_path, params=params).status_code == 403
+    assert client.get(prep_path, params=prep_params).status_code == 403
 
 
 def test_active_shift_keeps_its_prep_date_after_business_day_rollover(friday, saturday):
