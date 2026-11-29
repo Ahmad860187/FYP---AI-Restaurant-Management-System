@@ -116,6 +116,8 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence` | Recorded price rises for an explicit `business_date`, with bounded `offset`/`limit`; `reports.read`, no-store, audited. | US-028 |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/ask` | Ask in plain language (English, Arabic, Arabizi, French). The model picks one metric and words the answer; the server fills every figure and adds a `basis` sentence (branch, period, filters). `reports.read`, CSRF/Origin; audited as `reports.read`. Returns 200 with `status: "unavailable"` when AI cannot answer. The owner screen is `#/ask` (SCRUM-67). | US-026a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/price-rises` | Ingredient cost rises above the restaurant's tolerance, newest first, each with the dishes affected; `reports.read`. Read-only, `no-store`; audited as `reports.read`. Backend only: no screen calls it yet. | US-036a |
+| `GET /api/v1/restaurants/{restaurant_id}/supplier-invoices/ingredients` | List ingredients, base units and the restaurant’s costing currency. Owner only (`staff.manage`). `Cache-Control: no-store`. | SCRUM-72 |
+| `POST /api/v1/restaurants/{restaurant_id}/supplier-invoices` | Confirm a supplier invoice and record its ingredient costs. Owner only (`staff.manage`), CSRF/Origin and `Idempotency-Key`. `Cache-Control: no-store`. | SCRUM-72 |
 
 ### Placing an order
 
@@ -222,7 +224,15 @@ The response is `AskAnswer`: `status` (`answered`, `not_supported`, `unavailable
 - **Dishes** are those whose recipe uses the ingredient now, directly or through a sub-recipe. The tolerance is also today's. Neither is a snapshot from the time of the change.
 - An empty `findings` list means no recorded rise was above the tolerance in the period.
 
-**Covers part of US-036a AC1 only.** There is no supplier or invoice model yet (SCRUM-83), so `supplier` is always `null` and the trigger is any recorded cost change, not a confirmed invoice. There is no endpoint that changes an ingredient's cost or the tolerance yet; both are set in the database. The pre-shift brief uses this same rule for its price-rise count, its latest three and `brief/price-evidence`, so the two can never disagree; the brief does not show the percentage or the dishes yet.
+A finding with a linked confirmed invoice line includes `supplier` and `invoice`. The line shows the supplier, invoice date and reference when available, the original quantity and unit cost, and the exact rate converted to the ingredient’s base unit. Other recorded cost changes have `supplier: null` and `invoice: null`. The pre-shift brief applies the same tolerance rule to its count, latest three findings and `brief/price-evidence`.
+
+### Confirming a supplier invoice (SCRUM-72)
+
+`POST …/supplier-invoices` takes `supplier`, `invoice_date`, `currency`, optional `supplier_reference`, and a list of `lines`. Each line supplies one ingredient, its invoice unit, quantity and unit cost. The server records the invoice and updates the ingredient’s base-unit cost in one transaction. The source line preserves the original amount. The recorded base-unit cost is rounded to six decimal places.
+
+- **201** returns the invoice ID. **200** returns the same ID on a replay with the same `Idempotency-Key` and body.
+- **409** `idempotency_key_reused` for a key used with a different body, `invoice_already_confirmed` for a reused supplier invoice number, `older_invoice` if a newer invoice sets one of the costs, or `invoice_cost_unavailable` if a cost cannot be recorded.
+- **422** `invoice_currency`, `future_invoice_date`, or `invoice_unit` for a different costing currency, a future invoice date, or an incompatible unit.
 
 ### Available pre-shift brief (SCRUM-68, partial)
 
