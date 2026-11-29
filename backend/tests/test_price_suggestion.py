@@ -284,3 +284,64 @@ def test_a_dish_on_the_period_list_whose_margin_recovered_since_says_so(recipe_a
         None,
     )
     assert body["margin_lost_per_dish"] == "0.000000"
+
+
+def test_a_projection_exactly_at_the_limit_after_rounding_is_out_of_range(recipe_api):
+    """Theana's case: 8 -> 9 with sales 2 -> 6 a day, then cost 1.00 -> 3.40 today.
+
+    Elasticity 8.5; 9 -> 11.40 is an arc rise of 2.4 / 10.2; 8.5 x that is exactly 2, which
+    Decimal division used to round to 1.999...9 and then crash."""
+    client, engine = recipe_api
+    with Session(engine) as session:
+        meat = Ingredient(
+            restaurant_id=R, name="Chicken", base_unit="piece", unit_cost=Decimal(1), currency="USD"
+        )
+        plate = Recipe(
+            restaurant_id=R,
+            name="Chicken plate",
+            yield_quantity=1,
+            yield_unit="piece",
+            menu_item_id=CHICKEN_ITEM,
+        )
+        session.add_all([meat, plate])
+        session.flush()
+        add_component(
+            session, R, plate.id, ingredient_id=meat.id, quantity=Decimal(1), unit="piece"
+        )
+        mark_recipe_complete(session, R, plate.id)
+        price = session.scalar(
+            select(MenuItemPrice).where(MenuItemPrice.menu_item_id == CHICKEN_ITEM)
+        )
+        price.amount, price.valid_from, price.valid_to = Decimal(8), _noon(60), _noon(20)
+        session.flush()
+        session.add(
+            MenuItemPrice(
+                restaurant_id=R,
+                menu_item_id=CHICKEN_ITEM,
+                currency="USD",
+                amount=Decimal(9),
+                valid_from=_noon(20),
+            )
+        )
+        chicken = session.get(MenuItem, CHICKEN_ITEM)
+        for step in range(14):
+            add_order(session, R, _noon(34 - step), [(chicken, 2, "8.00")])
+            add_order(session, R, _noon(19 - step), [(chicken, 6, "9.00")])
+        session.commit()
+        add_order(session, R, datetime.now(UTC), [(chicken, 1, "9.00")])
+        change_ingredient_cost(session, R, meat.id, Decimal("3.40"))
+        session.commit()
+    login(client)
+
+    response = client.get(URL.format(CHICKEN_ITEM), params={"preset": "today"})
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert (body["suggested_price"], body["break_even_drop_percent"]) == ("11.40", "30.0")
+    demand = body["demand"]
+    assert (demand["status"], demand["elasticity"]) == ("out_of_range", "8.50")
+    assert (
+        demand["expected_change_percent"],
+        demand["change_percent_low"],
+        demand["change_percent_high"],
+    ) == (None, None, None)

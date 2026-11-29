@@ -764,6 +764,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/insights/daily-findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Daily Findings
+         * @description Read the same completed business-day report used by the pre-shift brief.
+         */
+        get: operations["read_daily_findings_api_v1_restaurants__restaurant_id__insights_daily_findings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/restaurants/{restaurant_id}/insights/brief/daily-sales-evidence": {
         parameters: {
             query?: never;
@@ -3391,6 +3411,20 @@ export interface components {
              */
             by: "hour" | "weekday";
         };
+        /** SalesCause */
+        SalesCause: {
+            /**
+             * Comparison Date
+             * Format: date
+             */
+            comparison_date: string;
+            /** Contributor Key */
+            contributor_key: string;
+            /** Label */
+            label: string;
+            /** Change */
+            change: string;
+        };
         /**
          * SalesChangeQuery
          * @description Why net sales changed between two periods: contributors by channel, hour and dish.
@@ -3430,6 +3464,7 @@ export interface components {
             upper: string;
             /** History */
             history: components["schemas"]["SalesSample"][];
+            cause?: components["schemas"]["SalesCause"] | null;
         };
         /** SalesOrderSource */
         SalesOrderSource: {
@@ -3458,6 +3493,8 @@ export interface components {
             discounts: string;
             /** Net Sales */
             net_sales: string;
+            /** Cause Amount */
+            cause_amount?: string | null;
         };
         /** SalesSample */
         SalesSample: {
@@ -7103,6 +7140,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BriefPriceEvidence"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_daily_findings_api_v1_restaurants__restaurant_id__insights_daily_findings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailyFindings"];
                 };
             };
             /** @description Unauthorized */

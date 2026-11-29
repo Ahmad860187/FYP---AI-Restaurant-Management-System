@@ -4392,6 +4392,90 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/insights/daily-findings": {
+      "get": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "Read Daily Findings",
+        "description": "Read the same completed business-day report used by the pre-shift brief.",
+        "operationId": "read_daily_findings_api_v1_restaurants__restaurant_id__insights_daily_findings_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailyFindings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/restaurants/{restaurant_id}/insights/brief/daily-sales-evidence": {
       "get": {
         "tags": [
@@ -11598,6 +11682,35 @@
         "title": "SalesBreakdownQuery",
         "description": "Orders and net sales by hour of the day or by weekday, per currency."
       },
+      "SalesCause": {
+        "properties": {
+          "comparison_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Comparison Date"
+          },
+          "contributor_key": {
+            "type": "string",
+            "title": "Contributor Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "change": {
+            "type": "string",
+            "title": "Change"
+          }
+        },
+        "type": "object",
+        "required": [
+          "comparison_date",
+          "contributor_key",
+          "label",
+          "change"
+        ],
+        "title": "SalesCause"
+      },
       "SalesChangeQuery": {
         "properties": {
           "period": {
@@ -11687,6 +11800,16 @@
             },
             "type": "array",
             "title": "History"
+          },
+          "cause": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SalesCause"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object",
@@ -11737,6 +11860,17 @@
           "net_sales": {
             "type": "string",
             "title": "Net Sales"
+          },
+          "cause_amount": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cause Amount"
           }
         },
         "type": "object",

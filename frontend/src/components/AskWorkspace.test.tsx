@@ -78,11 +78,20 @@ beforeEach(() => {
   permissions = ['reports.read']
   reply = () => Promise.resolve(unavailable)
   api.restoreSession.mockResolvedValue({})
-  api.staffRequest.mockImplementation((path: string) =>
-    path.endsWith('/staff/access')
-      ? Promise.resolve({ owner: true, permissions })
-      : reply(),
-  )
+  api.staffRequest.mockImplementation((path: string) => {
+    if (path.endsWith('/staff/access'))
+      return Promise.resolve({ owner: true, permissions })
+    if (path.endsWith('/insights/daily-findings'))
+      return Promise.resolve({
+        business_date: '2026-11-24',
+        timezone: 'Asia/Beirut',
+        currency: 'USD',
+        status: 'normal',
+        missing_dates: [],
+        findings: [],
+      })
+    return reply()
+  })
 })
 afterEach(async () => {
   cleanup()
@@ -110,6 +119,9 @@ test('sends only the question to the ask endpoint and explains a disabled assist
     }),
   ).toBeVisible()
   expect(screen.getByText(unavailable.text)).toBeVisible()
+  expect(
+    await screen.findByRole('region', { name: 'Daily suggestions' }),
+  ).toHaveTextContent('No unusual sales were found for this check.')
   expect(api.staffRequest).toHaveBeenCalledWith(
     '/restaurants/test/insights/ask',
     'POST',
