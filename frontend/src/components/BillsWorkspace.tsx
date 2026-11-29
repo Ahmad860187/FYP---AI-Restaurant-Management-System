@@ -54,6 +54,7 @@ export function BillsWorkspace() {
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState('')
   const [reload, setReload] = useState(0)
+  const [billReload, setBillReload] = useState(0)
   const [rateDraft, setRateDraft] = useState('')
   // The bill on screen; late responses for other bills must not replace it.
   const shown = useRef('')
@@ -118,10 +119,14 @@ export function BillsWorkspace() {
           setError(e instanceof Error ? e.message : t('bills.loadError'))
       })
     return () => controller.abort()
-  }, [selected, reload, t])
+  }, [selected, reload, billReload, t])
 
   function choose(order: string) {
-    if (shown.current === order) return
+    if (shown.current === order) {
+      setError('')
+      setBillReload((n) => n + 1)
+      return
+    }
     shown.current = order
     setSelected(order)
     setBill(null)

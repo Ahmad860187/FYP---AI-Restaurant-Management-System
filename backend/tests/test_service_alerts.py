@@ -490,16 +490,51 @@ def test_table_service_requests_and_remakes_warn_even_after_food_is_served(staff
     assert request["id"] == warning["id"]
 
 
+def test_a_request_on_a_served_earlier_bill_counts_when_dessert_is_ordered(staff_api):
+    client, _ = staff_api
+    manager_login(client)
+    mains = place(client, "T4", 4)
+    assert log_incident(client, mains, "service_request").status_code == 204
+    serve(client, mains)
+    dessert = place(client, "T4", 1)
+    assert log_incident(client, dessert, "service_request").status_code == 204
+
+    [warning] = alerts(client)["alerts"]
+    assert (warning["table_label"], warning["kind"], warning["incident_count"]) == (
+        "T4",
+        "service_request",
+        2,
+    )
+    assert log_incident(client, mains, "remake").status_code == 204
+    assert alerts(client)["alerts"] == [warning]
+
+
+def test_managers_can_receive_and_act_when_nobody_is_clocked_in(staff_api):
+    client, engine = staff_api
+    login(client)
+    enroll(client, "Manager")
+    served_history(engine, station(client, "Cold mezze"))
+    backdate(engine, place(client, "T4", 25))
+    fallback = alerts(client)
+    assert fallback["on_duty"] is True
+    [warning] = fallback["alerts"]
+    with Session(engine) as session:
+        assert session.scalar(select(ServiceAlert.recipient_id)) is None
+
+    login(client, "test.waiter")
+    assert alerts(client)["alerts"] == [warning]
+    response = client.post(
+        BASE + f"/service-alerts/{warning['id']}/action", json={"action": "other"}
+    )
+    assert response.status_code == 200 and response.json()["action"] == "other"
+
+
 def test_only_one_clocked_in_manager_receives_warnings_across_handoff(staff_api):
     client, engine = staff_api
     login(client)
     enroll(client, "Manager")
     served_history(engine, station(client, "Cold mezze"))
     backdate(engine, place(client, "T4", 25))
-    assert alerts(client)["on_duty"] is False
-    with Session(engine) as session:
-        assert session.scalar(select(func.count()).select_from(ServiceAlert)) == 0
-
     punch(client, True)
     manager_login(client, "test.waiter")
     assert alerts(client)["on_duty"] is False
@@ -514,10 +549,13 @@ def test_only_one_clocked_in_manager_receives_warnings_across_handoff(staff_api)
     assert client.post(path, json={"action": "other"}).status_code == 403
     login(client, "test.waiter")
     delegated = alerts(client)
-    assert delegated["on_duty"] is True and delegated["alerts"] == []
-    assert client.post(path, json={"action": "other"}).status_code == 404
+    assert delegated["on_duty"] is True and delegated["alerts"] == [warning]
+    done = client.post(path, json={"action": "other"})
+    assert done.status_code == 200 and done.json()["action"] == "other"
+    again = client.post(path, json={"action": "check_station"})
+    assert again.status_code == 200 and again.json() == done.json()
     backdate(engine, place(client, "T5", 24))
-    assert [a["table_label"] for a in alerts(client)["alerts"]] == ["T5"]
+    assert [a["table_label"] for a in alerts(client)["alerts"]] == ["T5", "T4"]
 
 
 def test_logging_rejects_closed_and_takeaway_bills_but_honors_a_retry(staff_api):

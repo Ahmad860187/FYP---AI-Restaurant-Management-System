@@ -190,6 +190,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/menu-items/{menu_item_id}/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Mark a dish unavailable or restore it on every ordering channel
+         * @description Taking a dish off requires a reason. Repeating the same state preserves its history.
+         *
+         *     404 `menu_item_not_found` for a dish outside the restaurant's menu.
+         */
+        put: operations["set_dish_availability_api_v1_restaurants__restaurant_id__menu_items__menu_item_id__availability_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/staff/session": {
         parameters: {
             query?: never;
@@ -824,6 +846,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/insights/brief/demand-evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Brief Demand Evidence
+         * @description Page the matching-weekday orders used in one brief forecast estimate.
+         */
+        get: operations["brief_demand_evidence_api_v1_restaurants__restaurant_id__insights_brief_demand_evidence_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/insights/brief/prep-evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Brief Prep Evidence
+         * @description Read the order quantities and stockouts for a brief's zero-booking estimate.
+         */
+        get: operations["brief_prep_evidence_api_v1_restaurants__restaurant_id__insights_brief_prep_evidence_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/restaurants/{restaurant_id}/insights/prep-suggestions": {
         parameters: {
             query?: never;
@@ -960,6 +1022,8 @@ export interface paths {
         /**
          * Log a service request or remake on an open dine-in bill
          * @description Record one event without changing the kitchen ticket, inventory or bill.
+         *
+         *     Paid and fully discounted bills have no balance and are closed to new incidents.
          */
         post: operations["record_table_incident_api_v1_restaurants__restaurant_id__orders__order_id__table_incidents_post"];
         delete?: never;
@@ -976,8 +1040,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Check tables and list today's warnings for the manager on duty
-         * @description Judge open dine-in visits. Only the designated clocked-in manager receives warnings.
+         * Check tables and list today's warnings for an eligible manager
+         * @description Judge open dine-in visits and share warnings when no manager has clocked in.
          */
         get: operations["get_service_alerts_api_v1_restaurants__restaurant_id__service_alerts_get"];
         put?: never;
@@ -1089,6 +1153,37 @@ export interface paths {
          *     - 404 `not_found`, 403 `permission_denied`: as for every staff report.
          */
         get: operations["list_margin_losers_api_v1_restaurants__restaurant_id__insights_margin_losers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/insights/margin-losers/{menu_item_id}/suggestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Suggest a price for a dish losing margin
+         * @description Read-only, `reports.read`, no-store. For a dish on the margin-losers list: the price that
+         *     restores its margin, the margin restored, and the expected effect on demand with its
+         *     95% range, estimated only from the dish's own past price changes. Nothing is changed;
+         *     approving a price is a separate step.
+         *
+         *     The dish must be on the list for the same period (compared at the period's end). The
+         *     suggestion then uses today's prices and costs; if the margin has recovered since,
+         *     `status` is `margin_recovered` and nothing is suggested.
+         *
+         *     - 404 `dish_not_on_list`: the dish is not on the margin-losers list for the period.
+         *     - 404 `margin_unknown_now`: on the list, but its margin cannot be computed today.
+         *     - 422 `validation_error` / `period_in_future`, 403 `permission_denied`: as for the list.
+         */
+        get: operations["suggest_price_api_v1_restaurants__restaurant_id__insights_margin_losers__menu_item_id__suggestion_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1305,6 +1400,16 @@ export interface components {
              */
             created_at: string;
         };
+        /** BriefDish */
+        BriefDish: {
+            /**
+             * Menu Item Id
+             * Format: uuid
+             */
+            menu_item_id: string;
+            /** Name */
+            name: string;
+        };
         /** BriefNotice */
         BriefNotice: {
             shift?: components["schemas"]["BriefShift"] | null;
@@ -1353,7 +1458,42 @@ export interface components {
              * @example 2026-10-18T12:00:00Z
              */
             changed_at: string;
+            /**
+             * Rise Percent
+             * @description Rounded up to 0.01, as in `…/insights/price-rises`. Null from a zero cost.
+             */
+            rise_percent: string | null;
+            /**
+             * Dishes
+             * @description Dishes whose recipe uses the ingredient now, directly or in a sub-recipe.
+             */
+            dishes: components["schemas"]["BriefDish"][];
             invoice?: components["schemas"]["InvoicePriceSource"] | null;
+        };
+        /** BriefServiceNote */
+        BriefServiceNote: {
+            /**
+             * Detected At
+             * Format: date-time
+             * @description When the whole restaurant was first found slow this business day; a later slowdown the same day keeps this time, so the screen labels it as the first.
+             * @example 2026-10-18T12:00:00Z
+             */
+            detected_at: string;
+            /**
+             * Slow Tables
+             * @description Deteriorating tables at this check.
+             */
+            slow_tables: number;
+            /**
+             * Open Tables
+             * @description Open tables that could be judged at this check.
+             */
+            open_tables: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
         };
         /** BriefShift */
         BriefShift: {
@@ -1376,6 +1516,58 @@ export interface components {
              * @example 2026-10-18T12:00:00Z
              */
             ends_at: string;
+        };
+        /** BriefTableAlert */
+        BriefTableAlert: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Table Label */
+            table_label: string;
+            /**
+             * Detected At
+             * Format: date-time
+             * @description RFC 3339 timestamp in UTC, always ending in Z.
+             * @example 2026-10-18T12:00:00Z
+             */
+            detected_at: string;
+            /**
+             * Kind
+             * @default wait
+             * @enum {string}
+             */
+            kind: "wait" | "service_request" | "remake";
+            /** Item Name */
+            item_name?: string | null;
+            /** Station Name */
+            station_name?: string | null;
+            /** Waited Minutes */
+            waited_minutes?: number | null;
+            /** Usual Minutes */
+            usual_minutes?: number | null;
+            /** Incident Count */
+            incident_count?: number | null;
+            /** Usual Count */
+            usual_count?: number | null;
+            /**
+             * Suggestion
+             * @enum {string}
+             */
+            suggestion: "serve_ready" | "check_station" | "check_guest" | "confirm_remake";
+            /**
+             * Action
+             * @description What the manager recorded doing about it, in one touch (SCRUM-107).
+             */
+            action?: ("serve_ready" | "check_station" | "check_guest" | "confirm_remake" | "other") | null;
+            /** Acted At */
+            acted_at?: string | null;
+            order: components["schemas"]["ForecastOrderSource"];
+            /** Order Item Id */
+            order_item_id: string | null;
+            /** Incident Id */
+            incident_id?: string | null;
         };
         /** CategoryTranslation */
         CategoryTranslation: {
@@ -1551,6 +1743,58 @@ export interface components {
             /** Minutes */
             minutes: number | null;
         };
+        /** DemandEffect */
+        DemandEffect: {
+            /**
+             * Status
+             * @description `out_of_range`: the measured elasticity puts the suggested price beyond what can be projected, so no figure is given; the break-even still is.
+             * @enum {string}
+             */
+            status: "estimated" | "not_enough_history" | "out_of_range";
+            /**
+             * Expected Change Percent
+             * @description Expected change in dishes sold at the suggested price, to 0.1.
+             */
+            expected_change_percent: string | null;
+            /**
+             * Change Percent Low
+             * @description Low end of the 95% range.
+             */
+            change_percent_low: string | null;
+            /** Change Percent High */
+            change_percent_high: string | null;
+            /**
+             * Elasticity
+             * @description Median elasticity of the measured changes.
+             */
+            elasticity: string | null;
+            /**
+             * Basis
+             * @description The dish's own past price changes the estimate is built from.
+             */
+            basis: components["schemas"]["PastPriceChange"][];
+        };
+        /** DemandEvidence */
+        DemandEvidence: {
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Timezone */
+            timezone: string;
+            /** Minimum Sample Days */
+            minimum_sample_days: number;
+            /** Sample Days */
+            sample_days: number;
+            estimate: components["schemas"]["DaypartDemand"] | null;
+            /** Record Count */
+            record_count: number;
+            /** Next Offset */
+            next_offset: number | null;
+            /** Records */
+            records: components["schemas"]["ForecastOrderSource"][];
+        };
         /**
          * DineInOrderCreate
          * @description Order served at a table; `table_label` is required.
@@ -1713,6 +1957,16 @@ export interface components {
             /** Amount */
             amount: string;
         };
+        /** DishAvailability */
+        DishAvailability: {
+            /**
+             * Menu Item Id
+             * Format: uuid
+             */
+            menu_item_id: string;
+            /** Available */
+            available: boolean;
+        };
         /** Enroll */
         Enroll: {
             /** Login */
@@ -1874,6 +2128,30 @@ export interface components {
              * @example 2026-10-18T12:00:00Z
              */
             valid_from: string;
+        };
+        /** ForecastOrderSource */
+        ForecastOrderSource: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Display Number */
+            display_number: number;
+            /**
+             * Placed At
+             * Format: date-time
+             * @description RFC 3339 timestamp in UTC, always ending in Z.
+             * @example 2026-10-18T12:00:00Z
+             */
+            placed_at: string;
+            /** Channel */
+            channel: string;
         };
         /** GiveawayCategory */
         GiveawayCategory: {
@@ -2268,6 +2546,21 @@ export interface components {
             /** Notes */
             notes: string[];
         };
+        /** MarkDishUnavailable */
+        MarkDishUnavailable: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "unavailable";
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "sold_out" | "missing_ingredient" | "equipment" | "other";
+            /** Note */
+            note?: string | null;
+        };
         /**
          * Measure
          * @description One exact figure: `value` is a decimal string, `unit` a currency code or a count unit.
@@ -2614,6 +2907,39 @@ export interface components {
             current_password: string;
             /** New Password */
             new_password: string;
+        };
+        /** PastPriceChange */
+        PastPriceChange: {
+            /**
+             * Changed At
+             * Format: date-time
+             * @description RFC 3339 timestamp in UTC, always ending in Z.
+             * @example 2026-10-18T12:00:00Z
+             */
+            changed_at: string;
+            /** Old Price */
+            old_price: string;
+            /** New Price */
+            new_price: string;
+            /**
+             * Days Before
+             * @description Open days measured before the change (at most 28).
+             */
+            days_before: number;
+            /** Days After */
+            days_after: number;
+            /**
+             * Daily Before
+             * @description Dishes sold per open day before, to 0.01.
+             */
+            daily_before: string;
+            /** Daily After */
+            daily_after: string;
+            /**
+             * Elasticity
+             * @description Arc elasticity of this change, to 0.01.
+             */
+            elasticity: string;
         };
         /** Payment */
         Payment: {
@@ -2972,9 +3298,9 @@ export interface components {
         PreviousShift: {
             shift: components["schemas"]["BriefShift"];
             /** Warnings */
-            warnings: components["schemas"]["TableAlert"][];
+            warnings: components["schemas"]["BriefTableAlert"][];
             /** Service Notes */
-            service_notes: components["schemas"]["ServiceNote"][];
+            service_notes: components["schemas"]["BriefServiceNote"][];
         };
         /** PriceChange */
         PriceChange: {
@@ -3047,6 +3373,82 @@ export interface components {
             findings: components["schemas"]["PriceRiseFinding"][];
             /** Notes */
             notes: string[];
+        };
+        /** PriceSuggestion */
+        PriceSuggestion: {
+            period: components["schemas"]["PeriodUsed"];
+            /** Defaults Applied */
+            defaults_applied: string[];
+            /** Currency */
+            currency: string;
+            /**
+             * Menu Item Id
+             * Format: uuid
+             */
+            menu_item_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Units Sold
+             * @description Dishes sold in the period.
+             */
+            units_sold: number;
+            /** Current Price */
+            current_price: string;
+            /**
+             * Cost Now
+             * @description Recipe cost of one dish today, to 0.000001.
+             */
+            cost_now: string;
+            /**
+             * Margin Now Per Dish
+             * @description current_price - cost_now, exact.
+             */
+            margin_now_per_dish: string;
+            /**
+             * Margin Lost Per Dish
+             * @description From the start of the period to now; 0 or less when recovered.
+             */
+            margin_lost_per_dish: string;
+            /**
+             * Status
+             * @description `margin_recovered`: the dish was on the list for the period but its margin is back with today's prices and costs, so no new price is suggested and the suggestion fields below are null.
+             * @enum {string}
+             */
+            status: "suggested" | "margin_recovered";
+            /**
+             * Suggested Price
+             * @description current_price + margin_lost_per_dish, rounded up to the cent. Never applied automatically.
+             */
+            suggested_price: string | null;
+            /**
+             * Margin Restored Per Dish
+             * @description suggested_price - current_price.
+             */
+            margin_restored_per_dish: string | null;
+            /**
+             * Margin Restored For Period
+             * @description margin_restored_per_dish x units_sold: the period again at the new price if the same number of dishes sold.
+             */
+            margin_restored_for_period: string | null;
+            /**
+             * Break Even Drop Percent
+             * @description Share of dishes that can be lost at the suggested price before total margin falls below today's, to 0.1. Null when today's margin is not positive.
+             */
+            break_even_drop_percent: string | null;
+            demand: components["schemas"]["DemandEffect"] | null;
+            /** Cost Changes */
+            cost_changes: components["schemas"]["CostChangeEvidence"][];
+            /** Notes */
+            notes: string[];
+        };
+        /** RestoreDishAvailability */
+        RestoreDishAvailability: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            status: "available";
         };
         /** RoleView */
         RoleView: {
@@ -3301,7 +3703,7 @@ export interface components {
             business_date: string;
             /**
              * On Duty
-             * @description Whether this caller is the designated on-duty manager.
+             * @description Whether the caller can receive warnings, including the no-clock-in fallback.
              */
             on_duty: boolean;
             /**
@@ -4153,6 +4555,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DefaultPrepTimeSet"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_dish_availability_api_v1_restaurants__restaurant_id__menu_items__menu_item_id__availability_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                menu_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkDishUnavailable"] | components["schemas"]["RestoreDishAvailability"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DishAvailability"];
                 };
             };
             /** @description Unauthorized */
@@ -7079,6 +7553,153 @@ export interface operations {
             };
         };
     };
+    brief_demand_evidence_api_v1_restaurants__restaurant_id__insights_brief_demand_evidence_get: {
+        parameters: {
+            query: {
+                business_date: string;
+                part: "morning" | "lunch" | "evening";
+                as_of: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemandEvidence"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    brief_prep_evidence_api_v1_restaurants__restaurant_id__insights_brief_prep_evidence_get: {
+        parameters: {
+            query: {
+                business_date: string;
+                item_id: string;
+                part: "morning" | "lunch" | "evening";
+                as_of: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrepEvidence"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     prep_plan_api_v1_restaurants__restaurant_id__insights_prep_suggestions_get: {
         parameters: {
             query: {
@@ -7933,6 +8554,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MarginLosers"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    suggest_price_api_v1_restaurants__restaurant_id__insights_margin_losers__menu_item_id__suggestion_get: {
+        parameters: {
+            query?: {
+                preset?: ("today" | "yesterday" | "this_week" | "last_week" | "last_7_days" | "this_month" | "last_month") | null;
+                /** @description The most recent completed business day on this weekday. */
+                weekday?: ("monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday") | null;
+                /** @description With `weekday`: 1 is the same weekday one week earlier. */
+                weeks_back?: number;
+                start_date?: string | null;
+                end_date?: string | null;
+            };
+            header?: never;
+            path: {
+                menu_item_id: string;
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceSuggestion"];
                 };
             };
             /** @description Unauthorized */

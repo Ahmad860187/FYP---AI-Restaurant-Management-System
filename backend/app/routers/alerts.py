@@ -43,7 +43,10 @@ def record_table_incident(
     access: OrderAccess,
     session: DatabaseSession,
 ) -> None:
-    """Record one event without changing the kitchen ticket, inventory or bill."""
+    """Record one event without changing the kitchen ticket, inventory or bill.
+
+    Paid and fully discounted bills have no balance and are closed to new incidents.
+    """
     today = service_alerts.business_date(session, restaurant_id)
     table_incidents.record(
         session, restaurant_id, today, order_id, access.member.id, key, body.kind
@@ -55,14 +58,14 @@ def record_table_incident(
     dependencies=_floor_and_kitchen,
     response_model=ServiceAlerts,
     responses=error_responses(404, 422),
-    summary="Check tables and list today's warnings for the manager on duty",
+    summary="Check tables and list today's warnings for an eligible manager",
 )
 def get_service_alerts(
     restaurant_id: UUID, access: ManagerAccess, session: DatabaseSession, response: Response
 ) -> ServiceAlerts:
-    """Judge open dine-in visits. Only the designated clocked-in manager receives warnings."""
+    """Judge open dine-in visits and share warnings when no manager has clocked in."""
     response.headers["Cache-Control"] = "no-store"
-    return service_alerts.check_tables(session, restaurant_id, access.member.id)
+    return service_alerts.check_tables(session, restaurant_id, access.member.id, access.user_id)
 
 
 @router.post(

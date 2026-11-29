@@ -74,6 +74,8 @@ const fixture = {
       new_unit_cost: '0.234567',
       currency: 'USD',
       base_unit: 'g',
+      rise_percent: '90.00',
+      dishes: [{ menu_item_id: 'dish-1', name: 'Hummus plate' }],
     },
   ],
 }
@@ -94,17 +96,32 @@ beforeEach(async () => {
 afterEach(cleanup)
 
 test('shows estimated demand, prep, and recorded handoff in the scheduled brief', async () => {
-  api.staffRequest.mockResolvedValue({
+  const forecast = {
+    expected_orders: 1,
+    orders_by_date: { '2026-11-18': 1, '2026-11-11': 1, '2026-11-04': 0 },
+  }
+  const basis = {
+    dates: ['2026-11-11'],
+    sold_out_dates: ['2026-11-04'],
+    typical_quantity: 6,
+    bookings_raised_quantity: false,
+    bookings_ignored: false,
+  }
+  const order = {
+    id: 'order-1',
+    business_date: '2026-11-11',
+    display_number: 29,
+    placed_at: '2026-11-11T06:30:00Z',
+    channel: 'takeaway',
+  }
+  api.staffRequest.mockResolvedValueOnce({
     ...fixture,
     missing_inputs: [],
     next_shift: { starts_at: '2026-11-25T07:30:00Z' },
     prep: {
-      demand: {
-        morning: {
-          expected_orders: 4,
-          orders_by_date: { '2026-11-18': 3 },
-        },
-      },
+      today: '2026-11-24',
+      business_date: '2026-11-25',
+      demand: { morning: forecast },
       rows: [
         {
           item_id: 'dish-1',
@@ -112,17 +129,24 @@ test('shows estimated demand, prep, and recorded handoff in the scheduled brief'
           morning: 6,
           lunch: null,
           evening: null,
-          basis: {
-            morning: {
-              dates: ['2026-11-11'],
-              sold_out_dates: ['2026-11-04'],
-            },
-          },
+          basis: { morning: basis },
         },
       ],
     },
     previous_shift: {
-      service_notes: [],
+      shift: {
+        id: 'shift-1',
+        starts_at: '2026-11-24T10:00:00Z',
+        ends_at: '2026-11-24T21:00:00Z',
+      },
+      service_notes: [
+        {
+          id: 'note-1',
+          detected_at: '2026-11-24T19:00:00Z',
+          slow_tables: 3,
+          open_tables: 4,
+        },
+      ],
       warnings: [
         {
           id: 'warning-1',
@@ -133,13 +157,41 @@ test('shows estimated demand, prep, and recorded handoff in the scheduled brief'
           usual_minutes: 15,
           action: 'other',
           acted_at: '2026-11-24T19:15:00Z',
+          detected_at: '2026-11-24T19:10:00Z',
+          order_item_id: 'order-line-1',
+          order: { ...order, display_number: 11, business_date: '2026-11-24' },
         },
       ],
     },
   })
   render(<ShiftBriefWorkspace />)
   expect(await screen.findByText(/Next shift/)).toBeVisible()
-  expect(screen.getByText(/4 orders/)).toBeVisible()
+  const demand = screen.getByRole('region', { name: 'Demand forecast' })
+  expect(within(demand).getByText(/Morning.*1 order/)).toBeVisible()
+  const forecastTrigger = within(demand).getByRole('button', {
+    name: /View evidence.*Morning/,
+  })
+  api.staffRequest.mockResolvedValueOnce({
+    timezone: 'Asia/Beirut',
+    record_count: 2,
+    next_offset: null,
+    estimate: forecast,
+    records: [order, { ...order, id: 'order-2', business_date: '2026-11-18' }],
+  })
+  fireEvent.click(forecastTrigger)
+  let drawer = screen.getByRole('dialog')
+  expect(await within(drawer).findByText('0 orders')).toBeVisible()
+  expect(api.staffRequest).toHaveBeenLastCalledWith(
+    '/restaurants/test/insights/brief/demand-evidence?business_date=2026-11-25&part=morning&as_of=2026-11-24&offset=0&limit=50',
+    'GET',
+    undefined,
+    expect.any(AbortSignal),
+  )
+  fireEvent.click(
+    within(drawer).getByRole('button', { name: 'Close evidence' }),
+  )
+  expect(forecastTrigger).toHaveFocus()
+
   fireEvent.click(screen.getByText('Preparation quantities'))
   expect(screen.getByText('Prep test hummus')).toBeVisible()
   const prep = screen.getByRole('region', { name: 'Preparation quantities' })
@@ -148,8 +200,54 @@ test('shows estimated demand, prep, and recorded handoff in the scheduled brief'
   expect(
     within(prep).getByText('Excluded sold-out dates Nov 4, 2026'),
   ).toBeVisible()
+  api.staffRequest.mockResolvedValueOnce({
+    timezone: 'Asia/Beirut',
+    record_count: 1,
+    next_offset: null,
+    bookings: 0,
+    quantity: 6,
+    basis,
+    stockouts: [],
+    records: [{ ...order, dish_quantity: 6 }],
+  })
+  const prepTrigger = within(prep).getByRole('button', {
+    name: /View evidence.*Prep test hummus.*Morning/,
+  })
+  fireEvent.click(prepTrigger)
+  drawer = screen.getByRole('dialog')
+  expect(
+    await within(drawer).findByText('Suggested portions: 6.'),
+  ).toBeVisible()
+  expect(within(drawer).getByText(/6 portions of this dish/)).toBeVisible()
+  expect(api.staffRequest).toHaveBeenLastCalledWith(
+    '/restaurants/test/insights/brief/prep-evidence?business_date=2026-11-25&item_id=dish-1&part=morning&as_of=2026-11-24&offset=0&limit=50',
+    'GET',
+    undefined,
+    expect.any(AbortSignal),
+  )
+  fireEvent.click(
+    within(drawer).getByRole('button', { name: 'Close evidence' }),
+  )
+  expect(prepTrigger).toHaveFocus()
+
   fireEvent.click(screen.getByText('Previous shift problems and actions'))
   expect(screen.getByText(/Handled another way/)).toBeVisible()
+  const alertTrigger = screen.getByRole('button', { name: /View evidence.*T9/ })
+  fireEvent.click(alertTrigger)
+  drawer = screen.getByRole('dialog')
+  expect(within(drawer).getByText('Order #11')).toBeVisible()
+  expect(within(drawer).getByText('Order line order-line-1')).toBeVisible()
+  expect(within(drawer).getByText(/Alert warning-1/)).toBeVisible()
+  expect(within(drawer).getByText(/Handled another way/)).toBeVisible()
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Back to brief' }))
+  expect(alertTrigger).toHaveFocus()
+  fireEvent.click(
+    screen.getByRole('button', { name: /View evidence.*whole restaurant/ }),
+  )
+  drawer = screen.getByRole('dialog')
+  expect(within(drawer).getByText(/Alert note-1/)).toBeVisible()
+  expect(within(drawer).getByText(/3 of 4 tables/)).toBeVisible()
+  expect(api.staffRequest).toHaveBeenCalledTimes(3)
   expect(screen.queryByText(/^Unavailable:/)).not.toBeInTheDocument()
 })
 
@@ -168,7 +266,9 @@ test('shows exact server figures and explicitly missing forecast inputs', async 
   expect(screen.getByText(/Unavailable: Demand forecast/)).toBeInTheDocument()
   expect(
     screen.getByRole('region', { name: 'Ingredient price rises' }),
-  ).toHaveTextContent('0.123456 → 0.234567 USD/g')
+  ).toHaveTextContent(
+    '0.123456 → 0.234567 USD/g · +90.00% · Affects: Hummus plate',
+  )
   expect(
     screen.getByRole('region', { name: 'Sold out yesterday' }),
   ).toHaveTextContent('3.5 hours')
@@ -413,7 +513,9 @@ test('price evidence pins the brief day, keeps cost precision and warns if the c
   )
   expect(
     screen.getByRole('dialog', { name: 'Source records' }),
-  ).toHaveTextContent('0.123456 → 0.234567 USD/g')
+  ).toHaveTextContent(
+    '0.123456 → 0.234567 USD/g · +90.00% · Affects: Hummus plate',
+  )
   expect(
     screen.getByText('No supplier invoice was recorded for this cost change.'),
   ).toBeVisible()
@@ -613,4 +715,30 @@ test('a failed later page can be retried at the same pinned query', async () => 
     fixture.sales.evidence.recompute,
     expect.any(AbortSignal),
   )
+})
+
+test('a rise from a zero cost on an unused ingredient says so', async () => {
+  const rise = { ...fixture.price_rises[0], rise_percent: null, dishes: [] }
+  api.staffRequest.mockResolvedValueOnce({ ...fixture, price_rises: [rise] })
+  render(<ShiftBriefWorkspace />)
+  expect(
+    await screen.findByRole('region', { name: 'Ingredient price rises' }),
+  ).toHaveTextContent('from a zero cost · No dish uses it now')
+})
+
+test('the highlight names one dish and counts the rest of a shared ingredient', async () => {
+  const dishes = ['Hummus plate', 'Chicken plate', 'Fattoush'].map(
+    (name, i) => ({
+      menu_item_id: `dish-${i}`,
+      name,
+    }),
+  )
+  const rise = { ...fixture.price_rises[0], dishes }
+  api.staffRequest.mockResolvedValueOnce({ ...fixture, price_rises: [rise] })
+  render(<ShiftBriefWorkspace />)
+  const region = await screen.findByRole('region', {
+    name: 'Ingredient price rises',
+  })
+  expect(region).toHaveTextContent('Affects: Hummus plate and 2 more dishes')
+  expect(region).not.toHaveTextContent('Fattoush')
 })

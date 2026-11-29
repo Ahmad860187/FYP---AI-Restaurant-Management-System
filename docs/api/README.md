@@ -88,12 +88,13 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `GET /api/v1/restaurants/{restaurant_id}/orders/{order_id}` | Read one order: `orders.read` or matching `Order-Receipt-Key`. | |
 | `GET /api/v1/restaurants/{restaurant_id}/stations` | Stations a kitchen screen can choose; `kitchen.read`. | US-019 |
 | `POST /api/v1/restaurants/{restaurant_id}/orders/{order_id}/table-incidents` | Log one `service_request` or `remake` against today's open dine-in bill. Requires `orders.create`, CSRF/Origin and an `Idempotency-Key`. | SCRUM-105 |
-| `GET /api/v1/restaurants/{restaurant_id}/service-alerts` | Checks open dine-in visits and lists today's warnings for the on-duty manager. Requires `orders.read`, `kitchen.read` and `staff.schedule.manage`. | SCRUM-105 |
-| `POST /api/v1/restaurants/{restaurant_id}/service-alerts/{alert_id}/action` | Record the on-duty manager's suggested action or `other`. Requires the same grants and CSRF/Origin. The first action is retained. | SCRUM-107 |
+| `GET /api/v1/restaurants/{restaurant_id}/service-alerts` | Checks open dine-in visits and lists today's warnings for the on-duty manager, or for any eligible caller when nobody has clocked in. Requires `orders.read`, `kitchen.read` and `staff.schedule.manage`. | SCRUM-105 |
+| `POST /api/v1/restaurants/{restaurant_id}/service-alerts/{alert_id}/action` | Record the suggested action or `other`. Requires the same duty eligibility, grants and CSRF/Origin. The first action is retained. | SCRUM-107 |
 | `GET /api/v1/restaurants/{restaurant_id}/stations/load` | Each station's open items against its measured normal level: `learning`, `normal` or `overloaded` with the tables affected and the expected delay; `kitchen.read`. | SCRUM-108 |
 | `GET /api/v1/restaurants/{restaurant_id}/stations/{station_id}/queue` | Authoritative open tickets for one station, oldest first; `kitchen.read`. | US-019 |
 | `PATCH /api/v1/restaurants/{restaurant_id}/order-lines/{order_line_id}` | One-touch status advance; `kitchen.update` plus CSRF/Origin. | US-019 |
 | `PUT /api/v1/restaurants/{restaurant_id}/menu-items/{menu_item_id}/default-prep-time` | The head chef's default preparation time for a dish (`minutes`, 1–240, or `null`); `kitchen.update` plus CSRF/Origin. 404 `menu_item_not_found`. | SCRUM-145 |
+| `PUT /api/v1/restaurants/{restaurant_id}/menu-items/{menu_item_id}/availability` | Set `status` to `unavailable` with a `reason` (`sold_out`, `missing_ingredient`, `equipment`, `other`) and optional `note` (up to 140 characters), or `available` to restore the dish. Repeating the same status preserves history. `kitchen.update` plus CSRF/Origin. 404 `menu_item_not_found`. | SCRUM-38 |
 | `POST /api/v1/staff/session` | Sign in; allowed Origin required. Returns session metadata and CSRF token, sets session cookie. | US-014 |
 | `GET /api/v1/staff/session` | Restore current session and CSRF token. | US-014 |
 | `DELETE /api/v1/staff/session` | Sign out; session, CSRF and Origin required. | US-014 |
@@ -120,6 +121,8 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/notice` | A brief notice for the signed-in member's published shift during the hour before it starts; `reports.read`, no-store. | US-027a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence` | Recorded price rises for an explicit `business_date`, with bounded `offset`/`limit`; `reports.read`, no-store, audited. | US-028 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/daily-sales-evidence` | Orders behind one completed-day sales finding and its historical comparison; `reports.read`, no-store, audited. | SCRUM-72 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/demand-evidence` | Matching-weekday counts and paged contributing orders for one forecast daypart. Use the brief’s prep `business_date` and `today` (as `as_of`); `reports.read`, no-store, audited. | SCRUM-72 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/prep-evidence` | Paged orders and stockout exclusions for a brief dish and daypart, using the brief’s reference date and its zero-booking assumption; `reports.read`, no-store, audited. | SCRUM-72 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/daily-findings` | The latest completed business day's findings shared by the brief and Daily suggestions. Requires `reports.read` and returns `Cache-Control: no-store`. | SCRUM-147 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/prep-suggestions/evidence` | Orders, booking input and stockout exclusions for a single dish and daypart; `kitchen.read`, no-store, audited. | SCRUM-72 |
 | `GET /api/v1/restaurants/{restaurant_id}/staff/payroll/evidence` | Published shifts and clock punches behind one payroll row; `staff.payroll.read`, no-store, audited. | SCRUM-72 |
@@ -131,6 +134,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `POST /api/v1/restaurants/{restaurant_id}/supplier-invoices/preview` | Compare current and proposed ingredient costs without saving. Owner only (`staff.manage`), CSRF/Origin and `Cache-Control: no-store`. | SCRUM-72 |
 | `POST /api/v1/restaurants/{restaurant_id}/supplier-invoices` | Confirm a supplier invoice and record its ingredient costs. Owner only (`staff.manage`), CSRF/Origin and `Idempotency-Key`. `Cache-Control: no-store`. | SCRUM-72 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/margin-losers` | Dishes ranked by margin lost between the start and end of the period times dishes sold, with the cost changes behind each; dishes without a known margin listed apart. `reports.read`, no-store, one snapshot; audited as `reports.read`. Backend only: no screen calls it yet. | US-037a |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/margin-losers/{menu_item_id}/suggestion` | For a dish on that list: the price that restores its margin, the margin restored, a break-even and the expected effect on demand with its 95% range, from the dish's own price history. `reports.read`, no-store, one snapshot; audited. Never changes a price. Backend only. | US-037b |
 
 ### Placing an order
 
@@ -164,7 +168,9 @@ Idempotency-Key: 6f1c2a3e-8a4b-4c1d-9e2f-0a1b2c3d4e5f
 
 **Table warnings (SCRUM-105):** an outstanding line is late when its whole minutes past order placement exceed the dish's rounded-up 90th-percentile wait across at least 20 served lines in the past 30 days. For service requests and remakes, staff use **Bills → Table service** to record events against an open dine-in bill, including after food is served. Logging an event only records the incident. Incident thresholds start at one request or zero remakes. After 20 completed dine-in bills with telemetry coverage in the past 30 days, the threshold is the greater of that starting value and the restaurant's 90th-percentile count per bill. A visit is flagged when its count exceeds the threshold.
 
-The current visit runs back from the latest order at a table through food orders already in progress when that order started. It receives at most one warning, even if another signal later qualifies. If both a wait and an incident qualify, the warning describes the incident. A later party at the same table can receive its own warning. Polling from the Alerts screen detects warnings under a restaurant/business-day lock. The longest continuously clocked-in eligible manager is designated during overlapping punches. Warnings carry that manager's membership and a later manager does not receive them again. Other eligible staff get `on_duty: false` and an empty list. Historical warnings without a recipient remain visible to the on-duty manager.
+The current visit runs back from the latest order at a table through overlapping food service and earlier unpaid bills with incidents. The incident count includes every open bill at the table, even if the food on an earlier bill was served before dessert was ordered. Paid and fully discounted bills are closed to new incidents. The visit receives at most one warning, even if another signal later qualifies. If both a wait and an incident qualify, the warning describes the incident. A later party at the same table can receive its own warning after the earlier visit clears.
+
+Polling from the Alerts screen detects warnings under a restaurant/business-day lock. The longest continuously clocked-in eligible manager is designated during overlapping punches. Outstanding warnings are visible to the next designated manager so they can be acted on at handoff. If nobody is clocked in, authorized managers share the alert list and can act. Warnings created in that fallback have no assigned recipient.
 
 **Capped warnings (SCRUM-106):** at most 5 table warnings per restaurant business day, with incidents first and waits ordered by excess wait. When at least 3 tables and at least half of the tables with a known wait baseline are waiting longer than normal, a service-wide note covers wait-only warnings. Incident warnings still count toward the same daily cap. The note is recorded once per business day and returned only while the slowdown is present. `not_notified` counts visits without their own warning at that check.
 
@@ -277,7 +283,7 @@ The response is `AskAnswer`: `status` (`answered`, `not_supported`, `unavailable
 - **Dishes** are those whose recipe uses the ingredient now, directly or through a sub-recipe. The tolerance is also today's. Neither is a snapshot from the time of the change.
 - An empty `findings` list means no recorded rise was above the tolerance in the period.
 
-A finding with a linked confirmed invoice line includes `supplier` and `invoice`. The line shows the supplier, invoice date and reference when available, the original quantity and unit cost, and the exact rate converted to the ingredient’s base unit. Other recorded cost changes have `supplier: null` and omit `invoice`. The pre-shift brief applies the same tolerance rule to its count, latest three findings and `brief/price-evidence`.
+A finding with a linked confirmed invoice line includes `supplier` and `invoice`. The line shows the supplier, invoice date and reference when available, the original quantity and unit cost, and the exact rate converted to the ingredient’s base unit. Other recorded cost changes have `supplier: null` and omit `invoice`. The pre-shift brief applies the same tolerance rule to its count, latest three findings and `brief/price-evidence`, and each of those records also carries the same `rise_percent` and `dishes` as a finding here, so the brief shows how much an ingredient rose and which dishes it hits (SCRUM-88).
 
 ### Source records for payroll, preparation and daily sales (SCRUM-72)
 
@@ -327,10 +333,15 @@ authorization and audits successful access.
 The brief uses the member's active published shift or, between shifts, their next
 published shift. Estimates use the business date on which that shift starts.
 The forecast is the median of recorded matching weekday order counts rounded up,
-with the underlying dates and counts. Prep uses the existing portion estimates
-with zero booked tables assumed and shows the dates used and any sold-out dates
-excluded. Warnings and recorded actions come from the last shift that ended
-by the selected shift's start, or by the current time when no shift is selected.
+with the underlying dates, counts and orders. Prep uses the existing portion
+estimates with zero booked tables assumed and shows the contributing orders and
+recorded stockouts for excluded dates. Both evidence requests reuse the brief's
+business date and reference date when paging or retrying. Warnings and recorded
+actions come from the last shift that ended by the selected shift's start, or
+by the current time when no shift is selected. Each warning includes its source
+order and order-item ID. A service-wide slowdown includes the ID and counts of
+its saved note. That note stores aggregate counts for the first slowdown check
+of the day.
 The app polls for a brief notice while the workspace is visible and shows a
 direct link during the hour before the member's next shift.
 
@@ -344,6 +355,15 @@ direct link during the hour before the member's next shift.
 - **Evidence:** each ranked dish has `price_at_start`, `price_at_end`, `cost_at_start`, `cost_at_end` and `cost_changes`: the cost-change records (`source_id`, ingredient, old and new cost, `changed_at`) between `compared_from` and `compared_to` of ingredients it uses, directly or through a sub-recipe.
 - **`unranked`:** dishes whose margin cannot be computed, never ranked and never shown as zero, most sold first, with the first `reason` that applies: `no_recipe`, `recipe_incomplete` (the dish recipe or a sub-recipe is not marked complete), `no_price` (no menu price at `compared_to`) or `new_since_start` (priced only after `compared_from`).
 - Money is in the menu currency as exact decimal strings. A dish's cost is rounded half up to 0.000001 (the precision of ingredient costs) and every other figure is exact from it, so `margin_lost_per_dish × units_sold` always equals `margin_lost`; round for display only. Menu prices are never changed; suggesting a price is SCRUM-91.
+
+### Suggested price (SCRUM-91)
+
+`GET …/insights/margin-losers/{menu_item_id}/suggestion` takes the same period query parameters as the list (without `limit`) and answers for one dish (US-037b AC2). The dish must be on the margin-losers list for that period, else 404 `dish_not_on_list`. Because a suggestion is about **today's** price, it then compares the start of the period with **now**: if the margin has recovered since, `status` is `margin_recovered` and the suggestion fields and `demand` are null; if it cannot be computed today, 404 `margin_unknown_now`.
+
+- **Suggested price** = `current_price + margin_lost_per_dish`, rounded up to the cent: the margin the dish had when the period started. `margin_restored_per_dish` = suggested − current; `margin_restored_for_period` = that × `units_sold`.
+- **`break_even_drop_percent`:** the share of dishes that can be lost at the suggested price before total margin falls below today's, `(new margin − margin now) / new margin`. Exact, no estimate; null when today's margin is not positive.
+- **`demand`:** estimated only from the dish's own recorded menu price changes (`menu_item_prices`). For each change, average dishes per open day (a day with any order) in up to 28 business days before and after, stopping at the next change and before today, gives an arc elasticity; the 95% range comes from the day-to-day spread. A change needs 7 open days on each side and some sales before it. `basis` lists every change used. Without one, `status` is `not_enough_history` and no figure is given. An arc projection only exists between a fall to zero and a rise from nothing (`elasticity × arc price change` in [−2, 2)); when the point estimate or either bound falls outside it, `status` is `out_of_range`, with the elasticity and its `basis` but no figure, and the break-even is still given. Seasons or events are not separated out.
+- Nothing is changed: no automatic or demand-based repricing (CF-04). Approving a price and measuring it is SCRUM-92.
 
 ## Impact on other tickets
 

@@ -58,7 +58,9 @@ class ServiceNote(BaseModel):
 
 class ServiceAlerts(BaseModel):
     business_date: str
-    on_duty: bool = Field(description="Whether this caller is the designated on-duty manager.")
+    on_duty: bool = Field(
+        description="Whether the caller can receive warnings, including the no-clock-in fallback."
+    )
     alerts: list[TableAlert] = Field(description="Today's table warnings, newest first.")
     learning: bool = Field(
         description=(

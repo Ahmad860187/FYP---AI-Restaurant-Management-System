@@ -114,9 +114,15 @@ def on_duty_manager(session: Session, restaurant: UUID, now: datetime) -> UUID |
     )
 
 
-def _addressed_to(recipient: UUID):
-    # Pre-existing warnings have no stored recipient.
-    return or_(db.ServiceAlert.recipient_id == recipient, db.ServiceAlert.recipient_id.is_(None))
+def _visible_to(member_id: UUID, user_id: UUID):
+    alert = db.ServiceAlert
+    # An outstanding warning stays available to the next manager at handoff.
+    return or_(
+        alert.recipient_id == member_id,
+        alert.recipient_id.is_(None),
+        alert.action.is_(None),
+        alert.acted_by == user_id,
+    )
 
 
 @dataclass
@@ -159,14 +165,15 @@ def record_action(
     """Attach the manager's action to the visit's warning (SCRUM-107). A second tap, or
     a second manager, keeps the first record, so a double tap is safe.
     """
-    if on_duty_manager(session, restaurant_id, now) != member_id:
+    manager = on_duty_manager(session, restaurant_id, now)
+    if manager is not None and manager != member_id:
         raise ApiError(403, "manager_off_duty", "Only the on-duty manager can record an action.")
     alert = session.scalar(
         select(db.ServiceAlert)
         .where(
             db.ServiceAlert.restaurant_id == restaurant_id,
             db.ServiceAlert.id == alert_id,
-            _addressed_to(member_id),
+            _visible_to(member_id, staff_user_id),
         )
         .with_for_update()
     )
@@ -182,12 +189,15 @@ def record_action(
     return TableAlert.model_validate(alert, from_attributes=True)
 
 
-def check_tables(session: Session, restaurant_id: UUID, member_id: UUID) -> ServiceAlerts:
+def check_tables(
+    session: Session, restaurant_id: UUID, member_id: UUID, user_id: UUID
+) -> ServiceAlerts:
     today = business_date(session, restaurant_id)
     # One check at a time per restaurant and day: read, decide and insert under the lock.
     session.execute(_LOCK, {"restaurant": str(restaurant_id), "today": today.isoformat()})
     now = datetime.now(UTC)
-    if on_duty_manager(session, restaurant_id, now) != member_id:
+    manager = on_duty_manager(session, restaurant_id, now)
+    if manager is not None and manager != member_id:
         return ServiceAlerts(
             business_date=today.isoformat(), on_duty=False, alerts=[], learning=False
         )
@@ -210,6 +220,11 @@ def check_tables(session: Session, restaurant_id: UUID, member_id: UUID) -> Serv
     visit_start = _visit_starts(
         session, restaurant_id, today, {row.table_label for row in [*lines, *incidents]}
     )
+    # An incident on an unpaid earlier course is still part of the visit after
+    # its food was served. Keep its order inside the warning's deduplication window.
+    for event in incidents:
+        table = event.table_label
+        visit_start[table] = min(visit_start.get(table, event.ordered_at), event.ordered_at)
     last_warned = dict(
         session.execute(
             select(db.ServiceAlert.table_label, func.max(db.ServiceAlert.detected_at))
@@ -262,8 +277,7 @@ def check_tables(session: Session, restaurant_id: UUID, member_id: UUID) -> Serv
         )
         grouped = defaultdict(list)
         for event in incidents:
-            if event.ordered_at >= visit_start[event.table_label]:
-                grouped[event.table_label, event.kind].append(event)
+            grouped[event.table_label, event.kind].append(event)
         # On equal excess counts, prioritize remakes over service requests. Both
         # take precedence over waits when describing a visit with several problems.
         for (table, kind), events in grouped.items():
@@ -330,7 +344,7 @@ def check_tables(session: Session, restaurant_id: UUID, member_id: UUID) -> Serv
                 business_date=today,
                 table_label=table,
                 detected_at=now,
-                recipient_id=member_id,
+                recipient_id=manager,
                 kind=entry.kind,
                 **entry.facts,
             )
@@ -343,7 +357,7 @@ def check_tables(session: Session, restaurant_id: UUID, member_id: UUID) -> Serv
         .where(
             db.ServiceAlert.restaurant_id == restaurant_id,
             db.ServiceAlert.business_date == today,
-            _addressed_to(member_id),
+            _visible_to(member_id, user_id),
         )
         .order_by(db.ServiceAlert.detected_at.desc(), db.ServiceAlert.id)
     ).all()
