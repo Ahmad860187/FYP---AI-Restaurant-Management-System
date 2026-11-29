@@ -44,7 +44,7 @@ vi.mock('../api/kitchen', () => ({
 }))
 let status: 'queued' | 'preparing' | 'ready' = 'queued'
 let requirements: string[] = []
-function queue(station: string) {
+function queue(station: string, estimated = false) {
   return {
     station_id: station,
     generated_at: '2026-10-31T10:00:00Z',
@@ -58,9 +58,12 @@ function queue(station: string) {
         lines: [
           {
             order_line_id: station,
+            menu_item_id: station,
             name: station === 'cold' ? 'Hummus' : 'Chicken',
             quantity: 1,
             status,
+            start_at: estimated ? '2026-10-31T10:05:00Z' : null,
+            start_time_estimated: estimated,
             notes: 'No onions',
             modifiers: [{ id: 'no-tahini', name: 'No tahini' }],
             allergens: ['Sesame'],
@@ -120,6 +123,24 @@ test('a ticket without a stated allergy shows no allergy alert', async () => {
   expect(screen.queryByRole('note')).not.toBeInTheDocument()
   expect(screen.queryByText('Allergy')).not.toBeInTheDocument()
 })
+test.each([false, true])(
+  'a cook sees the estimate and only sees its editor with the prep-time grant (%s)',
+  async (canEdit) => {
+    const permissions = ['kitchen.read', 'kitchen.update']
+    if (canEdit) permissions.push('kitchen.prep_time.manage')
+    api.staffRequest.mockResolvedValue({ owner: false, permissions })
+    api.getQueue.mockImplementation(async (station) => queue(station, true))
+    render(<KitchenWorkspace />)
+
+    expect(
+      await screen.findByRole('button', { name: 'Start cooking' }),
+    ).toBeEnabled()
+    expect(screen.getByText(/· estimate/)).toBeVisible()
+    const editor = screen.queryByRole('button', { name: 'Set usual time' })
+    if (canEdit) expect(editor).toBeVisible()
+    else expect(editor).not.toBeInTheDocument()
+  },
+)
 test.each(['queued', 'preparing', 'ready'] as const)(
   'a stated allergy stays prominent on a %s line',
   async (state) => {
