@@ -1,19 +1,22 @@
 """Pre-shift brief and its in-app notice (SCRUM-68)."""
 
+from collections.abc import Iterable
 from datetime import date, datetime, timedelta
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from app import models as db
 from app.dependencies import DatabaseSession
 from app.errors import error_responses
 from app.insights import daily_findings, metrics, prep_suggestions, price_rises
 from app.invoices import price_source
+from app.recipes import dishes_using_ingredients
 from app.schemas.alerts import ServiceNote, TableAlert
 from app.schemas.common import UtcDatetime
 from app.schemas.insights import MetricResult, Period, SalesSummaryQuery, SoldOutTimeQuery
@@ -28,6 +31,11 @@ router = APIRouter(
 NOTICE_LEAD_TIME = timedelta(hours=1)
 
 
+class BriefDish(BaseModel):
+    menu_item_id: UUID
+    name: str
+
+
 class BriefPriceRise(BaseModel):
     source_id: int
     ingredient_id: UUID
@@ -37,6 +45,12 @@ class BriefPriceRise(BaseModel):
     currency: str
     base_unit: str
     changed_at: UtcDatetime
+    rise_percent: str | None = Field(
+        description="Rounded up to 0.01, as in `…/insights/price-rises`. Null from a zero cost."
+    )
+    dishes: list[BriefDish] = Field(
+        description="Dishes whose recipe uses the ingredient now, directly or in a sub-recipe."
+    )
     invoice: InvoicePriceSource | None = Field(
         default=None, exclude_if=lambda source: source is None
     )
@@ -48,10 +62,20 @@ class BriefShift(BaseModel):
     ends_at: UtcDatetime
 
 
+class BriefTableAlert(TableAlert):
+    order: prep_suggestions.ForecastOrderSource
+    order_item_id: UUID | None
+    incident_id: UUID | None = None
+
+
+class BriefServiceNote(ServiceNote):
+    id: UUID
+
+
 class PreviousShift(BaseModel):
     shift: BriefShift
-    warnings: list[TableAlert]
-    service_notes: list[ServiceNote]
+    warnings: list[BriefTableAlert]
+    service_notes: list[BriefServiceNote]
 
 
 class ShiftBrief(BaseModel):
@@ -124,13 +148,40 @@ def _previous_shift(
     )
     if shift is None:
         return None
-    warning, note = db.ServiceAlert, db.ServiceWideNote
+    warning, note, line, order = db.ServiceAlert, db.ServiceWideNote, db.OrderItem, db.Order
+    incident = db.TableServiceIncident
     return PreviousShift(
         shift=BriefShift.model_validate(shift, from_attributes=True),
         warnings=[
-            TableAlert.model_validate(row, from_attributes=True)
-            for row in session.scalars(
-                select(warning)
+            BriefTableAlert(
+                **TableAlert.model_validate(row, from_attributes=True).model_dump(),
+                order_item_id=row.order_item_id,
+                incident_id=row.incident_id,
+                order=prep_suggestions.ForecastOrderSource(
+                    id=source.id,
+                    business_date=source.business_date,
+                    display_number=source.display_number,
+                    placed_at=source.created_at,
+                    channel=source.channel,
+                ),
+            )
+            for row, source in session.execute(
+                select(warning, order)
+                .outerjoin(
+                    line,
+                    (line.restaurant_id == warning.restaurant_id)
+                    & (line.id == warning.order_item_id),
+                )
+                .outerjoin(
+                    incident,
+                    (incident.restaurant_id == warning.restaurant_id)
+                    & (incident.id == warning.incident_id),
+                )
+                .join(
+                    order,
+                    (order.restaurant_id == warning.restaurant_id)
+                    & (order.id == func.coalesce(line.order_id, incident.order_id)),
+                )
                 .where(
                     warning.restaurant_id == tenant,
                     warning.detected_at >= shift.starts_at,
@@ -140,7 +191,7 @@ def _previous_shift(
             )
         ],
         service_notes=[
-            ServiceNote.model_validate(row, from_attributes=True)
+            BriefServiceNote.model_validate(row, from_attributes=True)
             for row in session.scalars(
                 select(note)
                 .where(
@@ -172,12 +223,24 @@ def brief_notice(
     return BriefNotice(shift=BriefShift.model_validate(shift, from_attributes=True))
 
 
+def _price_records(session: Session, tenant: UUID, rows: Iterable[Any]) -> list[BriefPriceRise]:
+    """Brief records for ``evidence_query`` rows, each with its rise and the dishes it hits.
+
+    The rise and the dishes follow `…/insights/price-rises` (SCRUM-88), so the two agree.
+    """
+    rows = list(rows)
+    dishes = dishes_using_ingredients(session, tenant, {item.id for _, item, _, _ in rows})
+    return [_price_record(*row, dishes[row[1].id]) for row in rows]
+
+
 def _price_record(
     event: db.IngredientCostChange,
     item: db.Ingredient,
     invoice: db.SupplierInvoice | None,
     line: db.SupplierInvoiceLine | None,
+    dishes: list[db.Recipe],
 ) -> BriefPriceRise:
+    rise = price_rises.rise_percent(event.old_unit_cost, event.new_unit_cost)
     return BriefPriceRise(
         source_id=event.id,
         ingredient_id=item.id,
@@ -187,6 +250,8 @@ def _price_record(
         currency=item.currency,
         base_unit=item.base_unit,
         changed_at=event.changed_at,
+        rise_percent=None if rise is None else format(rise, "f"),
+        dishes=[BriefDish(menu_item_id=dish.menu_item_id, name=dish.name) for dish in dishes],
         invoice=price_source(invoice, line),
     )
 
@@ -213,12 +278,13 @@ def price_evidence(
     change = db.IngredientCostChange
     query = price_rises.evidence_query(tenant, scope.starts_at, scope.ends_at)
     count = session.scalar(select(func.count()).select_from(query.subquery()))
-    records = [
-        _price_record(*row)
-        for row in session.execute(
+    records = _price_records(
+        session,
+        tenant,
+        session.execute(
             query.order_by(change.changed_at.desc(), change.id.desc()).offset(offset).limit(limit)
-        )
-    ]
+        ),
+    )
     session.add(
         db.StaffAudit(
             restaurant_id=tenant,
@@ -351,12 +417,11 @@ def read_brief(
     scope = sales.interpretation.period
     query = price_rises.evidence_query(tenant, scope.starts_at, scope.ends_at)
     count = session.scalar(select(func.count()).select_from(query.subquery()))
-    prices = [
-        _price_record(*row)
-        for row in session.execute(
-            query.order_by(change.changed_at.desc(), change.id.desc()).limit(3)
-        )
-    ]
+    prices = _price_records(
+        session,
+        tenant,
+        session.execute(query.order_by(change.changed_at.desc(), change.id.desc()).limit(3)),
+    )
     hourly_findings = daily_findings.for_brief(session, tenant, scope.start_date)
     missing = []
     if not prep or not prep.demand:
@@ -407,6 +472,72 @@ def read_brief(
     )
 
 
+def _audit_prep_evidence(
+    session: DatabaseSession, access: Access, permission: str, target: str
+) -> None:
+    session.add(
+        db.StaffAudit(
+            restaurant_id=access.member.restaurant_id,
+            actor_id=access.user_id,
+            action=permission,
+            outcome="allowed",
+            target=target,
+        )
+    )
+    session.commit()
+
+
+@router.get("/brief/demand-evidence", response_model=prep_suggestions.DemandEvidence)
+def brief_demand_evidence(
+    business_date: date,
+    part: prep_suggestions.Part,
+    as_of: date,
+    access: Annotated[Access, Depends(require("reports.read"))],
+    session: DatabaseSession,
+    response: Response,
+    offset: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> prep_suggestions.DemandEvidence:
+    """Page the matching-weekday orders used in one brief forecast estimate."""
+    response.headers["Cache-Control"] = "no-store"
+    session.commit()
+    session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+    result = prep_suggestions.demand_evidence(
+        session, access.member.restaurant_id, business_date, part, as_of, offset, limit
+    )
+    _audit_prep_evidence(session, access, "reports.read", "evidence:brief_demand")
+    return result
+
+
+@router.get("/brief/prep-evidence", response_model=prep_suggestions.PrepEvidence)
+def brief_prep_evidence(
+    business_date: date,
+    item_id: UUID,
+    part: prep_suggestions.Part,
+    as_of: date,
+    access: Annotated[Access, Depends(require("reports.read"))],
+    session: DatabaseSession,
+    response: Response,
+    offset: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> prep_suggestions.PrepEvidence:
+    """Read the order quantities and stockouts for a brief's zero-booking estimate."""
+    return _prep_evidence(
+        business_date,
+        item_id,
+        part,
+        0,
+        access,
+        session,
+        response,
+        offset,
+        limit,
+        as_of,
+        permission="reports.read",
+        target="evidence:brief_prep",
+    )
+
+
 @router.get(
     "/prep-suggestions",
     response_model=prep_suggestions.PrepPlan,
@@ -447,6 +578,37 @@ def prep_evidence(
     as_of: date | None = None,
 ) -> prep_suggestions.PrepEvidence:
     """Read the comparable daypart's order quantities and booking inputs for one dish."""
+    return _prep_evidence(
+        business_date,
+        item_id,
+        part,
+        bookings,
+        access,
+        session,
+        response,
+        offset,
+        limit,
+        as_of,
+        permission="kitchen.read",
+        target="evidence:prep_suggestions",
+    )
+
+
+def _prep_evidence(
+    business_date: date,
+    item_id: UUID,
+    part: prep_suggestions.Part,
+    bookings: int,
+    access: Access,
+    session: DatabaseSession,
+    response: Response,
+    offset: int,
+    limit: int,
+    as_of: date | None,
+    *,
+    permission: str,
+    target: str,
+) -> prep_suggestions.PrepEvidence:
     response.headers["Cache-Control"] = "no-store"
     session.commit()
     session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
@@ -454,14 +616,5 @@ def prep_evidence(
     result = prep_suggestions.evidence(
         session, tenant, business_date, item_id, part, bookings, offset, limit, as_of
     )
-    session.add(
-        db.StaffAudit(
-            restaurant_id=tenant,
-            actor_id=access.user_id,
-            action="kitchen.read",
-            outcome="allowed",
-            target="evidence:prep_suggestions",
-        )
-    )
-    session.commit()
+    _audit_prep_evidence(session, access, permission, target)
     return result

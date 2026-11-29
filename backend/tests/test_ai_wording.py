@@ -26,6 +26,7 @@ from app.ai.wording import (
     redact,
     unavailable_answer,
 )
+from app.insights.change import SMALL_CHANGE, TOO_FEW_ORDERS
 from app.insights.periods import COMPARE_DAYS_BEFORE, COMPARE_SAME_WEEKDAY, DEFAULT_PERIOD, show
 from app.schemas.ask import MissingData, NotSupportedReason, UnavailableReason, is_recorded
 from app.schemas.insights import (
@@ -89,6 +90,30 @@ def result(
             recompute={"metric": metric, "restaurant_hint": str(RESTAURANT_ID)},
         ),
     )
+
+
+@pytest.mark.parametrize(
+    ("reason", "figure", "language", "expected"),
+    [
+        (TOO_FEW_ORDERS, "food_cost", "en", "fewer than 5 orders"),
+        (TOO_FEW_ORDERS, "waiting_time", "ar", "أقل من 5"),
+        (TOO_FEW_ORDERS, "waiting_time", "fr", "moins de 5 commandes"),
+        (SMALL_CHANGE, "waiting_time", "en", "below 3%"),
+        (SMALL_CHANGE, "food_cost", "ar", "أقل من 3٪"),
+        (SMALL_CHANGE, "food_cost", "fr", "inférieure à 3 %"),
+    ],
+)
+def test_measured_comparison_explains_the_reason_for_totals_only(
+    reason, figure, language, expected
+):
+    totals = MetricRow(
+        label="Recorded total",
+        key="total",
+        measures=[m("before", "10.00", "USD"), m("after", "10.10", "USD")],
+    )
+    comparison = result("operating_change", [totals], {"figure": figure, "explained": "no"})
+    comparison.interpretation.notes.append(reason)
+    assert expected in fixed_answer(comparison, language)
 
 
 USD_SUMMARY = MetricRow(

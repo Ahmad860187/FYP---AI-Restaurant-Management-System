@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from app import models as db
 from app.errors import ApiError
-from app.insights import change, periods
+from app.insights import change, cost_waste_change, periods, waiting_change
 from app.schemas import insights as s
 from app.schemas.insights import Measure, MetricRow
 
@@ -68,6 +68,7 @@ class Outcome:
     # The window actually counted, when it is not the one asked for (sales_change cuts a
     # longer month to the shorter one's days, and today at now): reported instead.
     counted: Any = None
+    unavailable_reason: str | None = None
 
 
 def fixed(value: Decimal) -> str:
@@ -296,7 +297,7 @@ def _whole_month(start: date, end: date) -> bool:
 
 
 def _compared(
-    session: Session, scope: Scope, query: s.SalesChangeQuery
+    session: Session, scope: Scope, query: s.ComparisonQuery
 ) -> tuple[Scope, Scope, Scope, list[str], list[str]]:
     """The two periods actually compared (explained, then compared), the explained period's
     business days as reported (the dates counted, before any cut at the time it is now), the
@@ -477,6 +478,83 @@ def sales_change(session: Session, scope: Scope, query: s.SalesChangeQuery) -> O
     return explain_change(session, scope, query).outcome
 
 
+_WASTE_MISSING = "Food waste is not recorded yet. There are no measured amounts to compare."
+_OPERATING_SOURCES = {
+    "food_cost": (
+        "food_cost_order",
+        (
+            "orders",
+            "order_items",
+            "stock_movements",
+            "stock_processed_order_lines",
+            "ingredients",
+            "ingredient_cost_changes",
+        ),
+    ),
+    "waiting_time": (
+        "served_order_line",
+        ("orders", "order_items", "order_item_status_events", "kitchen_stations"),
+    ),
+    "waste": ("waste", ()),
+}
+
+
+def measured_change(
+    session: Session, scope: Scope, query: s.OperatingChangeQuery
+) -> tuple[Outcome, cost_waste_change.FoodCostChange | waiting_change.WaitingChange | None]:
+    """Compute both the displayed comparison and the records it can open."""
+    newer, older, reported, defaults, notes = _compared(session, scope, query)
+    span = {"start_date": older.start.isoformat(), "end_date": older.end.isoformat()}
+    filters = _channel(query) | {
+        "compared_with": f"{span['start_date']}..{span['end_date']}",
+        "limit": str(query.limit),
+        "explained": "no",
+        "figure": query.figure,
+    }
+    if periods.COMPARE_SAME_TIME in defaults:
+        clock = scope.now.astimezone(ZoneInfo(scope.timezone)).strftime("%H:%M")
+        notes.append(f"Both periods are counted up to {clock} (restaurant time) on their last day.")
+    outcome = Outcome(
+        [],
+        [],
+        filters,
+        notes,
+        defaults,
+        {"compare_to": span},
+        reported,
+    )
+    if query.figure == "waste":
+        outcome.unavailable_reason = _WASTE_MISSING
+        return outcome, None
+    if query.figure == "food_cost":
+        comparison = cost_waste_change.explain(
+            session, older, newer, channel=query.channel, limit=query.limit
+        )
+        ids = [order.id for order in comparison.orders]
+        outcome.notes.extend(cost_waste_change.NOTES)
+        if comparison.zero_usage_lines:
+            outcome.notes.append(
+                f"Processed order lines with no ingredient deductions (zero cost): "
+                f"{comparison.zero_usage_lines}."
+            )
+    else:
+        comparison = waiting_change.compare(session, newer, older, query.channel, query.limit)
+        ids = [sample.id for sample in comparison.samples]
+        outcome.notes.extend(waiting_change.NOTES)
+    outcome.rows = comparison.rows
+    outcome.record_ids = ids if comparison.rows else []
+    outcome.filters["explained"] = "yes" if comparison.explained else "no"
+    if comparison.reason:
+        outcome.notes.append(comparison.reason)
+        if not comparison.rows:
+            outcome.unavailable_reason = comparison.reason
+    return outcome, comparison
+
+
+def _measured_outcome(session: Session, scope: Scope, query: s.OperatingChangeQuery) -> Outcome:
+    return measured_change(session, scope, query)[0]
+
+
 @dataclass(frozen=True)
 class Metric:
     query: type[s.RequestModel]
@@ -486,6 +564,11 @@ class Metric:
     empty: str
     # Used instead of `empty` when a filter was set: it may be what excluded every row.
     empty_filtered: str = ""
+
+    def source(self, query: s.MetricQuery) -> tuple[str, tuple[str, ...]]:
+        if isinstance(query, s.OperatingChangeQuery):
+            return _OPERATING_SOURCES[query.figure]
+        return self.record_kind, self.tables
 
     def unavailable(self, query: Any) -> str:
         channel = getattr(query, "channel", None)
@@ -526,6 +609,13 @@ METRICS = {
         "order",
         "No orders were placed in either period.",
         "No orders matched the filter {filter} in either period.",
+    ),
+    "operating_change": Metric(
+        s.OperatingChangeQuery,
+        _measured_outcome,
+        (),
+        "comparison",
+        "There is insufficient recorded data to compare both periods.",
     ),
 }
 
@@ -593,6 +683,7 @@ def run(session: Session, restaurant_id: UUID, query: Any) -> s.MetricResult:
     """Compute one metric for the authorized restaurant."""
     restaurant, period, scope = resolve_scope(session, restaurant_id, query)
     metric = METRICS[query.metric]
+    record_kind, tables = metric.source(query)
     outcome = metric.compute(session, scope, query)
     ids = [str(record_id) for record_id in outcome.record_ids]
     used = outcome.counted or scope  # the dates and instants actually counted
@@ -601,7 +692,9 @@ def run(session: Session, restaurant_id: UUID, query: Any) -> s.MetricResult:
     if used.end != period.end:
         description += f"; counted {periods.show(used.start)} to {periods.show(used.end)}"
     description += f" (business days run {ROLLOVER} to {ROLLOVER} {scope.timezone})"
-    missing = s.Unavailable(code="no_data", message=metric.unavailable(query))
+    missing = s.Unavailable(
+        code="no_data", message=outcome.unavailable_reason or metric.unavailable(query)
+    )
     return s.MetricResult(
         metric=query.metric,
         status="ok" if outcome.rows else "unavailable",
@@ -623,8 +716,8 @@ def run(session: Session, restaurant_id: UUID, query: Any) -> s.MetricResult:
         ),
         rows=outcome.rows,
         evidence=s.Evidence(
-            tables=list(metric.tables),
-            record_kind=metric.record_kind,
+            tables=list(tables),
+            record_kind=record_kind,
             record_count=len(ids),
             record_ids=ids[: s.MAX_EVIDENCE_IDS],
             ids_truncated=len(ids) > s.MAX_EVIDENCE_IDS,

@@ -1,5 +1,6 @@
 """Exercise the staff editors and their ordering effects through the HTTP contract."""
 
+import json
 from decimal import Decimal
 from uuid import uuid4
 
@@ -7,7 +8,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Ingredient, Restaurant, StockMovement
+from app.models import Ingredient, Recipe, Restaurant, StaffAudit, StaffUser, StockMovement
 from scripts.seed import RESTAURANT_ID, seed_id
 from tests.conftest import reset_demo_rows
 from tests.test_staff_access import BASE, PASSWORD, login
@@ -131,6 +132,16 @@ def test_nested_recipe_edits_recost_dishes_and_guard_invalid_graphs(editor_api):
         session.add(other)
         session.flush()
         other_id = other.id
+        foreign_recipe = uuid4()
+        session.add(
+            Recipe(
+                id=foreign_recipe,
+                restaurant_id=other_id,
+                name="Foreign recipe",
+                yield_quantity=1,
+                yield_unit="piece",
+            )
+        )
     external = ingredient(engine, "Milk", "ml", "0.01", "milk", tenant=other_id)
     assert (
         client.put(
@@ -138,6 +149,30 @@ def test_nested_recipe_edits_recost_dishes_and_guard_invalid_graphs(editor_api):
         ).status_code
         == 422
     )
+    response = client.put(
+        PATH + f"/recipes/{foreign_recipe}", json=recipe("Draft", [], complete=False)
+    )
+    assert response.status_code == 404 and response.json()["code"] == "configuration_not_found"
+    with Session(engine) as session:
+        actor = session.scalar(select(StaffUser.id).where(StaffUser.login == "test.owner"))
+        audit = session.scalars(
+            select(StaffAudit)
+            .where(StaffAudit.action == "menu.recipes.manage", StaffAudit.target == str(sauce_id))
+            .order_by(StaffAudit.created_at)
+        ).all()
+        assert len(audit) == 3
+        assert all(
+            event.actor_id == actor
+            and event.restaurant_id == RESTAURANT_ID
+            and event.outcome == "allowed"
+            for event in audit
+        )
+        assert json.loads(audit[-1].detail) == {
+            "entry": "recipe",
+            "old_version": 2,
+            "new_version": 3,
+            "allergen_changes": {DISH: {"before": ["gluten", "sesame"], "after": ["sesame"]}},
+        }
 
 
 def test_modifier_replacement_updates_new_orders_and_retirement_preserves_history(editor_api):
@@ -165,6 +200,8 @@ def test_modifier_replacement_updates_new_orders_and_retirement_preserves_histor
         "allergens_added": ["milk"],
         "allergens_removed": ["gluten"],
     }
+    persisted = row(client.get(PATH).json(), "modifiers", modifier_id)
+    assert [effect["action"] for effect in persisted["effects"]] == ["remove", "add"]
     assert public_dish(client)["modifiers"] == [{"id": str(modifier_id), "name": modifier["name"]}]
     order = {
         "channel": "takeaway",
@@ -195,6 +232,17 @@ def test_modifier_replacement_updates_new_orders_and_retirement_preserves_histor
             select(StockMovement).where(StockMovement.ingredient_id == cheese)
         )
         assert movement.quantity == Decimal("-25")
+        entries = session.scalars(
+            select(StaffAudit)
+            .where(
+                StaffAudit.action == "menu.recipes.manage", StaffAudit.target == str(modifier_id)
+            )
+            .order_by(StaffAudit.created_at)
+        ).all()
+        created, retired = [json.loads(entry.detail) for entry in entries]
+        assert created["old_version"] is None and created["new_version"] == 1
+        assert created["allergen_changes"] == {DISH: {"before": None, "after": ["milk"]}}
+        assert retired["allergen_changes"] == {DISH: {"before": ["milk"], "after": None}}
     rejection = client.post(BASE + "/orders", json=order, headers={"Idempotency-Key": str(uuid4())})
     assert rejection.status_code == 422
     assert rejection.json()["code"] == "modifier_not_found"

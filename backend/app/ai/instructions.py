@@ -30,9 +30,12 @@ the kind of data the question needs, or other when no kind fits;
 - Dates: resolve "today", "yesterday", "last week" and similar words against the business \
 date in the context. When the question names a weekday ("Friday", "jem3a", "الجمعة"), \
 use period.weekday, with weeks_back for an earlier week.
-- A question asking why sales or revenue went up or down, or what changed, uses \
-sales_change: period is the period to explain. When the question names what to compare \
-with ("compared to", "than last week"), put that in compare_to; otherwise leave it out.
+- For why a figure changed, use sales_change for sales or revenue. Use operating_change \
+with figure food_cost for the ingredient cost of dishes sold, waiting_time for recorded \
+waits from ordering to service, or waste for food waste. Period is the period to explain. \
+When the question names a comparison ("compared to", "than last week"), put that in \
+compare_to; otherwise leave it out. Food cost here is ingredient usage for sold dishes, \
+so don't use it for margin, menu price or purchasing spend.
 - Set answer_language to the language of the question: ar for Arabic script and also for \
 Arabizi (Lebanese Arabic in Latin letters, often with digits such as 3, 7 and 2 standing \
 for letters), fr for French, en for anything else.

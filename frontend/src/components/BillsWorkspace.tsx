@@ -27,6 +27,7 @@ import { money } from '../domain/menu'
 import { formatRate } from '../domain/rate'
 import { PaymentPanel } from './PaymentPanel'
 import { Receipt } from './Receipt'
+import { TableIncidents } from './TableIncidents'
 import './BillsWorkspace.css'
 
 // One tap each: reason, size, confirm, so a discount takes seconds (US-003a AC3).
@@ -53,6 +54,7 @@ export function BillsWorkspace() {
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState('')
   const [reload, setReload] = useState(0)
+  const [billReload, setBillReload] = useState(0)
   const [rateDraft, setRateDraft] = useState('')
   // The bill on screen; late responses for other bills must not replace it.
   const shown = useRef('')
@@ -117,9 +119,14 @@ export function BillsWorkspace() {
           setError(e instanceof Error ? e.message : t('bills.loadError'))
       })
     return () => controller.abort()
-  }, [selected, reload, t])
+  }, [selected, reload, billReload, t])
 
   function choose(order: string) {
+    if (shown.current === order) {
+      setError('')
+      setBillReload((n) => n + 1)
+      return
+    }
     shown.current = order
     setSelected(order)
     setBill(null)
@@ -391,6 +398,9 @@ export function BillsWorkspace() {
                 {t('receipt.print')}
               </button>
             </div>
+            {canPay && bill.channel === 'dine_in' && bill.status === 'open' && (
+              <TableIncidents key={bill.order_id} order={bill.order_id} />
+            )}
             <Receipt bill={bill} />
             {canPay && (
               <PaymentPanel

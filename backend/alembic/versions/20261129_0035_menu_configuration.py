@@ -1,4 +1,7 @@
-"""Allow staff to manage recipes and retire modifiers without deleting order history."""
+"""Allow staff to manage recipes and retire modifiers without deleting order history.
+
+Downgrade removes the new grant while retaining Head Chef roles and their memberships.
+"""
 
 from collections.abc import Sequence
 
@@ -6,8 +9,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "0034"
-down_revision: str | None = "0033"
+revision: str = "0035"
+down_revision: str | None = "0034"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -17,6 +20,10 @@ OLD_KEYS = (
     "'staff.schedule.manage','staff.payroll.read'"
 )
 GRANT = "menu.recipes.manage"
+DEFAULT_MANAGER = (
+    "ARRAY['orders.read','orders.create','kitchen.read','kitchen.update',"
+    "'staff.schedule.manage']::varchar[]"
+)
 
 
 def _set_grants(keys: str) -> None:
@@ -40,15 +47,22 @@ def upgrade() -> None:
         """
     )
     op.execute(
-        f"UPDATE staff_roles SET permissions = array_append(permissions, '{GRANT}'), "
-        "version = version + 1 WHERE name IN ('Manager', 'Head Chef') "
-        f"AND NOT ('{GRANT}' = ANY(permissions))"
+        f"""
+        UPDATE staff_roles SET permissions = array_append(permissions, '{GRANT}'),
+            version = version + 1
+        WHERE name = 'Manager'
+            AND permissions @> {DEFAULT_MANAGER} AND permissions <@ {DEFAULT_MANAGER}
+        """
     )
     for table in ("recipes", "modifiers"):
         op.add_column(table, sa.Column("version", sa.Integer(), server_default="1", nullable=False))
     op.add_column(
         "modifiers",
         sa.Column("is_active", sa.Boolean(), server_default=sa.true(), nullable=False),
+    )
+    op.add_column(
+        "modifier_effects",
+        sa.Column("sort_order", sa.Integer(), server_default="0", nullable=False),
     )
 
 
@@ -64,6 +78,7 @@ def downgrade() -> None:
         END;
         $modifier_guard$;
     """)
+    op.drop_column("modifier_effects", "sort_order")
     op.drop_column("modifiers", "is_active")
     for table in ("modifiers", "recipes"):
         op.drop_column(table, "version")

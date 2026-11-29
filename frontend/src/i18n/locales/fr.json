@@ -276,6 +276,27 @@
     "allowed": "autorisé",
     "denied": "refusé"
   },
+  "kitchenAvailability": {
+    "title": "Disponibilité des plats",
+    "dish": "Plat",
+    "pickDish": "Choisir un plat",
+    "unavailableDish": "{{name}} (indisponible)",
+    "empty": "Aucun plat ne figure au menu.",
+    "reason": "Motif",
+    "pickReason": "Choisir un motif",
+    "note": "Note (facultative)",
+    "mark": "Rendre indisponible",
+    "restore": "Rétablir la disponibilité",
+    "marked": "{{name}} est indisponible sur tous les canaux de commande.",
+    "restored": "{{name}} est de nouveau disponible.",
+    "saveFailed": "Impossible d’enregistrer la disponibilité du plat. Réessayez.",
+    "reasons": {
+      "sold_out": "Épuisé",
+      "missing_ingredient": "Ingrédient manquant",
+      "equipment": "Problème de matériel",
+      "other": "Autre"
+    }
+  },
   "kitchenActions": {
     "start": "Commencer la cuisson",
     "ready": "Marquer prêt",
@@ -414,7 +435,14 @@
     "nextShift": "Prochain service {{time}}",
     "currentShift": "Service en cours {{time}}",
     "forecastBasis": "Données de la prévision",
-    "forecastMethod": "Nombre médian de commandes sur des jours comparables, arrondi au supérieur.",
+    "forecastUnavailable": "Aucune commande n’a été enregistrée pour ce créneau aux dates comparables.",
+    "viewNamedEvidence": "Voir les justificatifs · {{label}}",
+    "alertRecord": "Alerte {{id}} · enregistrée le {{time}}",
+    "alertOrderLine": "Ligne de commande {{id}}",
+    "alertIncident": "Incident de service à table {{id}}",
+    "alertUsualBasis": "L’attente habituelle correspond au 90e percentile enregistré pour ce plat, calculé sur au moins 20 commandes servies au cours des 30 jours précédents et arrondi à la minute supérieure.",
+    "slowNoteBasis": "Cette alerte conserve le nombre de tables lors du premier ralentissement détecté ce jour-là. Le détail par table n’a pas été enregistré.",
+    "forecastMethod": "Médiane des commandes de ce créneau sur les huit dernières occurrences du même jour de la semaine, arrondie au supérieur. Un jour où des commandes ont été enregistrées compte pour zéro si aucune ne relève de ce créneau.",
     "prepBasis": "Estimations issues de l’historique, avec zéro table réservée supposée.",
     "title": "Brief de service",
     "loading": "Préparation du brief…",
@@ -423,6 +451,12 @@
     "yesterdayLabel": "Chiffres d’hier",
     "priceLabel": "Hausses du prix des ingrédients",
     "price": "Hausses de prix · {{count}}",
+    "riseBy": "+{{percent}} %",
+    "riseFromZero": "depuis un coût nul",
+    "affects": "Concerne : {{dishes}}",
+    "affectsMore_one": "Concerne : {{dish}} et {{count}} autre plat",
+    "affectsMore_other": "Concerne : {{dish}} et {{count}} autres plats",
+    "affectsNone": "Aucun plat ne l’utilise actuellement",
     "soldLabel": "Plats en rupture hier",
     "sold_one": "Rupture · {{count}} plat",
     "sold_other": "Rupture · {{count}} plats",
@@ -524,7 +558,22 @@
       "dish_name": "Plat",
       "counted_from": "Compté depuis",
       "counted_until": "Compté jusqu’à",
-      "counted_hours": "Heures comptées"
+      "counted_hours": "Heures comptées",
+      "contributor_amount": "Contribution",
+      "period": "Période",
+      "food_cost_order": "Commande avec coût des ingrédients",
+      "served_order_line": "Article de commande servi",
+      "wait_minutes": "Attente (minutes)",
+      "served_at": "Heure du service",
+      "station_name": "Poste",
+      "unit": "Unité",
+      "ingredient_costs": "Coûts des ingrédients",
+      "stock_movement_id": "Identifiant du mouvement de stock",
+      "ingredient": "Ingrédient",
+      "unit_cost": "Coût unitaire",
+      "ingredient_cost_change_id": "Identifiant du changement de coût",
+      "cost_basis": "Source du coût",
+      "amount": "Montant"
     },
     "filters": {
       "channel": "Canal",
@@ -533,7 +582,12 @@
       "hour": "Heure",
       "dine_in": "Sur place",
       "takeaway": "À emporter",
-      "sold_out": "En rupture"
+      "sold_out": "En rupture",
+      "compared": "Période de comparaison",
+      "explained": "Période analysée",
+      "new_unit_cost": "Coût après le changement enregistré",
+      "old_unit_cost": "Coût avant le changement enregistré",
+      "ingredient_unit_cost": "Coût enregistré de l’ingrédient"
     },
     "retry": "Réessayer",
     "units": {
@@ -597,6 +651,7 @@
     "defaults": "Valeurs par défaut utilisées",
     "notes": "Remarques",
     "figures": "Chiffres",
+    "viewContributor": "Voir les justificatifs pour {{label}}",
     "measures": {
       "orders": "Commandes",
       "gross_sales": "Ventes brutes",
@@ -622,7 +677,8 @@
       "periods": "fois",
       "hours": "heures",
       "percent": "%",
-      "points": "points"
+      "points": "points",
+      "minutes": "minutes"
     }
   },
   "kitchenTiming": {
@@ -657,7 +713,15 @@
     "measuredNormal": "Les postes avec assez de données sont à leur niveau normal.",
     "tableTitle": "Table {{table}}",
     "waiting": "{{item}} attend depuis {{waited}} min (d'habitude jusqu'à {{usual}})",
+    "offDuty": "Les alertes de table sont envoyées au responsable de service.",
+    "incident": {
+      "service_request": "{{count}} demandes de service (habituellement jusqu’à {{usual}})",
+      "remake_one": "{{count}} plat refait (habituellement jusqu’à {{usual}})",
+      "remake_other": "{{count}} plats refaits (habituellement jusqu’à {{usual}})"
+    },
     "suggest": {
+      "check_guest": "Allez voir les clients et répondez à leurs demandes.",
+      "confirm_remake": "Confirmez le remplacement avec la cuisine et informez les clients.",
       "serve_ready": "Apportez maintenant {{item}}, prêt, à la table.",
       "check_station": "Demandez à {{station}} où en est {{item}} et dites aux clients combien de temps."
     },
@@ -671,6 +735,23 @@
     "handledOtherwise": "Réglé autrement",
     "recorded": "Fait : {{action}} ({{time}})",
     "actionFailed": "Impossible d'enregistrer. Réessayez."
+  },
+  "tableIncidents": {
+    "label": "Service à table",
+    "log": {
+      "service_request": "Noter une demande de service",
+      "remake": "Noter un plat refait"
+    },
+    "retry": {
+      "service_request": "Réessayer la demande de service",
+      "remake": "Réessayer le plat refait"
+    },
+    "saved": {
+      "service_request": "Demande de service enregistrée.",
+      "remake": "Plat refait enregistré."
+    },
+    "closed": "Cette addition est clôturée. Actualisez la liste.",
+    "failed": "Impossible de confirmer la saisie. Réessayez."
   },
   "sourceEvidence": {
     "close": "Fermer les éléments de preuve",
@@ -838,6 +919,9 @@
     "newRecipe": "Nouvelle recette",
     "newModifier": "Nouvelle option",
     "requestFailed": "Impossible de charger ou d’enregistrer les recettes et les options.",
+    "changed": "Cet élément a été modifié. Rechargez-le avant de le modifier à nouveau.",
+    "invalid": "Vérifiez les composants, les quantités et les unités avant d’enregistrer.",
+    "invalidModifier": "Vérifiez les ingrédients et les quantités de cette option avant de l’utiliser.",
     "reload": "Recharger",
     "signIn": "Se connecter depuis Équipe",
     "saved": "Modifications enregistrées.",

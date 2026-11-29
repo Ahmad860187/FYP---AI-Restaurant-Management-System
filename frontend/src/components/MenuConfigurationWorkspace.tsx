@@ -44,7 +44,7 @@ const refId = (row: Pick<Row, 'ingredient_id' | 'sub_recipe_id'>) =>
   row.ingredient_id || row.sub_recipe_id || ''
 
 export function MenuConfigurationWorkspace() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [catalog, setCatalog] = useState<Catalog | null>(null)
   const [mode, setMode] = useState<Mode>('recipes')
   const [selection, setSelection] = useState('')
@@ -56,9 +56,11 @@ export function MenuConfigurationWorkspace() {
   const [busy, setBusy] = useState(false)
 
   function report(failure: unknown) {
-    return failure instanceof ApiFailure
-      ? failure.details[0]?.message || failure.message
-      : t('menuConfig.requestFailed')
+    if (!(failure instanceof ApiFailure)) return t('menuConfig.requestFailed')
+    if (failure.code === 'configuration_changed') return t('menuConfig.changed')
+    if (failure.status === 422 && !i18n.language.startsWith('en'))
+      return t('menuConfig.invalid')
+    return failure.details[0]?.message || failure.message
   }
 
   useEffect(() => {
@@ -381,7 +383,13 @@ function ConfigurationForm({
           </div>
         </dl>
       )}
-      {modifier?.configuration_error && <p>{modifier.configuration_error}</p>}
+      {modifier?.configuration_error && (
+        <p>
+          {i18n.language.startsWith('en')
+            ? modifier.configuration_error
+            : t('menuConfig.invalidModifier')}
+        </p>
+      )}
       <fieldset disabled={busy} className="menu-config-fields">
         <label>
           {t('menuConfig.name')}

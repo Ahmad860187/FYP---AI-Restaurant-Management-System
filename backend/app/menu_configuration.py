@@ -35,7 +35,7 @@ def _modifiers_and_effects(session: Session, tenant: UUID):
     for effect in session.scalars(
         select(db.ModifierEffect)
         .where(db.ModifierEffect.restaurant_id == tenant)
-        .order_by(db.ModifierEffect.created_at, db.ModifierEffect.id)
+        .order_by(db.ModifierEffect.sort_order, db.ModifierEffect.created_at, db.ModifierEffect.id)
     ):
         effects[effect.modifier_id].append(effect)
     return choices, effects
@@ -227,8 +227,13 @@ def save_modifier(session: Session, tenant: UUID, modifier_id: UUID, body: schem
     if choice is None:
         choice = db.Modifier(id=modifier_id, restaurant_id=tenant, menu_item_id=body.menu_item_id)
     effects = [
-        db.ModifierEffect(restaurant_id=tenant, modifier_id=modifier_id, **effect.model_dump())
-        for effect in body.effects
+        db.ModifierEffect(
+            restaurant_id=tenant,
+            modifier_id=modifier_id,
+            sort_order=position,
+            **effect.model_dump(),
+        )
+        for position, effect in enumerate(body.effects)
     ]
     _unique_components(effects)
     book = Book(session, tenant)
