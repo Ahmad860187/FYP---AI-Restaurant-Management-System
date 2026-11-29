@@ -788,7 +788,7 @@ test('price evidence asks for the brief window and labels it, including a rise a
 
   await waitFor(() =>
     expect(api.staffRequest).toHaveBeenLastCalledWith(
-      '/restaurants/test/insights/brief/price-evidence?business_date=2026-11-24&offset=0&limit=50&until=2026-11-25T06%3A00%3A00Z',
+      '/restaurants/test/insights/brief/price-evidence?business_date=2026-11-24&offset=0&limit=50&since=2026-11-24T02%3A00%3A00Z&until=2026-11-25T06%3A00%3A00Z',
       'GET',
       undefined,
       expect.any(AbortSignal),

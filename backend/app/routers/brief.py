@@ -1,7 +1,7 @@
 """Pre-shift brief and its in-app notice (SCRUM-68)."""
 
 from collections.abc import Iterable
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated, Any, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
@@ -112,7 +112,7 @@ class ShiftBrief(BaseModel):
 class BriefPriceEvidence(BaseModel):
     business_date: date
     timezone: str
-    starts_at: UtcDatetime = Field(description="Start of `business_date` (04:00 local).")
+    starts_at: UtcDatetime = Field(description="`since`, or the start of `business_date`.")
     ends_at: UtcDatetime = Field(description="`until`, or now: the window's exclusive end.")
     record_count: int
     offset: int
@@ -149,6 +149,26 @@ def _first_shift(
 
 def _due(shift: db.StaffShift | None, now: datetime) -> bool:
     return shift is not None and now < shift.starts_at <= now + NOTICE_LEAD_TIME
+
+
+PRICE_WINDOW_DAYS = 31
+
+
+def _price_window_start(
+    yesterday: datetime, previous_shift: datetime | None, timezone: str, until: datetime
+) -> datetime:
+    """Start of the brief's price window (SCRUM-88): yesterday's start, or the start of
+    the business day of the member's previous shift if that is earlier, at most
+    PRICE_WINDOW_DAYS before ``until``."""
+    start = yesterday
+    if previous_shift is not None:
+        zone = ZoneInfo(timezone)
+        local = previous_shift.astimezone(zone) - timedelta(hours=db.BUSINESS_DAY_ROLLOVER_HOURS)
+        shift_day = datetime.combine(
+            local.date(), time(db.BUSINESS_DAY_ROLLOVER_HOURS), zone
+        ).astimezone(UTC)
+        start = min(start, shift_day)
+    return max(start, until - timedelta(days=PRICE_WINDOW_DAYS))
 
 
 def _previous_shift(
@@ -282,6 +302,10 @@ def price_evidence(
         datetime | None,
         Query(description="The brief's `price_rises_until`, so both cover the same window."),
     ] = None,
+    since: Annotated[
+        datetime | None,
+        Query(description="The brief's `price_rises_since`; defaults to `business_date`'s start."),
+    ] = None,
 ) -> BriefPriceEvidence:
     """Page the cost rises above the tolerance from the start of ``business_date`` up to
     ``until`` (the brief's ``price_rises_until``) or now: the brief's window, so a rise
@@ -299,10 +323,15 @@ def price_evidence(
         SalesSummaryQuery(metric="sales_summary", period=Period(start_date=business_date)),
     )
     change = db.IngredientCostChange
-    if until is not None and (until.tzinfo is None or until < scope.starts_at):
-        raise ApiError(422, "validation_error", "`until` must be a time after the day starts.")
+    start = scope.starts_at if since is None else since
+    if (since is not None and since.tzinfo is None) or (
+        until is not None and (until.tzinfo is None or until < start)
+    ):
+        raise ApiError(422, "validation_error", "`since` and `until` need a timezone, in order.")
     until = restaurant.now if until is None else min(until, restaurant.now)
-    query = price_rises.evidence_query(tenant, scope.starts_at, until)
+    if until - start > timedelta(days=PRICE_WINDOW_DAYS + 1):
+        raise ApiError(422, "validation_error", "The price window covers at most 31 days.")
+    query = price_rises.evidence_query(tenant, start, until)
     count = session.scalar(select(func.count()).select_from(query.subquery()))
     records = _price_records(
         session,
@@ -324,7 +353,7 @@ def price_evidence(
     return BriefPriceEvidence(
         business_date=business_date,
         timezone=scope.timezone,
-        starts_at=scope.starts_at,
+        starts_at=start,
         ends_at=until,
         record_count=count,
         offset=offset,
@@ -363,7 +392,7 @@ def read_daily_findings(
 def daily_sales_evidence(
     business_date: date,
     hour: Annotated[int, Query(ge=0, le=23)],
-    access: Annotated[Access, Depends(require(BRIEF_READ))],
+    access: Annotated[Access, Depends(require("reports.read"))],
     session: DatabaseSession,
     response: Response,
     offset: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
@@ -379,7 +408,7 @@ def daily_sales_evidence(
         db.StaffAudit(
             restaurant_id=tenant,
             actor_id=access.user_id,
-            action=BRIEF_READ,
+            action="reports.read",
             outcome="allowed",
             target="evidence:daily_sales",
         )
@@ -443,10 +472,18 @@ def read_brief(
     )
     change = db.IngredientCostChange
     scope = sales.interpretation.period
-    # Rises since yesterday began, up to now: one confirmed before this shift, even
-    # earlier today, is in this brief (SCRUM-88 AC1 "appears in the next brief").
+    # Rises since the earlier of yesterday's start and the start of the business day of
+    # this member's previous shift, up to now: one confirmed before this shift, even
+    # earlier today or before days without a shift, is in this brief (SCRUM-88 AC1
+    # "appears in the next brief"). At most PRICE_WINDOW_DAYS back.
     prices_until = context.now
-    query = price_rises.evidence_query(tenant, scope.starts_at, prices_until)
+    prices_since = _price_window_start(
+        scope.starts_at,
+        previous.shift.starts_at if previous else None,
+        context.timezone,
+        prices_until,
+    )
+    query = price_rises.evidence_query(tenant, prices_since, prices_until)
     count = session.scalar(select(func.count()).select_from(query.subquery()))
     prices = _price_records(
         session,
@@ -488,7 +525,7 @@ def read_brief(
         still_sold_out=still_sold_out,
         price_rise_count=count,
         price_rises=prices,
-        price_rises_since=scope.starts_at,
+        price_rises_since=prices_since,
         price_rises_until=prices_until,
         can_open_sales_records="reports.read" in access.permissions,
         daily_findings=hourly_findings,

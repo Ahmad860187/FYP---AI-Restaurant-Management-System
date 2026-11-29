@@ -5,23 +5,23 @@ default Kitchen role (the head chef of SCRUM-88) could not see its price rises. 
 ``brief.read`` and grants it to the Kitchen, Head Chef and Manager roles and to every
 role that can already read reports, so nobody who sees the brief today loses it.
 
-Revision ID: 0037
-Revises: 0036
+Revision ID: 0039
+Revises: 0038
 """
 
 from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0037"
-down_revision: str | None = "0036"
+revision: str = "0039"
+down_revision: str | None = "0038"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
 OLD_KEYS = (
     "'discounts.apply','orders.void','payments.refund','menu.prices.update','reports.read',"
     "'orders.read','orders.create','kitchen.read','kitchen.update','staff.schedule.manage',"
-    "'staff.payroll.read','menu.recipes.manage'"
+    "'staff.payroll.read','menu.recipes.manage','kitchen.prep_time.manage'"
 )
 NEW_GRANT = "brief.read"
 

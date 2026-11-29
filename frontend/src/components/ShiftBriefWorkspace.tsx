@@ -246,7 +246,10 @@ export function ShiftBriefWorkspace() {
             />
           )}
           {brief.daily_findings?.status === 'unusual' && (
-            <DailySalesFindings daily={brief.daily_findings} />
+            <DailySalesFindings
+              daily={brief.daily_findings}
+              canOpenRecords={brief.can_open_sales_records !== false}
+            />
           )}
           {brief.missing_inputs.length > 0 && (
             <p className="brief-missing">
@@ -262,7 +265,10 @@ export function ShiftBriefWorkspace() {
               <summary>{t('brief.basis')}</summary>
               {brief.daily_findings &&
                 brief.daily_findings.status !== 'unusual' && (
-                  <DailySalesFindings daily={brief.daily_findings} />
+                  <DailySalesFindings
+                    daily={brief.daily_findings}
+                    canOpenRecords={brief.can_open_sales_records !== false}
+                  />
                 )}
               <p>
                 {t('brief.generated', {

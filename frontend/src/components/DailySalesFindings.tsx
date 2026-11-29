@@ -44,9 +44,12 @@ function FindingCause({
 export function DailySalesFindings({
   daily,
   suggestions = false,
+  canOpenRecords = true,
 }: {
   daily: Daily
   suggestions?: boolean
+  /** Order-level sales need reports.read; a brief.read-only member sees the finding only. */
+  canOpenRecords?: boolean
 }) {
   const { t, i18n } = useTranslation()
   const [source, setSource] = useState<{
@@ -92,19 +95,21 @@ export function DailySalesFindings({
                   {hourLabel(finding.hour)} · {finding.difference}{' '}
                   {daily.currency}
                 </bdi>{' '}
-                <button
-                  className="brief-evidence-link"
-                  aria-haspopup="dialog"
-                  onClick={(event) =>
-                    setSource({ finding, trigger: event.currentTarget })
-                  }
-                >
-                  {t(
-                    suggestions
-                      ? 'sourceEvidence.dailyReviewOrders'
-                      : 'evidence.view',
-                  )}
-                </button>
+                {canOpenRecords && (
+                  <button
+                    className="brief-evidence-link"
+                    aria-haspopup="dialog"
+                    onClick={(event) =>
+                      setSource({ finding, trigger: event.currentTarget })
+                    }
+                  >
+                    {t(
+                      suggestions
+                        ? 'sourceEvidence.dailyReviewOrders'
+                        : 'evidence.view',
+                    )}
+                  </button>
+                )}
                 <FindingCause finding={finding} currency={daily.currency} />
               </li>
             ))}

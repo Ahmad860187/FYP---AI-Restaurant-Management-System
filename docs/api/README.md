@@ -93,7 +93,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `GET /api/v1/restaurants/{restaurant_id}/stations/load` | Each station's open items against its measured normal level: `learning`, `normal` or `overloaded` with the tables affected and the expected delay; `kitchen.read`. | SCRUM-108 |
 | `GET /api/v1/restaurants/{restaurant_id}/stations/{station_id}/queue` | Authoritative open tickets for one station, oldest first; `kitchen.read`. | US-019 |
 | `PATCH /api/v1/restaurants/{restaurant_id}/order-lines/{order_line_id}` | One-touch status advance; `kitchen.update` plus CSRF/Origin. | US-019 |
-| `PUT /api/v1/restaurants/{restaurant_id}/menu-items/{menu_item_id}/default-prep-time` | The head chef's default preparation time for a dish (`minutes`, 1–240, or `null`); `kitchen.update` plus CSRF/Origin. 404 `menu_item_not_found`. | SCRUM-145 |
+| `PUT /api/v1/restaurants/{restaurant_id}/menu-items/{menu_item_id}/default-prep-time` | Set or clear a dish's default preparation time (`minutes`, 1–240, or `null`). Requires `kitchen.prep_time.manage` plus CSRF/Origin. 404 `menu_item_not_found`. | SCRUM-145 |
 | `PUT /api/v1/restaurants/{restaurant_id}/menu-items/{menu_item_id}/availability` | Set `status` to `unavailable` with a `reason` (`sold_out`, `missing_ingredient`, `equipment`, `other`) and optional `note` (up to 140 characters), or `available` to restore the dish. Repeating the same status preserves history. `kitchen.update` plus CSRF/Origin. 404 `menu_item_not_found`. | SCRUM-38 |
 | `POST /api/v1/staff/session` | Sign in; allowed Origin required. Returns session metadata and CSRF token, sets session cookie. | US-014 |
 | `GET /api/v1/staff/session` | Restore current session and CSRF token. | US-014 |
@@ -119,15 +119,15 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `POST /api/v1/restaurants/{restaurant_id}/insights/metrics/query` | Compute one metric with the interpretation it used and its evidence; `reports.read`, CSRF/Origin. Read-only; audited as `reports.read`. | US-026a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief` | Completed-day figures, demand and prep for the current or next shift, and previous-shift warnings; `brief.read` (Kitchen, Head Chef and Manager by default). Price rises run from the start of the previous completed business day up to now (`price_rises_since` / `price_rises_until`). | US-027a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/notice` | A brief notice for the signed-in member's published shift during the hour before it starts; `brief.read`, no-store. | US-027a |
-| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence` | Recorded price rises from the start of `business_date` up to `until` (send the brief's `price_rises_until`) or now, with bounded `offset`/`limit`; returns the window as `starts_at`/`ends_at`; `brief.read`, no-store, audited. | US-028 |
-| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/daily-sales-evidence` | Orders behind one completed-day sales finding and its historical comparison; `brief.read`, no-store, audited. | SCRUM-72 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence` | Recorded price rises from `since` (default: the start of `business_date`) up to `until` or now (send the brief's `price_rises_since` / `price_rises_until`), with bounded `offset`/`limit`; returns the window as `starts_at`/`ends_at`; `brief.read`, no-store, audited. | US-028 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/daily-sales-evidence` | Orders behind one completed-day sales finding and its historical comparison; `reports.read` (order-level sales), no-store, audited. | SCRUM-72 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/demand-evidence` | Matching-weekday counts and paged contributing orders for one forecast daypart. Use the brief’s prep `business_date` and `today` (as `as_of`); `brief.read`, no-store, audited. | SCRUM-72 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/prep-evidence` | Paged orders and stockout exclusions for a brief dish and daypart, using the brief’s reference date and its zero-booking assumption; `brief.read`, no-store, audited. | SCRUM-72 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/daily-findings` | The latest completed business day's findings shared by the brief and Daily suggestions. Requires `reports.read` and returns `Cache-Control: no-store`. | SCRUM-147 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/prep-suggestions/evidence` | Orders, booking input and stockout exclusions for a single dish and daypart; `kitchen.read`, no-store, audited. | SCRUM-72 |
 | `GET /api/v1/restaurants/{restaurant_id}/staff/payroll/evidence` | Published shifts and clock punches behind one payroll row; `staff.payroll.read`, no-store, audited. | SCRUM-72 |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/ask` | Ask in plain language (English, Arabic, Arabizi, French). The model picks one metric and words the answer; the server fills every figure and adds a `basis` sentence (branch, period, filters). `reports.read`, CSRF/Origin; audited as `reports.read`. Returns 200 with `status: "unavailable"` when AI cannot answer. The owner screen is `#/ask` (SCRUM-67). | US-026a |
-| `GET /api/v1/restaurants/{restaurant_id}/insights/giveaways` | What was given away in a period, in money and as a share of gross sales, by reason. Discounts only for now; voids, comps and refunds are `not_recorded`. `reports.read`; read-only, `no-store`; audited as `reports.read`. Backend only: no screen calls it yet. | US-038 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/giveaways` | What was given away in a period, in money and as a share of gross sales, by reason. Discounts only for now; voids, comps and refunds are `not_recorded`. `reports.read`; read-only, `no-store`; audited as `reports.read`. The owner screen is `#/giveaways`. | US-038 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/giveaways/discounts` | The discounts behind a giveaway figure, paged, with the sum of all of them; optional `reason_id`. `reports.read`; read-only, `no-store`. | US-038 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/price-rises` | Ingredient cost rises above the restaurant's tolerance, newest first, each with the dishes affected; `reports.read`. Read-only, `no-store`; audited as `reports.read`. Backend only: no screen calls it yet. | US-036a |
 | `GET /api/v1/restaurants/{restaurant_id}/supplier-invoices/ingredients` | List ingredients, base units and the restaurant’s costing currency. Owner only (`staff.manage`). `Cache-Control: no-store`. | SCRUM-72 |
@@ -167,6 +167,8 @@ Idempotency-Key: 6f1c2a3e-8a4b-4c1d-9e2f-0a1b2c3d4e5f
 **Routing:** each order line goes to the station of its menu item. The queue shows only lines for that station that are not yet `served`. Ticket lines carry the allergen labels **captured when the order was placed**, so a menu edit during service never changes what the kitchen sees for an existing order. They also carry the guest's `allergen_requirements` for that line, which stay on the ticket in every state until the line is served (SCRUM-39). Ticket lines also list the line's `modifiers` in the order chosen, and their `allergens` already include the modifiers' effect.
 
 **Start times (SCRUM-145):** each line not started yet carries `start_at`, when to start it so the order's lines across all stations are ready together. A dish's usual time is the median of its started-to-ready times over the last 30 days. With fewer than 5 of them, the head chef's default for the dish is used (10 minutes when none is set) and `start_time_estimated` is true. The plan is computed on every queue read: a started line is expected ready at its start plus its usual time, a line not started can be ready at the earliest now plus its usual time, the order's target is the latest of those, and each line not started starts at the target minus its usual time. Start times are advice only; any line can be started at any time.
+
+Owners and the default Head Chef role can edit prep-time defaults. Owners can grant `kitchen.prep_time.manage` to a customized role in Staff. The upgrade grants it to existing Head Chef roles with the original grant set. Saved edits are audited.
 
 **Table warnings (SCRUM-105):** an outstanding line is late when its whole minutes past order placement exceed the dish's rounded-up 90th-percentile wait across at least 20 served lines in the past 30 days. For service requests and remakes, staff use **Bills → Table service** to record events against an open dine-in bill, including after food is served. Logging an event only records the incident. Incident thresholds start at one request or zero remakes. After 20 completed dine-in bills with telemetry coverage in the past 30 days, the threshold is the greater of that starting value and the restaurant's 90th-percentile count per bill. A visit is flagged when its count exceeds the threshold.
 
@@ -281,7 +283,7 @@ The response is `AskAnswer`: `status` (`answered`, `not_supported`, `unavailable
 - **No orders in the period:** `currencies` is empty and `notes` says there are no orders.
 - **Evidence (AC2):** `GET …/insights/giveaways/discounts` lists the discounts counted for the same period, by order time and then when applied, optionally for one `reason_id`, with `offset` and `limit` (1 to 100, default 50). `totals` is the sum of every matching discount, not only the page, and equals the reported figure. Each record gives the order (`order_id`, `business_date`, `display_number`, `channel`), the reason, `kind`, `percent`, `amount` and when it was applied. `gross_sales` and `orders`, which every share is calculated from, are the `sales_summary` metric for the same period; open their records with `POST …/insights/evidence` for `sales_summary`.
 
-**Covers part of US-038.** Not done: voids, comps and refunds (no records exist); the breakdown by shift (no shift model) and by item (a discount is on the whole order). The breakdown by employee is left out on purpose: no figure is shown per employee and who applied a discount is not returned, until SCRUM-95 defines how to state such figures fairly (product rule: no employee ranking). There is no report screen yet.
+**Covers part of US-038.** Not done: voids, comps and refunds (no records exist); the breakdown by shift (no shift model) and by item (a discount is on the whole order). The breakdown by employee is left out on purpose: no figure is shown per employee and who applied a discount is not returned, until SCRUM-95 defines how to state such figures fairly (product rule: no employee ranking). The owner screen `#/giveaways` shows every category (missing ones as not recorded, never zero), the share of gross sales per currency, the reasons, and opens the discounts behind the total or any reason for the same period, with their sum next to the figure.
 
 ## Ingredient price rises (SCRUM-88)
 
@@ -331,12 +333,13 @@ the screen warns when recomputed rows or counts differ from the original brief.
 `GET /restaurants/{restaurant_id}/insights/brief` requires `brief.read` and
 returns yesterday's completed business-day sales, sold-out history and the latest
 three recorded ingredient price rises above the tolerance with their total count.
-Price rises run from the start of yesterday up to now (`price_rises_since`,
-`price_rises_until`), so a rise confirmed earlier today, before a later shift,
-is in that shift's brief (SCRUM-88 AC1). `brief.read` (SCRUM-88, migration
-`0037`) opens only the brief and its own evidence pages; it is granted to the
+Price rises run up to now from the start of yesterday or, if earlier, from the start of
+the business day of the member's previous shift, at most 31 days back
+(`price_rises_since`, `price_rises_until`). A rise confirmed earlier today, or after
+the last shift before days without one, is in the next brief (SCRUM-88 AC1). `brief.read` (SCRUM-88, migration
+`0039`) opens only the brief and its own evidence pages; it is granted to the
 Kitchen, Head Chef and Manager roles and to every role that could already read reports. The
-sales and sold-out records behind the brief still open through
+sales, sold-out and daily-sales records behind the brief still open through
 `POST …/insights/evidence`, which needs `reports.read`; the brief's
 `can_open_sales_records` says whether the member may, and the screen hides those two
 buttons otherwise. The price-evidence drawer requests the brief's own `until` and

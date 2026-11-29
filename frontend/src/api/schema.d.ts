@@ -240,6 +240,7 @@ export interface paths {
          * Set a dish's default preparation time
          * @description Used for start times while the dish has too little history (SCRUM-145 AC3).
          *
+         *     Requires `kitchen.prep_time.manage`, granted to owners and the default Head Chef role.
          *     404 `restaurant_not_found` or `menu_item_not_found`.
          */
         put: operations["set_default_prep_time_api_v1_restaurants__restaurant_id__menu_items__menu_item_id__default_prep_time_put"];
@@ -1582,7 +1583,7 @@ export interface components {
             /**
              * Starts At
              * Format: date-time
-             * @description Start of `business_date` (04:00 local).
+             * @description `since`, or the start of `business_date`.
              * @example 2026-10-18T12:00:00Z
              */
             starts_at: string;
@@ -8035,6 +8036,8 @@ export interface operations {
                 limit?: number;
                 /** @description The brief's `price_rises_until`, so both cover the same window. */
                 until?: string | null;
+                /** @description The brief's `price_rises_since`; defaults to `business_date`'s start. */
+                since?: string | null;
             };
             header?: never;
             path: {
