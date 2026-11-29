@@ -3,6 +3,7 @@ import type { components } from '../api/schema'
 import { EvidenceDrawer } from './EvidenceDrawer'
 import { OrderSourceLabel } from './PrepSourceEvidence'
 import { SourceEvidence } from './SourceEvidence'
+import { TableAlertDetail } from './TableAlertCard'
 
 type S = components['schemas']
 type Part = S['PrepEvidence']['part']
@@ -10,6 +11,8 @@ export type PreviousRecord = S['BriefTableAlert'] | S['BriefServiceNote']
 const actionLabels = {
   serve_ready: 'alerts.suggest.serve_ready',
   check_station: 'alerts.suggest.check_station',
+  check_guest: 'alerts.suggest.check_guest',
+  confirm_remake: 'alerts.suggest.confirm_remake',
   other: 'alerts.handledOtherwise',
 } as const
 
@@ -26,11 +29,7 @@ export function PreviousWarning({
     <>
       <p>
         <strong>{t('alerts.tableTitle', { table: record.table_label })}</strong>{' '}
-        {t('alerts.waiting', {
-          ...words,
-          waited: record.waited_minutes,
-          usual: record.usual_minutes,
-        })}
+        <TableAlertDetail alert={record} />
       </p>
       {record.action && record.acted_at && (
         <p>
@@ -176,8 +175,15 @@ export function BriefPreviousEvidence({
           <p>
             <OrderSourceLabel order={record.order} timezone={timezone} />
           </p>
-          <p>{t('brief.alertOrderLine', { id: record.order_item_id })}</p>
-          <p>{t('brief.alertUsualBasis')}</p>
+          {record.order_item_id && (
+            <>
+              <p>{t('brief.alertOrderLine', { id: record.order_item_id })}</p>
+              <p>{t('brief.alertUsualBasis')}</p>
+            </>
+          )}
+          {record.incident_id && (
+            <p>{t('brief.alertIncident', { id: record.incident_id })}</p>
+          )}
         </>
       ) : (
         <>

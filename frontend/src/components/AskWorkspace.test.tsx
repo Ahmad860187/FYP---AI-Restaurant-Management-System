@@ -25,6 +25,7 @@ vi.mock('../api/staff', () => ({
 
 let permissions = ['reports.read']
 let reply: () => Promise<AskAnswer>
+let evidenceReply: (path: string) => Promise<unknown>
 
 const unavailable: AskAnswer = {
   status: 'unavailable',
@@ -84,6 +85,15 @@ beforeEach(() => {
   vi.clearAllMocks()
   permissions = ['reports.read']
   reply = () => Promise.resolve(unavailable)
+  evidenceReply = () => Promise.reject(new Error('Unexpected evidence request'))
+  HTMLDialogElement.prototype.showModal = vi.fn(function (
+    this: HTMLDialogElement,
+  ) {
+    this.setAttribute('open', '')
+  })
+  HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) {
+    this.removeAttribute('open')
+  })
   api.restoreSession.mockResolvedValue({})
   api.staffRequest.mockImplementation((path: string) => {
     if (path.endsWith('/staff/access'))
@@ -95,6 +105,7 @@ beforeEach(() => {
         can_decide: true,
         suggestions: [],
       })
+    if (path.includes('/insights/evidence?')) return evidenceReply(path)
     return reply()
   })
 })
@@ -157,10 +168,89 @@ test('shows the answer as sent, what it covers and its figures', async () => {
   expect(figures).toHaveTextContent('Net sales 1234.50 USD')
   expect(figures).toHaveTextContent('Orders 42 orders')
   expect(
+    screen.queryByRole('button', { name: /View evidence/ }),
+  ).not.toBeInTheDocument()
+  expect(
     screen.getByText(
       'Worded by the assistant. Every figure comes from your records.',
     ),
   ).toBeVisible()
+})
+
+test('opens and pages the selected sales contributor records for both fixed periods', async () => {
+  const contributor = {
+    label: 'Takeaway',
+    key: 'channel:takeaway:USD',
+    measures: [{ name: 'change', value: '-34.10', unit: 'USD' }],
+  }
+  const recompute = {
+    metric: 'sales_change',
+    period: { start_date: '2026-11-09', end_date: '2026-11-15' },
+    compare_to: { start_date: '2026-11-02', end_date: '2026-11-08' },
+  }
+  const original = answered.result!
+  reply = () =>
+    Promise.resolve({
+      ...answered,
+      result: {
+        ...original,
+        metric: recompute.metric,
+        rows: [
+          { ...contributor, label: 'Net sales', key: 'total:USD' },
+          contributor,
+        ],
+        evidence: { ...original.evidence, recompute },
+      },
+    })
+  evidenceReply = (path) => {
+    const second = path.includes('offset=50')
+    return Promise.resolve({
+      timezone: 'Asia/Beirut',
+      record_kind: 'order',
+      record_count: 51,
+      next_offset: second ? null : 50,
+      rows: [contributor],
+      records: [
+        {
+          id: second ? 'current-order' : 'previous-order',
+          values: {
+            period: second ? 'explained' : 'compared',
+            display_number: second ? 51 : 1,
+            contributor_amount: second ? '12.55' : '46.65',
+          },
+        },
+      ],
+    })
+  }
+  await ask('Why did sales fall?')
+  const trigger = await screen.findByRole('button', {
+    name: 'View evidence for Takeaway',
+  })
+  fireEvent.click(trigger)
+  const dialog = screen.getByRole('dialog', { name: 'Source records' })
+  expect(await within(dialog).findByText('Order #1')).toBeVisible()
+  expect(within(dialog).getByText('Comparison period')).toBeVisible()
+  expect(within(dialog).getByText('46.65')).toBeVisible()
+  expect(api.staffRequest).toHaveBeenCalledWith(
+    '/restaurants/test/insights/evidence?contributor=channel%3Atakeaway%3AUSD&offset=0&limit=50',
+    'POST',
+    recompute,
+    expect.any(AbortSignal),
+  )
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Next records' }))
+  expect(await within(dialog).findByText('Order #51')).toBeVisible()
+  expect(within(dialog).getByText('Period explained')).toBeVisible()
+  fireEvent(dialog, new Event('cancel', { cancelable: true }))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(trigger).toHaveFocus()
+  fireEvent.click(trigger)
+  permissions = ['orders.read']
+  fireEvent(window, new Event('staff-session-changed'))
+  expect(
+    await screen.findByText('Your account cannot view reports.'),
+  ).toBeVisible()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(screen.queryByText(answered.text)).not.toBeInTheDocument()
 })
 
 test('says when there is no data instead of showing a zero', async () => {

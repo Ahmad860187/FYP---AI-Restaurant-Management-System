@@ -222,11 +222,12 @@ const tableAlert = {
 test('the manager on duty sees a table warning: table, what is unusual, one action', async () => {
   api.staffRequest.mockResolvedValue({
     owner: false,
-    permissions: ['orders.read', 'kitchen.read'],
+    permissions: ['orders.read', 'kitchen.read', 'staff.schedule.manage'],
   })
   api.getStationLoads.mockResolvedValue([load({})])
   api.getServiceAlerts.mockResolvedValue({
     business_date: '2026-11-27',
+    on_duty: true,
     alerts: [
       tableAlert,
       {
@@ -259,11 +260,12 @@ test('kitchen staff without the orders grant see stations but no table warnings'
 test('tables are not judged while their dishes have too little history', async () => {
   api.staffRequest.mockResolvedValue({
     owner: false,
-    permissions: ['orders.read', 'kitchen.read'],
+    permissions: ['orders.read', 'kitchen.read', 'staff.schedule.manage'],
   })
   api.getStationLoads.mockResolvedValue([])
   api.getServiceAlerts.mockResolvedValue({
     business_date: '2026-11-27',
+    on_duty: true,
     alerts: [],
     learning: true,
   })
@@ -279,11 +281,12 @@ test('tables are not judged while their dishes have too little history', async (
 test('a slow restaurant shows one service-wide note instead of a warning per table', async () => {
   api.staffRequest.mockResolvedValue({
     owner: false,
-    permissions: ['orders.read', 'kitchen.read'],
+    permissions: ['orders.read', 'kitchen.read', 'staff.schedule.manage'],
   })
   api.getStationLoads.mockResolvedValue([])
   api.getServiceAlerts.mockResolvedValue({
     business_date: '2026-11-27',
+    on_duty: true,
     alerts: [],
     learning: false,
     service_note: {
@@ -306,11 +309,12 @@ test('a slow restaurant shows one service-wide note instead of a warning per tab
 test('tables held back by the cap are counted, not warned one by one', async () => {
   api.staffRequest.mockResolvedValue({
     owner: false,
-    permissions: ['orders.read', 'kitchen.read'],
+    permissions: ['orders.read', 'kitchen.read', 'staff.schedule.manage'],
   })
   api.getStationLoads.mockResolvedValue([])
   api.getServiceAlerts.mockResolvedValue({
     business_date: '2026-11-27',
+    on_duty: true,
     alerts: [tableAlert],
     learning: false,
     service_note: null,
@@ -377,11 +381,12 @@ test('replacing a slow read does not report its cancellation as an error', async
 test('one touch on the suggested action records it on the visit warning', async () => {
   api.staffRequest.mockResolvedValue({
     owner: false,
-    permissions: ['orders.read', 'kitchen.read'],
+    permissions: ['orders.read', 'kitchen.read', 'staff.schedule.manage'],
   })
   api.getStationLoads.mockResolvedValue([])
   api.getServiceAlerts.mockResolvedValue({
     business_date: '2026-11-27',
+    on_duty: true,
     alerts: [tableAlert],
     learning: false,
     service_note: null,
@@ -415,11 +420,12 @@ test('one touch on the suggested action records it on the visit warning', async 
 test('the manager can record that they handled it another way', async () => {
   api.staffRequest.mockResolvedValue({
     owner: false,
-    permissions: ['orders.read', 'kitchen.read'],
+    permissions: ['orders.read', 'kitchen.read', 'staff.schedule.manage'],
   })
   api.getStationLoads.mockResolvedValue([])
   api.getServiceAlerts.mockResolvedValue({
     business_date: '2026-11-27',
+    on_duty: true,
     alerts: [tableAlert],
     learning: false,
     service_note: null,
@@ -441,11 +447,12 @@ test('a check that started before the action does not bring the buttons back', a
   try {
     api.staffRequest.mockResolvedValue({
       owner: false,
-      permissions: ['orders.read', 'kitchen.read'],
+      permissions: ['orders.read', 'kitchen.read', 'staff.schedule.manage'],
     })
     api.getStationLoads.mockResolvedValue([])
     const before = {
       business_date: '2026-11-27',
+      on_duty: true,
       alerts: [tableAlert],
       learning: false,
       service_note: null,
@@ -478,6 +485,48 @@ test('a check that started before the action does not bring the buttons back', a
     expect(
       screen.queryByRole('button', { name: 'Handled another way' }),
     ).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('a clock-out clears table alerts on the next poll and keeps station status', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    api.staffRequest.mockResolvedValue({
+      permissions: ['orders.read', 'kitchen.read', 'staff.schedule.manage'],
+    })
+    api.getStationLoads.mockResolvedValue([load({})])
+    api.getServiceAlerts
+      .mockResolvedValueOnce({
+        on_duty: true,
+        alerts: [
+          {
+            ...tableAlert,
+            kind: 'remake',
+            incident_count: 1,
+            usual_count: 0,
+            suggestion: 'confirm_remake',
+          },
+        ],
+      })
+      .mockResolvedValue({ on_duty: false, alerts: [], learning: false })
+    render(<ServiceAlertsWorkspace />)
+    const warning = await screen.findByRole('alert', { name: 'Table T4' })
+    expect(warning).toHaveTextContent('1 dish remake (usually up to 0)')
+    expect(warning).toHaveTextContent(
+      'Confirm the replacement with the kitchen',
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ALERTS_REFRESH_MS)
+    })
+    expect(screen.queryByRole('alert', { name: 'Table T4' })).toBeNull()
+    expect(
+      screen.getByText('Table warnings go to the manager on duty.'),
+    ).toBeVisible()
+    expect(
+      screen.getByText('All stations are within their normal level.'),
+    ).toBeVisible()
   } finally {
     vi.useRealTimers()
   }
