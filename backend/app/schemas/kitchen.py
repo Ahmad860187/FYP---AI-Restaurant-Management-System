@@ -89,7 +89,9 @@ class StationLoad(BaseModel):
             "so no warning is raised. `overloaded`: more open items than its normal level."
         )
     )
-    open_items: int = Field(description="Lines at this station not ready yet.")
+    open_items: int = Field(
+        description="Lines at this station not ready yet, on orders of the current business day."
+    )
     normal_items: float | None = Field(
         default=None,
         description=(

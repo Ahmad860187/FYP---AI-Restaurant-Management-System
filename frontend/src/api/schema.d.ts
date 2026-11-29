@@ -2024,7 +2024,7 @@ export interface components {
             state: "learning" | "normal" | "overloaded";
             /**
              * Open Items
-             * @description Lines at this station not ready yet.
+             * @description Lines at this station not ready yet, on orders of the current business day.
              */
             open_items: number;
             /**

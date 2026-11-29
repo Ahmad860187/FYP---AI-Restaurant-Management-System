@@ -6545,7 +6545,7 @@
           "open_items": {
             "type": "integer",
             "title": "Open Items",
-            "description": "Lines at this station not ready yet."
+            "description": "Lines at this station not ready yet, on orders of the current business day."
           },
           "normal_items": {
             "anyOf": [

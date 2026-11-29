@@ -1,9 +1,12 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import i18n from '../i18n'
 import { ApiFailure } from '../api/restaurant'
 import type { StationLoad } from '../api/kitchen'
-import { ServiceAlertsWorkspace } from './ServiceAlertsWorkspace'
+import {
+  ALERTS_REFRESH_MS,
+  ServiceAlertsWorkspace,
+} from './ServiceAlertsWorkspace'
 
 const api = vi.hoisted(() => ({
   restoreSession: vi.fn(),
@@ -62,7 +65,7 @@ test('an overloaded station is one warning with its tables and the expected dela
   expect(screen.queryByText(/All stations/)).toBeNull()
 })
 
-test('a station still learning says so and raises no warning', async () => {
+test('a station still learning says so and is never called normal', async () => {
   api.getStationLoads.mockResolvedValue([
     load({ state: 'learning', normal_items: null, open_items: 9 }),
   ])
@@ -73,8 +76,94 @@ test('a station still learning says so and raises no warning', async () => {
     ),
   ).toBeVisible()
   expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.queryByText(/normal level\./)).toBeNull()
+})
+
+test('with some stations still learning, only measured ones are called normal', async () => {
+  api.getStationLoads.mockResolvedValue([
+    load({}),
+    load({ station_id: 'cold', name: 'Cold mezze', state: 'learning' }),
+  ])
+  render(<ServiceAlertsWorkspace />)
   expect(
-    screen.getByText('All stations are within their normal level.'),
+    await screen.findByText(
+      'Stations with enough data are within their normal level.',
+    ),
+  ).toBeVisible()
+  expect(screen.queryByText(/^All stations/)).toBeNull()
+})
+
+async function overloadedThen(failure: ApiFailure) {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  api.getStationLoads
+    .mockResolvedValueOnce([
+      load({
+        state: 'overloaded',
+        open_items: 5,
+        tables: ['T1'],
+        expected_delay_minutes: 30,
+      }),
+    ])
+    .mockRejectedValueOnce(failure)
+  render(<ServiceAlertsWorkspace />)
+  await screen.findByRole('alert', { name: 'Grill is overloaded' })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ALERTS_REFRESH_MS)
+  })
+}
+
+test('a refresh refused as signed out drops the warnings and asks to sign in', async () => {
+  try {
+    await overloadedThen(
+      new ApiFailure(401, 'authentication_required', 'Sign in.'),
+    )
+    expect(
+      await screen.findByRole('link', { name: 'Go to staff sign in' }),
+    ).toBeVisible()
+    expect(screen.queryByText(/Grill is overloaded/)).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('a refresh refused for permission drops the warnings', async () => {
+  try {
+    await overloadedThen(
+      new ApiFailure(403, 'permission_denied', 'No permission.'),
+    )
+    expect(
+      await screen.findByText('Your role cannot see kitchen stations.'),
+    ).toBeVisible()
+    expect(screen.queryByText(/Grill is overloaded/)).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('an account change drops the previous warnings and checks access again', async () => {
+  api.getStationLoads.mockResolvedValueOnce([
+    load({ state: 'overloaded', open_items: 5, expected_delay_minutes: 30 }),
+  ])
+  render(<ServiceAlertsWorkspace />)
+  await screen.findByRole('alert', { name: 'Grill is overloaded' })
+  api.staffRequest.mockResolvedValue({ owner: false, permissions: [] })
+  act(() => {
+    window.dispatchEvent(new Event('staff-session-changed'))
+  })
+  expect(
+    await screen.findByText('Your role cannot see kitchen stations.'),
+  ).toBeVisible()
+  expect(screen.queryByText(/Grill is overloaded/)).toBeNull()
+})
+
+test('a failed access check can be tried again', async () => {
+  api.staffRequest.mockRejectedValueOnce(new Error('offline'))
+  api.getStationLoads.mockResolvedValue([load({})])
+  render(<ServiceAlertsWorkspace />)
+  expect(await screen.findByText('Could not check your access.')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  expect(
+    await screen.findByText('All stations are within their normal level.'),
   ).toBeVisible()
 })
 
