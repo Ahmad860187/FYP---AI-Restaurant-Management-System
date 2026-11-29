@@ -1,5 +1,7 @@
 """Known action keys. Unknown actions are never authorized by an owner wildcard."""
 
+PAYROLL_READ = "staff.payroll.read"
+
 SENSITIVE = frozenset(
     {
         "discounts.apply",
@@ -7,6 +9,7 @@ SENSITIVE = frozenset(
         "payments.refund",
         "menu.prices.update",
         "reports.read",
+        PAYROLL_READ,
     }
 )
 OPERATIONAL = frozenset({"orders.read", "orders.create", "kitchen.read", "kitchen.update"})

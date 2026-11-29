@@ -18,6 +18,7 @@ import type {
   StaffSession,
 } from '../api/staff'
 import { StaffSchedule } from './StaffSchedule'
+import { PayrollHours, StaffTimeClock } from './StaffHours'
 import './StaffWorkspace.css'
 import { requireConnection } from '../connectivity'
 import { money } from '../domain/menu'
@@ -33,6 +34,7 @@ const permissions = [
   'kitchen.read',
   'kitchen.update',
   'staff.schedule.manage',
+  'staff.payroll.read',
 ]
 export function StaffWorkspace() {
   const { t, i18n } = useTranslation()
@@ -61,6 +63,7 @@ export function StaffWorkspace() {
     'kitchen.read': t('staff.readKitchen'),
     'kitchen.update': t('staff.updateKitchen'),
     'staff.schedule.manage': t('schedule.permission'),
+    'staff.payroll.read': t('hours.permission'),
   }
 
   const [session, setSession] = useState<StaffSession | null>(null)
@@ -236,6 +239,10 @@ export function StaffWorkspace() {
           key={access.user_id + ':' + canManageSchedule}
           canManage={canManageSchedule}
         />
+      )}
+      {access && <StaffTimeClock key={access.user_id + ':clock'} />}
+      {access?.permissions.includes('staff.payroll.read') && (
+        <PayrollHours key={access.user_id + ':payroll'} />
       )}
       {access?.owner && (
         <>
