@@ -370,6 +370,94 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/stations/load": {
+      "get": {
+        "tags": [
+          "kitchen"
+        ],
+        "summary": "Warn about overloaded kitchen stations",
+        "description": "Every station's open items against its measured normal level (SCRUM-108).\n\nOne entry per station, so an overloaded station gives one warning naming its tables\nand the expected delay. 404 `restaurant_not_found`.",
+        "operationId": "get_station_loads_api_v1_restaurants__restaurant_id__stations_load_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StationLoad"
+                  },
+                  "title": "Response Get Station Loads Api V1 Restaurants  Restaurant Id  Stations Load Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/restaurants/{restaurant_id}/stations/{station_id}/queue": {
       "get": {
         "tags": [
@@ -6443,6 +6531,75 @@
           "name"
         ],
         "title": "Station"
+      },
+      "StationLoad": {
+        "properties": {
+          "station_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Station Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "learning",
+              "normal",
+              "overloaded"
+            ],
+            "title": "State",
+            "description": "`learning`: too little timing data (fewer than 50 finished lines in 30 days), so no warning is raised. `overloaded`: more open items than its normal level."
+          },
+          "open_items": {
+            "type": "integer",
+            "title": "Open Items",
+            "description": "Lines at this station not ready yet, on orders of the current business day."
+          },
+          "normal_items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Normal Items",
+            "description": "Measured normal level: the 90th percentile of the open lines counted each time a line reached the station in the last 30 days. Null while learning."
+          },
+          "tables": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Tables",
+            "description": "Tables (or `#<order number>` for takeaway) with open lines here, oldest order first. Empty unless overloaded or learning."
+          },
+          "expected_delay_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Delay Minutes",
+            "description": "Only when overloaded: extra waiting from the lines above the normal level, by Little's law with the station's median arrival-to-ready time."
+          }
+        },
+        "type": "object",
+        "required": [
+          "station_id",
+          "name",
+          "state",
+          "open_items"
+        ],
+        "title": "StationLoad",
+        "description": "One station's open items against its measured normal level (SCRUM-108)."
       },
       "StationQueue": {
         "properties": {

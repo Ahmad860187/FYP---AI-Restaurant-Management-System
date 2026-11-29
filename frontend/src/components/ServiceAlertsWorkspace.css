@@ -1,0 +1,25 @@
+.alerts-workspace {
+  display: grid;
+  gap: 1rem;
+  max-width: 40rem;
+}
+.alert-card {
+  border: 2px solid var(--danger, #b42318);
+  border-radius: 12px;
+  padding: 1rem;
+}
+.alert-card h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.2rem;
+}
+.alert-card p {
+  margin: 0.25rem 0;
+}
+.alerts-learning,
+.alerts-calm {
+  margin: 0;
+  opacity: 0.8;
+}
+.alerts-error {
+  color: var(--danger, #b42318);
+}

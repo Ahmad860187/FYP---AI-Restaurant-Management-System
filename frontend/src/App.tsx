@@ -75,6 +75,11 @@ const AskWorkspace = lazy(() =>
     default: module.AskWorkspace,
   })),
 )
+const ServiceAlertsWorkspace = lazy(() =>
+  import('./components/ServiceAlertsWorkspace').then((module) => ({
+    default: module.ServiceAlertsWorkspace,
+  })),
+)
 const KitchenWorkspace = lazy(() =>
   import('./components/KitchenWorkspace').then((module) => ({
     default: module.KitchenWorkspace,
@@ -139,6 +144,7 @@ function App() {
   const askRoute = route === '/ask'
   const evidenceRoute = route === '/insights'
   const briefRoute = route === '/brief'
+  const alertsRoute = route === '/alerts'
   const knownRoute = [
     '/menu',
     '/orders/new',
@@ -148,6 +154,7 @@ function App() {
     '/staff',
     '/brief',
     '/insights',
+    '/alerts',
   ].includes(route)
   const quantity = lines.reduce((total, line) => total + line.quantity, 0)
   const items = menu ? menuItems(menu, language, t('menu.otherCategory')) : []
@@ -325,6 +332,14 @@ function App() {
             <span>{t('nav.kitchen')}</span>
           </a>
           <a
+            href="#/alerts"
+            aria-label={t('nav.alerts')}
+            aria-current={alertsRoute ? 'page' : undefined}
+          >
+            <Icon name="clock" />
+            <span>{t('nav.alerts')}</span>
+          </a>
+          <a
             href="#/bills"
             aria-label={t('nav.bills')}
             aria-current={billsRoute ? 'page' : undefined}
@@ -366,11 +381,13 @@ function App() {
                       ? t('staff.nav')
                       : billsRoute
                         ? t('nav.bills')
-                        : kitchen
-                          ? t('nav.kitchen')
-                          : route === '/orders/new'
-                            ? t('nav.newOrder')
-                            : t('nav.newOrder')}
+                        : alertsRoute
+                          ? t('nav.alerts')
+                          : kitchen
+                            ? t('nav.kitchen')
+                            : route === '/orders/new'
+                              ? t('nav.newOrder')
+                              : t('nav.newOrder')}
             </strong>
           </div>
           <div className="topbar-actions">
@@ -399,7 +416,7 @@ function App() {
                       ? 'clock'
                       : askRoute
                         ? 'ask'
-                        : kitchen
+                        : kitchen || alertsRoute
                           ? 'kitchen'
                           : billsRoute
                             ? 'order'
@@ -422,13 +439,15 @@ function App() {
                         ? t('staff.heading')
                         : billsRoute
                           ? t('heading.bills')
-                          : !knownRoute
-                            ? t('heading.notFound')
-                            : kitchen
-                              ? t('heading.kitchen')
-                              : route === '/orders/new'
-                                ? t('heading.newOrder')
-                                : t('heading.newOrder')}
+                          : alertsRoute
+                            ? t('heading.alerts')
+                            : !knownRoute
+                              ? t('heading.notFound')
+                              : kitchen
+                                ? t('heading.kitchen')
+                                : route === '/orders/new'
+                                  ? t('heading.newOrder')
+                                  : t('heading.newOrder')}
               </h1>
             </div>
           </div>
@@ -451,6 +470,10 @@ function App() {
           ) : askRoute ? (
             <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
               <AskWorkspace />
+            </Suspense>
+          ) : alertsRoute ? (
+            <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
+              <ServiceAlertsWorkspace />
             </Suspense>
           ) : !knownRoute ? (
             <section className="empty-route">
@@ -701,6 +724,7 @@ function App() {
         !briefRoute &&
         !evidenceRoute &&
         !askRoute &&
+        !alertsRoute &&
         knownRoute &&
         quantity > 0 && (
           <button
