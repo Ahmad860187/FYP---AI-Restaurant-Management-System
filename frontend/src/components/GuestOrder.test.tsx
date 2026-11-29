@@ -116,6 +116,51 @@ async function addHummus(times = 1) {
 }
 
 describe('guest ordering from the table QR menu (SCRUM-55)', () => {
+  it('refreshes the reviewed total when the server rejects an outdated price', async () => {
+    let changed = false
+    const raisedMenu = {
+      ...menu,
+      items: menu.items.map((item) =>
+        item.id === hummusId
+          ? { ...item, price: { amount: '8.25', currency: 'USD' } }
+          : item,
+      ),
+    }
+    fetchMock.mockImplementation(
+      async (_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method !== 'POST') return json(changed ? raisedMenu : menu)
+        if (!changed) {
+          changed = true
+          return json(
+            { code: 'order_price_changed', message: 'Prices changed.' },
+            409,
+          )
+        }
+        return json(
+          { ...savedOrder, total: { amount: '16.50', currency: 'USD' } },
+          201,
+        )
+      },
+    )
+    render(<Root />)
+    const order = await addHummus(2)
+    fireEvent.click(order.getByRole('button', { name: 'Review order' }))
+    const dialog = within(screen.getByRole('dialog'))
+    fireEvent.click(dialog.getByRole('button', { name: 'Send order' }))
+    expect(await dialog.findByText(/Review the updated total/)).toBeVisible()
+    await waitFor(() =>
+      expect(screen.getByRole('dialog')).toHaveTextContent('USD 16.50'),
+    )
+    fireEvent.click(dialog.getByRole('button', { name: 'Send order' }))
+    expect(await screen.findByText('Order #42 sent to the kitchen')).toBeVisible()
+    const [[, first], [, second]] = posts()
+    expect(JSON.parse(first.body).expected_total.amount).toBe('13.00')
+    expect(JSON.parse(second.body).expected_total.amount).toBe('16.50')
+    expect(second.headers['Idempotency-Key']).not.toBe(
+      first.headers['Idempotency-Key'],
+    )
+  })
+
   it('sends a dine-in order for the table with modifiers and an allergy, priced by the server', async () => {
     render(<Root />)
     expect(
@@ -159,10 +204,11 @@ describe('guest ordering from the table QR menu (SCRUM-55)', () => {
     expect(request.headers['Idempotency-Key']).toBe(
       '0f1e2d3c-4b5a-4978-8123-123456789001',
     )
-    // The same body a waiter's dine-in order sends: no price, the table as text.
+    // The quote records what the guest reviewed. The server sets every actual price.
     expect(JSON.parse(request.body)).toEqual({
       channel: 'dine_in',
       table_label: 'T7',
+      expected_total: { amount: '13.00', currency: 'USD' },
       lines: [
         {
           menu_item_id: hummusId,

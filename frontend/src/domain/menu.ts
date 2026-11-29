@@ -464,6 +464,10 @@ export function subtotalCents(lines: CartLine[]): bigint {
   )
 }
 
+export function decimalAmount(value: bigint): string {
+  return `${value / 100n}.${(value % 100n).toString().padStart(2, '0')}`
+}
+
 /**
  * Formats exact cents in the interface language. Intl receives a decimal string, so
  * the amount is never rounded through a float. Plain "ar" keeps Western digits, as
@@ -476,15 +480,13 @@ export function formatCents(
   currency: string,
   language = 'en',
 ): string {
-  const whole = value / 100n
-  const fraction = (value % 100n).toString().padStart(2, '0')
   return new Intl.NumberFormat(language, {
     style: 'currency',
     currency,
     currencyDisplay: 'code',
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(`${whole}.${fraction}` as `${number}`)
+  }).format(decimalAmount(value) as `${number}`)
 }
 
 export function money(value: ApiMoney, language = 'en'): string {
@@ -502,6 +504,7 @@ export function orderBody(
   lines: CartLine[],
   service: 'Dine in' | 'Takeaway',
   table: string,
+  quote?: ApiMoney,
 ): OrderBody {
   const shared = {
     lines: lines.map(
@@ -517,7 +520,12 @@ export function orderBody(
     ),
   }
   return service === 'Dine in'
-    ? { channel: 'dine_in', table_label: table.trim(), ...shared }
+    ? {
+        channel: 'dine_in',
+        table_label: table.trim(),
+        ...shared,
+        ...(quote && { expected_total: quote }),
+      }
     : { channel: 'takeaway', ...shared }
 }
 

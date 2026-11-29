@@ -172,6 +172,9 @@ class DineInOrderCreate(RequestModel):
         str, Field(min_length=1, max_length=MAX_TABLE_LABEL_LENGTH, examples=["T12"])
     ]
     lines: OrderLines
+    expected_total: Money | None = Field(
+        default=None, description="Total shown in review. The server still prices each line."
+    )
 
 
 class TakeawayOrderCreate(RequestModel):
@@ -182,7 +185,7 @@ class TakeawayOrderCreate(RequestModel):
 
 
 OrderCreate = DineInOrderCreate | TakeawayOrderCreate
-"""Body of POST /orders, discriminated by `channel`. Prices are never accepted from clients."""
+"""Body of POST /orders, discriminated by `channel`."""
 
 
 class OrderLine(BaseModel):

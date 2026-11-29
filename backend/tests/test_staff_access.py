@@ -465,12 +465,29 @@ def test_saved_price_reaches_menu_and_both_order_channels(staff_api, request):
         return response.json()
 
     old = order("dine_in")
+    quote_key = {"Idempotency-Key": str(uuid4())}
+    quote = {
+        "channel": "dine_in",
+        "table_label": "T7",
+        "lines": [{"menu_item_id": item_id, "quantity": 1}],
+        "expected_total": {"amount": "6.50", "currency": "USD"},
+    }
+    old_quote = client.post(BASE + "/orders", headers=quote_key, json=quote)
+    assert old_quote.status_code == 201, old_quote.text
     update = client.put(price_path, json={"amount": "8.25"})
     assert update.status_code == 200, update.text
     menu = client.get(BASE + "/menu")
     assert menu.headers["Cache-Control"] == "no-store"
     updated = next(item for item in menu.json()["items"] if item["id"] == item_id)
     assert updated["price"]["amount"] == "8.25"
+    replay = client.post(BASE + "/orders", headers=quote_key, json=quote)
+    assert replay.status_code == 200 and replay.json() == old_quote.json()
+    fresh_key = {"Idempotency-Key": str(uuid4())}
+    refusal = client.post(BASE + "/orders", headers=fresh_key, json=quote)
+    assert refusal.status_code == 409 and refusal.json()["code"] == "order_price_changed"
+    quote["expected_total"]["amount"] = "8.25"
+    accepted = client.post(BASE + "/orders", headers=fresh_key, json=quote)
+    assert accepted.status_code == 201 and accepted.json()["total"] == quote["expected_total"]
     for channel in ("dine_in", "takeaway"):
         assert order(channel)["lines"][0]["unit_price"]["amount"] == "8.25"
     receipt = client.get(BASE + "/orders/" + old["id"])

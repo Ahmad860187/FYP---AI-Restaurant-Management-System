@@ -284,6 +284,7 @@
     "permissionDenied": "You no longer have permission to update kitchen items."
   },
   "guest": {
+    "priceChanged": "The menu price changed. Review the updated total before placing your order.",
     "title": "Our menu",
     "intro": "Browse today’s dishes. To order, ask your server.",
     "table": "Table {{table}}",
