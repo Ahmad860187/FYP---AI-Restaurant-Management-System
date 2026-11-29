@@ -32,7 +32,7 @@ def test_existing_kitchen_manager_and_report_roles_get_the_brief(database_url):
     restaurant = uuid.uuid4()
     try:
         reset_test_schema(engine)
-        command.upgrade(config, "0035")
+        command.upgrade(config, "0036")
         with engine.begin() as connection:
             connection.execute(
                 text(
@@ -50,7 +50,7 @@ def test_existing_kitchen_manager_and_report_roles_get_the_brief(database_url):
                     {"restaurant": restaurant, "name": name, "permissions": permissions},
                 )
 
-        command.upgrade(config, "0036")
+        command.upgrade(config, "0037")
 
         granted = _permissions(engine)
         assert {name for name, keys in granted.items() if "brief.read" in keys} == {
@@ -61,7 +61,7 @@ def test_existing_kitchen_manager_and_report_roles_get_the_brief(database_url):
         }
         assert granted["Waiter"] == sorted(ROLES["Waiter"])
 
-        command.downgrade(config, "0035")
+        command.downgrade(config, "0036")
         after = _permissions(engine)
         assert not any("brief.read" in keys for keys in after.values())
         assert "menu.recipes.manage" in after["Head Chef"]  # #87's grant is kept

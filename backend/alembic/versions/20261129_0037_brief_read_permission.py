@@ -5,19 +5,16 @@ default Kitchen role (the head chef of SCRUM-88) could not see its price rises. 
 ``brief.read`` and grants it to the Kitchen, Head Chef and Manager roles and to every
 role that can already read reports, so nobody who sees the brief today loses it.
 
-Renumber on merge: Sidra's #81 (price change approvals) also adds a 0036 on 0035;
-whichever of the two merges later moves to 0037.
-
-Revision ID: 0036
-Revises: 0035
+Revision ID: 0037
+Revises: 0036
 """
 
 from collections.abc import Sequence
 
 from alembic import op
 
-revision: str = "0036"
-down_revision: str | None = "0035"
+revision: str = "0037"
+down_revision: str | None = "0036"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

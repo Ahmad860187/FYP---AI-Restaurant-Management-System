@@ -334,7 +334,7 @@ three recorded ingredient price rises above the tolerance with their total count
 Price rises run from the start of yesterday up to now (`price_rises_since`,
 `price_rises_until`), so a rise confirmed earlier today, before a later shift,
 is in that shift's brief (SCRUM-88 AC1). `brief.read` (SCRUM-88, migration
-`0036`) opens only the brief and its own evidence pages; it is granted to the
+`0037`) opens only the brief and its own evidence pages; it is granted to the
 Kitchen, Head Chef and Manager roles and to every role that could already read reports. The
 sales and sold-out records behind the brief still open through
 `POST …/insights/evidence`, which needs `reports.read`. Money stays
