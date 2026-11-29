@@ -13,7 +13,7 @@ from app import models as db
 from app.dependencies import DatabaseSession
 from app.errors import ApiError, error_responses
 from app.insights import metrics
-from app.schemas.insights import MetricQuery, MetricRow
+from app.schemas.insights import MAX_EVIDENCE_DAYS, MetricQuery, MetricRow
 from app.staff_auth import Access, require
 
 router = APIRouter(
@@ -90,8 +90,12 @@ def inspect_evidence(
     session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
     response.headers["Cache-Control"] = "no-store"
     restaurant, period, scope = metrics.resolve_scope(session, tenant, query)
-    if (period.end - period.start).days >= 31:
-        raise ApiError(422, "evidence_period_too_long", "Evidence covers at most 31 business days.")
+    if (period.end - period.start).days >= MAX_EVIDENCE_DAYS:
+        raise ApiError(
+            422,
+            "evidence_period_too_long",
+            f"Evidence covers at most {MAX_EVIDENCE_DAYS} business days.",
+        )
     metric = metrics.METRICS[query.metric]
     outcome = metric.compute(session, scope, query)
     ids = outcome.record_ids
