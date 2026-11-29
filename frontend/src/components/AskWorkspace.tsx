@@ -212,7 +212,6 @@ export function AskWorkspace() {
         {result?.unavailable && (
           <div className="ask-reason">
             <p>{t('ask.noData')}</p>
-            <p dir="auto">{result.unavailable.message}</p>
           </div>
         )}
         {answer?.status === 'answered' && (
@@ -225,7 +224,9 @@ export function AskWorkspace() {
         {answer?.basis && (
           <section className="ask-basis" aria-labelledby="ask-basis-heading">
             <h3 id="ask-basis-heading">{t('ask.basedOn')}</h3>
-            <p dir="auto">{answer.basis}</p>
+            <p lang={answer.language} dir="auto">
+              {answer.basis}
+            </p>
             {interpretation && (
               <dl>
                 <dt>{t('ask.branch')}</dt>

@@ -4,8 +4,8 @@ ADR-0004 Rules 3 and 4. The model never writes a figure: ``model_view`` gives it
 which every figure, date, hour and dish name has a placeholder such as ``{{r1.net_sales}}``;
 ``check`` rejects a reply with an unknown placeholder or a number the server did not give;
 ``fill`` puts the server's text in. When the model is not used or its reply is rejected,
-the fixed sentences here (Option E) answer instead, in English or Arabic (French gets
-English until it is measured). Pure Python: no database, no model SDK.
+the fixed sentences here (Option E) answer instead, in English, Arabic or French.
+Pure Python: no database, no model SDK.
 """
 
 import json
@@ -15,7 +15,7 @@ from collections import Counter
 from collections.abc import Collection, Mapping
 from datetime import date
 from decimal import Decimal
-from typing import Literal, NamedTuple
+from typing import NamedTuple
 
 from app.insights.periods import (
     COMPARE_DAYS_BEFORE,
@@ -80,13 +80,81 @@ _LEADING = re.compile(rf"(?<!\w)[.,'\u2019\u066b\u066c]{_MARK}")
 # Signs that would make a filled figure negative or signed; every dash (category Pd) too.
 _SIGNS = frozenset("+\u00b1\u2212\u2213\u207a\u207b\u208a\u208b\u2795\u2796\ufe62\uff0b")
 
-Words = Literal["en", "ar"]
 _AR_WEEKDAYS = dict(
     zip(
         WEEKDAYS,
         ("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"),
         strict=True,
     )
+)
+_FR_WEEKDAYS = dict(
+    zip(
+        WEEKDAYS,
+        ("lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"),
+        strict=True,
+    )
+)
+_FR_MONTHS = (
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre",
+)
+# Standalone French words typical of questions about a restaurant. Avoid words
+# common to English too, such as menu, restaurant and portions.
+_FR_QUESTION_WORDS = frozenset(
+    {
+        "affiche",
+        "août",
+        "aout",
+        "aujourd",
+        "avril",
+        "baisse",
+        "chiffre",
+        "combien",
+        "commandes",
+        "décembre",
+        "decembre",
+        "dimanche",
+        "étaient",
+        "février",
+        "fevrier",
+        "hier",
+        "janvier",
+        "jeudi",
+        "juillet",
+        "juin",
+        "lundi",
+        "meilleur",
+        "meilleure",
+        "mercredi",
+        "novembre",
+        "octobre",
+        "pourquoi",
+        "quand",
+        "quel",
+        "quelle",
+        "quelles",
+        "quels",
+        "ruptures",
+        "samedi",
+        "semaine",
+        "septembre",
+        "vendredi",
+        "ventes",
+        "vendu",
+        "vendue",
+        "vendues",
+        "vendus",
+    }
 )
 
 
@@ -100,39 +168,45 @@ def redact(question: str) -> str:
 
 
 def guess_language(text: str) -> Language:
-    """``ar`` when the text has an Arabic-script letter, else ``en`` (before the model chose)."""
+    """Identify common French questions or Arabic script before the model can choose."""
     for char in text:
         if char.isalpha() and unicodedata.name(char, "").startswith("ARABIC"):
             return "ar"
+    words = re.findall(r"[^\W\d_]+", unicodedata.normalize("NFKC", redact(text)).casefold())
+    if not _FR_QUESTION_WORDS.isdisjoint(words):
+        return "fr"
     return "en"
 
 
-def _words(language: Language) -> Words:
-    return "ar" if language == "ar" else "en"
-
-
-def _day(value: date, words: Words) -> str:
+def _day(value: date, words: Language) -> str:
     if words == "ar":
         return f"{_AR_WEEKDAYS[WEEKDAYS[value.weekday()]]} {value.isoformat()}"
+    if words == "fr":
+        weekday = _FR_WEEKDAYS[WEEKDAYS[value.weekday()]]
+        return f"{weekday} {value.day} {_FR_MONTHS[value.month - 1]} {value.year}"
     return show(value)
 
 
-def _span(start: date, end: date, words: Words) -> str:
-    """'Fri 13 Nov 2026' or 'Mon 9 Nov 2026 to Sun 15 Nov 2026'; Arabic uses ISO dates."""
+def _span(start: date, end: date, words: Language) -> str:
+    """Format a date or date range in the question's language."""
     if words == "ar":
         if start == end:
             return f"يوم {_day(start, words)}"
         return f"الفترة من {_day(start, words)} إلى {_day(end, words)}"
+    if words == "fr":
+        return (
+            _day(start, words) if start == end else f"du {_day(start, words)} au {_day(end, words)}"
+        )
     return _day(start, words) if start == end else f"{_day(start, words)} to {_day(end, words)}"
 
 
-def _period(result: MetricResult, words: Words) -> str:
+def _period(result: MetricResult, words: Language) -> str:
     return _span(
         result.interpretation.period.start_date, result.interpretation.period.end_date, words
     )
 
 
-def _compared(value: str, words: Words) -> str | None:
+def _compared(value: str, words: Language) -> str | None:
     """sales_change's 'compared_with' filter ('2026-11-09..2026-11-15') in words."""
     start, _, end = value.partition("..")
     try:
@@ -141,12 +215,14 @@ def _compared(value: str, words: Words) -> str | None:
         return None
 
 
-def _head(result: MetricResult, words: Words) -> str:
+def _head(result: MetricResult, words: Language) -> str:
     """The period, and for sales_change the period it is compared with."""
     period, compared = _period(result, words), result.interpretation.filters.get("compared_with")
     other = _compared(compared, words) if result.metric == "sales_change" and compared else None
     if other is None:
         return period
+    if words == "fr":
+        return f"{period}, période de comparaison : {other}"
     return f"{period} مقارنةً ب{other}" if words == "ar" else f"{period} compared with {other}"
 
 
@@ -156,6 +232,12 @@ _AR_CHANGE_LABELS = {
     "channel:dine_in": "طلبات داخل المطعم",
     "channel:takeaway": "طلبات سفري",
 }
+_FR_CHANGE_LABELS = {
+    "total": "ventes nettes",
+    "discounts": "remises",
+    "channel:dine_in": "sur place",
+    "channel:takeaway": "à emporter",
+}
 
 
 def _group(row: MetricRow) -> str:
@@ -163,14 +245,18 @@ def _group(row: MetricRow) -> str:
     return (row.key or "").split(":")[0]
 
 
-def _label(metric: str, row: MetricRow, words: Words) -> str:
-    """Weekday, channel and total rows are translated for Arabic; hours and dish names are
-    shown as stored."""
+def _label(metric: str, row: MetricRow, words: Language) -> str:
+    """Translate weekday, channel and total labels; keep hours and dish names as stored."""
     if words == "ar" and metric == "sales_breakdown":
         return _AR_WEEKDAYS.get(row.label.lower(), row.label)
+    if words == "fr" and metric == "sales_breakdown":
+        return _FR_WEEKDAYS.get(row.label.lower(), row.label)
     if words == "ar" and metric == "sales_change":
         key = (row.key or "").rpartition(":")[0]
         return _AR_CHANGE_LABELS.get(key, _AR_CHANGE_LABELS.get(_group(row), row.label))
+    if words == "fr" and metric == "sales_change":
+        key = (row.key or "").rpartition(":")[0]
+        return _FR_CHANGE_LABELS.get(key, _FR_CHANGE_LABELS.get(_group(row), row.label))
     return row.label
 
 
@@ -226,7 +312,7 @@ def model_view(result: MetricResult, language: Language = "en") -> ModelView:
     numbered from 1 (unique per row, see ``_keys``); the model writes them as ``{{name}}``.
     Values are in ``language`` (Arabic: weekday names and ISO dates).
     """
-    words = _words(language)
+    words = language
     values = {"period": _period(result, words)}
     filters: dict[str, str | dict[str, str]] = {}
     for key, value in result.interpretation.filters.items():
@@ -341,32 +427,40 @@ def _count(value: str, noun: str) -> str:
     return f"{value} {noun}" if value == "1" else f"{value} {noun}s"
 
 
-def _summary(row: MetricRow, label: str, words: Words) -> str:
+def _summary(row: MetricRow, label: str, words: Language) -> str:
     orders, net = _one(row, "orders"), _one(row, "net_sales")
     average = _one(row, "average_order_value")
     if words == "ar":
         return f"عدد الطلبات {orders}، صافي المبيعات {net}، متوسط قيمة الطلب {average}"
+    if words == "fr":
+        return f"{_count(orders, 'commande')}, ventes nettes de {net}, panier moyen de {average}"
     return f"{_count(orders, 'order')}, net sales {net}, average order {average}"
 
 
-def _breakdown(row: MetricRow, label: str, words: Words) -> str:
+def _breakdown(row: MetricRow, label: str, words: Language) -> str:
     orders, net = _one(row, "orders"), _one(row, "net_sales")
     if words == "ar":
         return f"{label} (عدد الطلبات {orders}، صافي المبيعات {net})"
+    if words == "fr":
+        return f"{label} ({_count(orders, 'commande')}, ventes nettes de {net})"
     return f"{label} ({_count(orders, 'order')}, net sales {net})"
 
 
-def _dishes(row: MetricRow, label: str, words: Words) -> str:
+def _dishes(row: MetricRow, label: str, words: Language) -> str:
     sold, sales = _one(row, "quantity_sold"), _values(row, "sales")
     if words == "ar":
         return f"{label} (الكمية المباعة {sold}، المبيعات {' و'.join(sales)})"
+    if words == "fr":
+        return f"{label} ({_count(sold, 'portion')}, ventes de {' et '.join(sales)})"
     return f"{label} ({sold} sold, sales {' and '.join(sales)})"
 
 
-def _sold_out(row: MetricRow, label: str, words: Words) -> str:
+def _sold_out(row: MetricRow, label: str, words: Language) -> str:
     times, hours = _one(row, "times_sold_out"), _one(row, "hours_sold_out")
     if words == "ar":
         return f"{label} (عدد مرات النفاد {times}، مجموع ساعات النفاد {hours})"
+    if words == "fr":
+        return f"{label} ({times} fois en rupture de stock, {hours} h au total)"
     return f"{label} (sold out {_count(times, 'time')}, {hours} hours in total)"
 
 
@@ -378,7 +472,7 @@ def _signed(amount: str) -> str:
 
 # went from, comma, no single cause, main contributors, joiner, "of the change",
 # moving the other way, a share above 100%
-_CHANGE_TEXT: dict[Words, tuple[str, ...]] = {
+_CHANGE_TEXT: dict[Language, tuple[str, ...]] = {
     "en": (
         "net sales went from {} to {} ({})",
         ", ",
@@ -399,15 +493,27 @@ _CHANGE_TEXT: dict[Words, tuple[str, ...]] = {
         "، وفي الاتجاه المعاكس ",
         ". النسبة التي تتجاوز 100% تعني أن أجزاء أخرى تحرّكت في الاتجاه المعاكس",
     ),
+    "fr": (
+        "les ventes nettes sont passées de {} à {} ({})",
+        ", ",
+        " ; les données ne permettent pas d’identifier une cause unique",
+        ". Principales contributions ",
+        " ; ",
+        " de la variation",
+        ", en sens inverse ",
+        ". Une part supérieure à 100 % signifie que d’autres contributions "
+        "ont évolué en sens inverse",
+    ),
 }
 # Each split adds up to the whole change on its own, so shares are given per split.
-_SPLITS: dict[Words, dict[str, str]] = {
+_SPLITS: dict[Language, dict[str, str]] = {
     "en": {"channel": "by channel: ", "hour": "by time of day: ", "dish": "by dish: "},
     "ar": {"channel": "حسب القناة: ", "hour": "حسب الوقت: ", "dish": "حسب الطبق: "},
+    "fr": {"channel": "par canal : ", "hour": "par heure : ", "dish": "par plat : "},
 }
 
 
-def _change(rows: list[MetricRow], words: Words) -> str:
+def _change(rows: list[MetricRow], words: Language) -> str:
     """One currency of sales_change: its total row, then its contributor rows per split
     (those moving with the change, then any large one moving against it), if any."""
     went, comma, no_cause, main, joiner, of_change, against, over = _CHANGE_TEXT[words]
@@ -435,7 +541,7 @@ def _change(rows: list[MetricRow], words: Words) -> str:
     return text + main + joiner.join(said) + (over if above else "")
 
 
-def _changes(result: MetricResult, head: str, words: Words) -> str:
+def _changes(result: MetricResult, head: str, words: Language) -> str:
     """sales_change in fixed sentences, one per currency (never added together)."""
     groups: list[list[MetricRow]] = []
     for row in result.rows:
@@ -443,13 +549,36 @@ def _changes(result: MetricResult, head: str, words: Words) -> str:
             groups.append([])
         groups[-1].append(row)
     sentences = [_change(rows, words) for rows in groups]
-    if words == "en":
+    if words in ("en", "fr"):
         sentences[1:] = [text[0].upper() + text[1:] for text in sentences[1:]]
     return f"{head}: {'. '.join(sentences)}."
 
 
-def _generic(row: MetricRow, label: str, words: Words) -> str:
-    figures = ", ".join(f"{measure.name} {_amount(measure)}" for measure in row.measures)
+_FR_MEASURES = {
+    "orders": "commandes",
+    "gross_sales": "ventes brutes",
+    "discounts": "remises",
+    "net_sales": "ventes nettes",
+    "average_order_value": "panier moyen",
+    "business_days": "jours d’activité",
+    "quantity_sold": "quantité vendue",
+    "sales": "ventes",
+    "times_sold_out": "ruptures de stock",
+    "hours_sold_out": "heures de rupture",
+    "before": "avant",
+    "after": "après",
+    "change": "variation",
+    "change_percent": "variation en pourcentage",
+    "share_of_change_percent": "contribution en pourcentage",
+    "points": "points",
+}
+
+
+def _generic(row: MetricRow, label: str, words: Language) -> str:
+    names = _FR_MEASURES if words == "fr" else {}
+    figures = ", ".join(
+        f"{names.get(measure.name, measure.name)} {_amount(measure)}" for measure in row.measures
+    )
     return f"{label} ({figures})"
 
 
@@ -459,7 +588,7 @@ _ROWS = {
     "top_dishes": _dishes,
     "sold_out_time": _sold_out,
 }
-_TOPICS: dict[Words, dict[str, str]] = {
+_TOPICS: dict[Language, dict[str, str]] = {
     "en": {
         "sales_breakdown:hour": "sales by hour",
         "sales_breakdown:weekday": "sales by weekday",
@@ -474,6 +603,13 @@ _TOPICS: dict[Words, dict[str, str]] = {
         "sold_out_time": "مدة نفاد الأطباق",
         "sales_change": "تغيّر صافي المبيعات",
     },
+    "fr": {
+        "sales_breakdown:hour": "ventes par heure",
+        "sales_breakdown:weekday": "ventes par jour de la semaine",
+        "top_dishes": "plats les plus vendus",
+        "sold_out_time": "durée des ruptures de stock",
+        "sales_change": "variation des ventes nettes",
+    },
 }
 _AR_EMPTY = {
     "sales_summary": "لم يتم تسجيل أي طلب في هذه الفترة.",
@@ -482,17 +618,30 @@ _AR_EMPTY = {
     "sold_out_time": "لم يتم تسجيل نفاد أي طبق في هذه الفترة.",
     "sales_change": "لم يتم تسجيل أي طلب في أيٍّ من الفترتين.",
 }
-_EMPTY = {"en": "There are no figures for this period.", "ar": "لا توجد أرقام لهذه الفترة."}
+_FR_EMPTY = {
+    "sales_summary": "Aucune commande enregistrée sur cette période.",
+    "sales_breakdown": "Aucune commande enregistrée sur cette période.",
+    "top_dishes": "Aucun plat vendu sur cette période.",
+    "sold_out_time": "Aucune rupture de stock enregistrée sur cette période.",
+    "sales_change": "Aucune commande enregistrée sur les deux périodes.",
+}
+_EMPTY = {
+    "en": "There are no figures for this period.",
+    "ar": "لا توجد أرقام لهذه الفترة.",
+    "fr": "Il n’y a pas de chiffres pour cette période.",
+}
 
 
-def _empty(result: MetricResult, period: str, words: Words) -> str:
+def _empty(result: MetricResult, period: str, words: Language) -> str:
     if words == "ar":
         return f"{period}: {_AR_EMPTY.get(result.metric, _EMPTY['ar'])}"
+    if words == "fr":
+        return f"{period} : {_FR_EMPTY.get(result.metric, _EMPTY['fr'])}"
     message = result.unavailable.message if result.unavailable else _EMPTY["en"]
     return f"{period}: {message}"
 
 
-def _topic(result: MetricResult, words: Words) -> str | None:
+def _topic(result: MetricResult, words: Language) -> str | None:
     key = result.metric
     if key == "sales_breakdown":
         key += ":" + result.interpretation.filters.get("by", "")
@@ -503,10 +652,10 @@ def fixed_answer(result: MetricResult, language: Language) -> str:
     """The server's own answer from the result's rows (ADR-0004 Option E).
 
     For example 'Fri 13 Nov 2026: 2 orders, net sales 22.25 USD, average order 11.13 USD.'
-    Arabic keeps Western digits, ISO dates and currency codes; French gets English. An
-    unavailable result says so with the period; no figure is ever replaced by a zero.
+    Values remain the server's exact figures. An unavailable result says so with the period;
+    no figure is ever replaced by a zero.
     """
-    words = _words(language)
+    words = language
     period = _head(result, words)
     if result.status == "unavailable" or not result.rows:
         return _empty(result, period, words)
@@ -526,7 +675,36 @@ def fixed_answer(result: MetricResult, language: Language) -> str:
     return f"{head}: {joiner.join(items)}."
 
 
-def _filters(filters: Mapping[str, str], words: Words) -> str:
+_FR_FILTERS = {
+    "by": "groupement",
+    "channel": "canal",
+    "compared_with": "période de comparaison",
+    "explained": "cause identifiée",
+    "limit": "limite",
+    "ranked_by": "classement par",
+    "reason": "motif",
+}
+_FR_FILTER_VALUES = {
+    "all": "tous",
+    "dine_in": "sur place",
+    "takeaway": "à emporter",
+    "hour": "heure",
+    "weekday": "jour de la semaine",
+    "no": "non",
+    "partly": "en partie",
+    "quantity_sold": "quantité vendue",
+    "sold_out": "rupture de stock",
+    "yes": "oui",
+}
+
+
+def _filters(filters: Mapping[str, str], words: Language) -> str:
+    if words == "fr":
+        listed = ", ".join(
+            f"{_FR_FILTERS.get(name, name)} : {_FR_FILTER_VALUES.get(value, value)}"
+            for name, value in filters.items()
+        )
+        return f"filtres : {listed}" if listed else "sans filtre"
     listed = ", ".join(f"{name} {value}" for name, value in filters.items())
     if words == "ar":
         return f"المرشحات: {listed}" if listed else "بدون مرشحات"
@@ -546,18 +724,40 @@ _AR_DEFAULTS = {
 }
 
 
+_FR_DEFAULTS = {
+    DEFAULT_PERIOD: "Sans période précisée, les 7 derniers jours d’activité complets "
+    "ont été retenus.",
+    COMPARE_SAME_WEEKDAY: "Sans comparaison précisée, le même jour de la semaine précédente "
+    "a été retenu.",
+    COMPARE_DAYS_BEFORE: "Sans comparaison précisée, le même nombre de jours d’activité "
+    "précédents a été retenu.",
+    COMPARE_SAME_TIME: "La journée est en cours : les deux périodes couvrent la même durée "
+    "jusqu’à maintenant.",
+    COMPARE_SAME_DAYS: "Les mois ont des durées différentes : le même nombre de jours "
+    "a été compté depuis le 1er.",
+}
+
+
 def basis(result: MetricResult, language: Language) -> str:
     """What an answer covers, from the server's interpretation (SCRUM-65 AC1 and AC2):
     the branch, the period as dates with how it was read, the filters and any default used.
     Added to every answered response whoever worded the text; never sent to the model.
     """
-    words, meaning = _words(language), result.interpretation
+    words, meaning = language, result.interpretation
     if words == "ar":
         text = (
             f"الفرع: {meaning.restaurant_name}؛ الفترة: {_period(result, words)} (يوم العمل من "
             f"04:00 إلى 04:00 بتوقيت {meaning.timezone})؛ {_filters(meaning.filters, words)}."
         )
         said = [_AR_DEFAULTS.get(default, default) for default in meaning.defaults_applied]
+        return " ".join([text, *said])
+    if words == "fr":
+        text = (
+            f"Établissement : {meaning.restaurant_name} ; période : {_period(result, words)} "
+            f"(journée d’activité de 04:00 à 04:00, fuseau {meaning.timezone}) ; "
+            f"{_filters(meaning.filters, words)}."
+        )
+        said = [_FR_DEFAULTS.get(default, default) for default in meaning.defaults_applied]
         return " ".join([text, *said])
     text = (
         f"Based on {meaning.restaurant_name}, {meaning.period.description}; "
@@ -575,12 +775,17 @@ def future_basis(
     language: Language,
 ) -> str:
     """``basis`` for a period that starts after today: what was asked, for which branch."""
-    words = _words(language)
+    words = language
     asked = _day(start, words) if start == end else f"{_day(start, words)} - {_day(end, words)}"
     if words == "ar":
         return (
             f"الفرع: {branch}؛ الفترة المطلوبة: {asked}؛ تاريخ يوم العمل اليوم: "
             f"{_day(today, words)}؛ {_filters(filters, words)}."
+        )
+    if words == "fr":
+        return (
+            f"Établissement : {branch} ; période demandée : {asked} ; date d’activité "
+            f"actuelle : {_day(today, words)} ; {_filters(filters, words)}."
         )
     return (
         f"Asked about {asked} for {branch}; today's business date is {_day(today, words)}; "
@@ -593,8 +798,11 @@ _CAN_ASK = {
     "how long dishes were sold out, or why sales changed.",
     "ar": "يمكنك السؤال عن إجمالي المبيعات ومتوسط قيمة الطلب، والمبيعات حسب الساعة أو يوم "
     "الأسبوع، والأطباق الأكثر مبيعًا، ومدة نفاد الأطباق، وسبب تغيّر المبيعات.",
+    "fr": "Vous pouvez poser des questions sur les ventes totales et le panier moyen, les ventes "
+    "par heure ou par jour, les plats les plus vendus, la durée des ruptures de stock "
+    "ou les causes d’une variation des ventes.",
 }
-_NOT_SUPPORTED: dict[Words, dict[str, str]] = {
+_NOT_SUPPORTED: dict[Language, dict[str, str]] = {
     "en": {
         "not_in_catalog": "That question is outside what the restaurant's data covers.",
         "personal_data": "I can't share personal data about staff or guests.",
@@ -613,11 +821,18 @@ _NOT_SUPPORTED: dict[Words, dict[str, str]] = {
         "من الشاشة المعتادة.",
         "not_understood": "لم أتمكن من تحديد الأرقام التي تقصدها. حاول ذكر الرقم والفترة.",
     },
+    "fr": {
+        "not_in_catalog": "Les données du restaurant ne permettent pas de répondre.",
+        "personal_data": "Je ne peux pas partager les données du personnel ou des clients.",
+        "other_restaurant": "Je réponds uniquement aux questions sur votre restaurant.",
+        "change_request": "Pour modifier quelque chose, utilisez l’écran habituel.",
+        "not_understood": "Je n’ai pas compris. Indiquez le chiffre et la période recherchés.",
+    },
 }
 
 
 # What a not_in_catalog question needs (SCRUM-66 AC3); `other` keeps the general sentence.
-_MISSING: dict[Words, dict[str, str]] = {
+_MISSING: dict[Language, dict[str, str]] = {
     "en": {
         "food_cost": "food costs",
         "stock": "stock levels and movements",
@@ -646,8 +861,22 @@ _MISSING: dict[Words, dict[str, str]] = {
         "competitor_prices": "أسعار المنافسين",
         "marketing": "الحملات التسويقية",
     },
+    "fr": {
+        "food_cost": "le coût des ingrédients",
+        "stock": "les niveaux et les mouvements de stock",
+        "payments": "les moyens de paiement et les pourboires",
+        "discount_reasons": "les remises par motif",
+        "kitchen_times": "les temps de préparation en cuisine",
+        "guest_feedback": "les avis ou réclamations des clients",
+        "reservations": "les données de réservation",
+        "labour": "les heures de travail, le coût du personnel ou la paie",
+        "delivery_platforms": "les commandes, frais ou commissions des plateformes de livraison",
+        "weather_events": "les données météo ou les événements locaux",
+        "competitor_prices": "les prix pratiqués par les concurrents",
+        "marketing": "les campagnes marketing",
+    },
 }
-_MISSING_SENTENCE: dict[Words, dict[bool, str]] = {
+_MISSING_SENTENCE: dict[Language, dict[bool, str]] = {
     "en": {
         True: "That needs {data}: the system records them, but I can't answer questions "
         "about them yet.",
@@ -658,6 +887,11 @@ _MISSING_SENTENCE: dict[Words, dict[bool, str]] = {
         "الأسئلة المتعلقة بها حتى الآن.",
         False: "يتطلب ذلك {data}، وهي بيانات لا يسجّلها النظام.",
     },
+    "fr": {
+        True: "Pour y répondre, il faut des données sur {data}. Le système les enregistre, "
+        "mais je ne peux pas encore les consulter pour vous répondre.",
+        False: "Pour y répondre, il faut des données sur {data}, que le système ne recueille pas.",
+    },
 }
 
 
@@ -667,7 +901,7 @@ def not_supported_answer(
     """Why the question cannot be answered, then what can be asked. With ``not_in_catalog``
     and a ``missing`` kind other than ``other``, the reason names the data that is missing.
     """
-    words = _words(language)
+    words = language
     head = _NOT_SUPPORTED[words][reason]
     if reason == "not_in_catalog" and missing in _MISSING[words]:
         sentence = _MISSING_SENTENCE[words][is_recorded(missing)]
@@ -678,6 +912,7 @@ def not_supported_answer(
 _UNAVAILABLE_HEAD = {
     "en": "AI answers are unavailable right now",
     "ar": "إجابات الذكاء الاصطناعي غير متاحة الآن",
+    "fr": "Les réponses de l’assistant sont momentanément indisponibles",
 }
 _UNAVAILABLE_KIND = {
     "disabled": "disabled",
@@ -689,7 +924,7 @@ _UNAVAILABLE_KIND = {
     "service_error": "service",
     "refused": "service",
 }
-_UNAVAILABLE: dict[Words, dict[str, str]] = {
+_UNAVAILABLE: dict[Language, dict[str, str]] = {
     "en": {
         "disabled": "they are switched off.",
         "daily_limit": "today's question limit has been reached.",
@@ -704,12 +939,19 @@ _UNAVAILABLE: dict[Words, dict[str, str]] = {
         "no_connection": "لا يوجد اتصال بخدمة الذكاء الاصطناعي.",
         "service": "تعذَّر على خدمة الذكاء الاصطناعي تقديم إجابة.",
     },
+    "fr": {
+        "disabled": "le service est désactivé.",
+        "daily_limit": "la limite de questions de la journée a été atteinte.",
+        "budget": "le budget mensuel de l’assistant est épuisé.",
+        "no_connection": "le service est injoignable.",
+        "service": "le service n’a pas pu répondre.",
+    },
 }
 
 
 def unavailable_answer(reason: UnavailableReason, language: Language) -> str:
     """'AI answers are unavailable right now: ' plus the reason in words."""
-    words = _words(language)
+    words = language
     return f"{_UNAVAILABLE_HEAD[words]}: {_UNAVAILABLE[words][_UNAVAILABLE_KIND[reason]]}"
 
 
@@ -717,9 +959,11 @@ _FUTURE = {
     "en": "That period has not started yet, so it has no figures. "
     "Ask about today or an earlier period.",
     "ar": "هذه الفترة لم تبدأ بعد، لذا لا توجد لها أرقام. اسأل عن اليوم أو عن فترة سابقة.",
+    "fr": "Cette période n’a pas encore commencé. Il n’y a donc pas de chiffres. "
+    "Posez une question sur aujourd’hui ou sur une période passée.",
 }
 
 
 def future_period_answer(language: Language) -> str:
     """For a question about a period that starts after today (``period_in_future``)."""
-    return _FUTURE[_words(language)]
+    return _FUTURE[language]

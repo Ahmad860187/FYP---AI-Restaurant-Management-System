@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -44,18 +45,39 @@ beforeEach(async () => {
 })
 
 test.each([
-  ['ar', 'تسجيل الدخول', 'اسم المستخدم', 'كلمة المرور'],
-  ['fr', 'Se connecter', 'Identifiant', 'Mot de passe'],
+  [
+    'ar',
+    'تسجيل الدخول',
+    'اسم المستخدم',
+    'كلمة المرور',
+    'اسم المستخدم أو كلمة المرور غير صحيح.',
+  ],
+  [
+    'fr',
+    'Se connecter',
+    'Identifiant',
+    'Mot de passe',
+    'Identifiant ou mot de passe incorrect.',
+  ],
 ])(
-  'staff login is accessible in %s',
-  async (language, button, username, password) => {
+  'staff login and invalid credential errors are accessible in %s',
+  async (language, button, username, password, error) => {
+    api.signIn.mockRejectedValueOnce(
+      new ApiFailure(401, 'invalid_credentials', 'Invalid login or password.'),
+    )
     await i18n.changeLanguage(language)
     render(<StaffWorkspace />)
     await waitFor(() =>
       expect(screen.getByRole('button', { name: button })).toBeEnabled(),
     )
-    expect(screen.getByLabelText(username)).toBeInTheDocument()
-    expect(screen.getByLabelText(password)).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText(username), {
+      target: { value: 'synthetic.owner' },
+    })
+    fireEvent.change(screen.getByLabelText(password), {
+      target: { value: 'invalid-password' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: button }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(error)
     expect(screen.queryByText('Staff sign in')).not.toBeInTheDocument()
   },
 )
@@ -72,6 +94,32 @@ async function signIn() {
   })
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
 }
+
+test.each([
+  [
+    429,
+    'login_throttled',
+    'Too many failed attempts. Try again later.',
+    'Trop de tentatives de connexion. Réessayez plus tard.',
+  ],
+  [
+    503,
+    'service_unavailable',
+    'Could not sign in. Try again.',
+    'Impossible de se connecter. Réessayez.',
+  ],
+])(
+  'a sign-in error with status %s follows the selected language',
+  async (status, code, english, french) => {
+    api.signIn.mockRejectedValueOnce(new ApiFailure(status, code, 'API error.'))
+    await signIn()
+    expect(await screen.findByRole('alert')).toHaveTextContent(english)
+
+    await act(() => i18n.changeLanguage('fr'))
+    expect(screen.getByRole('alert')).toHaveTextContent(french)
+  },
+)
+
 test('a non-owner sees permitted tools and server refusals, without owner administration', async () => {
   api.staffRequest.mockImplementation(async (path: string) => {
     if (path.endsWith('/staff/access'))
