@@ -10,8 +10,10 @@ export type BriefNotice = components['schemas']['BriefNotice']
 
 export function SidebarAccount({
   onBriefNotice,
+  onMenuAccess,
 }: {
   onBriefNotice?: (notice: BriefNotice | null) => void
+  onMenuAccess?: (allowed: boolean) => void
 }) {
   const { t } = useTranslation()
   const [account, setAccount] = useState<{
@@ -34,6 +36,9 @@ export function SidebarAccount({
         if (request !== version) return
         setAccount({ login: session.login, owner: access.owner })
         setStatus('signedIn')
+        onMenuAccess?.(
+          access.owner || access.permissions?.includes('menu.recipes.manage'),
+        )
         const allowed =
           access.owner || access.permissions?.includes('reports.read')
         if (!allowed) onBriefNotice?.(null)
@@ -53,6 +58,7 @@ export function SidebarAccount({
       } catch (error) {
         if (request !== version) return
         setAccount(null)
+        onMenuAccess?.(false)
         setScheduleNotice(false)
         onBriefNotice?.(null)
         setStatus(
@@ -68,6 +74,7 @@ export function SidebarAccount({
     }
     const changeAccount = () => {
       setAccount(null)
+      onMenuAccess?.(false)
       setScheduleNotice(false)
       onBriefNotice?.(null)
       update()
@@ -89,7 +96,7 @@ export function SidebarAccount({
       window.removeEventListener('staff-schedule-seen', update)
       window.removeEventListener('focus', update)
     }
-  }, [onBriefNotice])
+  }, [onBriefNotice, onMenuAccess])
   return (
     <a className="sidebar-account" href="#/staff">
       <span className="sidebar-account-avatar" aria-hidden="true">

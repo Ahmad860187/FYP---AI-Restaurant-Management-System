@@ -71,9 +71,10 @@ and sorted (`recipe_allergens`).
 
 **Completion policy (migration `0003`):** the chef marks a recipe finished
 (`mark_recipe_complete`, `recipes.is_complete`). Only when a dish recipe **and every sub-recipe it
-uses** are complete does the derived set replace `menu_items.allergens`; until then the dish keeps
-its hand-entered labels, so a half-entered recipe can never hide a declared allergen. Once finished,
-the recipe is the single source, so a removed ingredient tag also disappears from the dish.
+uses** are complete does the derived set replace `menu_items.allergens`. A draft save in the staff
+editor unions the known recipe allergens with the published labels. A label added by a draft
+remains visible through later draft edits, even if its ingredient was removed. When the recipe and
+its sub-recipes are complete, the derived set replaces the published labels.
 
 Saving a component or marking a recipe complete calls `sync_dish_allergens` for that recipe only:
 it touches the dishes that are or use it, never unrelated dishes. Call `sync_dish_allergens` with no
@@ -138,7 +139,7 @@ kitchen are follow-ups (they change the API contract).
 | No sub-recipe cycles (A → B → A) | `add_component`, and costing raises `RecipeCycleError` if one exists anyway |
 | Modifier effects: tenant FKs, known action and unit, quantity only on `add`, one ingredient or sub-recipe | FKs and CHECK constraints (database) |
 | A removal names a component of the dish's own recipe; an addition has the right unit and never contains the dish | `add_modifier_effect` (service) |
-| Derived allergens replace typed ones only for complete recipes, and only for affected dishes | `sync_dish_allergens` (service) |
+| Draft saves can add labels to affected dishes. A complete recipe graph replaces those dishes' labels. | `sync_dish_allergens` (service) |
 | Cost history: same-restaurant ingredient, costs not negative, old ≠ new | Composite FK and CHECK constraints (database) |
 | Every price change is recorded with who and when; exact `Decimal` with at most 6 decimals | `change_ingredient_cost` (service) |
 
@@ -146,7 +147,6 @@ kitchen are follow-ups (they change the API contract).
 
 | Question | State |
 |---|---|
-| HTTP endpoints and frontend screens for editing recipes | Follow-up; needs an API contract addition (Ahmad's area) |
 | HTTP endpoint and screen for changing an ingredient price | Follow-up; needs an API contract addition (Ahmad's area) |
 | Modifiers on order lines, modifier prices, guest and kitchen display | Follow-up; needs an API contract addition |
 | Recording chosen modifiers on order lines (so live sales deduct them) | Follow-up; needs an API contract addition |

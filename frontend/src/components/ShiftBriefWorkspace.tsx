@@ -72,6 +72,15 @@ export function ShiftBriefWorkspace({ shiftId }: { shiftId?: string }) {
       } catch (failure) {
         if (!controller.signal.aborted) {
           setBrief(null)
+          if (
+            shiftId !== undefined &&
+            failure instanceof ApiFailure &&
+            failure.status === 404 &&
+            failure.code === 'shift_not_found'
+          ) {
+            setError('brief.shiftUnavailable')
+            return
+          }
           setError(
             failure instanceof ApiFailure && failure.status === 401
               ? 'evidence.signinRequired'
@@ -132,6 +141,7 @@ export function ShiftBriefWorkspace({ shiftId }: { shiftId?: string }) {
       {t('brief.refresh')}
     </button>
   )
+  const unavailableShift = error === 'brief.shiftUnavailable'
   return (
     <section
       ref={summary}
@@ -144,7 +154,11 @@ export function ShiftBriefWorkspace({ shiftId }: { shiftId?: string }) {
       {error && (
         <p role="alert">
           {t(error as 'brief.failure', { defaultValue: error })}{' '}
-          <a href="#/staff">{t('staff.nav')}</a>
+          {unavailableShift ? (
+            <a href="#/brief">{t('brief.openCurrent')}</a>
+          ) : (
+            <a href="#/staff">{t('staff.nav')}</a>
+          )}
         </p>
       )}
       {brief && (
@@ -309,7 +323,7 @@ export function ShiftBriefWorkspace({ shiftId }: { shiftId?: string }) {
           </div>
         </>
       )}
-      {!brief && refreshButton}
+      {!brief && !unavailableShift && refreshButton}
     </section>
   )
 }

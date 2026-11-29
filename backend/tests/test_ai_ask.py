@@ -737,6 +737,25 @@ def test_only_the_redacted_question_and_aggregates_reach_the_model(ai, metric, a
     assert answer["result"]["evidence"]["record_ids"]  # the page still gets the evidence
 
 
+@pytest.mark.parametrize(
+    ("language", "message"),
+    [("en", "Food waste"), ("ar", "هدر الطعام"), ("fr", "gaspillage alimentaire")],
+)
+def test_ask_explains_missing_waste_without_a_number_or_wording_call(ai, language, message):
+    client, _, _, fake = ai
+    fake.choice = Choice("operating_change", {"period": FRIDAY, "figure": "waste"}, language)
+    answer = post(client, "How did food waste change on Friday?")
+    assert (answer["status"], answer["worded_by"], answer["language"]) == (
+        "answered",
+        "server",
+        language,
+    )
+    assert message in answer["text"]
+    assert answer["result"]["status"] == "unavailable"
+    assert answer["result"]["rows"] == []
+    assert fake.names == ["choose"]
+
+
 def test_only_staff_with_reports_read_may_ask(ai):
     client, engine, _, fake = ai
     for question in ("", "   ", "x" * 501):

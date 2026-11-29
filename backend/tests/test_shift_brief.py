@@ -88,7 +88,7 @@ def test_still_sold_out_requires_an_open_sold_out_period(friday, saturday):
 def test_scheduled_brief_includes_forecast_prep_and_previous_shift_action(friday, saturday):
     client, engine, orders = friday
     week = date(2026, 11, 9)
-    previous_id, next_id, following_id = uuid4(), uuid4(), uuid4()
+    previous_id, next_id, following_id, incident_id = (uuid4() for _ in range(4))
     with Session(engine) as session, session.begin():
         owner = session.scalar(
             select(db.StaffMember).where(db.StaffMember.restaurant_id == R, db.StaffMember.is_owner)
@@ -134,6 +134,31 @@ def test_scheduled_brief_includes_forecast_prep_and_previous_shift_action(friday
             )
         )
         dinner_line_id = dinner_line.id
+        session.add(
+            db.TableServiceIncident(
+                id=incident_id,
+                restaurant_id=R,
+                idempotency_key=uuid4(),
+                order_id=dinner_line.order_id,
+                recorded_by=owner.id,
+                kind="remake",
+                recorded_at=utc("2026-11-13T17:45"),
+            )
+        )
+        session.flush()
+        session.add(
+            db.ServiceAlert(
+                restaurant_id=R,
+                business_date=date(2026, 11, 13),
+                table_label="T2",
+                detected_at=utc("2026-11-13T17:50"),
+                incident_id=incident_id,
+                kind="remake",
+                incident_count=1,
+                usual_count=0,
+                suggestion="confirm_remake",
+            )
+        )
         session.add(
             db.ServiceAlert(
                 restaurant_id=R,
@@ -205,10 +230,14 @@ def test_scheduled_brief_includes_forecast_prep_and_previous_shift_action(friday
     assert dish["lunch"] == 4
     previous = brief["previous_shift"]
     assert previous["shift"]["id"] == str(previous_id)
-    [warning] = previous["warnings"]
+    warning, incident_warning = previous["warnings"]
     assert warning["table_label"] == "T1" and warning["action"] == "check_station"
     assert warning["order"]["id"] == str(orders["dinner"])
     assert warning["order_item_id"] == str(dinner_line_id)
+    assert incident_warning["kind"] == "remake"
+    assert incident_warning["order"]["id"] == str(orders["dinner"])
+    assert incident_warning["incident_id"] == str(incident_id)
+    assert incident_warning["order_item_id"] is None
     [note] = previous["service_notes"]
     assert (note["slow_tables"], note["open_tables"]) == (3, 4)
     assert note["id"]
@@ -322,6 +351,46 @@ def test_notice_brief_uses_the_announced_shift_during_a_handoff(friday, saturday
     assert started.json()["delivery"] == "on_demand"
     assert started.json()["previous_shift"]["shift"]["id"] == str(active_id)
     assert client.get(URL, params={"shift_id": str(active_id)}).status_code == 404
+
+
+def test_targeted_brief_rejects_shifts_outside_the_signed_in_members_schedule(friday, saturday):
+    client, engine, _ = friday
+    enroll(client)
+    week = date(2026, 11, 9)
+    shift_ids = []
+    with Session(engine) as session, session.begin():
+        coworker = session.scalars(
+            select(db.StaffMember)
+            .join(db.StaffUser, db.StaffUser.id == db.StaffMember.user_id)
+            .where(db.StaffMember.restaurant_id == R, db.StaffUser.login == "test.waiter")
+        ).one()
+        other_owner = session.scalars(
+            select(db.StaffMember).where(
+                db.StaffMember.restaurant_id == OTHER_ID, db.StaffMember.is_owner
+            )
+        ).one()
+        for member in (coworker, other_owner):
+            session.add(
+                db.StaffWeek(restaurant_id=member.restaurant_id, week_start=week, version=1)
+            )
+            session.flush()
+            shift_id = uuid4()
+            shift_ids.append(shift_id)
+            session.add(
+                db.StaffShift(
+                    id=shift_id,
+                    restaurant_id=member.restaurant_id,
+                    week_start=week,
+                    member_id=member.id,
+                    starts_at=utc("2026-11-14T10:30"),
+                    ends_at=utc("2026-11-14T12:00"),
+                )
+            )
+
+    for shift_id in shift_ids:
+        response = client.get(URL, params={"shift_id": str(shift_id)})
+        assert response.status_code == 404, response.text
+        assert response.json()["code"] == "shift_not_found"
 
 
 def test_active_shift_keeps_its_prep_date_after_business_day_rollover(friday, saturday):

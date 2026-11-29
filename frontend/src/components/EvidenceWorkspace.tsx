@@ -315,6 +315,9 @@ export function EvidenceWorkspace() {
               {t('evidence.show')}
             </button>
           </form>
+          <p className="evidence-other-reports">
+            <a href="#/giveaways">{t('giveaways.open')}</a>
+          </p>
           {busy && !drawerResult && <p role="status">{t('app.loading')}</p>}
           {!result && !busy && !error && (
             <div className="evidence-start">

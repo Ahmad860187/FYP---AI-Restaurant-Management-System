@@ -4,6 +4,7 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
   page,
 }) => {
   let empty = false
+  let shiftExpired = false
   const announcedShift = {
     id: 'db9b393a-fe62-4846-8af2-57fe37e98a40',
     starts_at: '2026-11-25T07:30:00Z',
@@ -16,7 +17,15 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
   }))
   await page.setViewportSize({ width: 390, height: 844 })
   await page.route('**/api/v1/**', async (route) => {
-    const path = new URL(route.request().url()).pathname
+    const { pathname: path, searchParams } = new URL(route.request().url())
+    if (
+      shiftExpired &&
+      path.endsWith('/insights/brief') &&
+      searchParams.get('shift_id') === announcedShift.id
+    ) {
+      await route.fulfill({ status: 404, json: { code: 'shift_not_found' } })
+      return
+    }
     let json: unknown = {
       restaurant_id: 'test',
       currency: 'USD',
@@ -339,4 +348,26 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
   await expect(
     page.getByRole('region', { name: 'Sold out yesterday' }),
   ).toHaveCount(0)
+
+  shiftExpired = true
+  empty = false
+  await page.reload()
+  const expiredNotice = page.getByRole('alert')
+  await expect(expiredNotice).toContainText(
+    'This shift is no longer available.',
+  )
+  await expect(page.getByRole('button', { name: 'Refresh brief' })).toHaveCount(
+    0,
+  )
+  const currentBriefRequest = page.waitForRequest((request) =>
+    new URL(request.url()).pathname.endsWith('/insights/brief'),
+  )
+  await expiredNotice
+    .getByRole('link', { name: 'Open the current brief' })
+    .click()
+  await expect(page).toHaveURL('/#/brief')
+  expect(
+    new URL((await currentBriefRequest).url()).searchParams.has('shift_id'),
+  ).toBe(false)
+  await expect(page.getByText(/USD\s*22.25/)).toBeVisible()
 })

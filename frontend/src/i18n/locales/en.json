@@ -267,6 +267,7 @@
     "createOrders": "Create staff orders",
     "readKitchen": "View kitchen tickets",
     "updateKitchen": "Advance kitchen tickets",
+    "managePrepTimes": "Set default preparation times",
     "Manager": "Manager",
     "Waiter": "Waiter",
     "Cashier": "Cashier",
@@ -438,12 +439,15 @@
     "viewNamedEvidence": "View evidence · {{label}}",
     "alertRecord": "Alert {{id}} · recorded {{time}}",
     "alertOrderLine": "Order line {{id}}",
+    "alertIncident": "Table incident {{id}}",
     "alertUsualBasis": "The usual wait is the recorded 90th percentile for this dish, based on at least 20 served orders over the preceding 30 days, rounded up to minutes.",
     "slowNoteBasis": "The slowdown record stores the table counts from the first check that found the restaurant slow that day. Individual table records were not saved with it.",
     "prepBasis": "Historical prep estimates with zero booked tables assumed.",
     "title": "Shift brief",
     "loading": "Preparing your brief…",
     "failure": "The brief could not be loaded.",
+    "shiftUnavailable": "This shift is no longer available.",
+    "openCurrent": "Open the current brief",
     "yesterday": "Yesterday",
     "yesterdayLabel": "Yesterday’s figures",
     "priceLabel": "Ingredient price rises",
@@ -555,7 +559,22 @@
       "dish_name": "Dish",
       "counted_from": "Counted from",
       "counted_until": "Counted until",
-      "counted_hours": "Counted hours"
+      "counted_hours": "Counted hours",
+      "contributor_amount": "Contribution",
+      "period": "Period",
+      "food_cost_order": "Food cost order",
+      "served_order_line": "Served order line",
+      "wait_minutes": "Wait (minutes)",
+      "served_at": "Served at",
+      "station_name": "Station",
+      "unit": "Unit",
+      "ingredient_costs": "Ingredient costs",
+      "stock_movement_id": "Stock movement ID",
+      "ingredient": "Ingredient",
+      "unit_cost": "Unit cost",
+      "ingredient_cost_change_id": "Ingredient cost change ID",
+      "cost_basis": "Cost source",
+      "amount": "Amount"
     },
     "filters": {
       "channel": "Channel",
@@ -564,7 +583,12 @@
       "hour": "Hour",
       "dine_in": "Dine in",
       "takeaway": "Takeaway",
-      "sold_out": "Sold out"
+      "sold_out": "Sold out",
+      "compared": "Comparison period",
+      "explained": "Period explained",
+      "new_unit_cost": "Cost after recorded change",
+      "old_unit_cost": "Cost before recorded change",
+      "ingredient_unit_cost": "Recorded ingredient cost"
     },
     "retry": "Try again",
     "units": {
@@ -628,6 +652,7 @@
     "defaults": "Defaults used",
     "notes": "Notes",
     "figures": "Figures",
+    "viewContributor": "View evidence for {{label}}",
     "measures": {
       "orders": "Orders",
       "gross_sales": "Gross sales",
@@ -653,7 +678,8 @@
       "periods": "times",
       "hours": "hours",
       "percent": "%",
-      "points": "points"
+      "points": "points",
+      "minutes": "minutes"
     }
   },
   "kitchenTiming": {
@@ -688,7 +714,15 @@
     "measuredNormal": "Stations with enough data are within their normal level.",
     "tableTitle": "Table {{table}}",
     "waiting": "{{item}} has waited {{waited}} min (usually up to {{usual}})",
+    "offDuty": "Table warnings go to the manager on duty.",
+    "incident": {
+      "service_request": "{{count}} service requests (usually up to {{usual}})",
+      "remake_one": "{{count}} dish remake (usually up to {{usual}})",
+      "remake_other": "{{count}} dish remakes (usually up to {{usual}})"
+    },
     "suggest": {
+      "check_guest": "Check in with the guests and handle their requests.",
+      "confirm_remake": "Confirm the replacement with the kitchen and update the guests.",
       "serve_ready": "Take the ready {{item}} to the table now.",
       "check_station": "Ask {{station}} about {{item}} and tell the guests how long."
     },
@@ -702,6 +736,23 @@
     "handledOtherwise": "Handled another way",
     "recorded": "Done: {{action}} ({{time}})",
     "actionFailed": "Could not record that. Try again."
+  },
+  "tableIncidents": {
+    "label": "Table service",
+    "log": {
+      "service_request": "Log service request",
+      "remake": "Log dish remake"
+    },
+    "retry": {
+      "service_request": "Retry service request",
+      "remake": "Retry dish remake"
+    },
+    "saved": {
+      "service_request": "Service request logged.",
+      "remake": "Dish remake logged."
+    },
+    "closed": "This bill is closed. Refresh the list.",
+    "failed": "Could not confirm the entry. Try again."
   },
   "sourceEvidence": {
     "close": "Close evidence",
@@ -857,5 +908,97 @@
     "noItemHistory": "No history",
     "error": "Preparation quantities could not be calculated.",
     "bookingsIgnored": "Your bookings were not used for this dish because it has no comparable dine-in sales."
+  },
+  "menuConfig": {
+    "heading": "Recipes & modifiers",
+    "headChef": "Head Chef",
+    "permission": "Manage recipes and modifiers",
+    "recipes": "Recipes",
+    "modifiers": "Modifiers",
+    "chooseRecipe": "Choose a recipe",
+    "chooseModifier": "Choose a modifier",
+    "newRecipe": "New recipe",
+    "newModifier": "New modifier",
+    "requestFailed": "Recipes and modifiers could not be loaded or saved.",
+    "changed": "This entry changed. Reload before editing it again.",
+    "invalid": "Check the components, quantities and units before saving.",
+    "invalidModifier": "Review this option’s ingredients and quantities before using it.",
+    "reload": "Reload",
+    "signIn": "Sign in from Staff",
+    "saved": "Changes saved.",
+    "name": "Name",
+    "dish": "Menu dish",
+    "subRecipe": "Standalone sub-recipe",
+    "subRecipes": "Recipes",
+    "ingredients": "Ingredients",
+    "batchYield": "Batch yield",
+    "unit": "Unit",
+    "quantity": "Quantity",
+    "componentYield": "Usable yield (%)",
+    "component": "Component {{number}}",
+    "effect": "Effect {{number}}",
+    "source": "Ingredient or recipe",
+    "action": "Action",
+    "add": "Add to dish",
+    "remove": "Remove",
+    "removeRow": "Remove row {{number}}",
+    "addComponent": "Add component",
+    "addEffect": "Add effect",
+    "complete": "Recipe is complete",
+    "active": "Offer this modifier on the menu",
+    "save": "Save changes",
+    "costPerUnit": "Cost per {{unit}}",
+    "recipeAllergens": "Recipe allergens",
+    "status": "Allergen status",
+    "draftAllergens": "Complete this recipe and its sub-recipes to confirm the full list.",
+    "costDelta": "Ingredient cost change",
+    "allergensAdded": "Allergens added",
+    "allergensRemoved": "Allergens removed",
+    "none": "None"
+  },
+  "giveaways": {
+    "label": "Giveaways report",
+    "from": "From",
+    "to": "To",
+    "show": "Show",
+    "period": "Business days {{start}} to {{end}}",
+    "lastSeven": "no dates given, so the last 7 complete business days",
+    "noOrders": "There are no orders in this period.",
+    "given": "Given away: {{amount}}",
+    "ofSales": "{{percent}}% of gross sales",
+    "sales_one": "Gross sales {{amount}} from {{count}} order",
+    "sales_other": "Gross sales {{amount}} from {{count}} orders",
+    "categories": "What was given away in {{currency}}",
+    "reasons": "Discounts by reason in {{currency}}",
+    "category": "Category",
+    "amount": "Amount",
+    "share": "Share of sales",
+    "count": "Discounts",
+    "reason": "Reason",
+    "records": "Records",
+    "kind": {
+      "discounts": "Discounts",
+      "voids": "Voids",
+      "comps": "Comps",
+      "refunds": "Refunds"
+    },
+    "notRecorded": "Not recorded yet — no figure is shown rather than a zero",
+    "discounts_one": "{{count}} discount on {{orders}} order(s)",
+    "discounts_other": "{{count}} discounts on {{orders}} order(s)",
+    "view": "View records",
+    "recordsTitle": "Discounts behind this figure",
+    "close": "Close records",
+    "reconcile": "These records sum to {{sum}}, the figure shown ({{figure}}).",
+    "changed": "The discounts changed since the report was opened: these records now sum to {{sum}}, the report showed {{figure}}. Show the report again.",
+    "none": "No discounts were recorded in this period.",
+    "order": "Order #{{number}} · {{date}}",
+    "more": "Load more records",
+    "signIn": "Sign in as staff to see the Giveaways report.",
+    "denied": "Your role cannot view reports.",
+    "tooLong": "Choose at most 31 business days, so every figure can open its records.",
+    "failed": "The report could not be loaded. Try again.",
+    "nav": "Giveaways",
+    "open": "Giveaways report: discounts, voids, comps and refunds",
+    "pagesChanged": "The discounts changed while their pages were loading, so these records may not add up. Close and open them again."
   }
 }
