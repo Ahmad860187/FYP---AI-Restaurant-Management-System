@@ -6,7 +6,6 @@ from decimal import Decimal
 from fractions import Fraction
 from math import ceil
 from statistics import median
-from typing import Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -19,13 +18,8 @@ from app import ordering, recipes
 from app.errors import ApiError
 from app.insights import metrics
 from app.schemas.common import UtcDatetime
+from app.service_periods import START_HOURS, Part, daypart_windows
 
-Part = Literal["morning", "lunch", "evening"]
-START_HOURS: dict[Part, int] = {
-    "morning": db.BUSINESS_DAY_ROLLOVER_HOURS,
-    "lunch": 12,
-    "evening": 17,
-}
 LOOKBACK_WEEKS = 8
 MIN_SAMPLE_DAYS = 3
 
@@ -125,13 +119,6 @@ def _quantities(
         return baseline, baseline
     booked = Fraction(bookings * sum(dine_in), dine_in_orders)
     return baseline, max(baseline, ceil(booked + median(map(Fraction, takeaways))))
-
-
-def daypart_windows(day: date, zone: ZoneInfo) -> dict[Part, tuple[datetime, datetime]]:
-    """Return the restaurant-local windows in a business day."""
-    starts = [datetime.combine(day, time(hour), zone) for hour in START_HOURS.values()]
-    ends = [*starts[1:], starts[0] + timedelta(days=1)]
-    return dict(zip(START_HOURS, zip(starts, ends, strict=True), strict=True))
 
 
 def _sold_out_days(

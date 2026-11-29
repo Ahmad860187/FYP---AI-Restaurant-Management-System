@@ -14,9 +14,9 @@ from sqlalchemy.orm import Session
 from app import models as db
 from app import table_incidents
 from app.errors import ApiError
-from app.insights.prep_suggestions import daypart_windows
 from app.permissions import SCHEDULE_MANAGE
 from app.schemas.alerts import AlertAction, ServiceAlerts, ServiceNote, TableAlert
+from app.service_periods import daypart_windows
 
 LOOKBACK_DAYS = 30
 MIN_SAMPLES = 20
@@ -198,12 +198,13 @@ def check_tables(
         select(db.Restaurant.timezone).where(db.Restaurant.id == restaurant_id)
     ).scalar_one()
     zone = ZoneInfo(timezone)
+    # Use the app clock for the whole check so tests can freeze a service boundary.
     now = datetime.now(UTC)
     local_now = now.astimezone(zone)
     today = (local_now - timedelta(hours=db.BUSINESS_DAY_ROLLOVER_HOURS)).date()
     # One check at a time per restaurant and day: read, decide and insert under the lock.
     session.execute(_LOCK, {"restaurant": str(restaurant_id), "today": today.isoformat()})
-    manager = on_duty_manager(session, restaurant_id, datetime.now(UTC))
+    manager = on_duty_manager(session, restaurant_id, now)
     if manager is not None and manager != member_id:
         return ServiceAlerts(
             business_date=today.isoformat(), on_duty=False, alerts=[], learning=False
