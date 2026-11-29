@@ -448,6 +448,8 @@
     "title": "Brief de service",
     "loading": "Préparation du brief…",
     "failure": "Impossible de charger le brief.",
+    "shiftUnavailable": "Ce service n’est plus disponible.",
+    "openCurrent": "Ouvrir le brief actuel",
     "yesterday": "Hier",
     "yesterdayLabel": "Chiffres d’hier",
     "priceLabel": "Hausses du prix des ingrédients",

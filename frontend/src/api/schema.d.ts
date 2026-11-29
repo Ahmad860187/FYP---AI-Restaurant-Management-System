@@ -8362,7 +8362,10 @@ export interface operations {
     };
     read_brief_api_v1_restaurants__restaurant_id__insights_brief_get: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description An active or upcoming published shift for this member. */
+                shift_id?: string | null;
+            };
             header?: never;
             path: {
                 restaurant_id: string;

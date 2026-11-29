@@ -446,6 +446,8 @@
     "title": "Shift brief",
     "loading": "Preparing your brief…",
     "failure": "The brief could not be loaded.",
+    "shiftUnavailable": "This shift is no longer available.",
+    "openCurrent": "Open the current brief",
     "yesterday": "Yesterday",
     "yesterdayLabel": "Yesterday’s figures",
     "priceLabel": "Ingredient price rises",

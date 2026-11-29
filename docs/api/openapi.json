@@ -5062,6 +5062,25 @@
               "format": "uuid",
               "title": "Restaurant Id"
             }
+          },
+          {
+            "name": "shift_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "An active or upcoming published shift for this member.",
+              "title": "Shift Id"
+            },
+            "description": "An active or upcoming published shift for this member."
           }
         ],
         "responses": {
