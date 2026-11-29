@@ -1,8 +1,8 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import i18n from '../i18n'
 import type { TicketLine } from '../api/kitchen'
-import { KitchenStartTime } from './KitchenStartTime'
+import { KitchenStartTime, SAVED_MESSAGE_MS } from './KitchenStartTime'
 
 const api = vi.hoisted(() => ({ setDefaultPrepTime: vi.fn() }))
 vi.mock('../api/kitchen', () => ({
@@ -97,4 +97,66 @@ test('the start time is translated', async () => {
   await i18n.changeLanguage('ar')
   render(<KitchenStartTime line={line()} checkedAt={checkedAt} canSetDefault />)
   expect(screen.getByText(/^ابدأ بعد 8 دقائق/)).toBeVisible()
+})
+
+test('only whole minutes from 1 to 240 can be saved, and the range is shown', () => {
+  render(
+    <KitchenStartTime
+      line={line({ start_time_estimated: true })}
+      checkedAt={checkedAt}
+      canSetDefault
+    />,
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Set usual time' }))
+  const input = screen.getByLabelText('Usual minutes for Hummus')
+  const save = screen.getByRole('button', { name: 'Save' })
+  for (const bad of ['0', '241', '999']) {
+    fireEvent.change(input, { target: { value: bad } })
+    expect(save).toBeDisabled()
+    expect(screen.getByText('Enter whole minutes from 1 to 240.')).toBeVisible()
+  }
+  fireEvent.change(input, { target: { value: '240' } })
+  expect(save).toBeEnabled()
+  expect(screen.queryByText('Enter whole minutes from 1 to 240.')).toBeNull()
+})
+
+test('the saved confirmation clears itself; a failure stays', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    api.setDefaultPrepTime
+      .mockResolvedValueOnce({ menu_item_id: 'hummus', minutes: 6 })
+      .mockRejectedValueOnce(new Error('offline'))
+    render(
+      <KitchenStartTime
+        line={line({ start_time_estimated: true })}
+        checkedAt={checkedAt}
+        canSetDefault
+      />,
+    )
+    for (const _ of [1, 2]) {
+      fireEvent.click(screen.getByRole('button', { name: 'Set usual time' }))
+      fireEvent.change(screen.getByLabelText('Usual minutes for Hummus'), {
+        target: { value: '6' },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+      if (_ === 1) {
+        expect(await screen.findByText('Usual time saved.')).toBeVisible()
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(SAVED_MESSAGE_MS)
+        })
+        expect(screen.queryByText('Usual time saved.')).toBeNull()
+      }
+    }
+    expect(
+      await screen.findByText('Could not save the usual time. Try again.'),
+    ).toBeVisible()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(SAVED_MESSAGE_MS)
+    })
+    expect(
+      screen.getByText('Could not save the usual time. Try again.'),
+    ).toBeVisible()
+  } finally {
+    vi.useRealTimers()
+  }
 })

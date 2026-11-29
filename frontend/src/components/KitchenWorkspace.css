@@ -185,3 +185,16 @@
 .kitchen-start input {
   width: 5rem;
 }
+
+.kitchen-link {
+  background: none;
+  border: 0;
+  padding: 0.25rem 0;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.kitchen-hint {
+  flex-basis: 100%;
+  font-size: 0.9rem;
+}

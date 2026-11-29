@@ -618,7 +618,8 @@
     "usualMinutes": "Usual minutes for {{name}}",
     "save": "Save",
     "saved": "Usual time saved.",
-    "failed": "Could not save the usual time. Try again."
+    "failed": "Could not save the usual time. Try again.",
+    "range": "Enter whole minutes from 1 to 240."
   },
   "alerts": {
     "label": "Service alerts",
