@@ -36,7 +36,8 @@
     "bills": "Bills",
     "brief": "Pre-shift brief",
     "evidence": "Reports & evidence",
-    "ask": "Ask"
+    "ask": "Ask",
+    "alerts": "Alerts"
   },
   "status": {
     "unavailable": "Menu unavailable",
@@ -55,7 +56,8 @@
     "billsIntro": "Today's bills, discounts and what each table owes.",
     "brief": "Pre-shift brief",
     "evidence": "Reports & evidence",
-    "ask": "Ask about your restaurant"
+    "ask": "Ask about your restaurant",
+    "alerts": "Service alerts"
   },
   "notFound": {
     "title": "We couldn’t find that page.",
@@ -284,6 +286,7 @@
     "permissionDenied": "You no longer have permission to update kitchen items."
   },
   "guest": {
+    "priceChanged": "The menu price changed. Review the updated total before placing your order.",
     "title": "Our menu",
     "intro": "Browse today’s dishes. To order, ask your server.",
     "table": "Table {{table}}",
@@ -617,6 +620,41 @@
     "saved": "Usual time saved.",
     "failed": "Could not save the usual time. Try again."
   },
+  "alerts": {
+    "label": "Service alerts",
+    "checking": "Checking the stations…",
+    "loadError": "Could not check the stations. Retrying.",
+    "signInTitle": "Sign in to see service alerts",
+    "signInLink": "Go to staff sign in",
+    "noPermission": "Your role cannot see kitchen stations.",
+    "stationOverloaded": "{{station}} is overloaded",
+    "openItems_one": "{{count}} open item, normally up to {{normal}}",
+    "openItems_other": "{{count}} open items, normally up to {{normal}}",
+    "tables": "Tables waiting: {{tables}}",
+    "delay_one": "Expected delay: about {{count}} minute",
+    "delay_other": "Expected delay: about {{count}} minutes",
+    "allNormal": "All stations are within their normal level.",
+    "learning": "{{station}}: still learning its normal level, so no warning yet.",
+    "accessError": "Could not check your access.",
+    "retry": "Try again",
+    "measuredNormal": "Stations with enough data are within their normal level.",
+    "tableTitle": "Table {{table}}",
+    "waiting": "{{item}} has waited {{waited}} min (usually up to {{usual}})",
+    "suggest": {
+      "serve_ready": "Take the ready {{item}} to the table now.",
+      "check_station": "Ask {{station}} about {{item}} and tell the guests how long."
+    },
+    "tablesLearning": "Dishes on open tables do not have enough history yet, so tables are not judged.",
+    "serviceSlow": "The whole restaurant is slow",
+    "serviceSlowDetail": "{{slow}} of {{open}} tables are waiting longer than usual.",
+    "serviceSlowAction": "Have the kitchen work oldest orders first, and tell every table how long.",
+    "heldBack_one": "{{count}} more slow table is not warned separately: the limit of 5 warnings this service is reached.",
+    "heldBack_other": "{{count}} more slow tables are not warned separately: the limit of 5 warnings this service is reached.",
+    "serviceSlowSince": "First found slow today at {{time}}.",
+    "handledOtherwise": "Handled another way",
+    "recorded": "Done: {{action}} ({{time}})",
+    "actionFailed": "Could not record that. Try again."
+  },
   "prep": {
     "pastDate": "Choose today or a future business date.",
     "needHistory": "{{available}} comparable days recorded, {{needed}} required.",
@@ -639,6 +677,7 @@
     "noHistory": "There are no recorded sales on comparable days yet.",
     "dish": "Dish",
     "noItemHistory": "No history",
-    "error": "Preparation quantities could not be calculated."
+    "error": "Preparation quantities could not be calculated.",
+    "bookingsIgnored": "Your bookings were not used for this dish because it has no comparable dine-in sales."
   }
 }

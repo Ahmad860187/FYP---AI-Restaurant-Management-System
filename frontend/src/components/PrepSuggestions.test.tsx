@@ -63,5 +63,5 @@ test('shows both costs, calculation basis and missing history without a quantity
   fireEvent.click(screen.getByText('View basis'))
   expect(screen.getByText('Typical quantity 3')).toBeVisible()
   expect(screen.getByText('Bookings raised the suggestion.')).toBeVisible()
-  expect(screen.getByText('Excluded sold-out dates 2026-11-01')).toBeVisible()
+  expect(screen.getByText('Excluded sold-out dates Nov 1, 2026')).toBeVisible()
 })

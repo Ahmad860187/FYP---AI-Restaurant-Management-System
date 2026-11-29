@@ -8,7 +8,12 @@ const parts = ['morning', 'lunch', 'evening'] as const
 type Plan = components['schemas']['PrepPlan']
 
 export function PrepSuggestions() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const dateFormatter = new Intl.DateTimeFormat(i18n.resolvedLanguage, {
+    dateStyle: 'medium',
+    timeZone: 'UTC',
+  })
+  const formatDate = (day: string) => dateFormatter.format(new Date(day))
   const [plan, setPlan] = useState<Plan | null>(null)
   const [minDate, setMinDate] = useState<string>()
   const [busy, setBusy] = useState(false)
@@ -75,7 +80,7 @@ export function PrepSuggestions() {
         <>
           <p role="status">
             {t('prep.sample', {
-              date: plan.business_date,
+              date: formatDate(plan.business_date),
               timezone: plan.timezone,
               count: plan.sample_days,
             })}
@@ -117,6 +122,9 @@ export function PrepSuggestions() {
                                   needed: plan.minimum_sample_days,
                                 })
                               : t('prep.noItemHistory'))}
+                          {basis.bookings_ignored && (
+                            <p>{t('prep.bookingsIgnored')}</p>
+                          )}
                           {(basis.dates.length > 0 ||
                             basis.sold_out_dates.length > 0) && (
                             <details>
@@ -132,12 +140,12 @@ export function PrepSuggestions() {
                                 <p>{t('prep.bookingsRaised')}</p>
                               )}
                               {basis.dates.length > 0 && (
-                                <p>{basis.dates.join(', ')}</p>
+                                <p>{basis.dates.map(formatDate).join(', ')}</p>
                               )}
                               {basis.sold_out_dates.length > 0 && (
                                 <p>
                                   {t('prep.soldOutExcluded', {
-                                    dates: basis.sold_out_dates.join(', '),
+                                    dates: basis.sold_out_dates.map(formatDate).join(', '),
                                   })}
                                 </p>
                               )}

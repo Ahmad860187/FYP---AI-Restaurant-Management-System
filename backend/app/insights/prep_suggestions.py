@@ -34,6 +34,7 @@ class PrepBasis(BaseModel):
     sold_out_dates: list[date]
     typical_quantity: int | None = None
     bookings_raised_quantity: bool = False
+    bookings_ignored: bool = False
 
 
 class PrepSuggestion(BaseModel):
@@ -186,6 +187,7 @@ def suggest(
             )
             evidence.typical_quantity = typical
             evidence.bookings_raised_quantity = quantity > typical
+            evidence.bookings_ignored = count > 0 and not any(dine_in)
             estimates[period] = quantity
         rows.append(
             PrepSuggestion(

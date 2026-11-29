@@ -190,6 +190,26 @@ describe('menu and order workspace', () => {
     ).toBeInTheDocument()
   })
 
+  it('refreshes draft prices when the menu regains focus', async () => {
+    render(<App />)
+    await screen.findByRole('heading', { name: 'Hummus & warm pita' })
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Add Hummus & warm pita' }),
+    )
+    const [first, ...rest] = menu.items
+    const changed = { ...first, price: { ...first.price, amount: '8.25' } }
+    const freshMenu = { ...menu, items: [changed, ...rest] }
+    fetchMock.mockImplementation(
+      async () => new Response(JSON.stringify(freshMenu)),
+    )
+    fireEvent(window, new Event('focus'))
+    const order = within(
+      screen.getByRole('complementary', { name: /current order/i }),
+    )
+    const prices = await order.findAllByText('USD 8.25', { exact: false })
+    expect(prices.length).toBeGreaterThan(0)
+  })
+
   it('shows a failed menu request and reloads it on retry', async () => {
     let calls = 0
     fetchMock.mockImplementation(async () => {

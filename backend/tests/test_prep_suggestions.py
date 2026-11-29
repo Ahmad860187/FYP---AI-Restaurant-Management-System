@@ -107,6 +107,7 @@ def test_same_weekday_breakdown_and_booking_input(staff_api):
         "sold_out_dates": [(today - timedelta(days=28)).isoformat()],
         "typical_quantity": 3,
         "bookings_raised_quantity": True,
+        "bookings_ignored": False,
     }
     with_no_bookings = client.get(url, params={**query, "lunch_bookings": 0}).json()
     baseline = next(row for row in with_no_bookings["rows"] if row["item_id"] == dish["item_id"])
@@ -146,3 +147,4 @@ def test_takeaway_after_midnight_requires_enough_comparable_days(staff_api):
         assert dish["morning"] is None
         assert dish["evening"] == (5 if index == 3 else None)
         assert dish["basis"]["evening"]["bookings_raised_quantity"] is False
+        assert dish["basis"]["evening"]["bookings_ignored"] is (index == 3)
