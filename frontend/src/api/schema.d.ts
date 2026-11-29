@@ -1253,6 +1253,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/insights/margin-losers/{menu_item_id}/suggestion/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve a price for a dish losing margin
+         * @description `menu.prices.update`, CSRF/Origin, no-store. The only way a suggestion changes a price:
+         *     the owner names the price explicitly. It is applied like any price change (open POS and
+         *     QR menus refresh, audited as `menu.prices.update`) and recorded with the suggestion, so
+         *     its effect is measured over `measure_days` business days before and after.
+         *
+         *     - 404 `dish_not_on_list` / `margin_unknown_now`: as for the suggestion.
+         *     - 409 `margin_recovered`: nothing to approve, the margin is back.
+         *     - 409 `price_changed`: the price is no longer `seen_price`; reopen the suggestion.
+         *     - 422 `price_unchanged`: `price` equals the current price.
+         */
+        post: operations["approve_price_api_v1_restaurants__restaurant_id__insights_margin_losers__menu_item_id__suggestion_approve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/insights/price-changes/{approval_id}/effect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Measure an approved price change
+         * @description Read-only, `reports.read`, no-store, one snapshot, audited. Margin per open day in
+         *     the `measure_days` business days before and after the approved change, with a 95%
+         *     range, once the after window is complete; `measuring` until then.
+         *
+         *     - 404 `not_found`: no such approval in the restaurant.
+         */
+        get: operations["price_change_effect_api_v1_restaurants__restaurant_id__insights_price_changes__approval_id__effect_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -1329,6 +1381,46 @@ export interface components {
              * @enum {string}
              */
             action: "serve_ready" | "check_station" | "check_guest" | "confirm_remake" | "other";
+        };
+        /** ApprovedPriceChange */
+        ApprovedPriceChange: {
+            /**
+             * Approval Id
+             * Format: uuid
+             */
+            approval_id: string;
+            /**
+             * Menu Item Id
+             * Format: uuid
+             */
+            menu_item_id: string;
+            /** Currency */
+            currency: string;
+            /** Old Price */
+            old_price: string;
+            /** New Price */
+            new_price: string;
+            /** Suggested Price */
+            suggested_price: string;
+            /** Period Start */
+            period_start: string;
+            /** Period End */
+            period_end: string;
+            /** Measure Days */
+            measure_days: number;
+            /**
+             * Approved At
+             * Format: date-time
+             * @description RFC 3339 timestamp in UTC, always ending in Z.
+             * @example 2026-10-18T12:00:00Z
+             */
+            approved_at: string;
+            /**
+             * Price Id
+             * Format: uuid
+             * @description The menu price record the approval opened.
+             */
+            price_id: string;
         };
         /** AskAnswer */
         AskAnswer: {
@@ -2088,6 +2180,30 @@ export interface components {
             menu_item_id: string;
             /** Available */
             available: boolean;
+        };
+        /** EffectWindow */
+        EffectWindow: {
+            /** Start Date */
+            start_date: string;
+            /** End Date */
+            end_date: string;
+            /**
+             * Open Days
+             * @description Days in the window with any order.
+             */
+            open_days: number;
+            /** Dishes Sold */
+            dishes_sold: number;
+            /**
+             * Dishes Per Day
+             * @description To 0.01.
+             */
+            dishes_per_day: string | null;
+            /**
+             * Margin Per Day
+             * @description Dishes per open day x (price - the frozen cost), to the cent. Null when `status` is `price_changed`, since another price was in effect.
+             */
+            margin_per_day: string | null;
         };
         /** Enroll */
         Enroll: {
@@ -3550,10 +3666,77 @@ export interface components {
             /** Service Notes */
             service_notes: components["schemas"]["BriefServiceNote"][];
         };
+        /** PriceApproval */
+        PriceApproval: {
+            /** @description The period of the list the suggestion came from. */
+            period: components["schemas"]["Period"];
+            /**
+             * Seen Price
+             * @description The current price the owner saw. Refused if it changed since.
+             */
+            seen_price: string;
+            /**
+             * Price
+             * @description The price the owner approves: the suggestion, or another they choose.
+             */
+            price: string;
+            /**
+             * Measure Days
+             * @description Business days measured before and after the change.
+             * @default 14
+             */
+            measure_days: number;
+        };
         /** PriceChange */
         PriceChange: {
             /** Amount */
             amount: string;
+        };
+        /** PriceChangeEffect */
+        PriceChangeEffect: {
+            approval: components["schemas"]["ApprovedPriceChange"];
+            /**
+             * Effective Date
+             * @description Business date the new price started.
+             */
+            effective_date: string;
+            /**
+             * Status
+             * @description `measuring` until `measured_from`; `not_enough_days` when either window has fewer than 7 open days; `price_changed` when another price was in effect in a window (a manual edit or a later approval), so no figure is given.
+             * @enum {string}
+             */
+            status: "measuring" | "measured" | "not_enough_days" | "price_changed";
+            /**
+             * Measured From
+             * @description First business day the result is complete.
+             */
+            measured_from: string;
+            /**
+             * Cost Per Dish
+             * @description Recipe cost of one dish when approved, frozen for both windows.
+             */
+            cost_per_dish: string;
+            before: components["schemas"]["EffectWindow"];
+            after: components["schemas"]["EffectWindow"];
+            /**
+             * Margin Change Per Day
+             * @description after - before, to the cent.
+             */
+            margin_change_per_day: string | null;
+            /**
+             * Margin Change Low
+             * @description Low end of the 95% range.
+             */
+            margin_change_low: string | null;
+            /** Margin Change High */
+            margin_change_high: string | null;
+            /**
+             * Verdict
+             * @description `uncertain` when the 95% range includes zero: never a firm number.
+             */
+            verdict: ("gain" | "loss" | "uncertain") | null;
+            /** Notes */
+            notes: string[];
         };
         /** PriceRiseFinding */
         PriceRiseFinding: {
@@ -9198,6 +9381,164 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    approve_price_api_v1_restaurants__restaurant_id__insights_margin_losers__menu_item_id__suggestion_approve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                menu_item_id: string;
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriceApproval"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovedPriceChange"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    price_change_effect_api_v1_restaurants__restaurant_id__insights_price_changes__approval_id__effect_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                approval_id: string;
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceChangeEffect"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -12,12 +12,10 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased
 
-from app import scheduling, time_clock
+from app import menu_prices, scheduling, time_clock
 from app.dependencies import DatabaseSession
 from app.errors import ApiError, error_responses
 from app.models import (
-    MenuItem,
-    MenuItemPrice,
     Order,
     StaffAudit,
     StaffMember,
@@ -349,46 +347,11 @@ def set_price(
     access: PriceAccess,
     session: DatabaseSession,
 ) -> Money:
-    item = session.scalar(
-        select(MenuItem)
-        .where(MenuItem.restaurant_id == restaurant_id, MenuItem.id == item_id)
-        .with_for_update()
-    )
-    if not item:
-        raise ApiError(404, "not_found", "Not found.")
-    old = session.scalar(
-        select(MenuItemPrice).where(
-            MenuItemPrice.restaurant_id == restaurant_id,
-            MenuItemPrice.menu_item_id == item_id,
-            MenuItemPrice.valid_to.is_(None),
-        )
-    )
-    if not old:
-        raise ApiError(409, "price_missing", "No current price exists.")
-    now = max(datetime.now(UTC), old.valid_from + timedelta(microseconds=1))
-    currency, before = old.currency, str(old.amount)
-    old.valid_to = now
-    session.flush()
-    session.add(
-        MenuItemPrice(
-            restaurant_id=restaurant_id,
-            menu_item_id=item_id,
-            currency=currency,
-            amount=Decimal(body.amount),
-            valid_from=now,
-        )
-    )
-    session.add(
-        StaffAudit(
-            restaurant_id=restaurant_id,
-            actor_id=access.user_id,
-            action="menu.prices.update",
-            outcome="allowed",
-            target=str(item_id),
-            detail=json.dumps({"before": before, "after": body.amount}),
-        )
+    _, current = menu_prices.set_price(
+        session, restaurant_id, item_id, Decimal(body.amount), actor_id=access.user_id
     )
     session.commit()
+    currency = current.currency
     return Money(amount=Decimal(body.amount), currency=currency)
 
 
