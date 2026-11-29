@@ -6,6 +6,7 @@ import type { components } from '../api/schema'
 import { restoreSession, staffRequest, tenantPath } from '../api/staff'
 import './ShiftBriefWorkspace.css'
 import { BriefEvidence } from './BriefEvidence'
+import { PriceImpact } from './PriceImpact'
 import { BriefShiftSections } from './BriefShiftSections'
 import type { BriefSource } from './BriefEvidence'
 import { ApiFailure } from '../api/restaurant'
@@ -207,6 +208,7 @@ export function ShiftBriefWorkspace() {
               </h2>
               <p className="brief-highlight">
                 {rises[0].name}: {price(rises[0])}
+                <PriceImpact rise={rises[0]} compact />
               </p>
             </section>
           )}
@@ -288,7 +290,8 @@ export function ShiftBriefWorkspace() {
               </ul>
               {rises.map((rise) => (
                 <p key={rise.source_id}>
-                  {rise.name}: {price(rise)} ·{' '}
+                  {rise.name}: {price(rise)}
+                  <PriceImpact rise={rise} /> ·{' '}
                   {t('brief.history', { id: rise.source_id })}
                 </p>
               ))}

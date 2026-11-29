@@ -65,13 +65,27 @@ class PrepPlan(BaseModel):
     demand: dict[Part, DaypartDemand] = Field(default_factory=dict)
 
 
-class PrepOrderSource(BaseModel):
+class ForecastOrderSource(BaseModel):
     id: UUID
     business_date: date
     display_number: int
     placed_at: UtcDatetime
     channel: str
+
+
+class PrepOrderSource(ForecastOrderSource):
     dish_quantity: int
+
+
+class DemandEvidence(BaseModel):
+    business_date: date
+    timezone: str
+    minimum_sample_days: int
+    sample_days: int
+    estimate: DaypartDemand | None
+    record_count: int
+    next_offset: int | None
+    records: list[ForecastOrderSource]
 
 
 class PrepStockoutSource(BaseModel):
@@ -170,6 +184,43 @@ def _comparable_orders(restaurant_id: UUID, days: list[date], timezone: str):
     )
 
 
+def _order_history(session: Session, orders):
+    """Count all orders by comparable date, daypart, and service channel."""
+    daily, part, channel = orders.c.business_date, orders.c.daypart, orders.c.channel
+    counts = defaultdict(int)
+    dine_in = {}
+    sample = defaultdict(set)
+    for day, period, service, count in session.execute(
+        select(daily, part, channel, func.count()).group_by(daily, part, channel)
+    ):
+        sample[period].add(day)
+        counts[day, period] += count
+        if service == "dine_in":
+            dine_in[day, period] = count
+    return sample, counts, dine_in
+
+
+def _demand(sample, counts) -> tuple[list[date], dict[Part, DaypartDemand]]:
+    dates = sorted(set().union(*sample.values()), reverse=True)
+    estimates = {}
+    if len(dates) >= MIN_SAMPLE_DAYS:
+        for part in sample:
+            history = {day: counts[day, part] for day in dates}
+            estimates[part] = DaypartDemand(
+                expected_orders=ceil(median(history.values())), orders_by_date=history
+            )
+    return dates, estimates
+
+
+def _plan_day(today: date, business_date: date, as_of: date | None) -> date:
+    plan_day = as_of or today
+    if plan_day > today or plan_day.toordinal() <= (LOOKBACK_WEEKS + 1) * 7:
+        raise ApiError(422, "invalid_prep_reference_date", "Choose a supported plan date.")
+    if business_date < plan_day:
+        raise ApiError(422, "prep_date_in_past", "Choose today or a future business date.")
+    return plan_day
+
+
 def suggest(
     session: Session,
     restaurant_id: UUID,
@@ -179,27 +230,14 @@ def suggest(
     as_of: date | None = None,
 ) -> PrepPlan:
     context = metrics._restaurant(session, restaurant_id)
-    plan_day = as_of or context.today
-    if plan_day > context.today or plan_day.toordinal() <= (LOOKBACK_WEEKS + 1) * 7:
-        raise ApiError(422, "invalid_prep_reference_date", "Choose a supported plan date.")
-    if business_date < plan_day:
-        raise ApiError(422, "prep_date_in_past", "Choose today or a future business date.")
+    plan_day = _plan_day(context.today, business_date, as_of)
     days = _comparable_days(business_date, plan_day)
     line = db.OrderItem
     orders = _comparable_orders(restaurant_id, days, context.timezone)
     daily = orders.c.business_date
     part = orders.c.daypart
     channel = orders.c.channel
-    sample: dict[Part, set[date]] = defaultdict(set)
-    dine_in_orders: dict[tuple[date, Part], int] = {}
-    order_counts: dict[tuple[date, Part], int] = defaultdict(int)
-    for day, period, service, count in session.execute(
-        select(daily, part, channel, func.count()).group_by(daily, part, channel)
-    ):
-        sample[period].add(day)
-        order_counts[day, period] += count
-        if service == "dine_in":
-            dine_in_orders[day, period] = count
+    sample, order_counts, dine_in_orders = _order_history(session, orders)
 
     quantities = {
         (item_id, day, period, service): count
@@ -259,14 +297,7 @@ def suggest(
                 **estimates,
             )
         )
-    recorded_days = sorted(set().union(*sample.values()), reverse=True)
-    demand: dict[Part, DaypartDemand] = {}
-    if len(recorded_days) >= MIN_SAMPLE_DAYS:
-        for period in sample:
-            history = {day: order_counts[day, period] for day in recorded_days}
-            demand[period] = DaypartDemand(
-                expected_orders=ceil(median(history.values())), orders_by_date=history
-            )
+    recorded_days, demand = _demand(sample, order_counts)
     return PrepPlan(
         business_date=business_date,
         today=plan_day,
@@ -276,6 +307,46 @@ def suggest(
         minimum_sample_days=MIN_SAMPLE_DAYS,
         rows=rows,
         demand=demand,
+    )
+
+
+def demand_evidence(
+    session: Session, tenant: UUID, day: date, part: Part, as_of: date, offset: int, limit: int
+) -> DemandEvidence:
+    context = metrics._restaurant(session, tenant)
+    plan_day = _plan_day(context.today, day, as_of)
+    orders = _comparable_orders(tenant, _comparable_days(day, plan_day), context.timezone)
+    sample, counts, _ = _order_history(session, orders)
+    dates, demand = _demand(sample, counts)
+    estimate = demand.get(part)
+    count = sum(estimate.orders_by_date.values()) if estimate else 0
+    records = []
+    if count > offset:
+        records = [
+            ForecastOrderSource(
+                id=row.id,
+                business_date=row.business_date,
+                display_number=row.display_number,
+                placed_at=row.created_at,
+                channel=row.channel,
+            )
+            for row in session.execute(
+                select(orders)
+                .where(orders.c.daypart == part)
+                .order_by(orders.c.business_date, orders.c.created_at, orders.c.id)
+                .offset(offset)
+                .limit(limit)
+            )
+        ]
+    return DemandEvidence(
+        business_date=day,
+        timezone=context.timezone,
+        minimum_sample_days=MIN_SAMPLE_DAYS,
+        sample_days=len(dates),
+        estimate=estimate,
+        record_count=count,
+        next_offset=offset + limit if offset + limit < count else None,
+        records=records,
     )
 
 

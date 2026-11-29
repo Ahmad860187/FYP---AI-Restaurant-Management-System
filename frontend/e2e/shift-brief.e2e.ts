@@ -4,6 +4,11 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
   page,
 }) => {
   let empty = false
+  // A shared ingredient: the collapsed highlight must still fit one phone screen.
+  const sharedDishes = Array.from({ length: 24 }, (_, index) => ({
+    menu_item_id: `dish-${index + 1}`,
+    name: `Synthetic dish ${index + 1}`,
+  }))
   await page.setViewportSize({ width: 390, height: 844 })
   await page.route('**/api/v1/**', async (route) => {
     const path = new URL(route.request().url()).pathname
@@ -87,6 +92,8 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
                 currency: 'USD',
                 base_unit: 'g',
                 changed_at: '2026-11-24T13:00:00Z',
+                rise_percent: '90.00',
+                dishes: sharedDishes,
               },
             ],
       }
@@ -172,6 +179,8 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
             currency: 'USD',
             base_unit: 'g',
             changed_at: '2026-11-24T13:00:00Z',
+            rise_percent: '90.00',
+            dishes: sharedDishes,
           },
         ],
       }
@@ -180,6 +189,9 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
   })
   await page.goto('/#/brief')
   await expect(page.getByText(/USD\s*22.25/)).toBeVisible()
+  await expect(
+    page.getByRole('region', { name: 'Ingredient price rises' }),
+  ).toContainText('+90.00% · Affects: Synthetic dish 1 and 23 more dishes')
   const box = await page
     .getByRole('region', { name: 'Shift brief', exact: true })
     .boundingBox()
@@ -192,7 +204,7 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
   await page.screenshot({ path: 'test-results/shift-brief-phone.png' })
   for (const [index, name, text] of [
     [0, 'sales', '14.25'],
-    [1, 'prices', '0.123456'],
+    [1, 'prices', 'Synthetic dish 24'],
     [2, 'sold-out', '3.5'],
   ] as const) {
     await page.getByRole('button', { name: 'View evidence' }).nth(index).click()

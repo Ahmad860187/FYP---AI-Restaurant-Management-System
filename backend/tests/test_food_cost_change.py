@@ -9,7 +9,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.insights import cost_waste_change, metrics
-from app.models import Ingredient, IngredientCostChange, MenuItem, OrderItem, StockMovement
+from app.models import Ingredient, IngredientCostChange, MenuItem, Order, OrderItem, StockMovement
+from app.stock import deplete_stock_for_order
 from scripts.seed import RESTAURANT_ID, seed_id
 from tests.test_insights import OTHER_ID, QUERY, add_order, add_other_restaurant
 from tests.test_recipes import session as session
@@ -75,7 +76,7 @@ def _plant_costs(session, before, after):
                 add_order(
                     session,
                     RESTAURANT_ID,
-                    scope.starts_at + timedelta(hours=1, minutes=offset),
+                    scope.starts_at + timedelta(hours=1, minutes=offset + 1),
                     [(dish, 1, "8.00")],
                 )
             )
@@ -102,6 +103,11 @@ def test_food_cost_uses_effective_price_and_returns_exact_source_amounts(staff_a
     before, after = _scope(3), _scope(10)
     with Session(engine) as session:
         key, price_change_id, order_ids = _plant_costs(session, before, after)
+        drink = session.get(MenuItem, seed_id("menu:lemonade"))
+        drink_order = add_order(
+            session, RESTAURANT_ID, after.starts_at + timedelta(hours=2), [(drink, 1, "4.50")]
+        )
+        deplete_stock_for_order(session, RESTAURANT_ID, UUID(drink_order))
         add_other_restaurant(session)
         other_dish = session.scalar(select(MenuItem).where(MenuItem.restaurant_id == OTHER_ID))
         other_order = add_order(
@@ -123,7 +129,11 @@ def test_food_cost_uses_effective_price_and_returns_exact_source_amounts(staff_a
     result = response.json()
     assert result["interpretation"]["filters"]["explained"] == "yes"
     assert [row["key"] for row in result["rows"]] == ["total:USD", key]
-    assert set(result["evidence"]["record_ids"]) == order_ids
+    assert set(result["evidence"]["record_ids"]) == order_ids | {drink_order}
+    assert any(
+        "no ingredient deductions (zero cost): 1." in note
+        for note in result["interpretation"]["notes"]
+    )
     assert other_order not in result["evidence"]["record_ids"]
     contributor = {value["name"]: value["value"] for value in result["rows"][1]["measures"]}
     evidence_url = BASE + "/insights/evidence"
@@ -152,6 +162,34 @@ def test_food_cost_uses_effective_price_and_returns_exact_source_amounts(staff_a
     whole = client.post(evidence_url, json=body).json()
     first_order = whole["records"][0]["values"]
     assert len(first_order["ingredient_costs"]) == 2
+    drink_record = next(
+        record["values"] for record in whole["records"] if record["id"] == drink_order
+    )
+    assert drink_record["contributor_amount"] == "0.00"
+    assert drink_record["ingredient_costs"] == []
+
+
+def test_change_at_the_order_timestamp_uses_the_old_unit_cost(staff_api):
+    _, engine = staff_api
+    before, after = _scope(3), _scope(10)
+    with Session(engine) as session:
+        key, change_id, _ = _plant_costs(session, before, after)
+        change = session.get(IngredientCostChange, change_id)
+        boundary_order = session.scalar(
+            select(Order)
+            .where(Order.restaurant_id == RESTAURANT_ID, Order.business_date == after.start)
+            .order_by(Order.created_at)
+            .limit(1)
+        )
+        boundary_order.created_at = change.changed_at
+        session.flush()
+
+        result = cost_waste_change.explain(session, before, after, limit=2)
+        evidence = dict(result.evidence(key, _TZ))[boundary_order.id]
+    [source] = evidence["ingredient_costs"]
+    assert source["unit_cost"] == "0.004001"
+    assert source["cost_basis"] == "old_unit_cost"
+    assert source["ingredient_cost_change_id"] == change_id
 
 
 def test_food_cost_reports_missing_deductions_without_figures(session):

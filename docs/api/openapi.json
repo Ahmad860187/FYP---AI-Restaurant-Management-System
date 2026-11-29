@@ -770,6 +770,125 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/menu-items/{menu_item_id}/availability": {
+      "put": {
+        "tags": [
+          "kitchen"
+        ],
+        "summary": "Mark a dish unavailable or restore it on every ordering channel",
+        "description": "Taking a dish off requires a reason. Repeating the same state preserves its history.\n\n404 `menu_item_not_found` for a dish outside the restaurant's menu.",
+        "operationId": "set_dish_availability_api_v1_restaurants__restaurant_id__menu_items__menu_item_id__availability_put",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/MarkDishUnavailable"
+                  },
+                  {
+                    "$ref": "#/components/schemas/RestoreDishAvailability"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "status",
+                  "mapping": {
+                    "unavailable": "#/components/schemas/MarkDishUnavailable",
+                    "available": "#/components/schemas/RestoreDishAvailability"
+                  }
+                },
+                "title": "Update"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DishAvailability"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/staff/session": {
       "get": {
         "tags": [
@@ -4697,6 +4816,300 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/insights/brief/demand-evidence": {
+      "get": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "Brief Demand Evidence",
+        "description": "Page the matching-weekday orders used in one brief forecast estimate.",
+        "operationId": "brief_demand_evidence_api_v1_restaurants__restaurant_id__insights_brief_demand_evidence_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "business_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Business Date"
+            }
+          },
+          {
+            "name": "part",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "morning",
+                "lunch",
+                "evening"
+              ],
+              "type": "string",
+              "title": "Part"
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "As Of"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemandEvidence"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/insights/brief/prep-evidence": {
+      "get": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "Brief Prep Evidence",
+        "description": "Read the order quantities and stockouts for a brief's zero-booking estimate.",
+        "operationId": "brief_prep_evidence_api_v1_restaurants__restaurant_id__insights_brief_prep_evidence_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "business_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Business Date"
+            }
+          },
+          {
+            "name": "item_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Item Id"
+            }
+          },
+          {
+            "name": "part",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "morning",
+                "lunch",
+                "evening"
+              ],
+              "type": "string",
+              "title": "Part"
+            }
+          },
+          {
+            "name": "as_of",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "As Of"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrepEvidence"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/restaurants/{restaurant_id}/insights/prep-suggestions": {
       "get": {
         "tags": [
@@ -6276,6 +6689,200 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/insights/margin-losers/{menu_item_id}/suggestion": {
+      "get": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "Suggest a price for a dish losing margin",
+        "description": "Read-only, `reports.read`, no-store. For a dish on the margin-losers list: the price that\nrestores its margin, the margin restored, and the expected effect on demand with its\n95% range, estimated only from the dish's own past price changes. Nothing is changed;\napproving a price is a separate step.\n\nThe dish must be on the list for the same period (compared at the period's end). The\nsuggestion then uses today's prices and costs; if the margin has recovered since,\n`status` is `margin_recovered` and nothing is suggested.\n\n- 404 `dish_not_on_list`: the dish is not on the margin-losers list for the period.\n- 404 `margin_unknown_now`: on the list, but its margin cannot be computed today.\n- 422 `validation_error` / `period_in_future`, 403 `permission_denied`: as for the list.",
+        "operationId": "suggest_price_api_v1_restaurants__restaurant_id__insights_margin_losers__menu_item_id__suggestion_get",
+        "parameters": [
+          {
+            "name": "menu_item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Item Id"
+            }
+          },
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "preset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "today",
+                    "yesterday",
+                    "this_week",
+                    "last_week",
+                    "last_7_days",
+                    "this_month",
+                    "last_month"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Preset"
+            }
+          },
+          {
+            "name": "weekday",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "monday",
+                    "tuesday",
+                    "wednesday",
+                    "thursday",
+                    "friday",
+                    "saturday",
+                    "sunday"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The most recent completed business day on this weekday.",
+              "title": "Weekday"
+            },
+            "description": "The most recent completed business day on this weekday."
+          },
+          {
+            "name": "weeks_back",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 52,
+              "minimum": 0,
+              "description": "With `weekday`: 1 is the same weekday one week earlier.",
+              "default": 0,
+              "title": "Weeks Back"
+            },
+            "description": "With `weekday`: 1 is the same weekday one week earlier."
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start Date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceSuggestion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -6722,6 +7329,25 @@
         "title": "BillSummary",
         "description": "One of today's bills in the cashier's list."
       },
+      "BriefDish": {
+        "properties": {
+          "menu_item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Item Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "menu_item_id",
+          "name"
+        ],
+        "title": "BriefDish"
+      },
       "BriefNotice": {
         "properties": {
           "shift": {
@@ -6827,6 +7453,26 @@
               "2026-10-18T12:00:00Z"
             ]
           },
+          "rise_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rise Percent",
+            "description": "Rounded up to 0.01, as in `…/insights/price-rises`. Null from a zero cost."
+          },
+          "dishes": {
+            "items": {
+              "$ref": "#/components/schemas/BriefDish"
+            },
+            "type": "array",
+            "title": "Dishes",
+            "description": "Dishes whose recipe uses the ingredient now, directly or in a sub-recipe."
+          },
           "invoice": {
             "anyOf": [
               {
@@ -6847,9 +7493,47 @@
           "new_unit_cost",
           "currency",
           "base_unit",
-          "changed_at"
+          "changed_at",
+          "rise_percent",
+          "dishes"
         ],
         "title": "BriefPriceRise"
+      },
+      "BriefServiceNote": {
+        "properties": {
+          "detected_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Detected At",
+            "description": "When the whole restaurant was first found slow this business day; a later slowdown the same day keeps this time, so the screen labels it as the first.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          },
+          "slow_tables": {
+            "type": "integer",
+            "title": "Slow Tables",
+            "description": "Deteriorating tables at this check."
+          },
+          "open_tables": {
+            "type": "integer",
+            "title": "Open Tables",
+            "description": "Open tables that could be judged at this check."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "detected_at",
+          "slow_tables",
+          "open_tables",
+          "id"
+        ],
+        "title": "BriefServiceNote"
       },
       "BriefShift": {
         "properties": {
@@ -6884,6 +7568,111 @@
           "ends_at"
         ],
         "title": "BriefShift"
+      },
+      "BriefTableAlert": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "table_label": {
+            "type": "string",
+            "title": "Table Label"
+          },
+          "detected_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Detected At",
+            "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          },
+          "item_name": {
+            "type": "string",
+            "title": "Item Name",
+            "description": "The dish that waits longest beyond its normal range."
+          },
+          "station_name": {
+            "type": "string",
+            "title": "Station Name"
+          },
+          "waited_minutes": {
+            "type": "integer",
+            "title": "Waited Minutes",
+            "description": "Minutes since it was ordered, when detected."
+          },
+          "usual_minutes": {
+            "type": "integer",
+            "title": "Usual Minutes",
+            "description": "The top of the dish's normal range: 90% of its orders are served within it."
+          },
+          "suggestion": {
+            "type": "string",
+            "enum": [
+              "serve_ready",
+              "check_station"
+            ],
+            "title": "Suggestion",
+            "description": "`serve_ready`: the dish is ready at the pass, take it to the table. `check_station`: ask its station and tell the guests how long."
+          },
+          "action": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "serve_ready",
+                  "check_station",
+                  "other"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action",
+            "description": "What the manager recorded doing about it, in one touch (SCRUM-107)."
+          },
+          "acted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+                "examples": [
+                  "2026-10-18T12:00:00Z"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acted At"
+          },
+          "order": {
+            "$ref": "#/components/schemas/ForecastOrderSource"
+          },
+          "order_item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Order Item Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "table_label",
+          "detected_at",
+          "item_name",
+          "station_name",
+          "waited_minutes",
+          "usual_minutes",
+          "suggestion",
+          "order",
+          "order_item_id"
+        ],
+        "title": "BriefTableAlert"
       },
       "CategoryTranslation": {
         "properties": {
@@ -7306,6 +8095,150 @@
         ],
         "title": "DefaultPrepTimeSet"
       },
+      "DemandEffect": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "estimated",
+              "not_enough_history",
+              "out_of_range"
+            ],
+            "title": "Status",
+            "description": "`out_of_range`: the measured elasticity puts the suggested price beyond what can be projected, so no figure is given; the break-even still is."
+          },
+          "expected_change_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Change Percent",
+            "description": "Expected change in dishes sold at the suggested price, to 0.1."
+          },
+          "change_percent_low": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Percent Low",
+            "description": "Low end of the 95% range."
+          },
+          "change_percent_high": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Percent High"
+          },
+          "elasticity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elasticity",
+            "description": "Median elasticity of the measured changes."
+          },
+          "basis": {
+            "items": {
+              "$ref": "#/components/schemas/PastPriceChange"
+            },
+            "type": "array",
+            "title": "Basis",
+            "description": "The dish's own past price changes the estimate is built from."
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "expected_change_percent",
+          "change_percent_low",
+          "change_percent_high",
+          "elasticity",
+          "basis"
+        ],
+        "title": "DemandEffect"
+      },
+      "DemandEvidence": {
+        "properties": {
+          "business_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Business Date"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "minimum_sample_days": {
+            "type": "integer",
+            "title": "Minimum Sample Days"
+          },
+          "sample_days": {
+            "type": "integer",
+            "title": "Sample Days"
+          },
+          "estimate": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DaypartDemand"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "record_count": {
+            "type": "integer",
+            "title": "Record Count"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/ForecastOrderSource"
+            },
+            "type": "array",
+            "title": "Records"
+          }
+        },
+        "type": "object",
+        "required": [
+          "business_date",
+          "timezone",
+          "minimum_sample_days",
+          "sample_days",
+          "estimate",
+          "record_count",
+          "next_offset",
+          "records"
+        ],
+        "title": "DemandEvidence"
+      },
       "DineInOrderCreate": {
         "properties": {
           "channel": {
@@ -7653,6 +8586,25 @@
           "amount"
         ],
         "title": "DiscountTotal"
+      },
+      "DishAvailability": {
+        "properties": {
+          "menu_item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Item Id"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          }
+        },
+        "type": "object",
+        "required": [
+          "menu_item_id",
+          "available"
+        ],
+        "title": "DishAvailability"
       },
       "Enroll": {
         "properties": {
@@ -8027,6 +8979,46 @@
           "valid_from"
         ],
         "title": "ExchangeRateView"
+      },
+      "ForecastOrderSource": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "business_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Business Date"
+          },
+          "display_number": {
+            "type": "integer",
+            "title": "Display Number"
+          },
+          "placed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Placed At",
+            "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          },
+          "channel": {
+            "type": "string",
+            "title": "Channel"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "business_date",
+          "display_number",
+          "placed_at",
+          "channel"
+        ],
+        "title": "ForecastOrderSource"
       },
       "GiveawayCategory": {
         "properties": {
@@ -8876,6 +9868,45 @@
         ],
         "title": "MarginLosers"
       },
+      "MarkDishUnavailable": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "unavailable",
+            "title": "Status"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "sold_out",
+              "missing_ingredient",
+              "equipment",
+              "other"
+            ],
+            "title": "Reason"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 140,
+                "pattern": "^[^\\x00]*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "reason"
+        ],
+        "title": "MarkDishUnavailable"
+      },
       "Measure": {
         "properties": {
           "name": {
@@ -9644,6 +10675,62 @@
           "new_password"
         ],
         "title": "PasswordChange"
+      },
+      "PastPriceChange": {
+        "properties": {
+          "changed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Changed At",
+            "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          },
+          "old_price": {
+            "type": "string",
+            "title": "Old Price"
+          },
+          "new_price": {
+            "type": "string",
+            "title": "New Price"
+          },
+          "days_before": {
+            "type": "integer",
+            "title": "Days Before",
+            "description": "Open days measured before the change (at most 28)."
+          },
+          "days_after": {
+            "type": "integer",
+            "title": "Days After"
+          },
+          "daily_before": {
+            "type": "string",
+            "title": "Daily Before",
+            "description": "Dishes sold per open day before, to 0.01."
+          },
+          "daily_after": {
+            "type": "string",
+            "title": "Daily After"
+          },
+          "elasticity": {
+            "type": "string",
+            "title": "Elasticity",
+            "description": "Arc elasticity of this change, to 0.01."
+          }
+        },
+        "type": "object",
+        "required": [
+          "changed_at",
+          "old_price",
+          "new_price",
+          "days_before",
+          "days_after",
+          "daily_before",
+          "daily_after",
+          "elasticity"
+        ],
+        "title": "PastPriceChange"
       },
       "Payment": {
         "properties": {
@@ -10511,14 +11598,14 @@
           },
           "warnings": {
             "items": {
-              "$ref": "#/components/schemas/TableAlert"
+              "$ref": "#/components/schemas/BriefTableAlert"
             },
             "type": "array",
             "title": "Warnings"
           },
           "service_notes": {
             "items": {
-              "$ref": "#/components/schemas/ServiceNote"
+              "$ref": "#/components/schemas/BriefServiceNote"
             },
             "type": "array",
             "title": "Service Notes"
@@ -10694,6 +11781,175 @@
           "notes"
         ],
         "title": "PriceRiseFindings"
+      },
+      "PriceSuggestion": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/PeriodUsed"
+          },
+          "defaults_applied": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Defaults Applied"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "menu_item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Item Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "units_sold": {
+            "type": "integer",
+            "title": "Units Sold",
+            "description": "Dishes sold in the period."
+          },
+          "current_price": {
+            "type": "string",
+            "title": "Current Price"
+          },
+          "cost_now": {
+            "type": "string",
+            "title": "Cost Now",
+            "description": "Recipe cost of one dish today, to 0.000001."
+          },
+          "margin_now_per_dish": {
+            "type": "string",
+            "title": "Margin Now Per Dish",
+            "description": "current_price - cost_now, exact."
+          },
+          "margin_lost_per_dish": {
+            "type": "string",
+            "title": "Margin Lost Per Dish",
+            "description": "From the start of the period to now; 0 or less when recovered."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "suggested",
+              "margin_recovered"
+            ],
+            "title": "Status",
+            "description": "`margin_recovered`: the dish was on the list for the period but its margin is back with today's prices and costs, so no new price is suggested and the suggestion fields below are null."
+          },
+          "suggested_price": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Suggested Price",
+            "description": "current_price + margin_lost_per_dish, rounded up to the cent. Never applied automatically."
+          },
+          "margin_restored_per_dish": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Restored Per Dish",
+            "description": "suggested_price - current_price."
+          },
+          "margin_restored_for_period": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Restored For Period",
+            "description": "margin_restored_per_dish x units_sold: the period again at the new price if the same number of dishes sold."
+          },
+          "break_even_drop_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Break Even Drop Percent",
+            "description": "Share of dishes that can be lost at the suggested price before total margin falls below today's, to 0.1. Null when today's margin is not positive."
+          },
+          "demand": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DemandEffect"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cost_changes": {
+            "items": {
+              "$ref": "#/components/schemas/CostChangeEvidence"
+            },
+            "type": "array",
+            "title": "Cost Changes"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "defaults_applied",
+          "currency",
+          "menu_item_id",
+          "name",
+          "units_sold",
+          "current_price",
+          "cost_now",
+          "margin_now_per_dish",
+          "margin_lost_per_dish",
+          "status",
+          "suggested_price",
+          "margin_restored_per_dish",
+          "margin_restored_for_period",
+          "break_even_drop_percent",
+          "demand",
+          "cost_changes",
+          "notes"
+        ],
+        "title": "PriceSuggestion"
+      },
+      "RestoreDishAvailability": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "const": "available",
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "title": "RestoreDishAvailability"
       },
       "RoleView": {
         "properties": {

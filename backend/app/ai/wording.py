@@ -17,6 +17,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal, NamedTuple
 
+from app.insights.change import MIN_CHANGE_PERCENT, MIN_ORDERS, SMALL_CHANGE, TOO_FEW_ORDERS
 from app.insights.periods import (
     COMPARE_DAYS_BEFORE,
     COMPARE_SAME_DAYS,
@@ -467,6 +468,30 @@ _MEASURED_TOPICS = {
 }
 
 
+_MEASURED_REASONS = {
+    TOO_FEW_ORDERS: (
+        f"One of the periods has fewer than {MIN_ORDERS} orders in the recorded data.",
+        f"تحتوي إحدى الفترتين على أقل من {MIN_ORDERS} طلبات في البيانات المسجلة.",
+        f"L'une des périodes compte moins de {MIN_ORDERS} commandes dans les données enregistrées.",
+    ),
+    SMALL_CHANGE: (
+        f"The change is below {MIN_CHANGE_PERCENT}%.",
+        f"التغيّر أقل من {MIN_CHANGE_PERCENT}٪.",
+        f"La variation est inférieure à {MIN_CHANGE_PERCENT} %.",
+    ),
+    "no earlier ingredient cost to compare with": (
+        "The earlier period has no ingredient cost to compare with.",
+        "لا توجد تكلفة مكوّنات في الفترة السابقة لإجراء المقارنة.",
+        "La période précédente ne présente aucun coût d'ingrédients à comparer.",
+    ),
+    "the change rounds to zero minutes": (
+        "The change rounds to zero minutes.",
+        "التغيّر بعد التقريب يساوي صفر دقيقة.",
+        "La variation arrondie est de zéro minute.",
+    ),
+}
+
+
 def _measured_comparison(result: MetricResult, language: Language) -> str:
     """Use recorded amounts and stable wording for operational comparisons."""
     index = ("en", "ar", "fr").index(language)
@@ -507,6 +532,9 @@ def _measured_comparison(result: MetricResult, language: Language) -> str:
     if amounts:
         contributors = ("Main contributors", "أبرز العوامل", "Principaux contributeurs")[index]
         return f"{text} {contributors} — {', '.join(amounts)}."
+    for note in interpretation.notes:
+        if note in _MEASURED_REASONS:
+            return f"{text} {_MEASURED_REASONS[note][index]}"
     unclear = (
         "The data does not identify a clear contributor.",
         "البيانات لا تحدّد عاملاً واضحاً.",

@@ -23,12 +23,13 @@ from app.models import MenuItem, MenuItemUnavailability, StaffUser
 from app.ordering import get_menu
 from scripts import seed as seed_module
 from tests import test_ordering_api as ordering_api
+from tests.test_staff_access import enroll, login
+from tests.test_staff_access import staff_api as staff_api
 
 R = seed_module.RESTAURANT_ID
 HUMMUS = seed_module.seed_id("menu:hummus")
 CAKE = seed_module.seed_id("menu:cake")  # seeded as unavailable
-
-api = ordering_api.api  # committed-transaction HTTP fixture shared with the ordering tests
+AVAILABILITY_URL = f"{ordering_api.BASE}/menu-items/{HUMMUS}/availability"
 
 
 @pytest.fixture
@@ -273,30 +274,78 @@ def test_mark_unavailable_rereads_a_dish_the_session_already_holds(committed: En
 # --- every channel, through the real HTTP API (AC1) -------------------------------------
 
 
-def test_unavailable_dish_cannot_be_ordered_on_any_channel_until_restored(api):
-    client, engine = api
+def test_kitchen_can_mark_and_restore_a_dish_across_all_channels(staff_api):
+    client, engine = staff_api
+    login(client)
+    enroll(client, "Kitchen")
+    cook_id = uuid.UUID(login(client, "test.waiter").json()["user_id"])
     menu_url = f"{ordering_api.BASE}/menu"
 
     def available() -> bool:
         items = client.get(menu_url).json()["items"]
         return next(item["available"] for item in items if item["id"] == str(HUMMUS))
 
-    with Session(engine) as session, session.begin():
-        mark_unavailable(session, R, HUMMUS, reason="sold_out")
-
+    marked = client.put(
+        AVAILABILITY_URL,
+        json={"status": "unavailable", "reason": "sold_out", "note": "  Out of chickpeas  "},
+    )
+    assert marked.status_code == 200, marked.text
+    assert marked.json() == {"menu_item_id": str(HUMMUS), "available": False}
     assert available() is False
     for channel in ("takeaway", "dine_in"):
         refused = ordering_api.post(client, ordering_api.body("hummus", channel=channel))
         assert refused.status_code == 422
         assert refused.json()["code"] == "menu_item_unavailable"
 
-    with Session(engine) as session, session.begin():
-        restore(session, R, HUMMUS)
+    repeated = client.put(AVAILABILITY_URL, json={"status": "unavailable", "reason": "other"})
+    assert repeated.json() == marked.json()
 
+    restored = client.put(AVAILABILITY_URL, json={"status": "available"})
+    assert restored.status_code == 200, restored.text
+    assert restored.json() == {"menu_item_id": str(HUMMUS), "available": True}
     assert available() is True
-    assert ordering_api.post(client, ordering_api.body("hummus")).status_code == 201
-
-    with Session(engine) as session, session.begin():  # leave no committed history behind
-        session.execute(
-            delete(MenuItemUnavailability).where(MenuItemUnavailability.menu_item_id == HUMMUS)
+    for channel in ("takeaway", "dine_in"):
+        assert (
+            ordering_api.post(client, ordering_api.body("hummus", channel=channel)).status_code
+            == 201
         )
+
+    with Session(engine) as session:
+        [period] = _periods(session, HUMMUS)
+        assert (period.reason, period.note) == ("sold_out", "Out of chickpeas")
+        assert period.started_by == period.ended_by == cook_id
+        assert period.ended_at is not None and period.ended_at >= period.started_at
+
+
+def test_availability_requires_kitchen_grant_and_valid_input(staff_api):
+    client, engine = staff_api
+    update = {"status": "unavailable", "reason": "sold_out"}
+    assert client.put(AVAILABILITY_URL, json=update).status_code == 401
+    login(client)
+    enroll(client)
+    login(client, "test.waiter")
+    assert client.put(AVAILABILITY_URL, json=update).json()["code"] == "permission_denied"
+
+    login(client)
+    assert (
+        client.put(AVAILABILITY_URL, json=update, headers={"X-CSRF-Token": ""}).status_code == 403
+    )
+    assert (
+        client.put(AVAILABILITY_URL, json=update, headers={"Origin": "http://other"}).status_code
+        == 403
+    )
+    for body in (
+        {"status": "unavailable"},
+        {"status": "unavailable", "reason": "unknown"},
+        {**update, "note": "x" * 141},
+        {**update, "note": "\0"},
+        {"status": "available", "reason": "sold_out"},
+    ):
+        assert client.put(AVAILABILITY_URL, json=body).status_code == 422
+    missing = client.put(AVAILABILITY_URL.replace(str(HUMMUS), str(uuid.uuid4())), json=update)
+    assert missing.status_code == 404 and missing.json()["code"] == "menu_item_not_found"
+    foreign = client.put(AVAILABILITY_URL.replace(str(R), str(uuid.uuid4())), json=update)
+    assert foreign.status_code == 404 and foreign.json()["code"] == "not_found"
+    with Session(engine) as session:
+        assert _menu_available(session, HUMMUS) is True
+        assert _periods(session, HUMMUS) == []

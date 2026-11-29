@@ -15,7 +15,8 @@
   font-weight: 700;
 }
 .kitchen-controls select,
-.kitchen-controls button {
+.kitchen-controls button,
+.kitchen-availability input {
   min-height: 52px;
   min-height: max(52px, 12mm);
   padding: 12px 18px;

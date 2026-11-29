@@ -482,7 +482,14 @@ _WASTE_MISSING = "Food waste is not recorded yet. There are no measured amounts 
 _OPERATING_SOURCES = {
     "food_cost": (
         "food_cost_order",
-        ("orders", "order_items", "stock_movements", "ingredients", "ingredient_cost_changes"),
+        (
+            "orders",
+            "order_items",
+            "stock_movements",
+            "stock_processed_order_lines",
+            "ingredients",
+            "ingredient_cost_changes",
+        ),
     ),
     "waiting_time": (
         "served_order_line",
@@ -525,6 +532,11 @@ def measured_change(
         )
         ids = [order.id for order in comparison.orders]
         outcome.notes.extend(cost_waste_change.NOTES)
+        if comparison.zero_usage_lines:
+            outcome.notes.append(
+                f"Processed order lines with no ingredient deductions (zero cost): "
+                f"{comparison.zero_usage_lines}."
+            )
     else:
         comparison = waiting_change.compare(session, newer, older, query.channel, query.limit)
         ids = [sample.id for sample in comparison.samples]

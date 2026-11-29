@@ -12,7 +12,14 @@ from sqlalchemy import and_, or_, select, true
 from sqlalchemy.orm import Session
 
 from app import models as db
-from app.insights.change import MIN_CHANGE_PERCENT, MIN_ORDERS, MIN_SHARE_PERCENT, PeriodName
+from app.insights.change import (
+    MIN_CHANGE_PERCENT,
+    MIN_ORDERS,
+    MIN_SHARE_PERCENT,
+    SMALL_CHANGE,
+    TOO_FEW_ORDERS,
+    PeriodName,
+)
 from app.schemas.insights import Measure, MetricRow
 from app.schemas.orders import OrderChannel
 
@@ -212,10 +219,10 @@ def explain(samples: list[WaitSample], limit: int) -> WaitingChange:
     change = latest - earlier
     result.rows.append(_row("total", "Mean order-to-served time", earlier, latest))
     if min(len({line.order_id for line in period}) for period in (before, after)) < MIN_ORDERS:
-        result.reason = f"fewer than {MIN_ORDERS} orders with served times in a period"
+        result.reason = TOO_FEW_ORDERS
         return result
     if abs(change) * 100 < MIN_CHANGE_PERCENT * earlier:
-        result.reason = f"a change under {MIN_CHANGE_PERCENT}%"
+        result.reason = SMALL_CHANGE
         return result
     if abs(change) < _CENT / 2:
         result.reason = "the change rounds to zero minutes"

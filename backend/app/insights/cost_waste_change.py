@@ -16,6 +16,8 @@ from app.insights.change import (
     MIN_CHANGE_PERCENT,
     MIN_ORDERS,
     MIN_SHARE_PERCENT,
+    SMALL_CHANGE,
+    TOO_FEW_ORDERS,
     Contributor,
     PeriodName,
     stands_out,
@@ -84,6 +86,7 @@ class FoodCostChange:
     rows: list[MetricRow] = field(default_factory=list)
     orders: list[CostOrder] = field(default_factory=list)
     reason: str | None = None
+    zero_usage_lines: int = 0
 
     @property
     def explained(self) -> bool:
@@ -140,13 +143,14 @@ def _cost_rows(
 ):
     order, item, movement = db.Order, db.OrderItem, db.StockMovement
     ingredient, history = db.Ingredient, db.IngredientCostChange
+    processed = db.StockProcessedOrderLine
     history_where = (
         history.restaurant_id == ingredient.restaurant_id,
         history.ingredient_id == ingredient.id,
     )
     previous = (
         select(history.id, history.new_unit_cost.label("unit_cost"))
-        .where(*history_where, history.changed_at <= order.created_at)
+        .where(*history_where, history.changed_at < order.created_at)
         .order_by(history.changed_at.desc(), history.id.desc())
         .limit(1)
         .correlate(order, ingredient)
@@ -154,7 +158,8 @@ def _cost_rows(
     )
     following = (
         select(history.id, history.old_unit_cost.label("unit_cost"))
-        .where(*history_where, history.changed_at > order.created_at)
+        # The cost at the boundary is the pre-change value, as in recipes._Costing.
+        .where(*history_where, history.changed_at >= order.created_at)
         .order_by(history.changed_at, history.id)
         .limit(1)
         .correlate(order, ingredient)
@@ -175,6 +180,8 @@ def _cost_rows(
             ingredient.id.label("ingredient_id"),
             ingredient.name,
             ingredient.currency,
+            order.currency.label("order_currency"),
+            processed.order_item_id.is_not(None).label("stock_processed"),
             ingredient.base_unit,
             movement.id.label("movement_id"),
             (-movement.quantity).label("quantity"),
@@ -189,6 +196,10 @@ def _cost_rows(
         )
         .select_from(order)
         .outerjoin(item, and_(item.restaurant_id == order.restaurant_id, item.order_id == order.id))
+        .outerjoin(
+            processed,
+            and_(processed.restaurant_id == item.restaurant_id, processed.order_item_id == item.id),
+        )
         .outerjoin(
             movement,
             and_(
@@ -253,8 +264,10 @@ def explain(
     """Compare matched windows without treating missing historical deductions as zero."""
     orders: dict[UUID, CostOrder] = {}
     names: dict[str, str] = {}
+    zero_usage_lines = 0
     for row in _cost_rows(session, compared, explained, channel):
-        if row.cost is None:
+        no_usage = row.movement_id is None and row.stock_processed
+        if row.cost is None and not no_usage:
             return FoodCostChange(
                 reason="Ingredient stock usage or its historical cost is missing for sold dishes."
             )
@@ -263,12 +276,15 @@ def explain(
             order = orders[row.order_id] = CostOrder(
                 row.order_id,
                 row.period,
-                row.currency,
+                row.order_currency if no_usage else row.currency,
                 row.channel,
                 row.created_at,
                 row.business_date,
                 row.display_number,
             )
+        if no_usage:
+            zero_usage_lines += 1
+            continue
         key = f"ingredient:{row.ingredient_id}"
         order.parts[key] = order.parts.get(key, Decimal(0)) + row.cost
         order.usage.append(
@@ -300,13 +316,13 @@ def explain(
         key=f"total:{currency}",
         measures=_figures(totals, currency),
     )
-    result = FoodCostChange([totals_row], list(orders.values()))
+    result = FoodCostChange([totals_row], list(orders.values()), zero_usage_lines=zero_usage_lines)
     if min(len(before), len(after)) < MIN_ORDERS:
-        result.reason = f"Fewer than {MIN_ORDERS} orders in a period."
+        result.reason = TOO_FEW_ORDERS
     elif totals.before <= 0:
-        result.reason = "No earlier ingredient cost to compare with."
+        result.reason = "no earlier ingredient cost to compare with"
     elif abs(totals.change) * 100 < MIN_CHANGE_PERCENT * totals.before:
-        result.reason = f"A change under {MIN_CHANGE_PERCENT}%."
+        result.reason = SMALL_CHANGE
     if result.reason:
         return result
 
@@ -326,5 +342,5 @@ def explain(
             MetricRow(label=names[part.key], key=f"{part.key}:{currency}", measures=measures)
         )
     if not result.explained:
-        result.reason = "No ingredient stands out in the recorded cost change."
+        result.reason = "no ingredient stands out in the recorded cost change"
     return result
