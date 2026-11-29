@@ -48,10 +48,19 @@ class BriefShift(BaseModel):
     ends_at: UtcDatetime
 
 
+class BriefTableAlert(TableAlert):
+    order: prep_suggestions.ForecastOrderSource
+    order_item_id: UUID
+
+
+class BriefServiceNote(ServiceNote):
+    id: UUID
+
+
 class PreviousShift(BaseModel):
     shift: BriefShift
-    warnings: list[TableAlert]
-    service_notes: list[ServiceNote]
+    warnings: list[BriefTableAlert]
+    service_notes: list[BriefServiceNote]
 
 
 class ShiftBrief(BaseModel):
@@ -124,13 +133,32 @@ def _previous_shift(
     )
     if shift is None:
         return None
-    warning, note = db.ServiceAlert, db.ServiceWideNote
+    warning, note, line, order = db.ServiceAlert, db.ServiceWideNote, db.OrderItem, db.Order
     return PreviousShift(
         shift=BriefShift.model_validate(shift, from_attributes=True),
         warnings=[
-            TableAlert.model_validate(row, from_attributes=True)
-            for row in session.scalars(
-                select(warning)
+            BriefTableAlert(
+                **TableAlert.model_validate(row, from_attributes=True).model_dump(),
+                order_item_id=row.order_item_id,
+                order=prep_suggestions.ForecastOrderSource(
+                    id=source.id,
+                    business_date=source.business_date,
+                    display_number=source.display_number,
+                    placed_at=source.created_at,
+                    channel=source.channel,
+                ),
+            )
+            for row, source in session.execute(
+                select(warning, order)
+                .join(
+                    line,
+                    (line.restaurant_id == warning.restaurant_id)
+                    & (line.id == warning.order_item_id),
+                )
+                .join(
+                    order,
+                    (order.restaurant_id == line.restaurant_id) & (order.id == line.order_id),
+                )
                 .where(
                     warning.restaurant_id == tenant,
                     warning.detected_at >= shift.starts_at,
@@ -140,7 +168,7 @@ def _previous_shift(
             )
         ],
         service_notes=[
-            ServiceNote.model_validate(row, from_attributes=True)
+            BriefServiceNote.model_validate(row, from_attributes=True)
             for row in session.scalars(
                 select(note)
                 .where(
@@ -407,6 +435,72 @@ def read_brief(
     )
 
 
+def _audit_prep_evidence(
+    session: DatabaseSession, access: Access, permission: str, target: str
+) -> None:
+    session.add(
+        db.StaffAudit(
+            restaurant_id=access.member.restaurant_id,
+            actor_id=access.user_id,
+            action=permission,
+            outcome="allowed",
+            target=target,
+        )
+    )
+    session.commit()
+
+
+@router.get("/brief/demand-evidence", response_model=prep_suggestions.DemandEvidence)
+def brief_demand_evidence(
+    business_date: date,
+    part: prep_suggestions.Part,
+    as_of: date,
+    access: Annotated[Access, Depends(require("reports.read"))],
+    session: DatabaseSession,
+    response: Response,
+    offset: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> prep_suggestions.DemandEvidence:
+    """Page the matching-weekday orders used in one brief forecast estimate."""
+    response.headers["Cache-Control"] = "no-store"
+    session.commit()
+    session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+    result = prep_suggestions.demand_evidence(
+        session, access.member.restaurant_id, business_date, part, as_of, offset, limit
+    )
+    _audit_prep_evidence(session, access, "reports.read", "evidence:brief_demand")
+    return result
+
+
+@router.get("/brief/prep-evidence", response_model=prep_suggestions.PrepEvidence)
+def brief_prep_evidence(
+    business_date: date,
+    item_id: UUID,
+    part: prep_suggestions.Part,
+    as_of: date,
+    access: Annotated[Access, Depends(require("reports.read"))],
+    session: DatabaseSession,
+    response: Response,
+    offset: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> prep_suggestions.PrepEvidence:
+    """Read the order quantities and stockouts for a brief's zero-booking estimate."""
+    return _prep_evidence(
+        business_date,
+        item_id,
+        part,
+        0,
+        access,
+        session,
+        response,
+        offset,
+        limit,
+        as_of,
+        permission="reports.read",
+        target="evidence:brief_prep",
+    )
+
+
 @router.get(
     "/prep-suggestions",
     response_model=prep_suggestions.PrepPlan,
@@ -447,6 +541,37 @@ def prep_evidence(
     as_of: date | None = None,
 ) -> prep_suggestions.PrepEvidence:
     """Read the comparable daypart's order quantities and booking inputs for one dish."""
+    return _prep_evidence(
+        business_date,
+        item_id,
+        part,
+        bookings,
+        access,
+        session,
+        response,
+        offset,
+        limit,
+        as_of,
+        permission="kitchen.read",
+        target="evidence:prep_suggestions",
+    )
+
+
+def _prep_evidence(
+    business_date: date,
+    item_id: UUID,
+    part: prep_suggestions.Part,
+    bookings: int,
+    access: Access,
+    session: DatabaseSession,
+    response: Response,
+    offset: int,
+    limit: int,
+    as_of: date | None,
+    *,
+    permission: str,
+    target: str,
+) -> prep_suggestions.PrepEvidence:
     response.headers["Cache-Control"] = "no-store"
     session.commit()
     session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
@@ -454,14 +579,5 @@ def prep_evidence(
     result = prep_suggestions.evidence(
         session, tenant, business_date, item_id, part, bookings, offset, limit, as_of
     )
-    session.add(
-        db.StaffAudit(
-            restaurant_id=tenant,
-            actor_id=access.user_id,
-            action="kitchen.read",
-            outcome="allowed",
-            target="evidence:prep_suggestions",
-        )
-    )
-    session.commit()
+    _audit_prep_evidence(session, access, permission, target)
     return result

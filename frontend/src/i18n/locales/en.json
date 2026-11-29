@@ -274,6 +274,27 @@
     "allowed": "allowed",
     "denied": "denied"
   },
+  "kitchenAvailability": {
+    "title": "Dish availability",
+    "dish": "Dish",
+    "pickDish": "Choose a dish",
+    "unavailableDish": "{{name}} (unavailable)",
+    "empty": "There are no dishes on the menu.",
+    "reason": "Reason",
+    "pickReason": "Choose a reason",
+    "note": "Note (optional)",
+    "mark": "Mark unavailable",
+    "restore": "Restore availability",
+    "marked": "{{name}} is unavailable on all ordering channels.",
+    "restored": "{{name}} is available again.",
+    "saveFailed": "Could not save dish availability. Try again.",
+    "reasons": {
+      "sold_out": "Sold out",
+      "missing_ingredient": "Missing ingredient",
+      "equipment": "Equipment issue",
+      "other": "Other"
+    }
+  },
   "kitchenActions": {
     "start": "Start cooking",
     "ready": "Mark ready",
@@ -412,7 +433,13 @@
     "nextShift": "Next shift {{time}}",
     "currentShift": "Current shift {{time}}",
     "forecastBasis": "Forecast records",
-    "forecastMethod": "Median order counts from comparable weekdays, rounded up.",
+    "forecastMethod": "Median order count for this time of day on the last eight matching weekdays, rounded up. Days with recorded orders count as zero if none were placed at this time of day.",
+    "forecastUnavailable": "No orders were recorded at this time of day on the comparable dates.",
+    "viewNamedEvidence": "View evidence · {{label}}",
+    "alertRecord": "Alert {{id}} · recorded {{time}}",
+    "alertOrderLine": "Order line {{id}}",
+    "alertUsualBasis": "The usual wait is the recorded 90th percentile for this dish, based on at least 20 served orders over the preceding 30 days, rounded up to minutes.",
+    "slowNoteBasis": "The slowdown record stores the table counts from the first check that found the restaurant slow that day. Individual table records were not saved with it.",
     "prepBasis": "Historical prep estimates with zero booked tables assumed.",
     "title": "Shift brief",
     "loading": "Preparing your brief…",

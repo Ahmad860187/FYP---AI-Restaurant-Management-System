@@ -15,7 +15,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
-from sqlalchemy import select, text, update
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.orm import Session
 
 from app.insights import margin_losers, price_suggestion
@@ -286,12 +286,31 @@ def test_a_dish_on_the_period_list_whose_margin_recovered_since_says_so(recipe_a
     assert body["margin_lost_per_dish"] == "0.000000"
 
 
-def test_a_projection_exactly_at_the_limit_after_rounding_is_out_of_range(recipe_api):
+@pytest.fixture
+def chicken_prices(recipe_api):
+    """Puts back the chicken's committed price rows this test rewrites, so later tests see
+    the seeded 16.50 again."""
+    with Session(recipe_api[1]) as session:
+        saved = [
+            {column: getattr(row, column) for column in ("id", "restaurant_id", "menu_item_id",
+             "currency", "amount", "valid_from", "valid_to", "created_at")}
+            for row in session.scalars(
+                select(MenuItemPrice).where(MenuItemPrice.menu_item_id == CHICKEN_ITEM)
+            )
+        ]  # fmt: skip
+    yield recipe_api
+    with Session(recipe_api[1]) as session:
+        session.execute(delete(MenuItemPrice).where(MenuItemPrice.menu_item_id == CHICKEN_ITEM))
+        session.add_all(MenuItemPrice(**row) for row in saved)
+        session.commit()
+
+
+def test_a_projection_exactly_at_the_limit_after_rounding_is_out_of_range(chicken_prices):
     """Theana's case: 8 -> 9 with sales 2 -> 6 a day, then cost 1.00 -> 3.40 today.
 
     Elasticity 8.5; 9 -> 11.40 is an arc rise of 2.4 / 10.2; 8.5 x that is exactly 2, which
     Decimal division used to round to 1.999...9 and then crash."""
-    client, engine = recipe_api
+    client, engine = chicken_prices
     with Session(engine) as session:
         meat = Ingredient(
             restaurant_id=R, name="Chicken", base_unit="piece", unit_cost=Decimal(1), currency="USD"
