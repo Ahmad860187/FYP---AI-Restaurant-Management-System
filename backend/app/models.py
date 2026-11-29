@@ -1217,9 +1217,10 @@ ALERT_SUGGESTIONS = ("serve_ready", "check_station")
 class ServiceAlert(Base):
     """One warning to the manager on duty about a deteriorating table visit (SCRUM-105).
 
-    A visit is a dine-in table's orders in one business day, so the unique key sends one
-    notification per visit however often detection runs. Facts are stored, not text, so
-    the screen words them in the reader's language.
+    A table is already warned for its current visit when its latest warning came after
+    its oldest open line was ordered, so a later party at the same table is warned again.
+    One warning per line at most. Facts are stored, not text, so the screen words them in
+    the reader's language.
     """
 
     __tablename__ = "service_alerts"
@@ -1246,7 +1247,8 @@ class ServiceAlert(Base):
             ["order_items.restaurant_id", "order_items.id"],
             ondelete="RESTRICT",
         ),
-        UniqueConstraint("restaurant_id", "business_date", "table_label"),
+        UniqueConstraint("restaurant_id", "order_item_id"),
+        Index("ix_service_alerts_restaurant_id_business_date", "restaurant_id", "business_date"),
         CheckConstraint("btrim(table_label) <> ''", name="table_label_not_blank"),
         CheckConstraint("waited_minutes > usual_minutes", name="waited_beyond_usual"),
         CheckConstraint("usual_minutes > 0", name="usual_minutes_positive"),

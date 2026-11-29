@@ -21,6 +21,8 @@ def served_history(engine, station_id, count=MIN_SAMPLES, minutes=15):
     """`count` past hummus orders, each served `minutes` after it was ordered."""
     start = datetime.now(UTC) - timedelta(days=3)
     with Session(engine) as session:
+        # Serve the seed's open lines, so each test controls which tables are open.
+        session.execute(OrderItem.__table__.update().values(status="served"))
         for n in range(count):
             ordered = start + timedelta(minutes=30 * n)
             order = Order(
@@ -151,6 +153,67 @@ def test_takeaway_orders_are_not_table_visits(staff_api):
     served_history(engine, station(client, "Cold mezze"))
     backdate(engine, place(client, None, 40, channel="takeaway"))
     assert alerts(client)["alerts"] == []
+
+
+def serve(client, order):
+    for line in order[0]["lines"]:
+        for state in ("preparing", "ready", "served"):
+            response = client.patch(BASE + f"/order-lines/{line['id']}", json={"status": state})
+            assert response.status_code == 200, response.text
+
+
+def test_a_later_party_at_the_same_table_is_warned_again(staff_api):
+    client, engine = staff_api
+    login(client)
+    served_history(engine, station(client, "Cold mezze"))
+    lunch = place(client, "T4", 85)
+    backdate(engine, lunch)
+    [first] = alerts(client)["alerts"]
+    # Lunch was warned an hour ago and has been served since.
+    with Session(engine) as session:
+        session.execute(
+            text("UPDATE service_alerts SET detected_at = :at"),
+            {"at": datetime.now(UTC) - timedelta(minutes=60)},
+        )
+        session.commit()
+    serve(client, lunch)
+    # A new party at T4 ordered 40 minutes ago, after that warning, and is waiting.
+    backdate(engine, place(client, "T4", 40))
+    result = alerts(client)["alerts"]
+    assert [a["table_label"] for a in result] == ["T4", "T4"]
+    assert result[1]["id"] == first["id"] and result[0]["waited_minutes"] == 40
+
+
+def test_the_same_visit_is_not_warned_twice(staff_api):
+    client, engine = staff_api
+    login(client)
+    served_history(engine, station(client, "Cold mezze"))
+    first, second = place(client, "T4", 30), place(client, "T4", 26)
+    backdate(engine, first, second)
+    assert len(alerts(client)["alerts"]) == 1
+    # The first line is served; the second, ordered before the warning, still waits.
+    serve(client, first)
+    assert len(alerts(client)["alerts"]) == 1
+
+
+def test_a_wait_that_rounds_to_the_usual_time_is_not_shown_as_longer(staff_api):
+    client, engine = staff_api
+    login(client)
+    served_history(engine, station(client, "Cold mezze"))
+    # 15.9 minutes against a usual 15: shown as 15 against 15, so no warning yet.
+    backdate(engine, place(client, "T4", 15.9))
+    assert alerts(client)["alerts"] == []
+
+
+def test_the_default_manager_role_sees_table_warnings(staff_api):
+    client, engine = staff_api
+    login(client)
+    served_history(engine, station(client, "Cold mezze"))
+    backdate(engine, place(client, "T4", 25))
+    enroll(client, "Manager")
+    client.cookies.clear()
+    login(client, "test.waiter")
+    assert [a["table_label"] for a in alerts(client)["alerts"]] == ["T4"]
 
 
 def test_only_the_manager_on_duty_sees_table_warnings(staff_api):

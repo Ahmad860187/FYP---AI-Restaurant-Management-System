@@ -3692,6 +3692,90 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/service-alerts": {
+      "get": {
+        "tags": [
+          "alerts"
+        ],
+        "summary": "Check tables and list today's table warnings",
+        "description": "Judges every open dine-in table, records a warning the first time a visit leaves\nits normal range, and lists today's warnings (SCRUM-105). Repeating the request never\nwarns twice about the same visit. 404 `restaurant_not_found`.",
+        "operationId": "get_service_alerts_api_v1_restaurants__restaurant_id__service_alerts_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceAlerts"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -6357,6 +6441,34 @@
         "title": "SalesSummaryQuery",
         "description": "Orders, gross sales, discounts, net sales and average order value, per currency."
       },
+      "ServiceAlerts": {
+        "properties": {
+          "business_date": {
+            "type": "string",
+            "title": "Business Date"
+          },
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/TableAlert"
+            },
+            "type": "array",
+            "title": "Alerts",
+            "description": "Today's table warnings, newest first."
+          },
+          "learning": {
+            "type": "boolean",
+            "title": "Learning",
+            "description": "True when no dish on an open table has enough served orders (20 in 30 days) to know its normal range yet, so no table can be judged."
+          }
+        },
+        "type": "object",
+        "required": [
+          "business_date",
+          "alerts",
+          "learning"
+        ],
+        "title": "ServiceAlerts"
+      },
       "SessionView": {
         "properties": {
           "user_id": {
@@ -6622,6 +6734,69 @@
         ],
         "title": "StationQueue",
         "description": "Authoritative snapshot of a station's open tickets, oldest first.\n\nKitchen screens reload this after (re)connecting, so a missed event never loses an order."
+      },
+      "TableAlert": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "table_label": {
+            "type": "string",
+            "title": "Table Label"
+          },
+          "detected_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Detected At",
+            "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          },
+          "item_name": {
+            "type": "string",
+            "title": "Item Name",
+            "description": "The dish that waits longest beyond its normal range."
+          },
+          "station_name": {
+            "type": "string",
+            "title": "Station Name"
+          },
+          "waited_minutes": {
+            "type": "integer",
+            "title": "Waited Minutes",
+            "description": "Minutes since it was ordered, when detected."
+          },
+          "usual_minutes": {
+            "type": "integer",
+            "title": "Usual Minutes",
+            "description": "The top of the dish's normal range: 90% of its orders are served within it."
+          },
+          "suggestion": {
+            "type": "string",
+            "enum": [
+              "serve_ready",
+              "check_station"
+            ],
+            "title": "Suggestion",
+            "description": "`serve_ready`: the dish is ready at the pass, take it to the table. `check_station`: ask its station and tell the guests how long."
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "table_label",
+          "detected_at",
+          "item_name",
+          "station_name",
+          "waited_minutes",
+          "usual_minutes",
+          "suggestion"
+        ],
+        "title": "TableAlert",
+        "description": "One deteriorating table visit, worded on the screen as table, one line, one action."
       },
       "TakeawayOrderCreate": {
         "properties": {

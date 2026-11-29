@@ -1,15 +1,14 @@
 """Warnings about deteriorating table visits (SCRUM-105).
 
-One row per dine-in table visit (table and business day) whose waiting time left its
-normal range, so the manager on duty is told once. Written to match app/models.py;
-tests/test_schema.py checks they stay equal.
+One row per warning about a dine-in table visit whose waiting time left its normal
+range, at most one per order line. Written to match app/models.py; tests/test_schema.py
+checks they stay equal.
 
-Numbered 0023 because 0021 and 0022 are taken by open PRs (#56 and SCRUM-145). It
-follows 0020, main's head when this was last updated; whichever PR merges later points
-its ``down_revision`` at the head merged before it.
+Follows 0021 (price-rise tolerance, SCRUM-88), the head of main when this was last
+updated (0020 -> 0022 -> 0021).
 
 Revision ID: 0023
-Revises: 0020
+Revises: 0021
 Create Date: 2026-11-27 18:00:00
 """
 
@@ -20,7 +19,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0023"
-down_revision: str | None = "0020"
+down_revision: str | None = "0021"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -72,10 +71,14 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id", name=op.f("pk_service_alerts")),
         sa.UniqueConstraint(
             "restaurant_id",
-            "business_date",
-            "table_label",
-            name=op.f("uq_service_alerts_restaurant_id_business_date_table_label"),
+            "order_item_id",
+            name=op.f("uq_service_alerts_restaurant_id_order_item_id"),
         ),
+    )
+    op.create_index(
+        op.f("ix_service_alerts_restaurant_id_business_date"),
+        "service_alerts",
+        ["restaurant_id", "business_date"],
     )
 
 
