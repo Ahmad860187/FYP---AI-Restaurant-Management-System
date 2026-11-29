@@ -161,7 +161,11 @@ def test_publish_and_employee_scope(staff_api, monkeypatch):
     }
     updated = client.put(
         url,
-        json={**body, "version": added.json()["version"], "shifts": [body["shifts"][0], slot, moved]},
+        json={
+            **body,
+            "version": added.json()["version"],
+            "shifts": [body["shifts"][0], slot, moved],
+        },
     )
     assert updated.status_code == 200, updated.text
     employee_shifts = [
