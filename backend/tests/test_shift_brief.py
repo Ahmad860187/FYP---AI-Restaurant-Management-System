@@ -102,8 +102,13 @@ def test_price_rises_keep_precision_count_limit_and_tenant_scope(friday, saturda
                         changed_at=utc(f"2026-11-13T{hour}:00"),
                     )
                 )
-        # Outside the previous day and a price reduction must not be reported.
-        for at, old, new in [("2026-11-14T02:00", "1", "2"), ("2026-11-13T14:00", "2", "1")]:
+        # Outside the previous day, a price reduction and a rise within the restaurant's
+        # tolerance (exactly 5%, SCRUM-88) must not be reported.
+        for at, old, new in [
+            ("2026-11-14T02:00", "1", "2"),
+            ("2026-11-13T14:00", "2", "1"),
+            ("2026-11-13T15:00", "1", "1.05"),
+        ]:
             session.add(
                 db.IngredientCostChange(
                     restaurant_id=R,
@@ -120,6 +125,23 @@ def test_price_rises_keep_precision_count_limit_and_tenant_scope(friday, saturda
     assert all(rise["new_unit_cost"] == "0.234567" for rise in brief["price_rises"])
     assert other_id not in str(brief)
     assert brief["price_rises"][0]["changed_at"] == "2026-11-13T13:00:00Z"
+    first = client.get(URL + "/price-evidence?business_date=2026-11-13&limit=2")
+    assert first.status_code == 200, first.text
+    assert first.headers["cache-control"] == "no-store"
+    second = client.get(URL + "/price-evidence?business_date=2026-11-13&limit=2&offset=2").json()
+    page = first.json()
+    assert page["record_count"] == 4 and page["next_offset"] == 2
+    assert second["next_offset"] is None
+    records = page["records"] + second["records"]
+    assert records[:3] == brief["price_rises"]
+    assert len({r["source_id"] for r in records}) == 4
+    assert other_id not in str(records)
+    assert all(r["old_unit_cost"] == "0.123456" for r in records)
+    assert page["timezone"] == "Asia/Beirut"
+    with Session(engine) as session:
+        assert session.scalar(
+            select(db.StaffAudit).where(db.StaffAudit.target == "evidence:brief_prices")
+        )
 
 
 def test_missing_records_produce_no_sales_figures(staff_api, saturday):
@@ -138,3 +160,115 @@ def test_brief_requires_report_permission_and_rejects_another_tenant(staff_api):
     enroll(client)
     login(client, "test.waiter")
     assert client.get(URL).status_code == 403
+
+
+def test_price_evidence_permissions_dates_empty_and_bounds(staff_api, saturday):
+    client, _ = staff_api
+    path = URL + "/price-evidence?business_date=2026-11-13"
+    assert client.get(path).status_code == 401
+    login(client)
+    assert client.get(path).json()["records"] == []
+    for suffix in ("&limit=0", "&limit=101", "&offset=-1", "&offset=2147483648"):
+        assert client.get(path + suffix).status_code == 422
+    assert client.get(URL + "/price-evidence?business_date=bad").status_code == 422
+    assert client.get(URL + "/price-evidence?business_date=2027-01-01").status_code == 422
+    assert client.get(path.replace(str(R), str(OTHER_ID))).status_code == 404
+    enroll(client)
+    login(client, "test.waiter")
+    assert client.get(path).status_code == 403
+
+
+def test_brief_metric_evidence_reproduces_its_figures_across_pages(friday, saturday):
+    client, _, _ = friday
+    brief = client.get(URL).json()
+    for key in ("sales", "sold_out"):
+        result = brief[key]
+        body = result["evidence"]["recompute"]
+        assert body["period"]["start_date"] == "2026-11-13"
+        records = []
+        offset = 0
+        while offset is not None:
+            response = client.post(BASE + f"/insights/evidence?limit=1&offset={offset}", json=body)
+            assert response.status_code == 200, response.text
+            page = response.json()
+            assert page["rows"] == result["rows"]
+            records.extend(page["records"])
+            offset = page["next_offset"]
+        assert len(records) == result["evidence"]["record_count"]
+        if key == "sales":
+            assert sum(Decimal(r["values"]["net_sales"]) for r in records) == Decimal("22.25")
+        else:
+            assert sum(Decimal(r["values"]["counted_hours"]) for r in records) == Decimal("3.5")
+
+
+def test_price_evidence_reaches_records_beyond_fifty_with_stable_timestamp_ties(friday, saturday):
+    client, engine, _ = friday
+    with Session(engine) as session, session.begin():
+        ingredient = db.Ingredient(
+            restaurant_id=R,
+            name="Synthetic paging ingredient",
+            base_unit="g",
+            unit_cost=Decimal("1.000061"),
+            currency="USD",
+        )
+        session.add(ingredient)
+        # These rises are tiny, so report every rise: tolerance 0.
+        session.get(db.Restaurant, R).price_rise_tolerance_percent = Decimal(0)
+        session.flush()
+        for index in range(61):
+            old = Decimal(1) + Decimal(index) / 1_000_000
+            session.add(
+                db.IngredientCostChange(
+                    restaurant_id=R,
+                    ingredient_id=ingredient.id,
+                    old_unit_cost=old,
+                    new_unit_cost=old + Decimal("0.000001"),
+                    changed_at=utc("2026-11-13T10:00"),
+                )
+            )
+    first = client.get(URL + "/price-evidence?business_date=2026-11-13").json()
+    last = client.get(URL + "/price-evidence?business_date=2026-11-13&offset=50").json()
+    assert first["record_count"] == last["record_count"] == 61
+    assert len(first["records"]) == 50 and len(last["records"]) == 11
+    assert first["next_offset"] == 50 and last["next_offset"] is None
+    records = first["records"] + last["records"]
+    ids = [record["source_id"] for record in records]
+    assert len(set(ids)) == 61 and ids == sorted(ids, reverse=True)
+    assert records[0]["new_unit_cost"] == "1.000061"
+    assert records[-1]["old_unit_cost"] == "1.000000"
+    assert records[:3] == client.get(URL).json()["price_rises"]
+
+
+def test_price_evidence_uses_inclusive_start_and_exclusive_end_of_business_day(friday, saturday):
+    client, engine, _ = friday
+    with Session(engine) as session, session.begin():
+        ingredient = db.Ingredient(
+            restaurant_id=R,
+            name="Synthetic boundary ingredient",
+            base_unit="piece",
+            unit_cost=Decimal(5),
+            currency="USD",
+        )
+        session.add(ingredient)
+        session.flush()
+        for stamp in (
+            "2026-11-13T01:59:59",
+            "2026-11-13T02:00",
+            "2026-11-14T01:59:59",
+            "2026-11-14T02:00",
+        ):
+            session.add(
+                db.IngredientCostChange(
+                    restaurant_id=R,
+                    ingredient_id=ingredient.id,
+                    old_unit_cost=Decimal(1),
+                    new_unit_cost=Decimal(2),
+                    changed_at=utc(stamp),
+                )
+            )
+    page = client.get(URL + "/price-evidence?business_date=2026-11-13").json()
+    assert page["record_count"] == 2
+    assert {record["changed_at"] for record in page["records"]} == {
+        "2026-11-13T02:00:00Z",
+        "2026-11-14T01:59:59Z",
+    }

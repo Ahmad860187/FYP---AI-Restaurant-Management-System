@@ -207,6 +207,11 @@
           "title": "Order Line Id",
           "type": "string"
         },
+        "menu_item_id": {
+          "format": "uuid",
+          "title": "Menu Item Id",
+          "type": "string"
+        },
         "name": {
           "title": "Name",
           "type": "string"
@@ -253,10 +258,35 @@
         },
         "status": {
           "$ref": "#/$defs/LineStatus"
+        },
+        "start_at": {
+          "anyOf": [
+            {
+              "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+              "examples": [
+                "2026-10-18T12:00:00Z"
+              ],
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "When to start this line so the order's lines are ready together (SCRUM-145). Only for lines not started yet; recalculated on every read, so a late start elsewhere in the order moves it. Advice only: any line can be started at any time.",
+          "title": "Start At"
+        },
+        "start_time_estimated": {
+          "default": false,
+          "description": "True when the dish has too little preparation history, so the head chef's default time (or 10 minutes when none is set) is used instead of its measured time.",
+          "title": "Start Time Estimated",
+          "type": "boolean"
         }
       },
       "required": [
         "order_line_id",
+        "menu_item_id",
         "name",
         "quantity",
         "status"

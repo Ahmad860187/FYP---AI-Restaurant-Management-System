@@ -91,6 +91,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `GET /api/v1/restaurants/{restaurant_id}/stations/load` | Each station's open items against its measured normal level: `learning`, `normal` or `overloaded` with the tables affected and the expected delay; `kitchen.read`. | SCRUM-108 |
 | `GET /api/v1/restaurants/{restaurant_id}/stations/{station_id}/queue` | Authoritative open tickets for one station, oldest first; `kitchen.read`. | US-019 |
 | `PATCH /api/v1/restaurants/{restaurant_id}/order-lines/{order_line_id}` | One-touch status advance; `kitchen.update` plus CSRF/Origin. | US-019 |
+| `PUT /api/v1/restaurants/{restaurant_id}/menu-items/{menu_item_id}/default-prep-time` | The head chef's default preparation time for a dish (`minutes`, 1–240, or `null`); `kitchen.update` plus CSRF/Origin. 404 `menu_item_not_found`. | SCRUM-145 |
 | `POST /api/v1/staff/session` | Sign in; allowed Origin required. Returns session metadata and CSRF token, sets session cookie. | US-014 |
 | `GET /api/v1/staff/session` | Restore current session and CSRF token. | US-014 |
 | `DELETE /api/v1/staff/session` | Sign out; session, CSRF and Origin required. | US-014 |
@@ -114,7 +115,9 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `GET /api/v1/restaurants/{restaurant_id}/insights/metrics` | Catalog of safe metrics: name, description and JSON Schema of parameters, plus today's business date; `reports.read`. | US-026a |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/metrics/query` | Compute one metric with the interpretation it used and its evidence; `reports.read`, CSRF/Origin. Read-only; audited as `reports.read`. | US-026a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief` | Available pre-shift brief; `reports.read`. | US-027a |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence` | Recorded price rises for an explicit `business_date`, with bounded `offset`/`limit`; `reports.read`, no-store, audited. | US-028 |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/ask` | Ask in plain language (English, Arabic, Arabizi, French). The model picks one metric and words the answer; the server fills every figure and adds a `basis` sentence (branch, period, filters). `reports.read`, CSRF/Origin; audited as `reports.read`. Returns 200 with `status: "unavailable"` when AI cannot answer. The owner screen is `#/ask` (SCRUM-67). | US-026a |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/price-rises` | Ingredient cost rises above the restaurant's tolerance, newest first, each with the dishes affected; `reports.read`. Read-only, `no-store`; audited as `reports.read`. Backend only: no screen calls it yet. | US-036a |
 
 ### Placing an order
 
@@ -143,11 +146,13 @@ Idempotency-Key: 6f1c2a3e-8a4b-4c1d-9e2f-0a1b2c3d4e5f
 
 **Routing:** each order line goes to the station of its menu item. The queue shows only lines for that station that are not yet `served`. Ticket lines carry the allergen labels **captured when the order was placed**, so a menu edit during service never changes what the kitchen sees for an existing order. They also carry the guest's `allergen_requirements` for that line, which stay on the ticket in every state until the line is served (SCRUM-39). Ticket lines also list the line's `modifiers` in the order chosen, and their `allergens` already include the modifiers' effect.
 
-**Table warnings (SCRUM-105):** a visit is a dine-in table's orders in the current business day. It is deteriorating when one of its lines has waited, since it was ordered, longer than its dish's normal range: the 90th percentile of that dish's order-to-served times in the last 30 days, once it has 20 served orders (dishes with fewer are not judged, and `learning` is true when no open dish can be judged). The first time a visit is found, one warning is stored (unique per table and business day) about its line furthest beyond its range, with one suggestion: `serve_ready` when the dish is ready at the pass, otherwise `check_station`. Detection runs on each read of the alerts, so the manager's screen raises it within 15 seconds. Only waiting time is judged: guest service requests and remakes are not recorded anywhere in the product yet.
+**Start times (SCRUM-145):** each line not started yet carries `start_at`, when to start it so the order's lines across all stations are ready together. A dish's usual time is the median of its started-to-ready times over the last 30 days. With fewer than 5 of them, the head chef's default for the dish is used (10 minutes when none is set) and `start_time_estimated` is true. The plan is computed on every queue read: a started line is expected ready at its start plus its usual time, a line not started can be ready at the earliest now plus its usual time, the order's target is the latest of those, and each line not started starts at the target minus its usual time. Start times are advice only; any line can be started at any time.
 
-**Capped warnings (SCRUM-106):** at most 5 table warnings per service (a business day), the tables furthest beyond their range first. When at least 3 tables, and at least half of the open tables that can be judged, are deteriorating at the same check, the whole restaurant is slow: one `service_note` is recorded (once per business day) instead of a warning per table, and no table warning is added while it stays that slow. `not_notified` counts the deteriorating tables left without their own warning at that check.
+**Table warnings (SCRUM-105):** a visit is a dine-in table's orders in the current business day. It is deteriorating when one of its lines has waited, since it was ordered, longer than its dish's normal range: the 90th percentile of that dish's order-to-served times in the last 30 days, once it has 20 served orders (dishes with fewer are not judged, and `learning` is true when no open dish can be judged). Minutes are compared as shown: a line is beyond its range only when its whole minutes waited exceed the range rounded up. The first time a visit is found, one warning is stored about its line furthest beyond its range, with one suggestion: `serve_ready` when the dish is ready at the pass, otherwise `check_station`. A table counts as already warned for its current visit when its latest warning came after its oldest open line was ordered, so a later party at the same table is warned again; at most one warning exists per order line. Detection runs on each read of the alerts, under a lock per restaurant and business day, so the manager's screen raises it within 15 seconds; nothing is recorded while no manager has the screen open, and `detected_at` is when it was first seen. Only waiting time is judged: guest service requests and remakes are not recorded anywhere in the product yet.
 
-**Station load (SCRUM-108):** a station's normal level is the 90th percentile of how many of its lines were open (arrived, not yet ready) each time a line reached it in the last 30 days. With fewer than 50 finished lines in that window the station is `learning` and raises no warning. Above its normal level it is `overloaded`; the expected delay follows Little's law, `(open − normal) × median arrival-to-ready time ÷ normal`, rounded up to whole minutes. The manager's `#/alerts` screen checks every 15 seconds and shows one warning per overloaded station.
+**Capped warnings (SCRUM-106):** at most 5 table warnings per service (a business day), the tables furthest beyond their range first; the per-restaurant, per-day lock makes the cap hold across overlapping checks. When at least 3 tables, and at least half of the open tables that can be judged, are deteriorating at the same check, the whole restaurant is slow: one service-wide note is recorded (once per business day) instead of a warning per table. `service_note` is returned only while a check still finds the restaurant slow, with that check's `slow_tables` and `open_tables` and the time it was first found slow (`detected_at`); no table warning is added meanwhile. `not_notified` counts the visits left without their own warning at that check.
+
+**Station load (SCRUM-108):** a station's normal level is the 90th percentile (an actual count, never a fraction) of how many of its lines were open (arrived, not yet ready) each time a line reached it in the last 30 days. Open items count only lines on orders of the current business day, so an unbumped ticket from an earlier day is not load. With fewer than 50 finished lines in that window the station is `learning` and raises no warning. Above its normal level it is `overloaded`; the expected delay follows Little's law, `(open − normal) × median arrival-to-ready time ÷ normal`, rounded up to whole minutes. The manager's `#/alerts` screen checks every 15 seconds and shows one warning per overloaded station.
 
 ### Real-time channel
 
@@ -164,6 +169,8 @@ for that station; publication reads only the new order rather than its entire
 station backlog. The bounded per-connection queue holds 100 notifications; an
 overflow or publication failure drops a notification, never a committed order.
 SCRUM-37 publishes `order_line.status_changed` after the status transaction commits; the display reconciles over REST.
+When a line is started, the same event also goes to every other station with an open
+line in that order, because the start moves their start times (SCRUM-145).
 
 The same-origin connection requires the staff session cookie, an explicitly
 allowed Origin, active restaurant membership and `kitchen.read`. No receipt key
@@ -213,11 +220,36 @@ The response is `AskAnswer`: `status` (`answered`, `not_supported`, `unavailable
 
 **Settings** (backend environment only, never `VITE_`): `AI_ENABLED` (default `false`), `AI_MODEL_API_KEY` (a product-workspace key, passed to the client explicitly, never logged or returned), `AI_SERVER_BUDGET_USD` (default `15.00`; keep it below the provider workspace's spend limit), `AI_DAILY_QUESTIONS` (default `50`). Each question is recorded in `ai_questions` (restaurant, business date, outcome, metric, model calls, tokens, cost in USD) without its text. Tests use a fake model; CI never calls the real one.
 
+## Ingredient price rises (SCRUM-88)
+
+`GET …/insights/price-rises` returns one finding per recorded ingredient cost change (`ingredient_cost_changes`, SCRUM-42) whose rise is above `restaurants.price_rise_tolerance_percent` (default `5.00`).
+
+- **Period:** the metric period fields as query parameters (`preset`, `weekday` + `weeks_back`, or `start_date` + `end_date`), with the same rules and errors. With none, the last 7 complete business days are used and `defaults_applied` says so; use `preset=today` to include today's changes.
+- **Rule:** exact, `(new - old) × 100 > tolerance × old`. A rise equal to the tolerance and a fall are not reported; a rise from a zero cost is reported with `rise_percent: null`.
+- **Finding:** `kind` (`ingredient_price_rise`), `source_id` (the cost-change record, as evidence), the ingredient, `old_unit_cost` and `new_unit_cost` as exact decimal strings per `base_unit`, `currency`, `rise_percent` (rounded up to 0.01, so it never shows as equal to the tolerance), `changed_at` and `dishes` (`menu_item_id`, `name`).
+- **Dishes** are those whose recipe uses the ingredient now, directly or through a sub-recipe. The tolerance is also today's. Neither is a snapshot from the time of the change.
+- An empty `findings` list means no recorded rise was above the tolerance in the period.
+
+**Covers part of US-036a AC1 only.** There is no supplier or invoice model yet (SCRUM-83), so `supplier` is always `null` and the trigger is any recorded cost change, not a confirmed invoice. There is no endpoint that changes an ingredient's cost or the tolerance yet; both are set in the database. The pre-shift brief uses this same rule for its price-rise count, its latest three and `brief/price-evidence`, so the two can never disagree; the brief does not show the percentage or the dishes yet.
+
 ### Available pre-shift brief (SCRUM-68, partial)
+
+The brief's View evidence controls open records in place, without reselecting
+the date. Sales and sold-out history send the original `evidence.recompute`
+body to the evidence endpoint. Ingredient price rises use
+`GET .../insights/brief/price-evidence?business_date=YYYY-MM-DD&offset=0&limit=50`:
+all rises above the restaurant's tolerance (the SCRUM-88 rule) in that
+restaurant's 04:00-to-04:00 business day, latest first,
+with exact recorded costs, source IDs, timestamps and a total event count.
+The default page size is 50, maximum 100; offsets must be 0–2147483647.
+Each page uses a consistent database snapshot after authorization and records
+an `evidence:brief_prices` audit entry. This is cost-change history, not invoice
+evidence. Figures and records are current reads, not saved historical snapshots;
+the screen warns when recomputed rows or counts differ from the original brief.
 
 `GET /restaurants/{restaurant_id}/insights/brief` requires `reports.read` and
 returns yesterday's completed business-day sales, sold-out history and the latest
-three recorded ingredient price-rise events with their total count. Money stays
+three recorded ingredient price rises above the tolerance with their total count. Money stays
 in exact strings and separate currencies; input gaps are listed explicitly.
 Response is `no-store`; each report uses a database snapshot started after
 authorization and records its successful access. This is on-demand, not scheduled
@@ -263,7 +295,8 @@ are not accepted. Pages include exact source values, fresh aggregate rows,
 assumptions and a next offset. Limits are 1–100; offsets are non-negative.
 Each request uses one repeatable-read database snapshot, while later requests
 reflect later changes. Pin explicit business dates when paging. No source data
-returns `unavailable` with a reason and no figures. Successful access is audited.
+returns `unavailable` with a reason and no figures. Successful access is audited;
+responses explicitly set `Cache-Control: no-store`.
 See [the screen and acceptance scope](../design/SCRUM-72.md).
 
 Evidence requests are capped at 31 inclusive business days. Each page recomputes
