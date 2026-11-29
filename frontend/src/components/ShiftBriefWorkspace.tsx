@@ -8,6 +8,7 @@ import './ShiftBriefWorkspace.css'
 import { BriefEvidence } from './BriefEvidence'
 import type { BriefSource } from './BriefEvidence'
 import { ApiFailure } from '../api/restaurant'
+import { DailySalesFindings } from './DailySalesFindings'
 
 type Brief = components['schemas']['ShiftBrief']
 
@@ -205,6 +206,9 @@ export function ShiftBriefWorkspace() {
               }}
             />
           )}
+          {brief.daily_findings?.status === 'unusual' && (
+            <DailySalesFindings daily={brief.daily_findings} />
+          )}
           <p className="brief-missing">
             {t('brief.missing')}:{' '}
             {brief.missing_inputs
@@ -215,6 +219,10 @@ export function ShiftBriefWorkspace() {
           <div className="brief-footer">
             <details>
               <summary>{t('brief.basis')}</summary>
+              {brief.daily_findings &&
+                brief.daily_findings.status !== 'unusual' && (
+                  <DailySalesFindings daily={brief.daily_findings} />
+                )}
               <p>
                 {t('brief.generated', {
                   time: new Date(brief.generated_at).toLocaleString(

@@ -117,9 +117,15 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `POST /api/v1/restaurants/{restaurant_id}/insights/metrics/query` | Compute one metric with the interpretation it used and its evidence; `reports.read`, CSRF/Origin. Read-only; audited as `reports.read`. | US-026a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief` | Available pre-shift brief; `reports.read`. | US-027a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence` | Recorded price rises for an explicit `business_date`, with bounded `offset`/`limit`; `reports.read`, no-store, audited. | US-028 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/daily-sales-evidence` | Orders behind one completed-day sales finding and its historical comparison; `reports.read`, no-store, audited. | SCRUM-72 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/prep-suggestions/evidence` | Orders, booking input and stockout exclusions for a single dish and daypart; `kitchen.read`, no-store, audited. | SCRUM-72 |
+| `GET /api/v1/restaurants/{restaurant_id}/staff/payroll/evidence` | Published shifts and clock punches behind one payroll row; `staff.payroll.read`, no-store, audited. | SCRUM-72 |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/ask` | Ask in plain language (English, Arabic, Arabizi, French). The model picks one metric and words the answer; the server fills every figure and adds a `basis` sentence (branch, period, filters). `reports.read`, CSRF/Origin; audited as `reports.read`. Returns 200 with `status: "unavailable"` when AI cannot answer. The owner screen is `#/ask` (SCRUM-67). | US-026a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/price-rises` | Ingredient cost rises above the restaurant's tolerance, newest first, each with the dishes affected; `reports.read`. Read-only, `no-store`; audited as `reports.read`. Backend only: no screen calls it yet. | US-036a |
-| `GET /api/v1/restaurants/{restaurant_id}/insights/margin-losers` | Dishes ranked by margin lost since the period started times dishes sold, with the cost changes behind each; dishes without a known margin listed apart. `reports.read`, no-store, one snapshot; audited as `reports.read`. Backend only: no screen calls it yet. | US-037a |
+| `GET /api/v1/restaurants/{restaurant_id}/supplier-invoices/ingredients` | List ingredients, base units and the restaurant’s costing currency. Owner only (`staff.manage`). `Cache-Control: no-store`. | SCRUM-72 |
+| `POST /api/v1/restaurants/{restaurant_id}/supplier-invoices/preview` | Compare current and proposed ingredient costs without saving. Owner only (`staff.manage`), CSRF/Origin and `Cache-Control: no-store`. | SCRUM-72 |
+| `POST /api/v1/restaurants/{restaurant_id}/supplier-invoices` | Confirm a supplier invoice and record its ingredient costs. Owner only (`staff.manage`), CSRF/Origin and `Idempotency-Key`. `Cache-Control: no-store`. | SCRUM-72 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/margin-losers` | Dishes ranked by margin lost between the start and end of the period times dishes sold, with the cost changes behind each; dishes without a known margin listed apart. `reports.read`, no-store, one snapshot; audited as `reports.read`. Backend only: no screen calls it yet. | US-037a |
 
 ### Placing an order
 
@@ -235,7 +241,25 @@ The response is `AskAnswer`: `status` (`answered`, `not_supported`, `unavailable
 - **Dishes** are those whose recipe uses the ingredient now, directly or through a sub-recipe. The tolerance is also today's. Neither is a snapshot from the time of the change.
 - An empty `findings` list means no recorded rise was above the tolerance in the period.
 
-**Covers part of US-036a AC1 only.** There is no supplier or invoice model yet (SCRUM-83), so `supplier` is always `null` and the trigger is any recorded cost change, not a confirmed invoice. There is no endpoint that changes an ingredient's cost or the tolerance yet; both are set in the database. The pre-shift brief uses this same rule for its price-rise count, its latest three and `brief/price-evidence`, so the two can never disagree; the brief does not show the percentage or the dishes yet.
+A finding with a linked confirmed invoice line includes `supplier` and `invoice`. The line shows the supplier, invoice date and reference when available, the original quantity and unit cost, and the exact rate converted to the ingredient’s base unit. Other recorded cost changes have `supplier: null` and omit `invoice`. The pre-shift brief applies the same tolerance rule to its count, latest three findings and `brief/price-evidence`.
+
+### Source records for payroll, preparation and daily sales (SCRUM-72)
+
+- **Payroll.** Open any payroll row with its `member_id`, `start_date` and `end_date`. The report and drawer use the same local-calendar boundaries and interval clipping. Each record includes the original and counted timestamps and exact counted microseconds. Sum counted microseconds separately for shifts and punches, then divide by 1,000,000 and round down to obtain the response's whole seconds. Open punches have no counted time. Every read is scoped to one employee in the authorized restaurant and writes one payroll audit event.
+- **Preparation.** Open a daypart for a dish with the original `business_date`, `item_id`, `part`, `bookings` and `as_of` (the plan's `today`). The order page covers the included weekdays and shows the dish quantity and channel on each order, including dine-in orders with zero portions of that dish. Each excluded date includes an overlapping stockout record. The estimate rounds up the larger of median total portions and the booking estimate plus median takeaway portions. The booking estimate uses manually entered tables times historical dine-in portions per dine-in order. Three comparable dates and recorded dish history are required to show a quantity.
+- **Daily sales.** The on-demand brief shows up to three unusual hours from the previous completed business day in the restaurant's currency. An evidence request's `business_date` and `hour` pin the target hour and the same hour across eight preceding matching weekdays. Rows include gross, discount and net values. The estimated normal is the median of the eight daily sums. The response includes the comparison bounds and lists missing days instead of emitting a figure when there is insufficient history. A recorded day with no order in that hour contributes zero. The comparison shows deviation and leaves cause attribution to SCRUM-143.
+
+Each evidence response reads from a single database snapshot. `offset` starts at 0 and `limit` accepts 1–100 (default 50). The drawers show when the displayed figure differs from the recomputed evidence. Later changes may alter results across requests.
+
+### Confirming a supplier invoice (SCRUM-72)
+
+`POST …/supplier-invoices` takes `supplier`, `invoice_date`, `currency`, optional `supplier_reference`, and a list of `lines`. Each line supplies one ingredient, its invoice unit, quantity and unit cost. The server records the invoice and updates the ingredient’s base-unit cost in one transaction. The source line preserves the original amount. The recorded base-unit cost is rounded to six decimal places.
+
+`POST …/supplier-invoices/preview` takes the same body and returns the current and proposed six-decimal costs per base unit in invoice order. `large_increase` is true when the current cost is positive and the proposed cost is more than double. The preview leaves the invoice and ingredient costs unchanged.
+
+- **201** returns the invoice ID. **200** returns the same ID on a replay with the same `Idempotency-Key` and body.
+- **409** `idempotency_key_reused` for a key used with a different body, `invoice_already_confirmed` for a reused supplier invoice number, `older_invoice` if a newer invoice sets one of the costs, or `invoice_cost_unavailable` if a cost cannot be recorded.
+- **422** `invoice_currency`, `future_invoice_date`, or `invoice_unit` for a different costing currency, a future invoice date, or an incompatible unit.
 
 ### Available pre-shift brief (SCRUM-68, partial)
 

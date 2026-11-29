@@ -1,5 +1,7 @@
 """Known action keys. Unknown actions are never authorized by an owner wildcard."""
 
+PAYROLL_READ = "staff.payroll.read"
+
 SENSITIVE = frozenset(
     {
         "discounts.apply",
@@ -7,12 +9,14 @@ SENSITIVE = frozenset(
         "payments.refund",
         "menu.prices.update",
         "reports.read",
+        PAYROLL_READ,
     }
 )
 OPERATIONAL = frozenset({"orders.read", "orders.create", "kitchen.read", "kitchen.update"})
-PERMISSIONS = SENSITIVE | OPERATIONAL
+SCHEDULE_MANAGE = "staff.schedule.manage"
+PERMISSIONS = SENSITIVE | OPERATIONAL | {SCHEDULE_MANAGE}
 DEFAULT_ROLES = {
-    "Manager": OPERATIONAL,
+    "Manager": OPERATIONAL | {SCHEDULE_MANAGE},
     "Waiter": frozenset({"orders.read", "orders.create"}),
     "Cashier": frozenset({"orders.read", "orders.create"}),
     "Kitchen": frozenset({"kitchen.read", "kitchen.update"}),

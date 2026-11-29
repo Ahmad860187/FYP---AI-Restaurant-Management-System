@@ -12,6 +12,7 @@ from app.insights import metrics, periods, price_rises
 from app.models import StaffAudit
 from app.schemas.common import UtcDatetime
 from app.schemas.insights import Period, PeriodUsed
+from app.schemas.invoices import InvoicePriceSource
 from app.staff_auth import Access, require
 
 router = APIRouter(
@@ -32,7 +33,10 @@ class PriceRiseFinding(BaseModel):
     ingredient_id: UUID
     ingredient_name: str
     supplier: str | None = Field(
-        description="Always null until supplier invoices exist (SCRUM-83)."
+        description="Supplier on the confirmed invoice, when there is a linked line."
+    )
+    invoice: InvoicePriceSource | None = Field(
+        default=None, exclude_if=lambda source: source is None
     )
     old_unit_cost: str = Field(description="Exact decimal string, per `base_unit`.")
     new_unit_cost: str
@@ -98,7 +102,8 @@ def list_price_rises(
                 source_id=rise.change.id,
                 ingredient_id=rise.ingredient.id,
                 ingredient_name=rise.ingredient.name,
-                supplier=None,
+                supplier=rise.invoice.supplier if rise.invoice else None,
+                invoice=rise.invoice,
                 old_unit_cost=format(rise.change.old_unit_cost, "f"),
                 new_unit_cost=format(rise.change.new_unit_cost, "f"),
                 currency=rise.ingredient.currency,
@@ -114,8 +119,8 @@ def list_price_rises(
         ],
         notes=[
             *resolved.notes,
-            "Built from recorded ingredient cost changes. The supplier is unknown because "
-            "supplier invoices are not recorded yet.",
+            "Built from recorded ingredient cost changes. Supplier details come from linked "
+            "confirmed invoices when available.",
             "The tolerance and the affected dishes are today's, not those at the time of "
             "the change. Menu prices are never changed automatically.",
         ],

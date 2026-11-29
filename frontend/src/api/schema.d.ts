@@ -366,6 +366,114 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/staff/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a published staff schedule
+         * @description Staff see their own shifts. Schedule managers can request the full roster.
+         */
+        get: operations["read_schedule_api_v1_restaurants__restaurant_id__staff_schedule_get"];
+        /**
+         * Publish a weekly staff schedule
+         * @description Publish one restaurant's weekly roster using a version to protect concurrent edits.
+         */
+        put: operations["publish_schedule_api_v1_restaurants__restaurant_id__staff_schedule_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/staff/schedule/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Acknowledge an employee's own schedule update
+         * @description Only the viewed version can be acknowledged by the employee it belongs to.
+         */
+        post: operations["acknowledge_schedule_api_v1_restaurants__restaurant_id__staff_schedule_seen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/staff/time-clock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read my time clock
+         * @description Return the signed-in employee's current time clock and latest punch.
+         */
+        get: operations["read_clock_api_v1_restaurants__restaurant_id__staff_time_clock_get"];
+        /**
+         * Change my time clock
+         * @description Record a clock-in or clock-out using the server clock and the last read version.
+         */
+        put: operations["change_clock_api_v1_restaurants__restaurant_id__staff_time_clock_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/staff/payroll": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Compare scheduled and actual staff hours
+         * @description Summarize completed punches and published shifts over an inclusive local date range.
+         */
+        get: operations["payroll_hours_api_v1_restaurants__restaurant_id__staff_payroll_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/staff/payroll/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Inspect the shifts and punches behind one payroll row
+         * @description Return clipped source intervals under the same payroll permission as the report.
+         */
+        get: operations["payroll_evidence_api_v1_restaurants__restaurant_id__staff_payroll_evidence_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/restaurants/{restaurant_id}/discount-reasons": {
         parameters: {
             query?: never;
@@ -633,6 +741,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/insights/brief/daily-sales-evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Daily Sales Evidence
+         * @description Open one finding onto its target-hour and matching-weekday orders.
+         */
+        get: operations["daily_sales_evidence_api_v1_restaurants__restaurant_id__insights_brief_daily_sales_evidence_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/restaurants/{restaurant_id}/insights/brief": {
         parameters: {
             query?: never;
@@ -670,6 +798,26 @@ export interface paths {
          * @description Use completed matching weekdays and the head chef's bookings by daypart.
          */
         get: operations["prep_plan_api_v1_restaurants__restaurant_id__insights_prep_suggestions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/insights/prep-suggestions/evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Prep Evidence
+         * @description Read the comparable daypart's order quantities and booking inputs for one dish.
+         */
+        get: operations["prep_evidence_api_v1_restaurants__restaurant_id__insights_prep_suggestions_evidence_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -743,6 +891,66 @@ export interface paths {
          *     so a double tap is safe. 404 `alert_not_found`.
          */
         post: operations["record_alert_action_api_v1_restaurants__restaurant_id__service_alerts__alert_id__action_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/supplier-invoices/ingredients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Invoice Ingredients
+         * @description List ingredients and their units for manual invoice confirmation.
+         */
+        get: operations["invoice_ingredients_api_v1_restaurants__restaurant_id__supplier_invoices_ingredients_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/supplier-invoices/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Invoice
+         * @description Show current and proposed base-unit costs before the owner confirms an invoice.
+         */
+        post: operations["preview_invoice_api_v1_restaurants__restaurant_id__supplier_invoices_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/supplier-invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Invoice
+         * @description Confirm a manual invoice and update its ingredients' base-unit costs together.
+         */
+        post: operations["confirm_invoice_api_v1_restaurants__restaurant_id__supplier_invoices_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1030,6 +1238,7 @@ export interface components {
              * @example 2026-10-18T12:00:00Z
              */
             changed_at: string;
+            invoice?: components["schemas"]["InvoicePriceSource"] | null;
         };
         /** CategoryTranslation */
         CategoryTranslation: {
@@ -1045,6 +1254,24 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /** ClockChange */
+        ClockChange: {
+            /** Clocked In */
+            clocked_in: boolean;
+            /** Version */
+            version: number;
+        };
+        /** ClockView */
+        ClockView: {
+            /** Version */
+            version: number;
+            /** Clocked In */
+            clocked_in: boolean;
+            /** Starts At */
+            starts_at: string | null;
+            /** Ends At */
+            ends_at: string | null;
         };
         /** CostChangeEvidence */
         CostChangeEvidence: {
@@ -1081,6 +1308,53 @@ export interface components {
          * @enum {string}
          */
         Currency: "USD" | "LBP";
+        /** DailyFindings */
+        DailyFindings: {
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Timezone */
+            timezone: string;
+            currency: components["schemas"]["Currency"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "unavailable" | "insufficient_history" | "normal" | "unusual";
+            /** Missing Dates */
+            missing_dates: string[];
+            /** Findings */
+            findings: components["schemas"]["SalesFinding"][];
+        };
+        /** DailySalesEvidence */
+        DailySalesEvidence: {
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Hour */
+            hour: number;
+            /** Timezone */
+            timezone: string;
+            currency: components["schemas"]["Currency"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "unavailable" | "insufficient_history" | "normal" | "unusual";
+            /** Missing Dates */
+            missing_dates: string[];
+            finding: components["schemas"]["SalesFinding"] | null;
+            /** Record Count */
+            record_count: number;
+            /** Next Offset */
+            next_offset: number | null;
+            /** Records */
+            records: components["schemas"]["SalesOrderSource"][];
+        };
         /**
          * DefaultPrepTime
          * @description The head chef's default preparation time for a dish with too little history.
@@ -1400,6 +1674,124 @@ export interface components {
             defaults_applied: string[];
             /** Notes */
             notes: string[];
+        };
+        /** InvoiceConfirmation */
+        InvoiceConfirmation: {
+            /** Supplier */
+            supplier: string;
+            /** Supplier Reference */
+            supplier_reference?: string | null;
+            /**
+             * Invoice Date
+             * Format: date
+             */
+            invoice_date: string;
+            currency: components["schemas"]["Currency"];
+            /** Lines */
+            lines: components["schemas"]["InvoiceLineInput"][];
+        };
+        /** InvoiceCostPreview */
+        InvoiceCostPreview: {
+            /**
+             * Ingredient Id
+             * Format: uuid
+             */
+            ingredient_id: string;
+            /**
+             * Base Unit
+             * @enum {string}
+             */
+            base_unit: "g" | "ml" | "piece";
+            /** Current Base Unit Cost */
+            current_base_unit_cost: string;
+            /** New Base Unit Cost */
+            new_base_unit_cost: string;
+            /** Large Increase */
+            large_increase: boolean;
+        };
+        /** InvoiceIngredient */
+        InvoiceIngredient: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Base Unit */
+            base_unit: string;
+        };
+        /** InvoiceIngredients */
+        InvoiceIngredients: {
+            currency: components["schemas"]["Currency"];
+            /** Ingredients */
+            ingredients: components["schemas"]["InvoiceIngredient"][];
+        };
+        /** InvoiceLineInput */
+        InvoiceLineInput: {
+            /**
+             * Ingredient Id
+             * Format: uuid
+             */
+            ingredient_id: string;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "g" | "kg" | "ml" | "l" | "piece";
+            /** Quantity */
+            quantity: number | string;
+            /** Unit Cost */
+            unit_cost: number | string;
+        };
+        /** InvoicePreview */
+        InvoicePreview: {
+            /** Lines */
+            lines: components["schemas"]["InvoiceCostPreview"][];
+        };
+        /**
+         * InvoicePriceSource
+         * @description The confirmed invoice line used for the new unit cost.
+         */
+        InvoicePriceSource: {
+            /**
+             * Invoice Id
+             * Format: uuid
+             */
+            invoice_id: string;
+            /**
+             * Line Id
+             * Format: uuid
+             */
+            line_id: string;
+            /** Supplier */
+            supplier: string;
+            /** Supplier Reference */
+            supplier_reference?: string | null;
+            /**
+             * Invoice Date
+             * Format: date
+             */
+            invoice_date: string;
+            /** Quantity */
+            quantity: string;
+            /** Unit */
+            unit: string;
+            /** Unit Cost */
+            unit_cost: string;
+            /** Base Unit */
+            base_unit: string;
+            /** Exact Base Unit Cost */
+            exact_base_unit_cost: string;
+            currency: components["schemas"]["Currency"];
+        };
+        /** InvoiceReceipt */
+        InvoiceReceipt: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
         };
         /** ItemTranslation */
         ItemTranslation: {
@@ -1976,6 +2368,89 @@ export interface components {
          * @enum {string}
          */
         PaymentMethod: "cash" | "card";
+        /** PayrollEvidence */
+        PayrollEvidence: {
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** Timezone */
+            timezone: string;
+            row: components["schemas"]["PayrollRow"];
+            /** Record Count */
+            record_count: number;
+            /** Next Offset */
+            next_offset: number | null;
+            /** Records */
+            records: components["schemas"]["PayrollSource"][];
+        };
+        /** PayrollReport */
+        PayrollReport: {
+            /**
+             * Start Date
+             * Format: date
+             */
+            start_date: string;
+            /**
+             * End Date
+             * Format: date
+             */
+            end_date: string;
+            /** Timezone */
+            timezone: string;
+            /** Rows */
+            rows: components["schemas"]["PayrollRow"][];
+        };
+        /** PayrollRow */
+        PayrollRow: {
+            /**
+             * Member Id
+             * Format: uuid
+             */
+            member_id: string;
+            /** Login */
+            login: string;
+            /** Scheduled Seconds */
+            scheduled_seconds: number;
+            /** Actual Seconds */
+            actual_seconds: number;
+            /** Open Punch */
+            open_punch: boolean;
+        };
+        /** PayrollSource */
+        PayrollSource: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "shift" | "punch";
+            /**
+             * Starts At
+             * Format: date-time
+             * @description RFC 3339 timestamp in UTC, always ending in Z.
+             * @example 2026-10-18T12:00:00Z
+             */
+            starts_at: string;
+            /** Ends At */
+            ends_at: string | null;
+            /** Counted From */
+            counted_from: string | null;
+            /** Counted Until */
+            counted_until: string | null;
+            /** Counted Microseconds */
+            counted_microseconds: number | null;
+        };
         /**
          * Period
          * @description Business days, each 04:00 to 04:00 in the restaurant's timezone; weeks start Monday.
@@ -2054,6 +2529,64 @@ export interface components {
              */
             bookings_ignored: boolean;
         };
+        /** PrepEvidence */
+        PrepEvidence: {
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Timezone */
+            timezone: string;
+            /** Item */
+            item: string;
+            /**
+             * Part
+             * @enum {string}
+             */
+            part: "morning" | "lunch" | "evening";
+            /** Bookings */
+            bookings: number;
+            /** Quantity */
+            quantity: number | null;
+            /** Minimum Sample Days */
+            minimum_sample_days: number;
+            basis: components["schemas"]["PrepBasis"];
+            /** Stockouts */
+            stockouts: components["schemas"]["PrepStockoutSource"][];
+            /** Record Count */
+            record_count: number;
+            /** Next Offset */
+            next_offset: number | null;
+            /** Records */
+            records: components["schemas"]["PrepOrderSource"][];
+        };
+        /** PrepOrderSource */
+        PrepOrderSource: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Display Number */
+            display_number: number;
+            /**
+             * Placed At
+             * Format: date-time
+             * @description RFC 3339 timestamp in UTC, always ending in Z.
+             * @example 2026-10-18T12:00:00Z
+             */
+            placed_at: string;
+            /** Channel */
+            channel: string;
+            /** Dish Quantity */
+            dish_quantity: number;
+        };
         /** PrepPlan */
         PrepPlan: {
             /**
@@ -2076,6 +2609,28 @@ export interface components {
             minimum_sample_days: number;
             /** Rows */
             rows: components["schemas"]["PrepSuggestion"][];
+        };
+        /** PrepStockoutSource */
+        PrepStockoutSource: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /**
+             * Starts At
+             * Format: date-time
+             * @description RFC 3339 timestamp in UTC, always ending in Z.
+             * @example 2026-10-18T12:00:00Z
+             */
+            starts_at: string;
+            /** Ends At */
+            ends_at: string | null;
         };
         /** PrepSuggestion */
         PrepSuggestion: {
@@ -2128,9 +2683,10 @@ export interface components {
             ingredient_name: string;
             /**
              * Supplier
-             * @description Always null until supplier invoices exist (SCRUM-83).
+             * @description Supplier on the confirmed invoice, when there is a linked line.
              */
             supplier: string | null;
+            invoice?: components["schemas"]["InvoicePriceSource"] | null;
             /**
              * Old Unit Cost
              * @description Exact decimal string, per `base_unit`.
@@ -2206,6 +2762,61 @@ export interface components {
              */
             by: "hour" | "weekday";
         };
+        /** SalesFinding */
+        SalesFinding: {
+            /** Hour */
+            hour: number;
+            /** Observed */
+            observed: string;
+            /** Expected */
+            expected: string;
+            /** Difference */
+            difference: string;
+            /** Lower */
+            lower: string;
+            /** Upper */
+            upper: string;
+            /** History */
+            history: components["schemas"]["SalesSample"][];
+        };
+        /** SalesOrderSource */
+        SalesOrderSource: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Display Number */
+            display_number: number;
+            /**
+             * Placed At
+             * Format: date-time
+             * @description RFC 3339 timestamp in UTC, always ending in Z.
+             * @example 2026-10-18T12:00:00Z
+             */
+            placed_at: string;
+            /** Gross Sales */
+            gross_sales: string;
+            /** Discounts */
+            discounts: string;
+            /** Net Sales */
+            net_sales: string;
+        };
+        /** SalesSample */
+        SalesSample: {
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Net Sales */
+            net_sales: string;
+        };
         /**
          * SalesSummaryQuery
          * @description Orders, gross sales, discounts, net sales and average order value, per currency.
@@ -2220,6 +2831,109 @@ export interface components {
              * @enum {string}
              */
             metric: "sales_summary";
+        };
+        /** ScheduleMember */
+        ScheduleMember: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Login */
+            login: string;
+            /** Active */
+            active: boolean;
+        };
+        /** SchedulePublish */
+        SchedulePublish: {
+            /**
+             * Week Start
+             * Format: date
+             */
+            week_start: string;
+            /** Version */
+            version: number;
+            /** Shifts */
+            shifts: components["schemas"]["ScheduleShiftInput"][];
+        };
+        /** ScheduleSeen */
+        ScheduleSeen: {
+            /**
+             * Week Start
+             * Format: date
+             */
+            week_start: string;
+            /** Version */
+            version: number;
+        };
+        /** ScheduleShift */
+        ScheduleShift: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Member Id
+             * Format: uuid
+             */
+            member_id: string;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /** Has Started */
+            has_started: boolean;
+        };
+        /** ScheduleShiftInput */
+        ScheduleShiftInput: {
+            /** Id */
+            id?: string | null;
+            /**
+             * Member Id
+             * Format: uuid
+             */
+            member_id: string;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+        };
+        /** ScheduleView */
+        ScheduleView: {
+            /**
+             * Week Start
+             * Format: date
+             */
+            week_start: string;
+            /** Timezone */
+            timezone: string;
+            /** Version */
+            version: number;
+            /** Published At */
+            published_at: string | null;
+            /** Published Weeks */
+            published_weeks: string[];
+            /** Unread Weeks */
+            unread_weeks: string[];
+            /** Notice Version */
+            notice_version: number | null;
+            /** Members */
+            members: components["schemas"]["ScheduleMember"][];
+            /** Shifts */
+            shifts: components["schemas"]["ScheduleShift"][];
         };
         /** ServiceAlerts */
         ServiceAlerts: {
@@ -2317,6 +3031,7 @@ export interface components {
             still_sold_out: string[];
             /** Notes */
             notes: string[];
+            daily_findings: components["schemas"]["DailyFindings"];
         };
         /**
          * SoldOutTimeQuery
@@ -4215,6 +4930,624 @@ export interface operations {
             };
         };
     };
+    read_schedule_api_v1_restaurants__restaurant_id__staff_schedule_get: {
+        parameters: {
+            query?: {
+                week_start?: string | null;
+                manage?: boolean;
+                preview?: boolean;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    publish_schedule_api_v1_restaurants__restaurant_id__staff_schedule_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SchedulePublish"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    acknowledge_schedule_api_v1_restaurants__restaurant_id__staff_schedule_seen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScheduleSeen"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_clock_api_v1_restaurants__restaurant_id__staff_time_clock_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClockView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    change_clock_api_v1_restaurants__restaurant_id__staff_time_clock_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClockChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClockView"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    payroll_hours_api_v1_restaurants__restaurant_id__staff_payroll_get: {
+        parameters: {
+            query: {
+                start_date: string;
+                end_date: string;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollReport"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    payroll_evidence_api_v1_restaurants__restaurant_id__staff_payroll_evidence_get: {
+        parameters: {
+            query: {
+                member_id: string;
+                start_date: string;
+                end_date: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PayrollEvidence"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     list_discount_reasons_api_v1_restaurants__restaurant_id__discount_reasons_get: {
         parameters: {
             query?: never;
@@ -5076,13 +6409,85 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    daily_sales_evidence_api_v1_restaurants__restaurant_id__insights_brief_daily_sales_evidence_get: {
+        parameters: {
+            query: {
+                business_date: string;
+                hour: number;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailySalesEvidence"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Service Unavailable */
@@ -5143,13 +6548,13 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Service Unavailable */
@@ -5215,13 +6620,88 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description Validation Error */
+            /** @description Unprocessable Content */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    prep_evidence_api_v1_restaurants__restaurant_id__insights_prep_suggestions_evidence_get: {
+        parameters: {
+            query: {
+                business_date: string;
+                item_id: string;
+                part: "morning" | "lunch" | "evening";
+                bookings: number;
+                offset?: number;
+                limit?: number;
+                as_of?: string | null;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrepEvidence"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Service Unavailable */
@@ -5422,6 +6902,235 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    invoice_ingredients_api_v1_restaurants__restaurant_id__supplier_invoices_ingredients_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceIngredients"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_invoice_api_v1_restaurants__restaurant_id__supplier_invoices_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceConfirmation"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoicePreview"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    confirm_invoice_api_v1_restaurants__restaurant_id__supplier_invoices_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": string;
+            };
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceConfirmation"];
+            };
+        };
+        responses: {
+            /** @description Replay of a previously confirmed invoice. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceReceipt"];
+                };
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceReceipt"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
