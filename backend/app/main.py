@@ -28,6 +28,7 @@ from app.routers import (
     menu,
     menu_configuration,
     orders,
+    price_changes,
     price_rises,
     staff,
 )
@@ -91,6 +92,7 @@ for module in (
     alerts,
     invoices,
     margin_losers,
+    price_changes,
 ):
     app.include_router(module.router, prefix=API_PREFIX)
 

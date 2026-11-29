@@ -119,7 +119,7 @@ def test_prep_time_migration_grants_only_the_default_head_chef_role(database_url
     engine = create_engine(database_url)
     try:
         reset_test_schema(engine)
-        command.upgrade(config, "0035")
+        command.upgrade(config, "0036")
         with Session(engine) as session, session.begin():
             restaurants = [Restaurant(name=name) for name in ("Default", "Customized")]
             session.add_all(restaurants)
@@ -142,7 +142,7 @@ def test_prep_time_migration_grants_only_the_default_head_chef_role(database_url
         expected = {"Default": [*chef_grants, PREP_TIME_MANAGE], "Customized": customized_grants}
         command.upgrade(config, "0038")
         assert read_grants() == expected
-        command.downgrade(config, "0035")
+        command.downgrade(config, "0036")
         assert read_grants() == {"Default": chef_grants, "Customized": customized_grants}
         command.upgrade(config, "0038")
         assert read_grants() == expected

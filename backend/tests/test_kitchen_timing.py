@@ -12,6 +12,7 @@ from app.models import MenuItem, StaffAudit
 from app.permissions import PREP_TIME_MANAGE
 from app.schemas.kitchen import kitchen_event_adapter
 from scripts.seed import seed_id
+from tests.conftest import reset_demo_rows
 from tests.test_kitchen_live import station, ws_path
 from tests.test_staff_access import BASE, enroll, login
 from tests.test_staff_access import staff_api as staff_api
@@ -157,11 +158,22 @@ def test_too_little_history_uses_the_chefs_default_and_says_it_is_an_estimate(st
     assert cleared.status_code == 200 and cleared.json()["minutes"] is None
 
 
+@pytest.fixture
+def prep_permission_api(staff_api):
+    """Remove the committed orders and prep defaults after each permission case."""
+    _, engine = staff_api
+    try:
+        yield staff_api
+    finally:
+        with engine.begin() as connection:
+            reset_demo_rows(connection)
+
+
 @pytest.mark.parametrize(
     ("role_name", "start_status"), [("Kitchen", 200), ("Manager", 200), ("Waiter", 403)]
 )
-def test_kitchen_updates_do_not_grant_prep_time_edits(staff_api, role_name, start_status):
-    client, engine = staff_api
+def test_kitchen_updates_do_not_grant_prep_time_edits(prep_permission_api, role_name, start_status):
+    client, engine = prep_permission_api
     login(client)
     path = BASE + f"/menu-items/{HUMMUS}/default-prep-time"
     assert client.put(path, json={"minutes": 7}).status_code == 200  # owner access
