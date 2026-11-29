@@ -99,8 +99,8 @@ def _channel(query: Any) -> dict[str, str]:
     return {"channel": query.channel.value if query.channel else "all"}
 
 
-def _order_totals(session: Session, scope: Scope, channel: s.OrderChannel | None) -> list[Any]:
-    """One row per order: id, currency, business date, local hour, gross and discount."""
+def order_totals_query(scope: Scope, channel: s.OrderChannel | None) -> Select:
+    """Tenant-scoped order totals used for reporting and its source evidence."""
     item, off = db.OrderItem, db.OrderDiscount
     gross = select(func.coalesce(func.sum(item.unit_price * item.quantity), 0))
     discount = select(func.coalesce(func.sum(off.amount), 0))
@@ -109,11 +109,17 @@ def _order_totals(session: Session, scope: Scope, channel: s.OrderChannel | None
         db.Order.id,
         db.Order.currency,
         db.Order.business_date,
+        db.Order.display_number,
+        db.Order.created_at.label("placed_at"),
         hour.label("hour"),
         gross.where(_same(item, db.Order, "order_id")).scalar_subquery().label("gross"),
         discount.where(_same(off, db.Order, "order_id")).scalar_subquery().label("discount"),
     )
-    query = _orders_in(scope, query, channel).order_by(db.Order.created_at, db.Order.id)
+    return _orders_in(scope, query, channel)
+
+
+def _order_totals(session: Session, scope: Scope, channel: s.OrderChannel | None) -> list[Any]:
+    query = order_totals_query(scope, channel).order_by(db.Order.created_at, db.Order.id)
     return list(session.execute(query))
 
 
