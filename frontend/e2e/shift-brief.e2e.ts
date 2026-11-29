@@ -194,14 +194,13 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
     await route.fulfill({ json })
   })
   await page.goto('/#/menu')
-  const briefRequest = page.waitForRequest((request) =>
-    new URL(request.url()).pathname.endsWith('/insights/brief'),
-  )
+  const briefRequest = page.waitForRequest((request) => {
+    return new URL(request.url()).pathname.endsWith('/insights/brief')
+  })
   await page.getByRole('link', { name: 'Your pre-shift brief is ready' }).click()
   await expect(page).toHaveURL(`/#/brief?shift_id=${announcedShift.id}`)
-  expect(
-    new URL((await briefRequest).url()).searchParams.get('shift_id'),
-  ).toBe(announcedShift.id)
+  const briefUrl = new URL((await briefRequest).url())
+  expect(briefUrl.searchParams.get('shift_id')).toBe(announcedShift.id)
   await expect(page.getByText(/USD\s*22.25/)).toBeVisible()
   await expect(
     page.getByRole('region', { name: 'Ingredient price rises' }),
