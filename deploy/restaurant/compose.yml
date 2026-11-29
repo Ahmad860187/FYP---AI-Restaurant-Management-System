@@ -31,8 +31,9 @@ services:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: &database_url postgresql+psycopg://${POSTGRES_USER:-restaurant_app}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/restaurant/.env}@db:5432/${POSTGRES_DB:-restaurant}
-    command: ["alembic", "upgrade", "head"]
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-restaurant_app}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in deploy/restaurant/.env}@db:5432/${POSTGRES_DB:-restaurant}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in deploy/restaurant/.env}
+    command: ["python", "-m", "scripts.migrate_database"]
     restart: "no"
 
   backend:
@@ -47,7 +48,7 @@ services:
       # Not "development": staff cookies become __Host- and Secure, and origins must be listed.
       APP_ENV: restaurant
       STAFF_ALLOWED_ORIGINS: ${STAFF_ALLOWED_ORIGINS:?Set STAFF_ALLOWED_ORIGINS in deploy/restaurant/.env}
-      DATABASE_URL: *database_url
+      DATABASE_URL: postgresql+psycopg://restaurant_runtime:${APP_DB_PASSWORD:?Set APP_DB_PASSWORD in deploy/restaurant/.env}@db:5432/${POSTGRES_DB:-restaurant}
     # One process: kitchen notifications are delivered in memory (app/kitchen_live.py).
     # The backend publishes no port, so only Caddy can reach it and its forwarded
     # client address can be trusted.
