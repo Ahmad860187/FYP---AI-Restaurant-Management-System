@@ -82,9 +82,7 @@ def test_runtime_records_events_without_owning_the_archive(connection):
     )
     assert (
         connection.scalar(
-            text(
-                "SELECT action FROM staff_sensitive_events WHERE id = :id AND created_at = now()"
-            ),
+            text("SELECT action FROM staff_sensitive_events WHERE id = :id AND created_at = now()"),
             {"id": event_id},
         )
         == "staff.grants"
