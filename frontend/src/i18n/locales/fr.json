@@ -636,5 +636,23 @@
     "noShifts": "Vous n’avez aucun créneau cette semaine.",
     "notPublished": "Cette semaine n’a pas encore été publiée.",
     "permission": "Gérer les plannings du personnel"
+  },
+  "hours": {
+    "clock": "Pointage",
+    "clockedIn": "Arrivée enregistrée",
+    "clockedOut": "Départ enregistré",
+    "clockIn": "Pointer l’arrivée",
+    "clockOut": "Pointer le départ",
+    "refresh": "Actualiser le pointage",
+    "payroll": "Heures de paie",
+    "from": "Date de début",
+    "through": "Date de fin",
+    "load": "Comparer les heures",
+    "scheduled": "Heures prévues",
+    "actual": "Heures effectuées",
+    "needsReview": "À vérifier",
+    "openPunch": "Départ non pointé",
+    "csv": "Télécharger le CSV de paie",
+    "permission": "Consulter les heures de paie"
   }
 }

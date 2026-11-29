@@ -634,5 +634,23 @@
     "noShifts": "You have no shifts this week.",
     "notPublished": "This week has not been published.",
     "permission": "Manage staff schedules"
+  },
+  "hours": {
+    "clock": "Time clock",
+    "clockedIn": "Clocked in",
+    "clockedOut": "Clocked out",
+    "clockIn": "Clock in",
+    "clockOut": "Clock out",
+    "refresh": "Refresh time clock",
+    "payroll": "Payroll hours",
+    "from": "Start date",
+    "through": "End date",
+    "load": "Compare hours",
+    "scheduled": "Scheduled hours",
+    "actual": "Actual hours",
+    "needsReview": "Review",
+    "openPunch": "Missing clock-out",
+    "csv": "Download payroll CSV",
+    "permission": "Read payroll hours"
   }
 }

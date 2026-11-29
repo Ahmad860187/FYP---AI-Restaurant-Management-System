@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased
 
-from app import scheduling
+from app import scheduling, time_clock
 from app.dependencies import DatabaseSession
 from app.errors import ApiError, error_responses
 from app.models import (
@@ -26,7 +26,7 @@ from app.models import (
     StaffSession,
     StaffUser,
 )
-from app.permissions import SCHEDULE_MANAGE
+from app.permissions import PAYROLL_READ, SCHEDULE_MANAGE
 from app.schemas.common import Money
 from app.schemas.scheduling import SchedulePublish, ScheduleView
 from app.schemas.staff import (
@@ -42,6 +42,7 @@ from app.schemas.staff import (
     RoleView,
     SessionView,
 )
+from app.schemas.time_clock import ClockChange, ClockView, PayrollReport
 from app.staff_auth import (
     DUMMY_HASH,
     HASHER,
@@ -63,6 +64,7 @@ ReadAccess = Annotated[Access, Depends(require("staff.access"))]
 PriceAccess = Annotated[Access, Depends(require("menu.prices.update"))]
 ReportAccess = Annotated[Access, Depends(require("reports.read"))]
 ScheduleAccess = Annotated[Access, Depends(require(SCHEDULE_MANAGE))]
+PayrollAccess = Annotated[Access, Depends(require(PAYROLL_READ))]
 
 
 def view(identity: CurrentIdentity, session: DatabaseSession) -> SessionView:
@@ -479,3 +481,43 @@ def publish_schedule(
 ) -> ScheduleView:
     """Publish one restaurant's weekly roster using a version to protect concurrent edits."""
     return scheduling.publish(session, access, body)
+
+
+@router.get(
+    "/restaurants/{restaurant_id}/staff/time-clock",
+    response_model=ClockView,
+    summary="Read my time clock",
+)
+def read_clock(access: ReadAccess, session: DatabaseSession, response: Response) -> ClockView:
+    """Return the signed-in employee's current time clock and latest punch."""
+    response.headers["Cache-Control"] = "no-store"
+    return time_clock.read(session, access)
+
+
+@router.put(
+    "/restaurants/{restaurant_id}/staff/time-clock",
+    response_model=ClockView,
+    summary="Change my time clock",
+)
+def change_clock(body: ClockChange, access: ReadAccess, session: DatabaseSession) -> ClockView:
+    """Record a clock-in or clock-out using the server clock and the last read version."""
+    return time_clock.punch(session, access, body)
+
+
+@router.get(
+    "/restaurants/{restaurant_id}/staff/payroll",
+    response_model=PayrollReport,
+    summary="Compare scheduled and actual staff hours",
+)
+def payroll_hours(
+    start_date: date,
+    end_date: date,
+    access: PayrollAccess,
+    session: DatabaseSession,
+    response: Response,
+) -> PayrollReport:
+    """Summarize completed punches and published shifts over an inclusive local date range."""
+    response.headers["Cache-Control"] = "no-store"
+    session.commit()
+    session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+    return time_clock.payroll(session, access, start_date, end_date)
