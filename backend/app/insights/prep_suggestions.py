@@ -40,9 +40,7 @@ def _comparable_days(requested: date, today: date) -> list[date]:
     return [latest - timedelta(weeks=index) for index in range(LOOKBACK_WEEKS)]
 
 
-def _quantity(
-    takeaways: list[int], dine_in: list[int], dine_in_orders: int, bookings: int
-) -> int:
+def _quantity(takeaways: list[int], dine_in: list[int], dine_in_orders: int, bookings: int) -> int:
     totals = [Fraction(take + dine) for take, dine in zip(takeaways, dine_in, strict=True)]
     baseline = ceil(median(totals))
     if not dine_in_orders:
