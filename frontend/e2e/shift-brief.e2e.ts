@@ -26,7 +26,8 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
     if (path.endsWith('/staff/session'))
       json = { login: 'synthetic.owner', csrf_token: 'synthetic' }
     if (path.endsWith('/staff/access')) json = { owner: true }
-    if (path.endsWith('/insights/brief/notice')) json = { shift: announcedShift }
+    if (path.endsWith('/insights/brief/notice'))
+      json = { shift: announcedShift }
     if (path.endsWith('/insights/brief'))
       json = {
         restaurant_name: 'Synthetic restaurant',
@@ -194,13 +195,16 @@ test('the collapsed brief fits a phone and omits empty recorded-event sections',
     await route.fulfill({ json })
   })
   await page.goto('/#/menu')
-  const briefRequest = page.waitForRequest((request) => {
-    return new URL(request.url()).pathname.endsWith('/insights/brief')
-  })
-  await page.getByRole('link', { name: 'Your pre-shift brief is ready' }).click()
+  const briefRequest = page.waitForRequest((request) =>
+    new URL(request.url()).pathname.endsWith('/insights/brief'),
+  )
+  await page
+    .getByRole('link', { name: 'Your pre-shift brief is ready' })
+    .click()
   await expect(page).toHaveURL(`/#/brief?shift_id=${announcedShift.id}`)
-  const briefUrl = new URL((await briefRequest).url())
-  expect(briefUrl.searchParams.get('shift_id')).toBe(announcedShift.id)
+  expect(new URL((await briefRequest).url()).searchParams.get('shift_id')).toBe(
+    announcedShift.id,
+  )
   await expect(page.getByText(/USD\s*22.25/)).toBeVisible()
   await expect(
     page.getByRole('region', { name: 'Ingredient price rises' }),
