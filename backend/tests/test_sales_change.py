@@ -15,7 +15,7 @@ import pytest
 from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
-from app.insights import change, metrics
+from app.insights import change, metrics, periods
 from app.insights.metrics import _CHANGE_NOTES, _change_label
 from app.models import MenuItem, StaffUser
 from app.schemas.insights import SalesChangeQuery
@@ -421,6 +421,14 @@ def test_default_comparison_recompute_and_refusals(staff_api):
             {"compare_to": {"start_date": "2026-11-02", "end_date": "2026-11-08"}},
             "compare_length_differs",
         ),
+        # A year that starts and ends in November is not a month (reviews of #61).
+        (
+            {
+                "period": {"start_date": "2025-11-01", "end_date": "2026-11-01"},
+                "compare_to": {"start_date": "2025-10-01", "end_date": "2025-10-31"},
+            },
+            "compare_length_differs",
+        ),
         ({"limit": 6}, "validation_error"),
     ]
     for extra, code in refused:
@@ -432,7 +440,67 @@ def test_default_comparison_recompute_and_refusals(staff_api):
         "period": {"start_date": "2026-10-01", "end_date": "2026-10-31"},
         "compare_to": {"start_date": "2026-09-01", "end_date": "2026-09-30"},
     }
-    assert client.post(QUERY, json=body | months).status_code == 200
+    used = ask(client, **body | months)
+    # The result reports the days actually counted (1-30 October), not the 31 asked for.
+    period = used["interpretation"]["period"]
+    assert (period["start_date"], period["end_date"]) == ("2026-10-01", "2026-10-30")
+    assert used["evidence"]["recompute"]["period"] == {
+        "start_date": "2026-10-01",
+        "end_date": "2026-10-30",
+    }
+    assert "counted Thu 1 Oct 2026 to Fri 30 Oct 2026" in period["description"]
+
+
+def test_a_cut_month_reports_the_days_counted_and_no_time_cut(staff_api):
+    """On 31 December at 14:00, December so far (31 days) against November (30) counts 1-30
+    December: complete days, so no "up to 14:00" cut; the 30 December evening order counts
+    and the 31 December one does not (reviews of #61)."""
+    _, engine = staff_api
+    beirut = timedelta(hours=2)  # UTC+2 in winter
+    query = SalesChangeQuery.model_validate(
+        {
+            "metric": "sales_change",
+            "period": {"start_date": "2026-12-01", "end_date": "2026-12-31"},
+            "compare_to": {"start_date": "2026-11-01", "end_date": "2026-11-30"},
+        }
+    )
+    with Session(engine) as session:
+        owner = session.scalar(select(StaffUser.id).where(StaffUser.login == "test.owner"))
+        chicken = session.get(MenuItem, seed_id("menu:chicken"))
+        placed = {}
+        for name, local in [
+            ("november", datetime(2026, 11, 20, 13, 0, tzinfo=UTC)),
+            ("evening_30", datetime(2026, 12, 30, 22, 0, tzinfo=UTC)),
+            ("morning_31", datetime(2026, 12, 31, 10, 0, tzinfo=UTC)),
+        ]:
+            at = local - beirut
+            placed[name] = add_order(session, RESTAURANT_ID, at, [(chicken, 1, "12.00")], by=owner)
+        session.commit()
+        starts_at, ends_at = metrics._window(
+            session, date(2026, 12, 1), date(2026, 12, 31), "Asia/Beirut"
+        )
+        now = datetime(2026, 12, 31, 14, 0, tzinfo=UTC) - beirut
+        scope = metrics.Scope(
+            RESTAURANT_ID,
+            "Asia/Beirut",
+            now,
+            date(2026, 12, 1),
+            date(2026, 12, 31),
+            starts_at,
+            ends_at,
+            date(2026, 12, 31),
+        )
+        found = metrics.explain_change(session, scope, query)
+
+    counted = found.outcome.counted
+    assert (counted.start, counted.end) == (date(2026, 12, 1), date(2026, 12, 30))
+    assert counted.ends_at <= now  # complete days: the evidence page says complete
+    assert periods.COMPARE_SAME_DAYS in found.outcome.defaults
+    assert periods.COMPARE_SAME_TIME not in found.outcome.defaults
+    assert not any("counted up to" in note for note in found.outcome.notes)
+    ids = {str(sale.id) for sale in found.sales}
+    assert placed["evening_30"] in ids and placed["november"] in ids
+    assert placed["morning_31"] not in ids
 
 
 def test_a_period_including_today_is_compared_up_to_the_same_time(staff_api):

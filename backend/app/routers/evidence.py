@@ -232,7 +232,7 @@ def inspect_evidence(
     session.commit()
     return EvidencePage(
         timezone=scope.timezone,
-        period_complete=scope.ends_at <= scope.now,
+        period_complete=((change and change.outcome.counted) or scope).ends_at <= scope.now,
         metric=query.metric,
         status="ok" if outcome.rows else "unavailable",
         unavailable_reason=None if outcome.rows else metric.unavailable(query),

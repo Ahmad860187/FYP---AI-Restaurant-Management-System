@@ -65,6 +65,9 @@ class Outcome:
     notes: list[str] = field(default_factory=list)
     defaults: list[str] = field(default_factory=list)
     recompute: dict[str, Any] = field(default_factory=dict)  # added to evidence.recompute
+    # The window actually counted, when it is not the one asked for (sales_change cuts a
+    # longer month to the shorter one's days, and today at now): reported instead.
+    counted: Any = None
 
 
 def fixed(value: Decimal) -> str:
@@ -288,9 +291,10 @@ def _whole_month(start: date, end: date) -> bool:
 
 def _compared(
     session: Session, scope: Scope, query: s.SalesChangeQuery
-) -> tuple[Scope, Scope, list[str], list[str]]:
-    """The two periods actually compared (explained, then compared), the defaults used for
-    them and their notes.
+) -> tuple[Scope, Scope, Scope, list[str], list[str]]:
+    """The two periods actually compared (explained, then compared), the explained period's
+    business days as reported (the dates counted, before any cut at the time it is now), the
+    defaults used for them and their notes.
 
     Both are counted for the same length of time from their start, so a change is never
     caused by the hours today has not had yet (AC3) or by one period simply being longer:
@@ -317,29 +321,31 @@ def _compared(
     if start > scope.end:
         message = "The comparison period must come before the period to explain."
         raise ApiError(422, "compare_after_period", message)
-    months = scope.start.day == 1 and scope.start.month == scope.end.month
+    month = (scope.start.year, scope.start.month)
+    months = scope.start.day == 1 and month == (scope.end.year, scope.end.month)
     if (end - start) != (scope.end - scope.start) and not (months and _whole_month(start, end)):
         days = (scope.end - scope.start).days + 1
         message = f"The comparison period must have the same number of days ({days})."
         raise ApiError(422, "compare_length_differs", message)
     explained = scope
-    days = min(end - start, scope.end - scope.start)
-    if end - start != days:  # a longer month compared: its first days only
-        end = start + days
+    shorter = min(end - start, scope.end - scope.start)
+    if end - start != shorter:  # a longer month compared: its first days only
+        end = start + shorter
         defaults.append(periods.COMPARE_SAME_DAYS)
-    elif scope.end - scope.start != days:
-        last = scope.start + days
+    elif scope.end - scope.start != shorter:  # a longer month explained: its first days only
+        last = scope.start + shorter
         _, ends_at = _window(session, last, last, scope.timezone)
         explained = replace(scope, end=last, ends_at=ends_at)
         defaults.append(periods.COMPARE_SAME_DAYS)
     starts_at, ends_at = _window(session, start, end, scope.timezone)
     compared = replace(scope, start=start, end=end, starts_at=starts_at, ends_at=ends_at)
+    reported = explained  # whole business days: what the result and its evidence report
     if scope.now < explained.ends_at:  # today is not over: up to the same time in both
         span = scope.now - explained.starts_at
         explained = replace(explained, ends_at=scope.now)
         compared = replace(compared, ends_at=min(ends_at, starts_at + span))
         defaults.append(periods.COMPARE_SAME_TIME)
-    return explained, compared, defaults, notes
+    return explained, compared, reported, defaults, notes
 
 
 def _sales(
@@ -394,7 +400,7 @@ def explain_change(
     session: Session, scope: Scope, query: s.SalesChangeQuery, max_days: int | None = None
 ) -> Change:
     """Why net sales changed (SCRUM-143). ``max_days`` caps the comparison (evidence pages)."""
-    explained, compared, defaults, notes = _compared(session, scope, query)
+    explained, compared, reported, defaults, notes = _compared(session, scope, query)
     if max_days is not None and (compared.end - compared.start).days >= max_days:
         message = f"Evidence covers at most {max_days} business days in each period."
         raise ApiError(422, "evidence_period_too_long", message)
@@ -416,7 +422,7 @@ def explain_change(
     rows, explained = [], set()
     first, last = periods.show(compared.start), periods.show(compared.end)
     notes.append(f"Compared with {first if first == last else f'{first} to {last}'}.")
-    if scope.now < scope.ends_at:
+    if periods.COMPARE_SAME_TIME in defaults:
         clock = scope.now.astimezone(ZoneInfo(scope.timezone)).strftime("%H:%M")
         notes.append(f"Both periods are counted up to {clock} (restaurant time) on their last day.")
     for currency, found in change.explain_each(before, after, query.limit, label).items():
@@ -445,6 +451,7 @@ def explain_change(
     }
     ids = [sale.id for sale in sales]
     outcome = Outcome(rows, ids, filters, _CHANGE_NOTES + notes, defaults, {"compare_to": span})
+    outcome.counted = reported if reported != scope else None
     return Change(outcome, compared, sales)
 
 
@@ -570,10 +577,12 @@ def run(session: Session, restaurant_id: UUID, query: Any) -> s.MetricResult:
     metric = METRICS[query.metric]
     outcome = metric.compute(session, scope, query)
     ids = [str(record_id) for record_id in outcome.record_ids]
-    dates = {"start_date": period.start.isoformat(), "end_date": period.end.isoformat()}
-    description = (
-        f"{period.description} (business days run {ROLLOVER} to {ROLLOVER} {scope.timezone})"
-    )
+    used = outcome.counted or scope  # the dates and instants actually counted
+    dates = {"start_date": used.start.isoformat(), "end_date": used.end.isoformat()}
+    description = period.description
+    if used.end != period.end:
+        description += f"; counted {periods.show(used.start)} to {periods.show(used.end)}"
+    description += f" (business days run {ROLLOVER} to {ROLLOVER} {scope.timezone})"
     missing = s.Unavailable(code="no_data", message=metric.unavailable(query))
     return s.MetricResult(
         metric=query.metric,
@@ -584,10 +593,10 @@ def run(session: Session, restaurant_id: UUID, query: Any) -> s.MetricResult:
             restaurant_name=restaurant.name,
             timezone=scope.timezone,
             period=s.PeriodUsed(
-                start_date=period.start,
-                end_date=period.end,
-                starts_at=scope.starts_at,
-                ends_at=scope.ends_at,
+                start_date=used.start,
+                end_date=used.end,
+                starts_at=used.starts_at,
+                ends_at=used.ends_at,
                 description=description,
             ),
             filters=outcome.filters,
