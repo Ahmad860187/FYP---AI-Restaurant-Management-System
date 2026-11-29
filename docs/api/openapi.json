@@ -5725,7 +5725,7 @@
           "insights"
         ],
         "summary": "Report what was given away, in money and as a share of sales",
-        "description": "Read-only, `reports.read`, no-store. Discounts in the period with their share of\ngross sales, by reason. Voids, comps and refunds are `not_recorded` (never a zero)\nbecause the system does not record them yet.\n\nThe period is given as query parameters with the same rules as a metric period. A\ndiscount counts on the business day of its order, as in `sales_summary`. Every\nfigure is read from one database snapshot. A reason is one row under its name\ntoday, even when it was renamed during the period.\n\n- 422 `period_too_long`: more than 31 business days, the most that `sales_summary`\n  evidence covers, so gross sales can always be opened as records.",
+        "description": "Read-only, `reports.read`, no-store. Discounts in the period with their share of\ngross sales, by reason, by service and by item. Voids, comps and refunds are\n`not_recorded` (never a zero) because the system does not record them yet.\n\nThe period is given as query parameters with the same rules as a metric period. A\ndiscount counts on the business day of its order, as in `sales_summary`. Every\nfigure is read from one database snapshot. A reason is one row under its name\ntoday, even when it was renamed during the period.\n\nA discount counts in the service of its order's local time: morning 04:00 to 12:00,\nlunch 12:00 to 17:00, evening 17:00 to 04:00. By item, each discount is split over\nits order's lines in proportion to their value, in whole cents that add up to it.\n\n- 422 `period_too_long`: more than 31 business days, the most that `sales_summary`\n  evidence covers, so gross sales can always be opened as records.",
         "operationId": "read_giveaways_api_v1_restaurants__restaurant_id__insights_giveaways_get",
         "parameters": [
           {
@@ -5909,7 +5909,7 @@
           "insights"
         ],
         "summary": "List the discounts behind a giveaway figure",
-        "description": "Read-only, `reports.read`, no-store. The discounts counted by `…/giveaways` for the\nsame period, optionally for one reason, by order time, then when applied. `totals` is\nthe sum of every matching discount and equals the reported figure. The count, the\ntotals and the page are read from one database snapshot. Each record keeps the\nreason label recorded when it was applied. Who applied a discount is not returned.\n\n- 422 `period_too_long`: more than 31 business days, as for the report.",
+        "description": "Read-only, `reports.read`, no-store. The discounts counted by `…/giveaways` for the\nsame period, optionally for one reason and one service, by order time, then when\napplied. `totals` is the sum of every matching discount and equals the reported\nfigure. The count, the totals and the page are read from one database snapshot.\nEach record keeps the reason label recorded when it was applied. Who applied a\ndiscount is not returned.\n\n- 422 `period_too_long`: more than 31 business days, as for the report.",
         "operationId": "list_giveaway_discounts_api_v1_restaurants__restaurant_id__insights_giveaways_discounts_get",
         "parameters": [
           {
@@ -6042,6 +6042,29 @@
             "description": "Only this reason. Omitted: every reason."
           },
           {
+            "name": "service",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "morning",
+                    "lunch",
+                    "evening"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this service. Omitted: every one.",
+              "title": "Service"
+            },
+            "description": "Only this service. Omitted: every one."
+          },
+          {
             "name": "offset",
             "in": "query",
             "required": false,
@@ -6072,6 +6095,244 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DiscountRecords"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/insights/giveaways/item-shares": {
+      "get": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "List the line shares behind a giveaway figure by item",
+        "description": "Read-only, `reports.read`, no-store. Each discount of the period split over its\norder's lines, as counted by `…/giveaways` in `by_item`: for one `menu_item_id`, for\nthe discounts that were `unallocated` (`by_item` row without an id), or for all.\n`totals` is the sum of every matching share and equals the reported figure. Read\nfrom one database snapshot. Who applied a discount is not returned.\n\n- 422 `period_too_long`: more than 31 business days, as for the report.\n- 422 `invalid_filter`: both `menu_item_id` and `unallocated`.",
+        "operationId": "list_giveaway_item_shares_api_v1_restaurants__restaurant_id__insights_giveaways_item_shares_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "preset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "today",
+                    "yesterday",
+                    "this_week",
+                    "last_week",
+                    "last_7_days",
+                    "this_month",
+                    "last_month"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Preset"
+            }
+          },
+          {
+            "name": "weekday",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "monday",
+                    "tuesday",
+                    "wednesday",
+                    "thursday",
+                    "friday",
+                    "saturday",
+                    "sunday"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The most recent completed business day on this weekday.",
+              "title": "Weekday"
+            },
+            "description": "The most recent completed business day on this weekday."
+          },
+          {
+            "name": "weeks_back",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 52,
+              "minimum": 0,
+              "description": "With `weekday`: 1 is the same weekday one week earlier.",
+              "default": 0,
+              "title": "Weeks Back"
+            },
+            "description": "With `weekday`: 1 is the same weekday one week earlier."
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start Date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Date"
+            }
+          },
+          {
+            "name": "menu_item_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only this dish's shares.",
+              "title": "Menu Item Id"
+            },
+            "description": "Only this dish's shares."
+          },
+          {
+            "name": "unallocated",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Only the discounts that could not be allocated to a line.",
+              "default": false,
+              "title": "Unallocated"
+            },
+            "description": "Only the discounts that could not be allocated to a line."
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemShareRecords"
                 }
               }
             }
@@ -8829,6 +9090,22 @@
             "type": "array",
             "title": "By Reason",
             "description": "Largest amount first."
+          },
+          "by_service": {
+            "items": {
+              "$ref": "#/components/schemas/GiveawayService"
+            },
+            "type": "array",
+            "title": "By Service",
+            "description": "Always morning, lunch, evening, zeros included: they add up to the total."
+          },
+          "by_item": {
+            "items": {
+              "$ref": "#/components/schemas/GiveawayItem"
+            },
+            "type": "array",
+            "title": "By Item",
+            "description": "Largest amount first, then name. `Not allocated` last. They add up to the total."
           }
         },
         "type": "object",
@@ -8839,7 +9116,9 @@
           "total_given_away",
           "share_of_sales_percent",
           "categories",
-          "by_reason"
+          "by_reason",
+          "by_service",
+          "by_item"
         ],
         "title": "CurrencyGiveaways"
       },
@@ -9412,6 +9691,15 @@
             "title": "Reason Label",
             "description": "As recorded when the discount was applied."
           },
+          "service": {
+            "type": "string",
+            "enum": [
+              "morning",
+              "lunch",
+              "evening"
+            ],
+            "title": "Service"
+          },
           "kind": {
             "type": "string",
             "title": "Kind"
@@ -9454,6 +9742,7 @@
           "channel",
           "reason_id",
           "reason_label",
+          "service",
           "kind",
           "percent",
           "amount",
@@ -9478,6 +9767,22 @@
               }
             ],
             "title": "Reason Id"
+          },
+          "service": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "morning",
+                  "lunch",
+                  "evening"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service"
           },
           "record_count": {
             "type": "integer",
@@ -9519,6 +9824,7 @@
         "required": [
           "period",
           "reason_id",
+          "service",
           "record_count",
           "totals",
           "offset",
@@ -10087,6 +10393,62 @@
         ],
         "title": "GiveawayCategory"
       },
+      "GiveawayItem": {
+        "properties": {
+          "menu_item_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Menu Item Id",
+            "description": "Null for discounts on orders whose lines are worth nothing."
+          },
+          "item_label": {
+            "type": "string",
+            "title": "Item Label",
+            "description": "The dish's name today, or `Not allocated`."
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "share_of_sales_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share Of Sales Percent"
+          },
+          "lines": {
+            "type": "integer",
+            "title": "Lines",
+            "description": "Order lines that received a share of a discount."
+          },
+          "orders": {
+            "type": "integer",
+            "title": "Orders"
+          }
+        },
+        "type": "object",
+        "required": [
+          "menu_item_id",
+          "item_label",
+          "amount",
+          "share_of_sales_percent",
+          "lines",
+          "orders"
+        ],
+        "title": "GiveawayItem"
+      },
       "GiveawayReason": {
         "properties": {
           "reason_id": {
@@ -10170,6 +10532,51 @@
           "notes"
         ],
         "title": "GiveawayReport"
+      },
+      "GiveawayService": {
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": [
+              "morning",
+              "lunch",
+              "evening"
+            ],
+            "title": "Service"
+          },
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "share_of_sales_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Share Of Sales Percent"
+          },
+          "discounts": {
+            "type": "integer",
+            "title": "Discounts"
+          },
+          "orders": {
+            "type": "integer",
+            "title": "Orders"
+          }
+        },
+        "type": "object",
+        "required": [
+          "service",
+          "amount",
+          "share_of_sales_percent",
+          "discounts",
+          "orders"
+        ],
+        "title": "GiveawayService"
       },
       "Grants": {
         "properties": {
@@ -10603,6 +11010,193 @@
           "id"
         ],
         "title": "InvoiceReceipt"
+      },
+      "ItemShareRecord": {
+        "properties": {
+          "discount_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Discount Id"
+          },
+          "order_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Order Id"
+          },
+          "business_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Business Date"
+          },
+          "display_number": {
+            "type": "integer",
+            "title": "Display Number"
+          },
+          "order_item_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Item Id",
+            "description": "Null when not allocated."
+          },
+          "menu_item_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Menu Item Id"
+          },
+          "item_label": {
+            "type": "string",
+            "title": "Item Label",
+            "description": "The dish's name today, or `Not allocated`."
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "line_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line Value",
+            "description": "Unit price times quantity, before discounts."
+          },
+          "order_value": {
+            "type": "string",
+            "title": "Order Value",
+            "description": "The order's lines before discounts."
+          },
+          "discount_amount": {
+            "type": "string",
+            "title": "Discount Amount"
+          },
+          "share": {
+            "type": "string",
+            "title": "Share",
+            "description": "This line's part of the discount."
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "reason_label": {
+            "type": "string",
+            "title": "Reason Label",
+            "description": "As recorded when the discount was applied."
+          }
+        },
+        "type": "object",
+        "required": [
+          "discount_id",
+          "order_id",
+          "business_date",
+          "display_number",
+          "order_item_id",
+          "menu_item_id",
+          "item_label",
+          "quantity",
+          "line_value",
+          "order_value",
+          "discount_amount",
+          "share",
+          "currency",
+          "reason_label"
+        ],
+        "title": "ItemShareRecord"
+      },
+      "ItemShareRecords": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/PeriodUsed"
+          },
+          "menu_item_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Menu Item Id"
+          },
+          "unallocated": {
+            "type": "boolean",
+            "title": "Unallocated"
+          },
+          "record_count": {
+            "type": "integer",
+            "title": "Record Count"
+          },
+          "totals": {
+            "items": {
+              "$ref": "#/components/schemas/DiscountTotal"
+            },
+            "type": "array",
+            "title": "Totals",
+            "description": "Sum of every matching share, not only this page. Equals the figure."
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/ItemShareRecord"
+            },
+            "type": "array",
+            "title": "Records",
+            "description": "By order time, then when the discount was applied, then line order."
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "menu_item_id",
+          "unallocated",
+          "record_count",
+          "totals",
+          "offset",
+          "next_offset",
+          "records"
+        ],
+        "title": "ItemShareRecords"
       },
       "ItemTranslation": {
         "properties": {

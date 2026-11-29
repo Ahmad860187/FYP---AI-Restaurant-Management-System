@@ -26,6 +26,19 @@ const missing = (category: string) => ({
   amount: null,
   share_of_sales_percent: null,
 })
+const service = (
+  name: string,
+  amount: string,
+  share: string,
+  discounts: number,
+  orders: number,
+) => ({
+  service: name,
+  amount,
+  share_of_sales_percent: share,
+  discounts,
+  orders,
+})
 const report = {
   period,
   defaults_applied: [],
@@ -62,6 +75,29 @@ const report = {
           amount: '2.00',
           share_of_sales_percent: '6.06',
           discounts: 1,
+          orders: 1,
+        },
+      ],
+      by_service: [
+        service('morning', '0.00', '0.00', 0, 0),
+        service('lunch', '1.25', '3.79', 1, 1),
+        service('evening', '3.00', '9.09', 2, 2),
+      ],
+      by_item: [
+        {
+          menu_item_id: 'fattoush',
+          item_label: 'Fattoush',
+          amount: '4.15',
+          share_of_sales_percent: '12.58',
+          lines: 2,
+          orders: 2,
+        },
+        {
+          menu_item_id: null,
+          item_label: 'Not allocated',
+          amount: '0.10',
+          share_of_sales_percent: '0.30',
+          lines: 0,
           orders: 1,
         },
       ],
@@ -252,6 +288,10 @@ test('a period with no discounts opens an empty, reconciled list', async () => {
           ...report.currencies[0].categories.slice(1),
         ],
         by_reason: [],
+        by_service: ['morning', 'lunch', 'evening'].map((name) =>
+          service(name, '0.00', '0.00', 0, 0),
+        ),
+        by_item: [],
       },
     ],
   }
@@ -265,7 +305,10 @@ test('a period with no discounts opens an empty, reconciled list', async () => {
     records: [],
   })
   render(<GiveawaysWorkspace />)
-  fireEvent.click(await screen.findByRole('button', { name: 'View records' }))
+  const [total] = await screen.findAllByRole('button', {
+    name: 'View records',
+  })
+  fireEvent.click(total)
 
   const drawer = await screen.findByRole('dialog')
   expect(
@@ -328,4 +371,163 @@ test('records that change between pages are not shown as reconciled', async () =
   expect(
     within(drawer).queryByRole('button', { name: 'Load more records' }),
   ).toBeNull()
+})
+
+test('shows discounts by service and by item, each adding up to the total', async () => {
+  api.staffRequest.mockResolvedValueOnce(report)
+  render(<GiveawaysWorkspace />)
+
+  const services = await screen.findByRole('table', {
+    name: 'Discounts by service in USD',
+  })
+  expect(
+    within(services)
+      .getAllByRole('row')
+      .slice(1)
+      .map((row) => row.textContent),
+  ).toEqual([
+    expect.stringMatching(
+      /^Morning \(04:00–12:00\)USD\s0\.000\.00%0 discounts/,
+    ),
+    expect.stringMatching(
+      /^Lunch \(12:00–17:00\)USD\s1\.253\.79%1 discount on 1/,
+    ),
+    expect.stringMatching(
+      /^Evening \(17:00–04:00\)USD\s3\.009\.09%2 discounts/,
+    ),
+  ])
+  const items = screen.getByRole('table', { name: 'Discounts by item in USD' })
+  expect(items).toHaveTextContent(/FattoushUSD\s4\.1512\.58%2 lines on 2/)
+  expect(items).toHaveTextContent(
+    /Not allocated \(order lines worth nothing\)USD\s0\.100\.30%0 lines on 1/,
+  )
+})
+
+test('a service opens its discounts for the same period and they reconcile', async () => {
+  api.staffRequest.mockResolvedValueOnce(report).mockResolvedValueOnce({
+    period,
+    reason_id: null,
+    service: 'lunch',
+    record_count: 1,
+    totals: [{ currency: 'USD', amount: '1.25' }],
+    offset: 0,
+    next_offset: null,
+    records: [{ ...record('a', 1, '1.25', 'Long wait'), service: 'lunch' }],
+  })
+  render(<GiveawaysWorkspace />)
+  const services = await screen.findByRole('table', {
+    name: 'Discounts by service in USD',
+  })
+  fireEvent.click(
+    within(within(services).getAllByRole('row')[2]).getByRole('button', {
+      name: 'View records',
+    }),
+  )
+
+  const drawer = await screen.findByRole('dialog')
+  expect(
+    await within(drawer).findByText(
+      'These records sum to USD 1.25, the figure shown (USD 1.25).',
+    ),
+  ).toBeVisible()
+  expect(api.staffRequest).toHaveBeenLastCalledWith(
+    '/restaurants/test/insights/giveaways/discounts?start_date=2026-11-13&end_date=2026-11-13&offset=0&limit=50&service=lunch',
+    'GET',
+    undefined,
+    expect.any(AbortSignal),
+  )
+})
+
+const share = (id: string, number: number, value: string, of: string) => ({
+  discount_id: id,
+  order_id: `order-${id}`,
+  business_date: '2026-11-13',
+  display_number: number,
+  order_item_id: `line-${id}`,
+  menu_item_id: 'fattoush',
+  item_label: 'Fattoush',
+  quantity: 2,
+  line_value: '16.00',
+  order_value: '20.00',
+  discount_amount: of,
+  share: value,
+  currency: 'USD',
+  reason_label: 'Long wait',
+})
+
+test('an item opens the line shares behind it and they reconcile', async () => {
+  api.staffRequest.mockResolvedValueOnce(report).mockResolvedValueOnce({
+    period,
+    menu_item_id: 'fattoush',
+    unallocated: false,
+    record_count: 2,
+    totals: [{ currency: 'USD', amount: '4.15' }],
+    offset: 0,
+    next_offset: null,
+    records: [share('a', 12, '0.34', '1.00'), share('b', 13, '3.81', '4.25')],
+  })
+  render(<GiveawaysWorkspace />)
+  const items = await screen.findByRole('table', {
+    name: 'Discounts by item in USD',
+  })
+  fireEvent.click(
+    within(within(items).getAllByRole('row')[1]).getByRole('button', {
+      name: 'View records',
+    }),
+  )
+
+  const drawer = await screen.findByRole('dialog')
+  expect(
+    await within(drawer).findByText(
+      'These records sum to USD 4.15, the figure shown (USD 4.15).',
+    ),
+  ).toBeVisible()
+  expect(drawer).toHaveTextContent(
+    /Order #12 · 2026-11-13 · Fattoush × 2 · USD\s0\.34 of USD\s1\.00/,
+  )
+  expect(api.staffRequest).toHaveBeenLastCalledWith(
+    '/restaurants/test/insights/giveaways/item-shares?start_date=2026-11-13&end_date=2026-11-13&offset=0&limit=50&menu_item_id=fattoush',
+    'GET',
+    undefined,
+    expect.any(AbortSignal),
+  )
+})
+
+test('the not allocated item opens its discounts and flags a changed sum', async () => {
+  api.staffRequest.mockResolvedValueOnce(report).mockResolvedValueOnce({
+    period,
+    menu_item_id: null,
+    unallocated: true,
+    record_count: 2,
+    totals: [{ currency: 'USD', amount: '0.30' }],
+    offset: 0,
+    next_offset: null,
+    records: [
+      { ...share('a', 4, '0.10', '0.10'), order_item_id: null, quantity: null },
+      { ...share('b', 5, '0.20', '0.20'), order_item_id: null, quantity: null },
+    ],
+  })
+  render(<GiveawaysWorkspace />)
+  const items = await screen.findByRole('table', {
+    name: 'Discounts by item in USD',
+  })
+  fireEvent.click(
+    within(within(items).getAllByRole('row')[2]).getByRole('button', {
+      name: 'View records',
+    }),
+  )
+
+  const drawer = await screen.findByRole('dialog')
+  expect(await within(drawer).findByRole('alert')).toHaveTextContent(
+    /now sum to USD\s0\.30, the report showed USD\s0\.10/,
+  )
+  expect(drawer).toHaveTextContent(
+    /Order #4 · 2026-11-13 · Not allocated \(order lines worth nothing\) · USD\s0\.10 of USD\s0\.10/,
+  )
+  expect(api.staffRequest).toHaveBeenLastCalledWith(
+    '/restaurants/test/insights/giveaways/item-shares?start_date=2026-11-13&end_date=2026-11-13&offset=0&limit=50&unallocated=true',
+    'GET',
+    undefined,
+    expect.any(AbortSignal),
+  )
 })

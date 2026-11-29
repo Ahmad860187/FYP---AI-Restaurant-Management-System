@@ -996,13 +996,17 @@ export interface paths {
         /**
          * Report what was given away, in money and as a share of sales
          * @description Read-only, `reports.read`, no-store. Discounts in the period with their share of
-         *     gross sales, by reason. Voids, comps and refunds are `not_recorded` (never a zero)
-         *     because the system does not record them yet.
+         *     gross sales, by reason, by service and by item. Voids, comps and refunds are
+         *     `not_recorded` (never a zero) because the system does not record them yet.
          *
          *     The period is given as query parameters with the same rules as a metric period. A
          *     discount counts on the business day of its order, as in `sales_summary`. Every
          *     figure is read from one database snapshot. A reason is one row under its name
          *     today, even when it was renamed during the period.
+         *
+         *     A discount counts in the service of its order's local time: morning 04:00 to 12:00,
+         *     lunch 12:00 to 17:00, evening 17:00 to 04:00. By item, each discount is split over
+         *     its order's lines in proportion to their value, in whole cents that add up to it.
          *
          *     - 422 `period_too_long`: more than 31 business days, the most that `sales_summary`
          *       evidence covers, so gross sales can always be opened as records.
@@ -1026,14 +1030,42 @@ export interface paths {
         /**
          * List the discounts behind a giveaway figure
          * @description Read-only, `reports.read`, no-store. The discounts counted by `…/giveaways` for the
-         *     same period, optionally for one reason, by order time, then when applied. `totals` is
-         *     the sum of every matching discount and equals the reported figure. The count, the
-         *     totals and the page are read from one database snapshot. Each record keeps the
-         *     reason label recorded when it was applied. Who applied a discount is not returned.
+         *     same period, optionally for one reason and one service, by order time, then when
+         *     applied. `totals` is the sum of every matching discount and equals the reported
+         *     figure. The count, the totals and the page are read from one database snapshot.
+         *     Each record keeps the reason label recorded when it was applied. Who applied a
+         *     discount is not returned.
          *
          *     - 422 `period_too_long`: more than 31 business days, as for the report.
          */
         get: operations["list_giveaway_discounts_api_v1_restaurants__restaurant_id__insights_giveaways_discounts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/insights/giveaways/item-shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the line shares behind a giveaway figure by item
+         * @description Read-only, `reports.read`, no-store. Each discount of the period split over its
+         *     order's lines, as counted by `…/giveaways` in `by_item`: for one `menu_item_id`, for
+         *     the discounts that were `unallocated` (`by_item` row without an id), or for all.
+         *     `totals` is the sum of every matching share and equals the reported figure. Read
+         *     from one database snapshot. Who applied a discount is not returned.
+         *
+         *     - 422 `period_too_long`: more than 31 business days, as for the report.
+         *     - 422 `invalid_filter`: both `menu_item_id` and `unallocated`.
+         */
+        get: operations["list_giveaway_item_shares_api_v1_restaurants__restaurant_id__insights_giveaways_item_shares_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1878,6 +1910,16 @@ export interface components {
              * @description Largest amount first.
              */
             by_reason: components["schemas"]["GiveawayReason"][];
+            /**
+             * By Service
+             * @description Always morning, lunch, evening, zeros included: they add up to the total.
+             */
+            by_service: components["schemas"]["GiveawayService"][];
+            /**
+             * By Item
+             * @description Largest amount first, then name. `Not allocated` last. They add up to the total.
+             */
+            by_item: components["schemas"]["GiveawayItem"][];
         };
         /** DailyFindings */
         DailyFindings: {
@@ -2125,6 +2167,11 @@ export interface components {
              * @description As recorded when the discount was applied.
              */
             reason_label: string;
+            /**
+             * Service
+             * @enum {string}
+             */
+            service: "morning" | "lunch" | "evening";
             /** Kind */
             kind: string;
             /** Percent */
@@ -2146,6 +2193,8 @@ export interface components {
             period: components["schemas"]["PeriodUsed"];
             /** Reason Id */
             reason_id: string | null;
+            /** Service */
+            service: ("morning" | "lunch" | "evening") | null;
             /** Record Count */
             record_count: number;
             /**
@@ -2413,6 +2462,30 @@ export interface components {
              */
             share_of_sales_percent: string | null;
         };
+        /** GiveawayItem */
+        GiveawayItem: {
+            /**
+             * Menu Item Id
+             * @description Null for discounts on orders whose lines are worth nothing.
+             */
+            menu_item_id: string | null;
+            /**
+             * Item Label
+             * @description The dish's name today, or `Not allocated`.
+             */
+            item_label: string;
+            /** Amount */
+            amount: string;
+            /** Share Of Sales Percent */
+            share_of_sales_percent: string | null;
+            /**
+             * Lines
+             * @description Order lines that received a share of a discount.
+             */
+            lines: number;
+            /** Orders */
+            orders: number;
+        };
         /** GiveawayReason */
         GiveawayReason: {
             /**
@@ -2446,6 +2519,22 @@ export interface components {
             currencies: components["schemas"]["CurrencyGiveaways"][];
             /** Notes */
             notes: string[];
+        };
+        /** GiveawayService */
+        GiveawayService: {
+            /**
+             * Service
+             * @enum {string}
+             */
+            service: "morning" | "lunch" | "evening";
+            /** Amount */
+            amount: string;
+            /** Share Of Sales Percent */
+            share_of_sales_percent: string | null;
+            /** Discounts */
+            discounts: number;
+            /** Orders */
+            orders: number;
         };
         /** Grants */
         Grants: {
@@ -2630,6 +2719,88 @@ export interface components {
              * Format: uuid
              */
             id: string;
+        };
+        /** ItemShareRecord */
+        ItemShareRecord: {
+            /**
+             * Discount Id
+             * Format: uuid
+             */
+            discount_id: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Display Number */
+            display_number: number;
+            /**
+             * Order Item Id
+             * @description Null when not allocated.
+             */
+            order_item_id: string | null;
+            /** Menu Item Id */
+            menu_item_id: string | null;
+            /**
+             * Item Label
+             * @description The dish's name today, or `Not allocated`.
+             */
+            item_label: string;
+            /** Quantity */
+            quantity: number | null;
+            /**
+             * Line Value
+             * @description Unit price times quantity, before discounts.
+             */
+            line_value: string | null;
+            /**
+             * Order Value
+             * @description The order's lines before discounts.
+             */
+            order_value: string;
+            /** Discount Amount */
+            discount_amount: string;
+            /**
+             * Share
+             * @description This line's part of the discount.
+             */
+            share: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Reason Label
+             * @description As recorded when the discount was applied.
+             */
+            reason_label: string;
+        };
+        /** ItemShareRecords */
+        ItemShareRecords: {
+            period: components["schemas"]["PeriodUsed"];
+            /** Menu Item Id */
+            menu_item_id: string | null;
+            /** Unallocated */
+            unallocated: boolean;
+            /** Record Count */
+            record_count: number;
+            /**
+             * Totals
+             * @description Sum of every matching share, not only this page. Equals the figure.
+             */
+            totals: components["schemas"]["DiscountTotal"][];
+            /** Offset */
+            offset: number;
+            /** Next Offset */
+            next_offset: number | null;
+            /**
+             * Records
+             * @description By order time, then when the discount was applied, then line order.
+             */
+            records: components["schemas"]["ItemShareRecord"][];
         };
         /** ItemTranslation */
         ItemTranslation: {
@@ -8648,6 +8819,8 @@ export interface operations {
                 end_date?: string | null;
                 /** @description Only this reason. Omitted: every reason. */
                 reason_id?: string | null;
+                /** @description Only this service. Omitted: every one. */
+                service?: ("morning" | "lunch" | "evening") | null;
                 offset?: number;
                 limit?: number;
             };
@@ -8666,6 +8839,87 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DiscountRecords"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_giveaway_item_shares_api_v1_restaurants__restaurant_id__insights_giveaways_item_shares_get: {
+        parameters: {
+            query?: {
+                preset?: ("today" | "yesterday" | "this_week" | "last_week" | "last_7_days" | "this_month" | "last_month") | null;
+                /** @description The most recent completed business day on this weekday. */
+                weekday?: ("monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday") | null;
+                /** @description With `weekday`: 1 is the same weekday one week earlier. */
+                weeks_back?: number;
+                start_date?: string | null;
+                end_date?: string | null;
+                /** @description Only this dish's shares. */
+                menu_item_id?: string | null;
+                /** @description Only the discounts that could not be allocated to a line. */
+                unallocated?: boolean;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemShareRecords"];
                 };
             };
             /** @description Unauthorized */

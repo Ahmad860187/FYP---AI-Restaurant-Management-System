@@ -997,6 +997,20 @@
     "failed": "The report could not be loaded. Try again.",
     "nav": "Giveaways",
     "open": "Giveaways report: discounts, voids, comps and refunds",
-    "pagesChanged": "The discounts changed while their pages were loading, so these records may not add up. Close and open them again."
+    "pagesChanged": "The discounts changed while their pages were loading, so these records may not add up. Close and open them again.",
+    "services": "Discounts by service in {{currency}}",
+    "items": "Discounts by item in {{currency}}",
+    "serviceName": "Service",
+    "item": "Item",
+    "service": {
+      "morning": "Morning (04:00–12:00)",
+      "lunch": "Lunch (12:00–17:00)",
+      "evening": "Evening (17:00–04:00)"
+    },
+    "lines_one": "{{count}} line on {{orders}} order(s)",
+    "lines_other": "{{count}} lines on {{orders}} order(s)",
+    "unallocated": "Not allocated (order lines worth nothing)",
+    "sharesTitle": "Discount shares behind this figure",
+    "shareOf": "{{share}} of {{discount}}"
   }
 }
