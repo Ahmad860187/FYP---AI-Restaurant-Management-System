@@ -658,9 +658,7 @@ def catalog(session: Session, restaurant_id: UUID) -> s.MetricCatalog:
     return s.MetricCatalog(today=restaurant.today, timezone=restaurant.timezone, metrics=specs)
 
 
-def business_window(
-    session: Session, start: date, end: date, timezone: str
-) -> tuple[Any, Any]:
+def business_window(session: Session, start: date, end: date, timezone: str) -> tuple[Any, Any]:
     """The instants business days ``start`` to ``end`` begin and end (04:00 to 04:00)."""
     bounds = {"start": start, "end": end, "tz": timezone}
     starts_at, ends_at = session.execute(_WINDOW, bounds).one()
