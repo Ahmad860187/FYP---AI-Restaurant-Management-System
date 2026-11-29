@@ -426,6 +426,8 @@
     "riseBy": "+{{percent}} %",
     "riseFromZero": "depuis un coût nul",
     "affects": "Concerne : {{dishes}}",
+    "affectsMore_one": "Concerne : {{dish}} et {{count}} autre plat",
+    "affectsMore_other": "Concerne : {{dish}} et {{count}} autres plats",
     "affectsNone": "Aucun plat ne l’utilise actuellement",
     "soldLabel": "Plats en rupture hier",
     "sold_one": "Rupture · {{count}} plat",

@@ -616,3 +616,20 @@ test('a rise from a zero cost on an unused ingredient says so', async () => {
     await screen.findByRole('region', { name: 'Ingredient price rises' }),
   ).toHaveTextContent('from a zero cost · No dish uses it now')
 })
+
+test('the highlight names one dish and counts the rest of a shared ingredient', async () => {
+  const dishes = ['Hummus plate', 'Chicken plate', 'Fattoush'].map(
+    (name, i) => ({
+      menu_item_id: `dish-${i}`,
+      name,
+    }),
+  )
+  const rise = { ...fixture.price_rises[0], dishes }
+  api.staffRequest.mockResolvedValueOnce({ ...fixture, price_rises: [rise] })
+  render(<ShiftBriefWorkspace />)
+  const region = await screen.findByRole('region', {
+    name: 'Ingredient price rises',
+  })
+  expect(region).toHaveTextContent('Affects: Hummus plate and 2 more dishes')
+  expect(region).not.toHaveTextContent('Fattoush')
+})

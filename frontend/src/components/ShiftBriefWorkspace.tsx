@@ -208,7 +208,7 @@ export function ShiftBriefWorkspace() {
               </h2>
               <p className="brief-highlight">
                 {rises[0].name}: {price(rises[0])}
-                <PriceImpact rise={rises[0]} />
+                <PriceImpact rise={rises[0]} compact />
               </p>
             </section>
           )}

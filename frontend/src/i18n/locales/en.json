@@ -424,6 +424,8 @@
     "riseBy": "+{{percent}}%",
     "riseFromZero": "from a zero cost",
     "affects": "Affects: {{dishes}}",
+    "affectsMore_one": "Affects: {{dish}} and {{count}} more dish",
+    "affectsMore_other": "Affects: {{dish}} and {{count}} more dishes",
     "affectsNone": "No dish uses it now",
     "soldLabel": "Sold out yesterday",
     "sold_one": "Sold out · {{count}} dish",
