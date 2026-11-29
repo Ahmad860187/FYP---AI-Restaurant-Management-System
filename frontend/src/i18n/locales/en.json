@@ -267,6 +267,7 @@
     "createOrders": "Create staff orders",
     "readKitchen": "View kitchen tickets",
     "updateKitchen": "Advance kitchen tickets",
+    "managePrepTimes": "Set default preparation times",
     "Manager": "Manager",
     "Waiter": "Waiter",
     "Cashier": "Cashier",
