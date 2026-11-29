@@ -41,7 +41,13 @@ function FindingCause({
   )
 }
 
-export function DailySalesFindings({ daily }: { daily: Daily }) {
+export function DailySalesFindings({
+  daily,
+  canOpenRecords = true,
+}: {
+  daily: Daily
+  canOpenRecords?: boolean
+}) {
   const { t } = useTranslation()
   const [source, setSource] = useState<{
     finding: Finding
@@ -61,15 +67,17 @@ export function DailySalesFindings({ daily }: { daily: Daily }) {
                   {hourLabel(finding.hour)} · {finding.difference}{' '}
                   {daily.currency}
                 </bdi>{' '}
-                <button
-                  className="brief-evidence-link"
-                  aria-haspopup="dialog"
-                  onClick={(event) =>
-                    setSource({ finding, trigger: event.currentTarget })
-                  }
-                >
-                  {t('evidence.view')}
-                </button>
+                {canOpenRecords && (
+                  <button
+                    className="brief-evidence-link"
+                    aria-haspopup="dialog"
+                    onClick={(event) =>
+                      setSource({ finding, trigger: event.currentTarget })
+                    }
+                  >
+                    {t('evidence.view')}
+                  </button>
+                )}
                 <FindingCause finding={finding} currency={daily.currency} />
               </li>
             ))}
@@ -81,7 +89,7 @@ export function DailySalesFindings({ daily }: { daily: Daily }) {
           missing={daily.missing_dates}
         />
       )}
-      {source && (
+      {canOpenRecords && source && (
         <DailySalesOrderEvidence
           businessDate={daily.business_date}
           hour={source.finding.hour}

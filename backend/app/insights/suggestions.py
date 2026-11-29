@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 from app import models as db
 from app.insights import daily_findings, margin_losers, metrics, prep_suggestions, price_suggestion
 from app.schemas.suggestions import SuggestionPriceChange
+from app.service_periods import daypart_windows
 
 Kind = Literal["sales", "cost", "prep", "service"]
 Fact = Decimal | str | int | None
@@ -248,7 +249,7 @@ def _costs(session: Session, tenant: UUID, today: date, timezone: str) -> list[C
 
 
 def _prep(plan: prep_suggestions.PrepPlan, now: datetime) -> list[Candidate]:
-    windows = prep_suggestions._part_windows(plan.business_date, ZoneInfo(plan.timezone))
+    windows = daypart_windows(plan.business_date, ZoneInfo(plan.timezone))
     day = plan.business_date.isoformat()
     as_of = plan.today.isoformat()
     candidates = []

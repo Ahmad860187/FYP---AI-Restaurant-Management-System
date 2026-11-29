@@ -835,7 +835,10 @@ export interface paths {
         };
         /**
          * Price Evidence
-         * @description Page the cost rises above the tolerance for an explicit restaurant business day.
+         * @description Page cost rises in the current brief or the exact window of an opened brief.
+         *
+         *     A brief reference preserves its bounds across requests in the same staff session.
+         *     Historical ranges outside the brief require `reports.read`.
          */
         get: operations["price_evidence_api_v1_restaurants__restaurant_id__insights_brief_price_evidence_get"];
         put?: never;
@@ -1615,6 +1618,20 @@ export interface components {
             business_date: string;
             /** Timezone */
             timezone: string;
+            /**
+             * Starts At
+             * Format: date-time
+             * @description `since`, or the start of `business_date`.
+             * @example 2026-10-18T12:00:00Z
+             */
+            starts_at: string;
+            /**
+             * Ends At
+             * Format: date-time
+             * @description `until`, or now: the window's exclusive end.
+             * @example 2026-10-18T12:00:00Z
+             */
+            ends_at: string;
             /** Record Count */
             record_count: number;
             /** Offset */
@@ -4363,6 +4380,31 @@ export interface components {
             price_rise_count: number;
             /** Price Rises */
             price_rises: components["schemas"]["BriefPriceRise"][];
+            /**
+             * Price Rises Since
+             * Format: date-time
+             * @description Start of the price window based on the previous restaurant service.
+             * @example 2026-10-18T12:00:00Z
+             */
+            price_rises_since: string;
+            /**
+             * Can Open Sales Records
+             * @description Whether this member may open the sales and sold-out records behind the brief (`POST …/insights/evidence`, `reports.read`). Price, demand and prep evidence need only `brief.read`.
+             */
+            can_open_sales_records: boolean;
+            /**
+             * Price Rises Until
+             * Format: date-time
+             * @description When the brief was read, the exclusive end of its price window.
+             * @example 2026-10-18T12:00:00Z
+             */
+            price_rises_until: string;
+            /**
+             * Price Evidence Brief Id
+             * Format: uuid
+             * @description Reference for this brief's price window.
+             */
+            price_evidence_brief_id: string;
             /** Missing Inputs */
             missing_inputs: string[];
             /** Still Sold Out */
@@ -8156,6 +8198,12 @@ export interface operations {
                 business_date: string;
                 offset?: number;
                 limit?: number;
+                /** @description The brief's `price_rises_until`, so both cover the same window. */
+                until?: string | null;
+                /** @description The brief's `price_rises_since`; defaults to `business_date`'s start. */
+                since?: string | null;
+                /** @description The brief's `price_evidence_brief_id`. */
+                brief_id?: string | null;
             };
             header?: never;
             path: {

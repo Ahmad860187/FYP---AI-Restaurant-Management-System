@@ -190,7 +190,8 @@ export function ShiftBriefWorkspace({ shiftId }: { shiftId?: string }) {
             <section aria-label={t('brief.yesterdayLabel')}>
               <h2>
                 {t('brief.yesterday')}
-                {evidenceButton('sales')}
+                {brief.can_open_sales_records !== false &&
+                  evidenceButton('sales')}
               </h2>
               {brief.sales.rows.map((row, index) => {
                 const get = (name: string) =>
@@ -233,7 +234,8 @@ export function ShiftBriefWorkspace({ shiftId }: { shiftId?: string }) {
             <section aria-label={t('brief.soldLabel')}>
               <h2>
                 {t('brief.sold', { count: sold.length })}
-                {evidenceButton('sold_out')}
+                {brief.can_open_sales_records !== false &&
+                  evidenceButton('sold_out')}
               </h2>
               <p className="brief-highlight">
                 {sold[0].label} · {t('brief.hours', { count: hours(sold[0]) })}
@@ -261,7 +263,10 @@ export function ShiftBriefWorkspace({ shiftId }: { shiftId?: string }) {
             />
           )}
           {brief.daily_findings?.status === 'unusual' && (
-            <DailySalesFindings daily={brief.daily_findings} />
+            <DailySalesFindings
+              daily={brief.daily_findings}
+              canOpenRecords={brief.can_open_sales_records !== false}
+            />
           )}
           {brief.missing_inputs.length > 0 && (
             <p className="brief-missing">
@@ -277,7 +282,10 @@ export function ShiftBriefWorkspace({ shiftId }: { shiftId?: string }) {
               <summary>{t('brief.basis')}</summary>
               {brief.daily_findings &&
                 brief.daily_findings.status !== 'unusual' && (
-                  <DailySalesFindings daily={brief.daily_findings} />
+                  <DailySalesFindings
+                    daily={brief.daily_findings}
+                    canOpenRecords={brief.can_open_sales_records !== false}
+                  />
                 )}
               <p>
                 {t('brief.generated', {

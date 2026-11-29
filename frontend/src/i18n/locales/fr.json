@@ -271,6 +271,7 @@
     "readOrders": "Consulter les commandes du personnel",
     "createOrders": "Créer des commandes du personnel",
     "readKitchen": "Consulter les tickets cuisine",
+    "readBrief": "Lire le briefing avant le service",
     "updateKitchen": "Avancer les tickets cuisine",
     "managePrepTimes": "Définir les temps de préparation par défaut",
     "Manager": "Responsable",
@@ -488,7 +489,8 @@
     "noSales": "Aucune commande pendant cette période.",
     "closeEvidence": "Retour au brief",
     "evidenceChanged": "Les enregistrements ont changé depuis le chargement de ce résumé. Actualisez-le avant de comparer les totaux.",
-    "priceEvidenceBasis": "Les coûts des ingrédients sont indiqués par unité de base, avec leur précision d’origine, et ne sont pas les prix de vente des plats. Ces pages couvrent toutes les hausses enregistrées pour cette journée de service."
+    "priceEvidenceBasis": "Les coûts des ingrédients sont par unité de base, pas des prix de vente, et gardent leur précision enregistrée. Ces pages incluent chaque hausse enregistrée dans la période indiquée ci-dessus : du début de la journée du dernier service du restaurant (hier au plus tard, 31 jours en arrière au maximum) jusqu’à la lecture du briefing. C’est la même période que le briefing.",
+    "priceCovers": "Hausses de prix du {{start}} au {{end}} · {{timezone}}"
   },
   "metricNotes": {
     "n0": "Les ventes nettes sont les lignes moins les remises, hors pourboires. Les commandes payées ou non sont comptées. Le panier moyen est arrondi au centime.",
