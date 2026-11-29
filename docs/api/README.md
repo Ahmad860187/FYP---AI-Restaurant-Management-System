@@ -119,6 +119,8 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/notice` | A brief notice for the signed-in member's published shift during the hour before it starts; `reports.read`, no-store. | US-027a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence` | Recorded price rises for an explicit `business_date`, with bounded `offset`/`limit`; `reports.read`, no-store, audited. | US-028 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/daily-sales-evidence` | Orders behind one completed-day sales finding and its historical comparison; `reports.read`, no-store, audited. | SCRUM-72 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/demand-evidence` | Matching-weekday counts and paged contributing orders for one forecast daypart. Use the brief’s prep `business_date` and `today` (as `as_of`); `reports.read`, no-store, audited. | SCRUM-72 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/prep-evidence` | Paged orders and stockout exclusions for a brief dish and daypart, using the brief’s reference date and its zero-booking assumption; `reports.read`, no-store, audited. | SCRUM-72 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/daily-findings` | The latest completed business day's findings shared by the brief and Daily suggestions. Requires `reports.read` and returns `Cache-Control: no-store`. | SCRUM-147 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/prep-suggestions/evidence` | Orders, booking input and stockout exclusions for a single dish and daypart; `kitchen.read`, no-store, audited. | SCRUM-72 |
 | `GET /api/v1/restaurants/{restaurant_id}/staff/payroll/evidence` | Published shifts and clock punches behind one payroll row; `staff.payroll.read`, no-store, audited. | SCRUM-72 |
@@ -324,10 +326,15 @@ authorization and audits successful access.
 The brief uses the member's active published shift or, between shifts, their next
 published shift. Estimates use the business date on which that shift starts.
 The forecast is the median of recorded matching weekday order counts rounded up,
-with the underlying dates and counts. Prep uses the existing portion estimates
-with zero booked tables assumed and shows the dates used and any sold-out dates
-excluded. Warnings and recorded actions come from the last shift that ended
-by the selected shift's start, or by the current time when no shift is selected.
+with the underlying dates, counts and orders. Prep uses the existing portion
+estimates with zero booked tables assumed and shows the contributing orders and
+recorded stockouts for excluded dates. Both evidence requests reuse the brief's
+business date and reference date when paging or retrying. Warnings and recorded
+actions come from the last shift that ended by the selected shift's start, or
+by the current time when no shift is selected. Each warning includes its source
+order and order-item ID. A service-wide slowdown includes the ID and counts of
+its saved note. That note stores aggregate counts for the first slowdown check
+of the day.
 The app polls for a brief notice while the workspace is visible and shows a
 direct link during the hour before the member's next shift.
 
