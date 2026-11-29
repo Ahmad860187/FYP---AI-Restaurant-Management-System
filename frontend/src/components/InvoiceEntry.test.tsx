@@ -24,6 +24,17 @@ test('preserves the entered invoice and retries the same confirmation after a lo
         { id: 'flour-id', name: 'Synthetic flour', base_unit: 'g' },
       ],
     })
+    .mockResolvedValueOnce({
+      lines: [
+        {
+          ingredient_id: 'flour-id',
+          base_unit: 'g',
+          current_base_unit_cost: '0.002000',
+          new_base_unit_cost: '0.004750',
+          large_increase: true,
+        },
+      ],
+    })
     .mockRejectedValueOnce(new Error('Connection dropped.'))
     .mockResolvedValueOnce({ id: 'saved-invoice' })
   render(<InvoiceEntry />)
@@ -48,8 +59,12 @@ test('preserves the entered invoice and retries the same confirmation after a lo
   })
 
   fireEvent.click(screen.getByRole('button', { name: 'Review invoice' }))
-  expect(screen.getByText(/2.500 kg · 4.75 USD per kg/)).toBeVisible()
-  expect(staffRequest).toHaveBeenCalledTimes(1)
+  expect(await screen.findByText(/2.500 kg · 4.75 USD per kg/)).toBeVisible()
+  expect(
+    screen.getByText('Current 0.002000 → new 0.004750 USD per g'),
+  ).toBeVisible()
+  expect(screen.getByText(/more than double the current cost/)).toBeVisible()
+  expect(staffRequest).toHaveBeenCalledTimes(2)
   const confirm = screen.getByRole('button', { name: 'Confirm invoice' })
   fireEvent.click(confirm)
   expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -60,7 +75,7 @@ test('preserves the entered invoice and retries the same confirmation after a lo
   expect(
     await screen.findByText(/Invoice confirmed.*saved-invoice/),
   ).toBeVisible()
-  const [, first, second] = staffRequest.mock.calls
+  const [, preview, first, second] = staffRequest.mock.calls
   expect(first).toEqual([
     '/restaurants/synthetic/supplier-invoices',
     'POST',
@@ -80,6 +95,11 @@ test('preserves the entered invoice and retries the same confirmation after a lo
     },
     undefined,
     { 'Idempotency-Key': expect.any(String) },
+  ])
+  expect(preview).toEqual([
+    '/restaurants/synthetic/supplier-invoices/preview',
+    'POST',
+    first[2],
   ])
   expect(second).toEqual(first)
 })

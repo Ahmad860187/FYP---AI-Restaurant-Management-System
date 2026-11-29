@@ -3964,6 +3964,100 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/supplier-invoices/preview": {
+      "post": {
+        "tags": [
+          "invoices"
+        ],
+        "summary": "Preview Invoice",
+        "description": "Show current and proposed base-unit costs before the owner confirms an invoice.",
+        "operationId": "preview_invoice_api_v1_restaurants__restaurant_id__supplier_invoices_preview_post",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceConfirmation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoicePreview"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/restaurants/{restaurant_id}/supplier-invoices": {
       "post": {
         "tags": [
@@ -5457,6 +5551,45 @@
         ],
         "title": "InvoiceConfirmation"
       },
+      "InvoiceCostPreview": {
+        "properties": {
+          "ingredient_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Ingredient Id"
+          },
+          "base_unit": {
+            "type": "string",
+            "enum": [
+              "g",
+              "ml",
+              "piece"
+            ],
+            "title": "Base Unit"
+          },
+          "current_base_unit_cost": {
+            "type": "string",
+            "title": "Current Base Unit Cost"
+          },
+          "new_base_unit_cost": {
+            "type": "string",
+            "title": "New Base Unit Cost"
+          },
+          "large_increase": {
+            "type": "boolean",
+            "title": "Large Increase"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ingredient_id",
+          "base_unit",
+          "current_base_unit_cost",
+          "new_base_unit_cost",
+          "large_increase"
+        ],
+        "title": "InvoiceCostPreview"
+      },
       "InvoiceIngredient": {
         "properties": {
           "id": {
@@ -5553,6 +5686,22 @@
           "unit_cost"
         ],
         "title": "InvoiceLineInput"
+      },
+      "InvoicePreview": {
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/InvoiceCostPreview"
+            },
+            "type": "array",
+            "title": "Lines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lines"
+        ],
+        "title": "InvoicePreview"
       },
       "InvoicePriceSource": {
         "properties": {

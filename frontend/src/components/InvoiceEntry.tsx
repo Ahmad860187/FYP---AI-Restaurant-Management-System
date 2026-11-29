@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
+import { ApiFailure } from '../api/restaurant'
 import type { components } from '../api/schema'
 import { staffRequest, tenantPath } from '../api/staff'
 
 type Schemas = components['schemas']
 type Confirmation = Schemas['InvoiceConfirmation']
+type InvoiceReview = {
+  body: Confirmation
+  costs: Schemas['InvoiceCostPreview'][]
+}
 type Line = Schemas['InvoiceLineInput'] & { row: number }
 type Unit = Line['unit']
 const units: Record<string, Unit[]> = {
@@ -14,6 +19,16 @@ const units: Record<string, Unit[]> = {
   piece: ['piece'],
 }
 const path = tenantPath + '/supplier-invoices'
+const errorKeys = {
+  future_invoice_date: 'invoice.errors.futureDate',
+  idempotency_key_reused: 'invoice.errors.retryConflict',
+  ingredient_not_found: 'invoice.errors.ingredientMissing',
+  invoice_already_confirmed: 'invoice.errors.alreadyConfirmed',
+  invoice_cost_unavailable: 'invoice.errors.costUnavailable',
+  invoice_currency: 'invoice.errors.currency',
+  invoice_unit: 'invoice.errors.incompatibleUnit',
+  older_invoice: 'invoice.errors.olderInvoice',
+} as const
 const blank = (row: number): Line => ({
   row,
   ingredient_id: '',
@@ -48,7 +63,7 @@ function InvoiceForm() {
   const [error, setError] = useState('')
   const [saved, setSaved] = useState('')
   const [reload, setReload] = useState(0)
-  const [review, setReview] = useState<Confirmation | null>(null)
+  const [review, setReview] = useState<InvoiceReview | null>(null)
   const entry = useRef<HTMLFormElement>(null)
   const nextRow = useRef(1)
   const attempt = useRef<{ body: string; key: string } | null>(null)
@@ -76,13 +91,24 @@ function InvoiceForm() {
     )
   }
 
-  function prepare(event: FormEvent<HTMLFormElement>) {
+  function showFailure(failure: unknown) {
+    if (
+      failure instanceof ApiFailure &&
+      Object.hasOwn(errorKeys, failure.code)
+    ) {
+      setError(t(errorKeys[failure.code as keyof typeof errorKeys]))
+      return
+    }
+    setError(failure instanceof Error ? failure.message : t('invoice.error'))
+  }
+
+  async function prepare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!catalog || busy) return
     const fields = new FormData(event.currentTarget)
     setError('')
     setSaved('')
-    setReview({
+    const body: Confirmation = {
       supplier: String(fields.get('supplier')).trim(),
       supplier_reference:
         String(fields.get('supplier_reference')).trim() || null,
@@ -94,12 +120,25 @@ function InvoiceForm() {
         quantity,
         unit_cost,
       })),
-    })
+    }
+    setBusy(true)
+    try {
+      const preview = await staffRequest<Schemas['InvoicePreview']>(
+        path + '/preview',
+        'POST',
+        body,
+      )
+      setReview({ body, costs: preview.lines })
+    } catch (failure) {
+      showFailure(failure)
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function confirm() {
     if (!review || busy) return
-    const serialized = JSON.stringify(review)
+    const serialized = JSON.stringify(review.body)
     if (attempt.current?.body !== serialized) {
       attempt.current = { body: serialized, key: crypto.randomUUID() }
     }
@@ -110,7 +149,7 @@ function InvoiceForm() {
       const invoice = await staffRequest<Schemas['InvoiceReceipt']>(
         path,
         'POST',
-        review,
+        review.body,
         undefined,
         { 'Idempotency-Key': attempt.current.key },
       )
@@ -120,7 +159,7 @@ function InvoiceForm() {
       setReview(null)
       attempt.current = null
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : t('invoice.error'))
+      showFailure(failure)
     } finally {
       setBusy(false)
     }
@@ -204,7 +243,7 @@ function InvoiceForm() {
                 >
                   {validUnits.map((unit) => (
                     <option key={unit} value={unit}>
-                      {unit}
+                      {t(`invoice.units.${unit}`)}
                     </option>
                   ))}
                 </select>
@@ -269,28 +308,47 @@ function InvoiceForm() {
           <h3>{t('invoice.review')}</h3>
           <p>{t('invoice.reviewWarning')}</p>
           <p>
-            {[review.supplier, review.supplier_reference, review.invoice_date]
+            {[
+              review.body.supplier,
+              review.body.supplier_reference,
+              review.body.invoice_date,
+            ]
               .filter(Boolean)
               .join(' · ')}
           </p>
           <ul>
-            {review.lines.map((line, index) => (
-              <li key={index}>
-                {
-                  catalog.ingredients.find(
-                    (item) => item.id === line.ingredient_id,
-                  )?.name
-                }
-                {' · '}
-                {line.quantity} {line.unit}
-                {' · '}
-                {t('invoice.reviewRate', {
-                  amount: line.unit_cost,
-                  currency: review.currency,
-                  unit: line.unit,
-                })}
-              </li>
-            ))}
+            {review.body.lines.map((line, index) => {
+              const cost = review.costs[index]
+              const unit = t(`invoice.units.${line.unit}`)
+              return (
+                <li key={line.ingredient_id}>
+                  {
+                    catalog.ingredients.find(
+                      (item) => item.id === line.ingredient_id,
+                    )?.name
+                  }
+                  {' · '}
+                  {line.quantity} {unit}
+                  {' · '}
+                  {t('invoice.reviewRate', {
+                    amount: line.unit_cost,
+                    currency: review.body.currency,
+                    unit,
+                  })}
+                  <p>
+                    {t('invoice.costComparison', {
+                      current: cost.current_base_unit_cost,
+                      proposed: cost.new_base_unit_cost,
+                      currency: review.body.currency,
+                      unit: t(`invoice.units.${cost.base_unit}`),
+                    })}
+                  </p>
+                  {cost.large_increase && (
+                    <p role="status">{t('invoice.largeIncrease')}</p>
+                  )}
+                </li>
+              )
+            })}
           </ul>
           <button
             type="button"

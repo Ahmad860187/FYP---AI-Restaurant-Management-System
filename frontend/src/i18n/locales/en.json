@@ -656,6 +656,25 @@
     "actionFailed": "Could not record that. Try again."
   },
   "invoice": {
+    "costComparison": "Current {{current}} → new {{proposed}} {{currency}} per {{unit}}",
+    "largeIncrease": "The new cost is more than double the current cost. Check the invoice price and unit.",
+    "units": {
+      "g": "g",
+      "kg": "kg",
+      "ml": "mL",
+      "l": "L",
+      "piece": "piece"
+    },
+    "errors": {
+      "futureDate": "Choose an invoice date on or before today.",
+      "retryConflict": "This confirmation already applies to a different invoice. Review the invoice and confirm again.",
+      "ingredientMissing": "An ingredient is no longer available. Refresh the page and select it again.",
+      "alreadyConfirmed": "This supplier invoice number has already been confirmed.",
+      "costUnavailable": "The ingredient costs could not be recorded.",
+      "currency": "Use the restaurant’s costing currency.",
+      "incompatibleUnit": "Choose a unit compatible with the ingredient.",
+      "olderInvoice": "A newer invoice already sets the cost of an ingredient."
+    },
     "reference": "Invoice number (if available)",
     "review": "Review invoice",
     "edit": "Edit invoice",

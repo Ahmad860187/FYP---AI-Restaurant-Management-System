@@ -55,6 +55,33 @@ def body_for(day, item):
     }
 
 
+def test_invoice_preview_shows_the_recordable_cost_and_flags_large_increases(invoice_api):
+    client, engine = invoice_api
+    login(client)
+    day, item = invoice_setup(engine)
+    body = body_for(day, item)
+    response = client.post(INVOICES + "/preview", json=body)
+    assert response.status_code == 200, response.text
+    assert response.headers["Cache-Control"] == "no-store"
+    assert response.json()["lines"] == [
+        {
+            "ingredient_id": str(item),
+            "base_unit": "g",
+            "current_base_unit_cost": "0.002000",
+            "new_base_unit_cost": "0.004750",
+            "large_increase": True,
+        }
+    ]
+    body["lines"][0]["unit_cost"] = "4.000"
+    boundary = client.post(INVOICES + "/preview", json=body)
+    assert boundary.status_code == 200, boundary.text
+    assert boundary.json()["lines"][0]["large_increase"] is False
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(db.SupplierInvoice)) == 0
+        assert session.scalar(select(func.count()).select_from(db.IngredientCostChange)) == 0
+        assert session.get(db.Ingredient, item).unit_cost == Decimal("0.002000")
+
+
 def test_confirmation_and_replay_keep_exact_invoice_line_for_the_brief(invoice_api):
     client, engine = invoice_api
     actor = login(client).json()["user_id"]
@@ -146,12 +173,15 @@ def test_refuses_invalid_units_old_invoices_and_unprivileged_writes(invoice_api)
     headers = {"Idempotency-Key": str(uuid4())}
     body = body_for(day, item)
     assert client.post(INVOICES, json=body, headers=headers).status_code == 401
+    assert client.post(INVOICES + "/preview", json=body).status_code == 401
     login(client)
     enroll(client)
     login(client, "test.waiter")
     assert client.post(INVOICES, json=body, headers=headers).status_code == 403
+    assert client.post(INVOICES + "/preview", json=body).status_code == 403
     login(client)
     incompatible = {**body, "lines": [{**body["lines"][0], "unit": "l"}]}
+    assert client.post(INVOICES + "/preview", json=incompatible).json()["code"] == "invoice_unit"
     assert (
         client.post(INVOICES, json=incompatible, headers=headers).json()["code"] == "invoice_unit"
     )

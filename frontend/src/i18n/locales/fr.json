@@ -658,6 +658,25 @@
     "actionFailed": "Impossible d'enregistrer. Réessayez."
   },
   "invoice": {
+    "costComparison": "Coût actuel {{current}} → nouveau coût {{proposed}} {{currency}} par {{unit}}",
+    "largeIncrease": "Le nouveau coût dépasse le double du coût actuel. Vérifiez le prix et l’unité sur la facture.",
+    "units": {
+      "g": "g",
+      "kg": "kg",
+      "ml": "mL",
+      "l": "L",
+      "piece": "pièce"
+    },
+    "errors": {
+      "futureDate": "Choisissez une date de facture antérieure ou égale à aujourd’hui.",
+      "retryConflict": "Cette confirmation correspond déjà à une autre facture. Vérifiez la facture et confirmez-la de nouveau.",
+      "ingredientMissing": "Un ingrédient n’est plus disponible. Actualisez la page et sélectionnez-le de nouveau.",
+      "alreadyConfirmed": "Ce numéro de facture fournisseur a déjà été confirmé.",
+      "costUnavailable": "Impossible d’enregistrer les coûts des ingrédients.",
+      "currency": "Utilisez la devise de calcul des coûts du restaurant.",
+      "incompatibleUnit": "Choisissez une unité compatible avec l’ingrédient.",
+      "olderInvoice": "Une facture plus récente fixe déjà le coût d’un ingrédient."
+    },
     "reference": "Numéro de facture (si disponible)",
     "review": "Vérifier la facture",
     "edit": "Modifier la facture",

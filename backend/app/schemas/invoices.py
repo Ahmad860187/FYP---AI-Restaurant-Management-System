@@ -51,6 +51,18 @@ class InvoiceIngredients(BaseModel):
     ingredients: list[InvoiceIngredient]
 
 
+class InvoiceCostPreview(BaseModel):
+    ingredient_id: UUID
+    base_unit: Literal["g", "ml", "piece"]
+    current_base_unit_cost: str
+    new_base_unit_cost: str
+    large_increase: bool
+
+
+class InvoicePreview(BaseModel):
+    lines: list[InvoiceCostPreview]
+
+
 class InvoicePriceSource(BaseModel):
     """The confirmed invoice line used for the new unit cost."""
 

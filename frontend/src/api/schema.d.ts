@@ -749,6 +749,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/supplier-invoices/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Invoice
+         * @description Show current and proposed base-unit costs before the owner confirms an invoice.
+         */
+        post: operations["preview_invoice_api_v1_restaurants__restaurant_id__supplier_invoices_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/restaurants/{restaurant_id}/supplier-invoices": {
         parameters: {
             query?: never;
@@ -1379,6 +1399,25 @@ export interface components {
             /** Lines */
             lines: components["schemas"]["InvoiceLineInput"][];
         };
+        /** InvoiceCostPreview */
+        InvoiceCostPreview: {
+            /**
+             * Ingredient Id
+             * Format: uuid
+             */
+            ingredient_id: string;
+            /**
+             * Base Unit
+             * @enum {string}
+             */
+            base_unit: "g" | "ml" | "piece";
+            /** Current Base Unit Cost */
+            current_base_unit_cost: string;
+            /** New Base Unit Cost */
+            new_base_unit_cost: string;
+            /** Large Increase */
+            large_increase: boolean;
+        };
         /** InvoiceIngredient */
         InvoiceIngredient: {
             /**
@@ -1413,6 +1452,11 @@ export interface components {
             quantity: number | string;
             /** Unit Cost */
             unit_cost: number | string;
+        };
+        /** InvoicePreview */
+        InvoicePreview: {
+            /** Lines */
+            lines: components["schemas"]["InvoiceCostPreview"][];
         };
         /**
          * InvoicePriceSource
@@ -5316,6 +5360,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    preview_invoice_api_v1_restaurants__restaurant_id__supplier_invoices_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceConfirmation"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoicePreview"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Service Unavailable */

@@ -120,6 +120,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `POST /api/v1/restaurants/{restaurant_id}/insights/ask` | Ask in plain language (English, Arabic, Arabizi, French). The model picks one metric and words the answer; the server fills every figure and adds a `basis` sentence (branch, period, filters). `reports.read`, CSRF/Origin; audited as `reports.read`. Returns 200 with `status: "unavailable"` when AI cannot answer. The owner screen is `#/ask` (SCRUM-67). | US-026a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/price-rises` | Ingredient cost rises above the restaurant's tolerance, newest first, each with the dishes affected; `reports.read`. Read-only, `no-store`; audited as `reports.read`. Backend only: no screen calls it yet. | US-036a |
 | `GET /api/v1/restaurants/{restaurant_id}/supplier-invoices/ingredients` | List ingredients, base units and the restaurant’s costing currency. Owner only (`staff.manage`). `Cache-Control: no-store`. | SCRUM-72 |
+| `POST /api/v1/restaurants/{restaurant_id}/supplier-invoices/preview` | Compare current and proposed ingredient costs without saving. Owner only (`staff.manage`), CSRF/Origin and `Cache-Control: no-store`. | SCRUM-72 |
 | `POST /api/v1/restaurants/{restaurant_id}/supplier-invoices` | Confirm a supplier invoice and record its ingredient costs. Owner only (`staff.manage`), CSRF/Origin and `Idempotency-Key`. `Cache-Control: no-store`. | SCRUM-72 |
 
 ### Placing an order
@@ -241,6 +242,8 @@ A finding with a linked confirmed invoice line includes `supplier` and `invoice`
 ### Confirming a supplier invoice (SCRUM-72)
 
 `POST …/supplier-invoices` takes `supplier`, `invoice_date`, `currency`, optional `supplier_reference`, and a list of `lines`. Each line supplies one ingredient, its invoice unit, quantity and unit cost. The server records the invoice and updates the ingredient’s base-unit cost in one transaction. The source line preserves the original amount. The recorded base-unit cost is rounded to six decimal places.
+
+`POST …/supplier-invoices/preview` takes the same body and returns the current and proposed six-decimal costs per base unit in invoice order. `large_increase` is true when the current cost is positive and the proposed cost is more than double. The preview leaves the invoice and ingredient costs unchanged.
 
 - **201** returns the invoice ID. **200** returns the same ID on a replay with the same `Idempotency-Key` and body.
 - **409** `idempotency_key_reused` for a key used with a different body, `invoice_already_confirmed` for a reused supplier invoice number, `older_invoice` if a newer invoice sets one of the costs, or `invoice_cost_unavailable` if a cost cannot be recorded.

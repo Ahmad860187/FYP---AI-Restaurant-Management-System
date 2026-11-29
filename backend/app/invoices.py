@@ -17,11 +17,70 @@ from app.recipes import (
     change_ingredient_cost,
     convert,
 )
-from app.schemas.invoices import InvoiceConfirmation, InvoicePriceSource
+from app.schemas.invoices import (
+    InvoiceConfirmation,
+    InvoiceCostPreview,
+    InvoicePreview,
+    InvoicePriceSource,
+)
 
 
 def _base_unit_cost(cost: Decimal, unit: str, base_unit: str) -> Decimal:
     return cost / convert(Decimal(1), unit, base_unit)
+
+
+def _invoice_costs(
+    session: Session, tenant: UUID, body: InvoiceConfirmation, *, lock: bool
+) -> tuple[dict[UUID, db.Ingredient], dict[UUID, Decimal]]:
+    restaurant = session.get(db.Restaurant, tenant)
+    if body.currency != restaurant.menu_currency:
+        raise ApiError(422, "invoice_currency", "Use the restaurant's costing currency.")
+    today = session.scalar(select(cast(func.timezone(restaurant.timezone, func.now()), Date)))
+    if body.invoice_date > today:
+        raise ApiError(422, "future_invoice_date", "Choose an invoice date on or before today.")
+
+    ids = [entry.ingredient_id for entry in body.lines]
+    ingredient = db.Ingredient
+    query = (
+        select(ingredient)
+        .where(ingredient.restaurant_id == tenant, ingredient.id.in_(ids))
+        .order_by(ingredient.id)
+    )
+    ingredients = {
+        item.id: item for item in session.scalars(query.with_for_update() if lock else query)
+    }
+    if len(ingredients) != len(ids):
+        raise ApiError(404, "ingredient_not_found", "An ingredient could not be found.")
+    try:
+        unit_costs = {
+            entry.ingredient_id: _base_unit_cost(
+                entry.unit_cost, entry.unit, ingredients[entry.ingredient_id].base_unit
+            ).quantize(UNIT_COST_STEP, ROUND_HALF_UP)
+            for entry in body.lines
+        }
+    except IncompatibleUnitError as exc:
+        raise ApiError(
+            422, "invoice_unit", "Choose a unit compatible with the ingredient."
+        ) from exc
+    return ingredients, unit_costs
+
+
+def preview(session: Session, tenant: UUID, body: InvoiceConfirmation) -> InvoicePreview:
+    ingredients, unit_costs = _invoice_costs(session, tenant, body, lock=False)
+    lines = []
+    for entry in body.lines:
+        item = ingredients[entry.ingredient_id]
+        new_cost = unit_costs[item.id]
+        lines.append(
+            InvoiceCostPreview(
+                ingredient_id=item.id,
+                base_unit=item.base_unit,
+                current_base_unit_cost=format(item.unit_cost, "f"),
+                new_base_unit_cost=format(new_cost, "f"),
+                large_increase=item.unit_cost > 0 and new_cost > 2 * item.unit_cost,
+            )
+        )
+    return InvoicePreview(lines=lines)
 
 
 def confirm(
@@ -46,7 +105,7 @@ def confirm(
     if body.supplier_reference is not None:
         data = (*data, body.supplier_reference)
     fingerprint = hashlib.sha256(json.dumps(data).encode()).hexdigest()
-    invoice, line, ingredient = db.SupplierInvoice, db.SupplierInvoiceLine, db.Ingredient
+    invoice, line = db.SupplierInvoice, db.SupplierInvoiceLine
     existing = session.scalar(
         select(invoice).where(invoice.restaurant_id == tenant, invoice.idempotency_key == key)
     )
@@ -68,41 +127,13 @@ def confirm(
             409, "invoice_already_confirmed", "This supplier invoice number was already confirmed."
         )
 
-    restaurant = session.get(db.Restaurant, tenant)
-    if body.currency != restaurant.menu_currency:
-        raise ApiError(422, "invoice_currency", "Use the restaurant's costing currency.")
-    today = session.scalar(select(cast(func.timezone(restaurant.timezone, func.now()), Date)))
-    if body.invoice_date > today:
-        raise ApiError(422, "future_invoice_date", "Choose an invoice date on or before today.")
-    ids = [entry.ingredient_id for entry in supplied_lines]
-    ingredients = {
-        item.id: item
-        for item in session.scalars(
-            select(ingredient)
-            .where(ingredient.restaurant_id == tenant, ingredient.id.in_(ids))
-            .order_by(ingredient.id)
-            .with_for_update()
-        )
-    }
-    if len(ingredients) != len(ids):
-        raise ApiError(404, "ingredient_not_found", "An ingredient could not be found.")
-    try:
-        unit_costs = {
-            entry.ingredient_id: _base_unit_cost(
-                entry.unit_cost, entry.unit, ingredients[entry.ingredient_id].base_unit
-            ).quantize(UNIT_COST_STEP, ROUND_HALF_UP)
-            for entry in supplied_lines
-        }
-    except IncompatibleUnitError as exc:
-        raise ApiError(
-            422, "invoice_unit", "Choose a unit compatible with the ingredient."
-        ) from exc
+    ingredients, unit_costs = _invoice_costs(session, tenant, body, lock=True)
     newer = session.scalar(
         select(invoice.id)
         .join(line, (invoice.id == line.invoice_id) & (invoice.restaurant_id == line.restaurant_id))
         .where(
             invoice.restaurant_id == tenant,
-            line.ingredient_id.in_(ids),
+            line.ingredient_id.in_(ingredients),
             invoice.invoice_date > body.invoice_date,
         )
         .limit(1)
@@ -117,7 +148,7 @@ def confirm(
         supplier=body.supplier,
         supplier_reference=body.supplier_reference,
         invoice_date=body.invoice_date,
-        currency=restaurant.menu_currency,
+        currency=body.currency,
         idempotency_key=key,
         request_hash=fingerprint,
         confirmed_by=actor,

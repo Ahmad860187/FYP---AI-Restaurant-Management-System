@@ -15,6 +15,7 @@ from app.schemas.invoices import (
     InvoiceConfirmation,
     InvoiceIngredient,
     InvoiceIngredients,
+    InvoicePreview,
     InvoiceReceipt,
 )
 from app.staff_auth import Access, require
@@ -46,6 +47,17 @@ def invoice_ingredients(
             for item in items
         ],
     )
+
+
+@router.post(
+    "/preview", response_model=InvoicePreview, responses=error_responses(401, 403, 404, 422, 503)
+)
+def preview_invoice(
+    body: InvoiceConfirmation, access: Owner, session: DatabaseSession, response: Response
+) -> InvoicePreview:
+    """Show current and proposed base-unit costs before the owner confirms an invoice."""
+    response.headers["Cache-Control"] = "no-store"
+    return invoices.preview(session, access.member.restaurant_id, body)
 
 
 @router.post(
