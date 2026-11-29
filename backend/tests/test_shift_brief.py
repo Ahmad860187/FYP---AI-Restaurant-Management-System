@@ -13,7 +13,7 @@ from app import models as db
 from app.insights import metrics
 from scripts.seed import RESTAURANT_ID as R
 from scripts.seed import seed_id
-from tests.test_insights import OTHER_ID, utc
+from tests.test_insights import OTHER_ID, add_order, utc
 from tests.test_insights import friday as friday
 from tests.test_staff_access import BASE, enroll, login
 from tests.test_staff_access import staff_api as staff_api
@@ -24,14 +24,16 @@ URL = BASE + "/insights/brief"
 @pytest.fixture
 def saturday(monkeypatch):
     original = metrics._restaurant
+    clock = SimpleNamespace(today=date(2026, 11, 14), now=utc("2026-11-14T10:00"))
 
     def context(session, tenant):
         values = dict(original(session, tenant)._mapping)
-        values.update(today=date(2026, 11, 14), now=utc("2026-11-14T10:00"))
+        values.update(vars(clock))
         assert session.connection().get_isolation_level() == "REPEATABLE READ"
         return SimpleNamespace(**values)
 
     monkeypatch.setattr(metrics, "_restaurant", context)
+    return clock
 
 
 def test_brief_uses_completed_business_day_exact_sales_and_no_forecast(friday, saturday):
@@ -74,6 +76,80 @@ def test_still_sold_out_requires_an_open_sold_out_period(friday, saturday):
         )
         session.commit()
     assert client.get(URL).json()["still_sold_out"] == [dish_name]
+
+
+def test_scheduled_brief_includes_forecast_prep_and_previous_shift_action(friday, saturday):
+    client, engine, orders = friday
+    week = date(2026, 11, 9)
+    next_id = uuid4()
+    with Session(engine) as session, session.begin():
+        owner = session.scalar(
+            select(db.StaffMember).where(db.StaffMember.restaurant_id == R, db.StaffMember.is_owner)
+        )
+        session.add(db.StaffWeek(restaurant_id=R, week_start=week, version=1))
+        session.flush()
+        for shift_id, start, end in [
+            (uuid4(), "2026-11-13T12:00", "2026-11-14T02:00"),
+            (next_id, "2026-11-14T10:30", "2026-11-14T19:00"),
+        ]:
+            session.add(
+                db.StaffShift(
+                    id=shift_id,
+                    restaurant_id=R,
+                    week_start=week,
+                    member_id=owner.id,
+                    starts_at=utc(start),
+                    ends_at=utc(end),
+                )
+            )
+        hummus = session.get(db.MenuItem, seed_id("menu:hummus"))
+        for day, quantity in [("2026-10-24", 2), ("2026-10-31", 4), ("2026-11-07", 6)]:
+            add_order(session, R, utc(day + "T11:00"), [(hummus, quantity, "6.50")])
+        dinner_line = session.scalar(
+            select(db.OrderItem).where(
+                db.OrderItem.order_id == orders["dinner"], db.OrderItem.menu_item_id == hummus.id
+            )
+        )
+        session.add(
+            db.ServiceAlert(
+                restaurant_id=R,
+                business_date=date(2026, 11, 13),
+                table_label="T1",
+                detected_at=utc("2026-11-13T18:00"),
+                order_item_id=dinner_line.id,
+                item_name=hummus.name,
+                station_name="Cold",
+                waited_minutes=30,
+                usual_minutes=15,
+                suggestion="check_station",
+                action="check_station",
+                acted_at=utc("2026-11-13T18:05"),
+                acted_by=owner.user_id,
+            )
+        )
+
+    saturday.now = utc("2026-11-14T09:29")
+    assert client.get(URL + "/notice").json() == {"shift": None}
+    saturday.now = utc("2026-11-14T09:30")
+    notice = client.get(URL + "/notice")
+    assert notice.status_code == 200 and notice.json()["shift"]["id"] == str(next_id)
+    response = client.get(URL)
+    assert response.status_code == 200, response.text
+    brief = response.json()
+    assert brief["next_shift"] == notice.json()["shift"]
+    assert brief["delivery"] == "pre_shift" and brief["missing_inputs"] == []
+    assert brief["prep"]["demand"]["lunch"] == {
+        "expected_orders": 1,
+        "orders_by_date": {"2026-10-24": 1, "2026-10-31": 1, "2026-11-07": 1},
+    }
+    dish = next(
+        row for row in brief["prep"]["rows"] if row["item_id"] == str(seed_id("menu:hummus"))
+    )
+    assert dish["lunch"] == 4
+    [warning] = brief["previous_shift"]["warnings"]
+    assert warning["table_label"] == "T1" and warning["action"] == "check_station"
+    saturday.now = utc("2026-11-14T10:30")
+    assert client.get(URL + "/notice").json() == {"shift": None}
 
 
 def test_price_rises_keep_precision_count_limit_and_tenant_scope(friday, saturday):
@@ -155,11 +231,13 @@ def test_missing_records_produce_no_sales_figures(staff_api, saturday):
 def test_brief_requires_report_permission_and_rejects_another_tenant(staff_api):
     client, _ = staff_api
     assert client.get(URL).status_code == 401
+    assert client.get(URL + "/notice").status_code == 401
     login(client)
     assert client.get(f"/api/v1/restaurants/{OTHER_ID}/insights/brief").status_code == 404
     enroll(client)
     login(client, "test.waiter")
     assert client.get(URL).status_code == 403
+    assert client.get(URL + "/notice").status_code == 403
 
 
 def test_price_evidence_permissions_dates_empty_and_bounds(staff_api, saturday):

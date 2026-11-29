@@ -92,6 +92,54 @@ beforeEach(async () => {
 })
 afterEach(cleanup)
 
+test('shows estimated demand, prep, and recorded handoff in the scheduled brief', async () => {
+  api.staffRequest.mockResolvedValue({
+    ...fixture,
+    missing_inputs: [],
+    next_shift: { starts_at: '2026-11-25T07:30:00Z' },
+    prep: {
+      demand: {
+        morning: {
+          expected_orders: 4,
+          orders_by_date: { '2026-11-18': 3 },
+        },
+      },
+      rows: [
+        {
+          item_id: 'dish-1',
+          item: 'Prep test hummus',
+          morning: 6,
+          lunch: null,
+          evening: null,
+        },
+      ],
+    },
+    previous_shift: {
+      service_notes: [],
+      warnings: [
+        {
+          id: 'warning-1',
+          table_label: 'T9',
+          item_name: 'Hummus',
+          station_name: 'Cold',
+          waited_minutes: 30,
+          usual_minutes: 15,
+          action: 'other',
+          acted_at: '2026-11-24T19:15:00Z',
+        },
+      ],
+    },
+  })
+  render(<ShiftBriefWorkspace />)
+  expect(await screen.findByText(/Next shift/)).toBeVisible()
+  expect(screen.getByText(/4 orders/)).toBeVisible()
+  fireEvent.click(screen.getByText('Preparation quantities'))
+  expect(screen.getByText('Prep test hummus')).toBeVisible()
+  fireEvent.click(screen.getByText('Previous shift problems and actions'))
+  expect(screen.getByText(/Handled another way/)).toBeVisible()
+  expect(screen.queryByText(/^Unavailable:/)).not.toBeInTheDocument()
+})
+
 test('shows exact server figures and explicitly missing forecast inputs', async () => {
   render(<ShiftBriefWorkspace />)
   expect(await screen.findByText(/USD\s*22.25/)).toBeInTheDocument()

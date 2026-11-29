@@ -1,8 +1,9 @@
-"""SCRUM-68: on-demand brief from available records; no forecasts are invented."""
+"""Pre-shift brief and its in-app notice (SCRUM-68)."""
 
-from datetime import date
+from datetime import date, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel
@@ -12,6 +13,7 @@ from app import models as db
 from app.dependencies import DatabaseSession
 from app.errors import error_responses
 from app.insights import metrics, prep_suggestions, price_rises
+from app.schemas.alerts import ServiceNote, TableAlert
 from app.schemas.common import UtcDatetime
 from app.schemas.insights import MetricResult, Period, SalesSummaryQuery, SoldOutTimeQuery
 from app.staff_auth import Access, require
@@ -21,6 +23,7 @@ router = APIRouter(
     tags=["insights"],
     responses=error_responses(401, 403, 404, 503),
 )
+NOTICE_LEAD_TIME = timedelta(hours=1)
 
 
 class BriefPriceRise(BaseModel):
@@ -34,12 +37,24 @@ class BriefPriceRise(BaseModel):
     changed_at: UtcDatetime
 
 
+class BriefShift(BaseModel):
+    id: UUID
+    starts_at: UtcDatetime
+    ends_at: UtcDatetime
+
+
+class PreviousShift(BaseModel):
+    shift: BriefShift
+    warnings: list[TableAlert]
+    service_notes: list[ServiceNote]
+
+
 class ShiftBrief(BaseModel):
     restaurant_name: str
     timezone: str
     business_date: date
     generated_at: UtcDatetime
-    delivery: Literal["on_demand"] = "on_demand"
+    delivery: Literal["on_demand", "pre_shift"] = "on_demand"
     sales: MetricResult
     sold_out: MetricResult
     price_rise_count: int
@@ -47,6 +62,9 @@ class ShiftBrief(BaseModel):
     missing_inputs: list[str]
     still_sold_out: list[str]
     notes: list[str]
+    next_shift: BriefShift | None = None
+    prep: prep_suggestions.PrepPlan | None = None
+    previous_shift: PreviousShift | None = None
 
 
 class BriefPriceEvidence(BaseModel):
@@ -56,6 +74,90 @@ class BriefPriceEvidence(BaseModel):
     offset: int
     next_offset: int | None
     records: list[BriefPriceRise]
+
+
+class BriefNotice(BaseModel):
+    shift: BriefShift | None = None
+
+
+def _member_shifts(tenant: UUID, member: UUID):
+    return select(db.StaffShift).where(
+        db.StaffShift.restaurant_id == tenant, db.StaffShift.member_id == member
+    )
+
+
+def _next_shift(
+    session: DatabaseSession, tenant: UUID, member: UUID, now: datetime
+) -> db.StaffShift | None:
+    return session.scalar(
+        _member_shifts(tenant, member)
+        .where(db.StaffShift.starts_at > now)
+        .order_by(db.StaffShift.starts_at, db.StaffShift.id)
+        .limit(1)
+    )
+
+
+def _due(shift: db.StaffShift | None, now: datetime) -> bool:
+    return shift is not None and now < shift.starts_at <= now + NOTICE_LEAD_TIME
+
+
+def _previous_shift(
+    session: DatabaseSession, tenant: UUID, member: UUID, now: datetime
+) -> PreviousShift | None:
+    shift = session.scalar(
+        _member_shifts(tenant, member)
+        .where(db.StaffShift.ends_at <= now)
+        .order_by(db.StaffShift.ends_at.desc(), db.StaffShift.id)
+        .limit(1)
+    )
+    if shift is None:
+        return None
+    warning, note = db.ServiceAlert, db.ServiceWideNote
+    return PreviousShift(
+        shift=BriefShift.model_validate(shift, from_attributes=True),
+        warnings=[
+            TableAlert.model_validate(row, from_attributes=True)
+            for row in session.scalars(
+                select(warning)
+                .where(
+                    warning.restaurant_id == tenant,
+                    warning.detected_at >= shift.starts_at,
+                    warning.detected_at < shift.ends_at,
+                )
+                .order_by(warning.detected_at.desc(), warning.id)
+            )
+        ],
+        service_notes=[
+            ServiceNote.model_validate(row, from_attributes=True)
+            for row in session.scalars(
+                select(note)
+                .where(
+                    note.restaurant_id == tenant,
+                    note.detected_at >= shift.starts_at,
+                    note.detected_at < shift.ends_at,
+                )
+                .order_by(note.detected_at.desc(), note.id)
+            )
+        ],
+    )
+
+
+@router.get("/brief/notice", response_model=BriefNotice)
+def brief_notice(
+    access: Annotated[Access, Depends(require("reports.read"))],
+    session: DatabaseSession,
+    response: Response,
+) -> BriefNotice:
+    """Return the signed-in member's shift when its brief is due in the app."""
+    response.headers["Cache-Control"] = "no-store"
+    tenant, member = access.member.restaurant_id, access.member.id
+    session.commit()
+    session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+    now = metrics._restaurant(session, tenant).now
+    shift = _next_shift(session, tenant, member, now)
+    if not _due(shift, now):
+        return BriefNotice()
+    return BriefNotice(shift=BriefShift.model_validate(shift, from_attributes=True))
 
 
 @router.get("/brief/price-evidence", response_model=BriefPriceEvidence)
@@ -128,26 +230,27 @@ def price_evidence(
     )
 
 
-@router.get("/brief", response_model=ShiftBrief, summary="Read the available pre-shift brief")
+@router.get("/brief", response_model=ShiftBrief, summary="Read the pre-shift brief")
 def read_brief(
     access: Annotated[Access, Depends(require("reports.read"))],
     session: DatabaseSession,
     response: Response,
 ) -> ShiftBrief:
-    """Yesterday's completed restaurant business day (04:00 rollover).
-
-    reports.read. Read-only and no-store. Produces a brief when opened, not a scheduled
-    delivery. Missing demand/prep/shift sources are explicit; no generated estimates.
-    Price rises are the latest three above the restaurant's tolerance (the SCRUM-88
-    rule), with a total count and original costs.
-    """
-    tenant = access.member.restaurant_id
+    """Combine the last completed business day with the member's published shifts."""
+    tenant, member = access.member.restaurant_id, access.member.id
     # Authorization can commit its own audit transaction. Start the report
     # snapshot afterwards so every source query sees the same committed state.
     session.commit()
     session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
     response.headers["Cache-Control"] = "no-store"
     context = metrics._restaurant(session, tenant)
+    shift = _next_shift(session, tenant, member, context.now)
+    previous = _previous_shift(session, tenant, member, context.now)
+    prep = None
+    if shift is not None:
+        local_start = shift.starts_at.astimezone(ZoneInfo(context.timezone))
+        day = (local_start - timedelta(hours=db.BUSINESS_DAY_ROLLOVER_HOURS)).date()
+        prep = prep_suggestions.suggest(session, tenant, day, (0, 0, 0))
     sales = metrics.run(
         session,
         tenant,
@@ -210,6 +313,19 @@ def read_brief(
             query.order_by(change.changed_at.desc(), change.id.desc()).limit(3)
         )
     ]
+    missing = []
+    if not prep or not prep.demand:
+        missing.append("Demand forecast")
+    if not prep or not any(
+        getattr(row, part) is not None for row in prep.rows for part in prep_suggestions.START_HOURS
+    ):
+        missing.append("Preparation quantities")
+    if previous is None:
+        missing.append("Previous shift problems and actions")
+    if shift is None:
+        missing.append("Scheduled delivery before shift start")
+    next_shift = BriefShift.model_validate(shift, from_attributes=True) if shift else None
+    delivery = "pre_shift" if _due(shift, context.now) else "on_demand"
     session.add(
         db.StaffAudit(
             restaurant_id=tenant,
@@ -225,19 +341,17 @@ def read_brief(
         timezone=context.timezone,
         business_date=scope.start_date,
         generated_at=context.now,
+        delivery=delivery,
         sales=sales,
         sold_out=sold_out,
         still_sold_out=still_sold_out,
         price_rise_count=count,
         price_rises=prices,
-        missing_inputs=[
-            "Demand forecast",
-            "Preparation quantities",
-            "Previous shift problems and actions",
-            "Scheduled delivery before shift start",
-        ],
+        missing_inputs=missing,
+        next_shift=next_shift,
+        prep=prep,
+        previous_shift=previous,
         notes=[
-            "On-demand brief; no shift schedule or automatic delivery is configured.",
             "Only recorded events are summarized. An empty section is omitted, "
             "not a forecast of no problems.",
             "Ingredient costs are per base unit, not dish selling prices. "

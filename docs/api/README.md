@@ -115,7 +115,8 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `POST /api/v1/restaurants/{restaurant_id}/orders/{order_id}/discounts` | Give a discount (`percent` or `amount`) with a mandatory reason; `discounts.apply`, CSRF/Origin and `Idempotency-Key`. The server computes the amount. | US-003a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/metrics` | Catalog of safe metrics: name, description and JSON Schema of parameters, plus today's business date; `reports.read`. | US-026a |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/metrics/query` | Compute one metric with the interpretation it used and its evidence; `reports.read`, CSRF/Origin. Read-only; audited as `reports.read`. | US-026a |
-| `GET /api/v1/restaurants/{restaurant_id}/insights/brief` | Available pre-shift brief; `reports.read`. | US-027a |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief` | Completed-day figures, demand and prep for the next shift, and previous-shift warnings; `reports.read`. | US-027a |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/notice` | A brief notice for the signed-in member's published shift during the hour before it starts; `reports.read`, no-store. | US-027a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence` | Recorded price rises for an explicit `business_date`, with bounded `offset`/`limit`; `reports.read`, no-store, audited. | US-028 |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/ask` | Ask in plain language (English, Arabic, Arabizi, French). The model picks one metric and words the answer; the server fills every figure and adds a `basis` sentence (branch, period, filters). `reports.read`, CSRF/Origin; audited as `reports.read`. Returns 200 with `status: "unavailable"` when AI cannot answer. The owner screen is `#/ask` (SCRUM-67). | US-026a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/price-rises` | Ingredient cost rises above the restaurant's tolerance, newest first, each with the dishes affected; `reports.read`. Read-only, `no-store`; audited as `reports.read`. Backend only: no screen calls it yet. | US-036a |
@@ -236,7 +237,7 @@ The response is `AskAnswer`: `status` (`answered`, `not_supported`, `unavailable
 
 **Covers part of US-036a AC1 only.** There is no supplier or invoice model yet (SCRUM-83), so `supplier` is always `null` and the trigger is any recorded cost change, not a confirmed invoice. There is no endpoint that changes an ingredient's cost or the tolerance yet; both are set in the database. The pre-shift brief uses this same rule for its price-rise count, its latest three and `brief/price-evidence`, so the two can never disagree; the brief does not show the percentage or the dishes yet.
 
-### Available pre-shift brief (SCRUM-68, partial)
+### Pre-shift brief (SCRUM-68)
 
 The brief's View evidence controls open records in place, without reselecting
 the date. Sales and sold-out history send the original `evidence.recompute`
@@ -255,9 +256,16 @@ the screen warns when recomputed rows or counts differ from the original brief.
 returns yesterday's completed business-day sales, sold-out history and the latest
 three recorded ingredient price rises above the tolerance with their total count. Money stays
 in exact strings and separate currencies; input gaps are listed explicitly.
-Response is `no-store`; each report uses a database snapshot started after
-authorization and records its successful access. This is on-demand, not scheduled
-shift delivery. See [scope and missing integrations](../design/SCRUM-68.md).
+The response is `no-store`. Each report reads a database snapshot started after
+authorization and audits successful access.
+
+For a published shift, the brief uses the shift's restaurant business date
+to show estimates by daypart. The forecast is the median of recorded matching
+weekday order counts rounded up, with the underlying dates and counts. Prep
+uses the existing portion estimates with zero booked tables assumed.
+Warnings and recorded actions are read from the member's previous completed
+shift. The app polls for a brief notice while the workspace is visible and
+shows a direct link during the hour before the member's next shift.
 
 ## Impact on other tickets
 

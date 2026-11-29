@@ -657,6 +657,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/insights/brief/notice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Brief Notice
+         * @description Return the signed-in member's shift when its brief is due in the app.
+         */
+        get: operations["brief_notice_api_v1_restaurants__restaurant_id__insights_brief_notice_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence": {
         parameters: {
             query?: never;
@@ -685,13 +705,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Read the available pre-shift brief
-         * @description Yesterday's completed restaurant business day (04:00 rollover).
-         *
-         *     reports.read. Read-only and no-store. Produces a brief when opened, not a scheduled
-         *     delivery. Missing demand/prep/shift sources are explicit; no generated estimates.
-         *     Price rises are the latest three above the restaurant's tolerance (the SCRUM-88
-         *     rule), with a total count and original costs.
+         * Read the pre-shift brief
+         * @description Combine the last completed business day with the member's published shifts.
          */
         get: operations["read_brief_api_v1_restaurants__restaurant_id__insights_brief_get"];
         put?: never;
@@ -1001,6 +1016,10 @@ export interface components {
              */
             created_at: string;
         };
+        /** BriefNotice */
+        BriefNotice: {
+            shift?: components["schemas"]["BriefShift"] | null;
+        };
         /** BriefPriceEvidence */
         BriefPriceEvidence: {
             /**
@@ -1046,6 +1065,28 @@ export interface components {
              */
             changed_at: string;
         };
+        /** BriefShift */
+        BriefShift: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Starts At
+             * Format: date-time
+             * @description RFC 3339 timestamp in UTC, always ending in Z.
+             * @example 2026-10-18T12:00:00Z
+             */
+            starts_at: string;
+            /**
+             * Ends At
+             * Format: date-time
+             * @description RFC 3339 timestamp in UTC, always ending in Z.
+             * @example 2026-10-18T12:00:00Z
+             */
+            ends_at: string;
+        };
         /** CategoryTranslation */
         CategoryTranslation: {
             /** Name */
@@ -1067,6 +1108,15 @@ export interface components {
          * @enum {string}
          */
         Currency: "USD" | "LBP";
+        /** DaypartDemand */
+        DaypartDemand: {
+            /** Expected Orders */
+            expected_orders: number;
+            /** Orders By Date */
+            orders_by_date: {
+                [key: string]: number;
+            };
+        };
         /**
          * DefaultPrepTime
          * @description The head chef's default preparation time for a dish with too little history.
@@ -1973,6 +2023,10 @@ export interface components {
             minimum_sample_days: number;
             /** Rows */
             rows: components["schemas"]["PrepSuggestion"][];
+            /** Demand */
+            demand?: {
+                [key: string]: components["schemas"]["DaypartDemand"];
+            };
         };
         /** PrepSuggestion */
         PrepSuggestion: {
@@ -1997,6 +2051,14 @@ export interface components {
             basis: {
                 [key: string]: components["schemas"]["PrepBasis"];
             };
+        };
+        /** PreviousShift */
+        PreviousShift: {
+            shift: components["schemas"]["BriefShift"];
+            /** Warnings */
+            warnings: components["schemas"]["TableAlert"][];
+            /** Service Notes */
+            service_notes: components["schemas"]["ServiceNote"][];
         };
         /** PriceChange */
         PriceChange: {
@@ -2302,9 +2364,9 @@ export interface components {
             /**
              * Delivery
              * @default on_demand
-             * @constant
+             * @enum {string}
              */
-            delivery: "on_demand";
+            delivery: "on_demand" | "pre_shift";
             sales: components["schemas"]["MetricResult"];
             sold_out: components["schemas"]["MetricResult"];
             /** Price Rise Count */
@@ -2317,6 +2379,9 @@ export interface components {
             still_sold_out: string[];
             /** Notes */
             notes: string[];
+            next_shift?: components["schemas"]["BriefShift"] | null;
+            prep?: components["schemas"]["PrepPlan"] | null;
+            previous_shift?: components["schemas"]["PreviousShift"] | null;
         };
         /**
          * SoldOutTimeQuery
@@ -5259,6 +5324,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    brief_notice_api_v1_restaurants__restaurant_id__insights_brief_notice_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefNotice"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
             /** @description Service Unavailable */
