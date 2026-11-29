@@ -410,6 +410,12 @@
     "invalid": "Saisissez un pourboire avec deux décimales au maximum."
   },
   "brief": {
+    "ready": "Votre briefing est prêt",
+    "nextShift": "Prochain service {{time}}",
+    "currentShift": "Service en cours {{time}}",
+    "forecastBasis": "Données de la prévision",
+    "forecastMethod": "Nombre médian de commandes sur des jours comparables, arrondi au supérieur.",
+    "prepBasis": "Estimations issues de l’historique, avec zéro table réservée supposée.",
     "title": "Brief de service",
     "loading": "Préparation du brief…",
     "failure": "Impossible de charger le brief.",

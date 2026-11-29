@@ -6,6 +6,7 @@ import type { components } from '../api/schema'
 import { restoreSession, staffRequest, tenantPath } from '../api/staff'
 import './ShiftBriefWorkspace.css'
 import { BriefEvidence } from './BriefEvidence'
+import { BriefShiftSections } from './BriefShiftSections'
 import type { BriefSource } from './BriefEvidence'
 import { ApiFailure } from '../api/restaurant'
 import { DailySalesFindings } from './DailySalesFindings'
@@ -20,6 +21,8 @@ export function ShiftBriefWorkspace() {
   const [reload, setReload] = useState(0)
   const [source, setSource] = useState<BriefSource | null>(null)
   const trigger = useRef<HTMLButtonElement | null>(null)
+  const summary = useRef<HTMLElement>(null)
+  const positioned = useRef(false)
   const evidenceButton = (value: BriefSource) => (
     <button
       className="brief-evidence-link"
@@ -80,6 +83,16 @@ export function ShiftBriefWorkspace() {
     void load()
     return () => controller.abort()
   }, [reload])
+  useEffect(() => {
+    if (
+      brief &&
+      !positioned.current &&
+      window.matchMedia?.('(max-width: 600px)').matches
+    ) {
+      positioned.current = true
+      summary.current?.scrollIntoView?.({ block: 'start' })
+    }
+  }, [brief])
   const rises = brief?.price_rises ?? []
   const hours = (row: Brief['sold_out']['rows'][number]) =>
     Number(row.measures.find((m) => m.name === 'hours_sold_out')?.value ?? 0)
@@ -117,6 +130,7 @@ export function ShiftBriefWorkspace() {
   )
   return (
     <section
+      ref={summary}
       className="shift-brief"
       lang={i18n.language}
       dir={i18n.dir()}
@@ -134,6 +148,26 @@ export function ShiftBriefWorkspace() {
           <p className="brief-context">
             {brief.restaurant_name} · {brief.business_date} · {brief.timezone}
           </p>
+          {brief.next_shift && (
+            <p className="brief-next-shift">
+              {t(
+                Date.parse(brief.next_shift.starts_at) <=
+                  Date.parse(brief.generated_at)
+                  ? 'brief.currentShift'
+                  : 'brief.nextShift',
+                {
+                  time: new Date(brief.next_shift.starts_at).toLocaleString(
+                    i18n.language,
+                    {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                      timeZone: brief.timezone,
+                    },
+                  ),
+                },
+              )}
+            </p>
+          )}
           {brief.sales.status === 'ok' && (
             <section aria-label={t('brief.yesterdayLabel')}>
               <h2>
@@ -195,6 +229,7 @@ export function ShiftBriefWorkspace() {
               )}
             </section>
           )}
+          <BriefShiftSections brief={brief} />
           {source && (
             <BriefEvidence
               key={source}
@@ -209,13 +244,15 @@ export function ShiftBriefWorkspace() {
           {brief.daily_findings?.status === 'unusual' && (
             <DailySalesFindings daily={brief.daily_findings} />
           )}
-          <p className="brief-missing">
-            {t('brief.missing')}:{' '}
-            {brief.missing_inputs
-              .map((input) => missing[input] ?? input)
-              .join('; ')}
-            .
-          </p>
+          {brief.missing_inputs.length > 0 && (
+            <p className="brief-missing">
+              {t('brief.missing')}:{' '}
+              {brief.missing_inputs
+                .map((input) => missing[input] ?? input)
+                .join('; ')}
+              .
+            </p>
+          )}
           <div className="brief-footer">
             <details>
               <summary>{t('brief.basis')}</summary>

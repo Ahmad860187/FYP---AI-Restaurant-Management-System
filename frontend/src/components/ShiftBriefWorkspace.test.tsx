@@ -93,6 +93,75 @@ beforeEach(async () => {
 })
 afterEach(cleanup)
 
+test('shows estimated demand, prep, and recorded handoff in the scheduled brief', async () => {
+  api.staffRequest.mockResolvedValue({
+    ...fixture,
+    missing_inputs: [],
+    next_shift: { starts_at: '2026-11-25T07:30:00Z' },
+    prep: {
+      demand: {
+        morning: {
+          expected_orders: 4,
+          orders_by_date: { '2026-11-18': 3 },
+        },
+      },
+      rows: [
+        {
+          item_id: 'dish-1',
+          item: 'Prep test hummus',
+          morning: 6,
+          lunch: null,
+          evening: null,
+          basis: {
+            morning: {
+              dates: ['2026-11-11'],
+              sold_out_dates: ['2026-11-04'],
+            },
+          },
+        },
+      ],
+    },
+    previous_shift: {
+      service_notes: [],
+      warnings: [
+        {
+          id: 'warning-1',
+          table_label: 'T9',
+          item_name: 'Hummus',
+          station_name: 'Cold',
+          waited_minutes: 30,
+          usual_minutes: 15,
+          action: 'other',
+          acted_at: '2026-11-24T19:15:00Z',
+        },
+      ],
+    },
+  })
+  render(<ShiftBriefWorkspace />)
+  expect(await screen.findByText(/Next shift/)).toBeVisible()
+  expect(screen.getByText(/4 orders/)).toBeVisible()
+  fireEvent.click(screen.getByText('Preparation quantities'))
+  expect(screen.getByText('Prep test hummus')).toBeVisible()
+  const prep = screen.getByRole('region', { name: 'Preparation quantities' })
+  fireEvent.click(within(prep).getByText(i18n.t('prep.basis')))
+  expect(within(prep).getByText('Nov 11, 2026')).toBeVisible()
+  expect(
+    within(prep).getByText('Excluded sold-out dates Nov 4, 2026'),
+  ).toBeVisible()
+  fireEvent.click(screen.getByText('Previous shift problems and actions'))
+  expect(screen.getByText(/Handled another way/)).toBeVisible()
+  expect(screen.queryByText(/^Unavailable:/)).not.toBeInTheDocument()
+})
+
+test('labels a shift that started before the brief was generated', async () => {
+  api.staffRequest.mockResolvedValue({
+    ...fixture,
+    next_shift: { starts_at: '2026-11-25T06:50:00Z' },
+  })
+  render(<ShiftBriefWorkspace />)
+  expect(await screen.findByText(/Current shift/)).toBeVisible()
+})
+
 test('shows exact server figures and explicitly missing forecast inputs', async () => {
   render(<ShiftBriefWorkspace />)
   expect(await screen.findByText(/USD\s*22.25/)).toBeInTheDocument()

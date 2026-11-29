@@ -4190,6 +4190,90 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/insights/brief/notice": {
+      "get": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "Brief Notice",
+        "description": "Return the signed-in member's shift when its brief is due in the app.",
+        "operationId": "brief_notice_api_v1_restaurants__restaurant_id__insights_brief_notice_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BriefNotice"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence": {
       "get": {
         "tags": [
@@ -4442,8 +4526,8 @@
         "tags": [
           "insights"
         ],
-        "summary": "Read the available pre-shift brief",
-        "description": "Yesterday's completed restaurant business day (04:00 rollover).\n\nreports.read. Read-only and no-store. Produces a brief when opened, not a scheduled\ndelivery. Missing demand/prep/shift sources are explicit; no generated estimates.\nPrice rises are the latest three above the restaurant's tolerance (the SCRUM-88\nrule), with a total count and original costs.",
+        "summary": "Read the pre-shift brief",
+        "description": "Combine the last completed business day with the member's published shifts.",
         "operationId": "read_brief_api_v1_restaurants__restaurant_id__insights_brief_get",
         "parameters": [
           {
@@ -6348,6 +6432,22 @@
         "title": "BillSummary",
         "description": "One of today's bills in the cashier's list."
       },
+      "BriefNotice": {
+        "properties": {
+          "shift": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BriefShift"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "title": "BriefNotice"
+      },
       "BriefPriceEvidence": {
         "properties": {
           "business_date": {
@@ -6460,6 +6560,40 @@
           "changed_at"
         ],
         "title": "BriefPriceRise"
+      },
+      "BriefShift": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At",
+            "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ends At",
+            "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "starts_at",
+          "ends_at"
+        ],
+        "title": "BriefShift"
       },
       "CategoryTranslation": {
         "properties": {
@@ -6760,6 +6894,30 @@
           "records"
         ],
         "title": "DailySalesEvidence"
+      },
+      "DaypartDemand": {
+        "properties": {
+          "expected_orders": {
+            "type": "integer",
+            "title": "Expected Orders"
+          },
+          "orders_by_date": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "propertyNames": {
+              "format": "date"
+            },
+            "type": "object",
+            "title": "Orders By Date"
+          }
+        },
+        "type": "object",
+        "required": [
+          "expected_orders",
+          "orders_by_date"
+        ],
+        "title": "DaypartDemand"
       },
       "DefaultPrepTime": {
         "properties": {
@@ -9626,6 +9784,20 @@
             },
             "type": "array",
             "title": "Rows"
+          },
+          "demand": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/DaypartDemand"
+            },
+            "propertyNames": {
+              "enum": [
+                "morning",
+                "lunch",
+                "evening"
+              ]
+            },
+            "type": "object",
+            "title": "Demand"
           }
         },
         "type": "object",
@@ -9780,6 +9952,34 @@
           "basis"
         ],
         "title": "PrepSuggestion"
+      },
+      "PreviousShift": {
+        "properties": {
+          "shift": {
+            "$ref": "#/components/schemas/BriefShift"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/TableAlert"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "service_notes": {
+            "items": {
+              "$ref": "#/components/schemas/ServiceNote"
+            },
+            "type": "array",
+            "title": "Service Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "shift",
+          "warnings",
+          "service_notes"
+        ],
+        "title": "PreviousShift"
       },
       "PriceChange": {
         "properties": {
@@ -10603,7 +10803,10 @@
           },
           "delivery": {
             "type": "string",
-            "const": "on_demand",
+            "enum": [
+              "on_demand",
+              "pre_shift"
+            ],
             "title": "Delivery",
             "default": "on_demand"
           },
@@ -10644,6 +10847,36 @@
             },
             "type": "array",
             "title": "Notes"
+          },
+          "next_shift": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BriefShift"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "prep": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PrepPlan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "previous_shift": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PreviousShift"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "daily_findings": {
             "$ref": "#/components/schemas/DailyFindings"

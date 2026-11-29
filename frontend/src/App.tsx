@@ -1,5 +1,5 @@
 import { ThemePicker } from './components/ThemePicker'
-import { SidebarAccount } from './components/SidebarAccount'
+import { SidebarAccount, type BriefStatus } from './components/SidebarAccount'
 import {
   lazy,
   Suspense,
@@ -97,6 +97,7 @@ function App() {
   const [menu, setMenu] = useState<ApiMenu | null>(null)
   const [menuError, setMenuError] = useState('')
   const [menuLoading, setMenuLoading] = useState(true)
+  const [briefStatus, setBriefStatus] = useState<BriefStatus>('hidden')
   const [reloadToken, setReloadToken] = useState(0)
   // null = all dishes; otherwise a category id from the API.
   const [category, setCategory] = useState<string | null>(null)
@@ -308,10 +309,12 @@ function App() {
             <Icon name="search" />
             <span>{t('nav.evidence')}</span>
           </a>
-          <a href="#/brief" aria-current={briefRoute ? 'page' : undefined}>
-            <Icon name="clock" />
-            <span>{t('nav.brief')}</span>
-          </a>
+          {briefStatus !== 'hidden' && (
+            <a href="#/brief" aria-current={briefRoute ? 'page' : undefined}>
+              <Icon name="clock" />
+              <span>{t('nav.brief')}</span>
+            </a>
+          )}
           <a
             href="#/orders/new"
             aria-label={t('nav.newOrder')}
@@ -364,7 +367,7 @@ function App() {
             <span>{t('staff.nav')}</span>
           </a>
         </nav>
-        <SidebarAccount />
+        <SidebarAccount onBriefStatus={setBriefStatus} />
       </aside>
       <div className="main-shell">
         <header className="topbar">
@@ -406,6 +409,14 @@ function App() {
           </div>
         </header>
         <main id="workspace" tabIndex={-1} className="workspace">
+          <div aria-live="polite">
+            {briefStatus === 'ready' && !briefRoute && (
+              <a className="brief-ready" href="#/brief">
+                <Icon name="clock" size={16} />
+                {t('brief.ready')}
+              </a>
+            )}
+          </div>
           <div className="page-heading">
             <span className="page-heading-icon" aria-hidden="true">
               <Icon

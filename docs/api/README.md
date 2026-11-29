@@ -115,7 +115,8 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `POST /api/v1/restaurants/{restaurant_id}/orders/{order_id}/discounts` | Give a discount (`percent` or `amount`) with a mandatory reason; `discounts.apply`, CSRF/Origin and `Idempotency-Key`. The server computes the amount. | US-003a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/metrics` | Catalog of safe metrics: name, description and JSON Schema of parameters, plus today's business date; `reports.read`. | US-026a |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/metrics/query` | Compute one metric with the interpretation it used and its evidence; `reports.read`, CSRF/Origin. Read-only; audited as `reports.read`. | US-026a |
-| `GET /api/v1/restaurants/{restaurant_id}/insights/brief` | Available pre-shift brief; `reports.read`. | US-027a |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief` | Completed-day figures, demand and prep for the current or next shift, and previous-shift warnings; `reports.read`. | US-027a |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/notice` | A brief notice for the signed-in member's published shift during the hour before it starts; `reports.read`, no-store. | US-027a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence` | Recorded price rises for an explicit `business_date`, with bounded `offset`/`limit`; `reports.read`, no-store, audited. | US-028 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/daily-sales-evidence` | Orders behind one completed-day sales finding and its historical comparison; `reports.read`, no-store, audited. | SCRUM-72 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/prep-suggestions/evidence` | Orders, booking input and stockout exclusions for a single dish and daypart; `kitchen.read`, no-store, audited. | SCRUM-72 |
@@ -291,7 +292,7 @@ Each evidence response reads from a single database snapshot. `offset` starts at
 - **409** `idempotency_key_reused` for a key used with a different body, `invoice_already_confirmed` for a reused supplier invoice number, `older_invoice` if a newer invoice sets one of the costs, or `invoice_cost_unavailable` if a cost cannot be recorded.
 - **422** `invoice_currency`, `future_invoice_date`, or `invoice_unit` for a different costing currency, a future invoice date, or an incompatible unit.
 
-### Available pre-shift brief (SCRUM-68, partial)
+### Pre-shift brief (SCRUM-68)
 
 The brief's View evidence controls open records in place, without reselecting
 the date. Sales and sold-out history send the original `evidence.recompute`
@@ -310,9 +311,18 @@ the screen warns when recomputed rows or counts differ from the original brief.
 returns yesterday's completed business-day sales, sold-out history and the latest
 three recorded ingredient price rises above the tolerance with their total count. Money stays
 in exact strings and separate currencies; input gaps are listed explicitly.
-Response is `no-store`; each report uses a database snapshot started after
-authorization and records its successful access. This is on-demand, not scheduled
-shift delivery. See [scope and missing integrations](../design/SCRUM-68.md).
+The response is `no-store`. Each report reads a database snapshot started after
+authorization and audits successful access.
+
+The brief uses the member's active published shift or, between shifts, their next
+published shift. Estimates use the business date on which that shift starts.
+The forecast is the median of recorded matching weekday order counts rounded up,
+with the underlying dates and counts. Prep uses the existing portion estimates
+with zero booked tables assumed and shows the dates used and any sold-out dates
+excluded. Warnings and recorded actions come from the last shift that ended
+by the selected shift's start, or by the current time when no shift is selected.
+The app polls for a brief notice while the workspace is visible and shows a
+direct link during the hour before the member's next shift.
 
 ## Impact on other tickets
 
