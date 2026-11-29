@@ -463,10 +463,29 @@ def test_catalog_lists_tools_for_a_future_model(friday):
         "top_dishes",
         "sold_out_time",
         "sales_change",
+        "operating_change",
     ]
     for spec in catalog["metrics"]:
         assert spec["description"]
         assert "restaurant_id" not in spec["parameters"]["properties"]
+
+
+def test_waste_comparison_reports_missing_measurements_without_figures(friday):
+    client, _, _ = friday
+    response = client.post(
+        QUERY, json={"metric": "operating_change", "figure": "waste", "period": FRIDAY}
+    )
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["status"] == "unavailable"
+    assert "Food waste is not recorded yet" in result["unavailable"]["message"]
+    assert result["rows"] == []
+    assert result["evidence"]["record_count"] == 0
+
+    page = client.post(BASE + "/insights/evidence", json=result["evidence"]["recompute"])
+    assert page.status_code == 200, page.text
+    assert page.json()["status"] == "unavailable"
+    assert page.json()["records"] == []
 
 
 @pytest.mark.parametrize(

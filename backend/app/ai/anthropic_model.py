@@ -147,7 +147,15 @@ def _language_property() -> dict[str, Any]:
 
 def metric_tool(spec: ToolSpec) -> dict[str, Any]:
     """One catalog metric as a strict tool, with the required ``answer_language`` added."""
-    schema = strict_schema(spec.parameters)
+    parameters = spec.parameters
+    if spec.name == "operating_change":
+        # Requiring one nullable date keeps this catalog within the provider-wide optional
+        # parameter limit. The HTTP query still allows omission as well as explicit null.
+        parameters = copy.deepcopy(parameters)
+        period = parameters["$defs"]["Period"]
+        period["required"] = [*period.get("required", []), "end_date"]
+        _describe(period["properties"]["end_date"], "(null when not given)")
+    schema = strict_schema(parameters)
     schema["type"] = "object"
     schema["properties"] = {**schema.get("properties", {}), "answer_language": _language_property()}
     schema["required"] = [*schema.get("required", []), "answer_language"]

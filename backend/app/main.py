@@ -26,6 +26,7 @@ from app.routers import (
     kitchen_events,
     margin_losers,
     menu,
+    menu_configuration,
     orders,
     price_changes,
     price_rises,
@@ -77,6 +78,7 @@ install_error_handlers(
 app.include_router(kitchen_events.router)
 for module in (
     menu,
+    menu_configuration,
     orders,
     kitchen,
     staff,

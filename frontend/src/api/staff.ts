@@ -42,6 +42,7 @@ export async function staffRequest<T>(
       response.status,
       error.code || 'request_failed',
       error.message || 'Request failed.',
+      error.details || [],
     )
   }
   return response.status === 204 ? (undefined as T) : response.json()
