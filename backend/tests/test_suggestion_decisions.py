@@ -4,11 +4,13 @@ from datetime import timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 
-from sqlalchemy import select
+import pytest
+from sqlalchemy import delete, select, update
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
-from app.insights import suggestions
-from app.models import StaffRole, StaffSensitiveAudit, StaffUser, SuggestionDecision
+from app.insights import metrics, suggestions
+from app.models import StaffAudit, StaffRole, StaffSensitiveAudit, StaffUser, SuggestionDecision
 from scripts.seed import RESTAURANT_ID
 from tests.test_staff_access import BASE, enroll, login
 from tests.test_staff_access import staff_api as staff_api
@@ -22,6 +24,8 @@ def _candidate(seq, kind):
         kind=kind,
         subject=f"subject-{seq}",
         title=f"Suggestion {seq}",
+        title_key=None,
+        title_params={},
         effect_amount=Decimal("3.25"),
         effect_unit="minutes" if kind == "service" else "USD",
         price_change=None,
@@ -123,8 +127,15 @@ def test_approval_persists_without_execution_and_stale_ids_are_refused(staff_api
             "amount": "3.25",
             "unit": "USD",
         }
-        stored.business_date -= timedelta(days=1)
-        session.commit()
+    restaurant_context = metrics.restaurant_context
+
+    def tomorrow(session, tenant):
+        context = restaurant_context(session, tenant)
+        values = dict(context._mapping)
+        values.update(today=context.today + timedelta(days=1))
+        return SimpleNamespace(**values)
+
+    monkeypatch.setattr(metrics, "restaurant_context", tomorrow)
     assert [row["id"] for row in client.get(URL).json()["suggestions"]] == [_id(1)]
 
 
@@ -142,3 +153,28 @@ def test_reports_permission_does_not_allow_recording_owner_decisions(staff_api, 
     listing = client.get(URL)
     assert listing.status_code == 200 and not listing.json()["can_decide"]
     assert _decision(client, 0, "approved").status_code == 403
+    with Session(engine) as session:
+        denied = session.scalar(
+            select(StaffAudit).where(
+                StaffAudit.action == "suggestions.decide",
+                StaffAudit.outcome == "denied",
+            )
+        )
+        assert denied is not None
+
+
+def test_recorded_decisions_cannot_be_updated_or_deleted(staff_api, monkeypatch):
+    client, engine = staff_api
+    login(client)
+    monkeypatch.setattr(suggestions, "candidates", lambda *_: [_candidate(0, "cost")])
+    assert _decision(client, 0, "declined").status_code == 200
+    decision = SuggestionDecision
+    identity = (decision.restaurant_id == RESTAURANT_ID, decision.fingerprint == _id(0))
+    for mutation in (
+        update(decision).where(*identity).values(reason="Rewrite"),
+        delete(decision).where(*identity),
+    ):
+        with Session(engine) as session, pytest.raises(DBAPIError, match="append-only"):
+            session.execute(mutation)
+    with Session(engine) as session:
+        assert session.get(decision, (RESTAURANT_ID, _id(0))).reason is None

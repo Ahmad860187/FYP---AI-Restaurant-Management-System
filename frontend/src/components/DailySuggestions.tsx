@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
+import { ApiFailure } from '../api/restaurant'
 import { decideSuggestion, getDailySuggestions } from '../api/suggestions'
 import type { Suggestion, SuggestionDecision } from '../api/suggestions'
 import { DailySalesOrderEvidence } from './DailySalesFindings'
@@ -7,6 +9,31 @@ import { EvidenceDrawer } from './EvidenceDrawer'
 import './DailySuggestions.css'
 
 type DailyList = Awaited<ReturnType<typeof getDailySuggestions>>
+
+const errorMessage = {
+  load: 'suggestions.loadFailed',
+  save: 'suggestions.saveFailed',
+  stale: 'suggestions.stale',
+} as const
+
+function suggestionTitle(suggestion: Suggestion, t: TFunction) {
+  if (!suggestion.title_key) return suggestion.title
+  const params = suggestion.title_params ?? {}
+  const part = params.part
+  return t('suggestions.titles.' + suggestion.title_key, {
+    ...params,
+    part: typeof part === 'string' ? t('suggestions.dayparts.' + part) : part,
+    defaultValue: suggestion.title,
+  })
+}
+
+function suggestionSummary(evidence: Suggestion['evidence'], t: TFunction) {
+  return evidence.summary_key
+    ? t('suggestions.summaries.' + evidence.summary_key, {
+        defaultValue: evidence.summary,
+      })
+    : evidence.summary
+}
 
 function salesEvidence(suggestion: Suggestion) {
   const metadata = suggestion.evidence.source
@@ -38,11 +65,15 @@ function SuggestionSnapshot({
   )
   return (
     <>
-      <p dir="auto">{evidence.summary}</p>
+      <p dir="auto">{suggestionSummary(evidence, t)}</p>
       <dl className="suggestion-evidence">
-        {evidence.details.map(({ label, value }) => (
+        {evidence.details.map(({ label, label_key, value }) => (
           <div key={label}>
-            <dt dir="auto">{label}</dt>
+            <dt dir="auto">
+              {label_key
+                ? t('suggestions.labels.' + label_key, { defaultValue: label })
+                : label}
+            </dt>
             <dd dir="auto">{value}</dd>
           </div>
         ))}
@@ -53,7 +84,11 @@ function SuggestionSnapshot({
           <dl className="suggestion-evidence">
             {references.map(({ key, value }) => (
               <div key={key}>
-                <dt>{key.replaceAll('_', ' ')}</dt>
+                <dt>
+                  {t('suggestions.sourceLabels.' + key, {
+                    defaultValue: key.replaceAll('_', ' '),
+                  })}
+                </dt>
                 <dd dir="auto">{value}</dd>
               </div>
             ))}
@@ -84,12 +119,13 @@ function SuggestionCard({
   const { t } = useTranslation()
   const [reason, setReason] = useState('')
   const [confirming, setConfirming] = useState(false)
+  const title = suggestionTitle(suggestion, t)
   const effect = suggestion.expected_effect
   const quote = suggestion.price_change
 
   return (
     <li className="suggestion-card">
-      <h3 dir="auto">{suggestion.title}</h3>
+      <h3 dir="auto">{title}</h3>
       <p>
         {t('suggestions.estimate')}{' '}
         <bdi>
@@ -98,13 +134,13 @@ function SuggestionCard({
         </bdi>
       </p>
       <p className="ask-hint" dir="auto">
-        {suggestion.evidence.summary}
+        {suggestionSummary(suggestion.evidence, t)}
       </p>
       <button
         className="brief-evidence-link"
         type="button"
         aria-haspopup="dialog"
-        aria-label={t('suggestions.evidenceFor', { title: suggestion.title })}
+        aria-label={t('suggestions.evidenceFor', { title })}
         onClick={(event) => openEvidence(event.currentTarget)}
       >
         {t('evidence.view')}
@@ -153,9 +189,7 @@ function SuggestionCard({
                 className="primary-button"
                 type="button"
                 disabled={busy}
-                aria-label={t('suggestions.approveFor', {
-                  title: suggestion.title,
-                })}
+                aria-label={t('suggestions.approveFor', { title })}
                 onClick={() => {
                   if (quote) setConfirming(true)
                   else save('approved')
@@ -167,9 +201,7 @@ function SuggestionCard({
                 className="secondary-button"
                 type="button"
                 disabled={busy}
-                aria-label={t('suggestions.declineFor', {
-                  title: suggestion.title,
-                })}
+                aria-label={t('suggestions.declineFor', { title })}
                 onClick={() => save('declined', reason.trim())}
               >
                 {t('suggestions.decline')}
@@ -197,7 +229,7 @@ function SuggestionCard({
 export function DailySuggestions() {
   const { t } = useTranslation()
   const [list, setList] = useState<DailyList | null>(null)
-  const [error, setError] = useState<'load' | 'save' | null>(null)
+  const [error, setError] = useState<'load' | 'save' | 'stale' | null>(null)
   const [notice, setNotice] = useState(false)
   const [retry, setRetry] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -280,8 +312,23 @@ export function DailySuggestions() {
         setRetry((value) => value + 1)
       }
       heading.current?.focus()
-    } catch {
-      if (!request.signal.aborted) setError('save')
+    } catch (failure) {
+      if (request.signal.aborted) return
+      if (
+        failure instanceof ApiFailure &&
+        failure.status === 409 &&
+        (failure.code === 'suggestion_unavailable' ||
+          failure.code === 'price_changed' ||
+          failure.code === 'margin_recovered')
+      ) {
+        setList(null)
+        setSource(null)
+        setError('stale')
+        setRetry((value) => value + 1)
+        heading.current?.focus()
+      } else {
+        setError('save')
+      }
     } finally {
       if (pending.current === request) {
         pending.current = null
@@ -318,13 +365,7 @@ export function DailySuggestions() {
       {notice && <p role="status">{t('suggestions.declined')}</p>}
       {error && (
         <div role="alert">
-          <p>
-            {t(
-              error === 'load'
-                ? 'suggestions.loadFailed'
-                : 'suggestions.saveFailed',
-            )}
-          </p>
+          <p>{t(errorMessage[error])}</p>
           <button
             type="button"
             onClick={() => {
@@ -370,7 +411,7 @@ export function DailySuggestions() {
         <EvidenceDrawer
           id="daily-suggestion-evidence"
           title={t('suggestions.evidence')}
-          context={source.suggestion.title}
+          context={suggestionTitle(source.suggestion, t)}
           closeLabel={t('sourceEvidence.close')}
           onClose={closeSource}
         >

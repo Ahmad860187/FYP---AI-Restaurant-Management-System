@@ -9201,6 +9201,31 @@
             "type": "string",
             "title": "Title"
           },
+          "title_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title Key"
+          },
+          "title_params": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Title Params"
+          },
           "expected_effect": {
             "$ref": "#/components/schemas/SuggestionEffect"
           },
@@ -15023,6 +15048,17 @@
             "type": "string",
             "title": "Summary"
           },
+          "summary_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Key"
+          },
           "details": {
             "items": {
               "$ref": "#/components/schemas/SuggestionEvidenceDetail"
@@ -15055,6 +15091,17 @@
           "label": {
             "type": "string",
             "title": "Label"
+          },
+          "label_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label Key"
           },
           "value": {
             "type": "string",

@@ -17,11 +17,13 @@ SuggestionId = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 
 class SuggestionEvidenceDetail(BaseModel):
     label: str
+    label_key: str | None = None
     value: str
 
 
 class SuggestionEvidence(BaseModel):
     summary: str
+    summary_key: str | None = None
     details: list[SuggestionEvidenceDetail]
     source: dict[str, Any] | None = None
 
@@ -42,6 +44,8 @@ class DailySuggestion(BaseModel):
     kind: SuggestionKind
     subject: str
     title: str
+    title_key: str | None = None
+    title_params: dict[str, str | int] = Field(default_factory=dict)
     expected_effect: SuggestionEffect
     evidence: SuggestionEvidence
     price_change: SuggestionPriceChange | None = None

@@ -18,14 +18,38 @@ from app.schemas.suggestions import SuggestionPriceChange
 
 Kind = Literal["sales", "cost", "prep", "service"]
 Fact = Decimal | str | int | None
+_LABELS = {
+    "businessDate": "Business date",
+    "hour": "Hour",
+    "observedSales": "Observed net sales",
+    "typicalSales": "Typical net sales",
+    "contributor": "Recorded contributor",
+    "salesWindow": "Sales window",
+    "portionsSold": "Portions sold",
+    "marginLost": "Margin lost per portion",
+    "earlierCost": "Earlier ingredient cost",
+    "laterCost": "Later ingredient cost",
+    "prepTarget": "Prep target",
+    "comparableDays": "Comparable days",
+    "soldOutDays": "Sold-out days excluded",
+    "bookings": "Bookings included",
+    "table": "Table",
+    "dish": "Dish",
+    "station": "Station",
+    "waitMinutes": "Wait at detection (minutes)",
+    "usualMinutes": "Usual upper bound (minutes)",
+    "detectedAt": "Detected at",
+}
 
 
 class EvidenceDetail(TypedDict):
+    label_key: str
     label: str
     value: str
 
 
 class Evidence(TypedDict):
+    summary_key: str
     summary: str
     details: list[EvidenceDetail]
     source: dict[str, str]
@@ -40,6 +64,8 @@ class Candidate:
     effect_unit: str
     fingerprint: str
     evidence: Evidence
+    title_key: str
+    title_params: dict[str, str | int]
     price_change: SuggestionPriceChange | None = None
 
 
@@ -54,11 +80,16 @@ def _candidate(
     source: dict[str, str],
     facts: list[Fact],
     *,
+    title_key: str,
+    title_params: dict[str, str | int],
+    summary_key: str,
     price_change: SuggestionPriceChange | None = None,
+    include_effect_in_fingerprint: bool = True,
 ) -> Candidate:
     # Use the action and its underlying facts. Merely changing the render date or label
     # should never bring back the same declined opportunity.
-    parts = [kind, subject, amount, unit, *facts]
+    effect = [amount] if include_effect_in_fingerprint else []
+    parts = [kind, subject, *effect, unit, *facts]
     serialized = json.dumps(
         [str(value.normalize()) if isinstance(value, Decimal) else value for value in parts],
         separators=(",", ":"),
@@ -67,15 +98,19 @@ def _candidate(
         kind=kind,
         subject=subject,
         title=title,
+        title_key=title_key,
+        title_params=title_params,
         effect_amount=amount,
         effect_unit=unit,
         fingerprint=sha256(serialized.encode()).hexdigest(),
         price_change=price_change,
         evidence={
             "summary": summary,
+            "summary_key": summary_key,
             "details": [
                 {
-                    "label": label,
+                    "label": _LABELS[label],
+                    "label_key": label,
                     "value": format(value, "f") if isinstance(value, Decimal) else str(value),
                 }
                 for label, value in details.items()
@@ -105,11 +140,11 @@ def _sales(report: daily_findings.DailyFindings) -> list[Candidate]:
                 report.currency.value,
                 "Potential net sales if this hour returns to its recorded baseline.",
                 {
-                    "Business date": day,
-                    "Hour": hour,
-                    "Observed net sales": finding.observed,
-                    "Typical net sales": finding.expected,
-                    "Recorded contributor": cause.label if cause else None,
+                    "businessDate": day,
+                    "hour": hour,
+                    "observedSales": finding.observed,
+                    "typicalSales": finding.expected,
+                    "contributor": cause.label if cause else None,
                 },
                 {
                     "type": "sales",
@@ -129,14 +164,22 @@ def _sales(report: daily_findings.DailyFindings) -> list[Candidate]:
                     cause.change if cause else None,
                     *[sample.net_sales for sample in finding.history],
                 ],
+                title_key="sales",
+                title_params={"hour": hour},
+                summary_key="sales",
             )
         )
     return sorted(candidates, key=lambda item: (-item.effect_amount, item.subject))
 
 
+def price_review_dates(today: date) -> tuple[date, date]:
+    """The completed business days used for the card and its price approval."""
+    return today - timedelta(days=7), today - timedelta(days=1)
+
+
 def _costs(session: Session, tenant: UUID, today: date, timezone: str) -> list[Candidate]:
-    start, end = today - timedelta(days=7), today - timedelta(days=1)
-    starts_at, ends_at = metrics._window(session, start, end, timezone)
+    start, end = price_review_dates(today)
+    starts_at, ends_at = metrics.business_window(session, start, end, timezone)
     report = margin_losers.report(session, tenant, start, end, starts_at, ends_at)
     if not report.ranked:
         return []
@@ -158,6 +201,7 @@ def _costs(session: Session, tenant: UUID, today: date, timezone: str) -> list[C
                     currency=report.currency,
                 )
                 amount = (proposed - live.price_end) * dish.units_sold
+        latest = live if live is not None else dish
         results.append(
             _candidate(
                 "cost",
@@ -174,11 +218,11 @@ def _costs(session: Session, tenant: UUID, today: date, timezone: str) -> list[C
                     )
                 ),
                 {
-                    "Sales window": f"{start} – {end}",
-                    "Portions sold": dish.units_sold,
-                    "Margin lost per portion": dish.margin_lost_per_dish,
-                    "Earlier ingredient cost": dish.cost_start,
-                    "Later ingredient cost": dish.cost_end,
+                    "salesWindow": f"{start} – {end}",
+                    "portionsSold": dish.units_sold,
+                    "marginLost": dish.margin_lost_per_dish,
+                    "earlierCost": dish.cost_start,
+                    "laterCost": dish.cost_end,
                 },
                 {
                     "type": "margin",
@@ -188,17 +232,16 @@ def _costs(session: Session, tenant: UUID, today: date, timezone: str) -> list[C
                     "path": f"/insights/margin-losers?start_date={start}&end_date={end}&limit=50",
                 },
                 [
-                    dish.units_sold,
-                    dish.price_start,
-                    dish.price_end,
-                    dish.cost_start,
-                    dish.cost_end,
-                    live.cost_end if proposal else None,
-                    proposal.current_price if proposal else None,
+                    latest.cost_end,
+                    latest.price_end,
                     proposal.proposed_price if proposal else None,
-                    *[str(change.id) for change, _ in dish.changes],
+                    *sorted(str(change.id) for change, _ in latest.changes),
                 ],
+                title_key="margin",
+                title_params={"dish": dish.name},
+                summary_key="price" if proposal else "margin",
                 price_change=proposal,
+                include_effect_in_fingerprint=False,
             )
         )
     return results
@@ -228,10 +271,10 @@ def _prep(plan: prep_suggestions.PrepPlan, now: datetime) -> list[Candidate]:
                     plan.currency,
                     "Ingredient cost avoided for each extra portion not made.",
                     {
-                        "Prep target": quantity,
-                        "Comparable days": len(basis.dates),
-                        "Sold-out days excluded": len(basis.sold_out_dates),
-                        "Booking adjustment": "None included",
+                        "prepTarget": quantity,
+                        "comparableDays": len(basis.dates),
+                        "soldOutDays": len(basis.sold_out_dates),
+                        "bookings": 0,
                     },
                     {
                         "type": "prep",
@@ -245,6 +288,9 @@ def _prep(plan: prep_suggestions.PrepPlan, now: datetime) -> list[Candidate]:
                         ),
                     },
                     [quantity, len(basis.dates), len(basis.sold_out_dates)],
+                    title_key="prep",
+                    title_params={"quantity": quantity, "dish": row.item, "part": part},
+                    summary_key="prep",
                 )
             )
     return sorted(candidates, key=lambda item: (-item.effect_amount, item.subject))
@@ -276,12 +322,12 @@ def _service(session: Session, tenant: UUID, today: date) -> list[Candidate]:
                 "minutes",
                 "Delay above the recorded usual range at detection, used as the recovery target.",
                 {
-                    "Table": warning.table_label,
-                    "Dish": warning.item_name,
-                    "Station": warning.station_name,
-                    "Wait at detection (minutes)": warning.waited_minutes,
-                    "Usual upper bound (minutes)": warning.usual_minutes,
-                    "Detected at": warning.detected_at.isoformat(),
+                    "table": warning.table_label,
+                    "dish": warning.item_name,
+                    "station": warning.station_name,
+                    "waitMinutes": warning.waited_minutes,
+                    "usualMinutes": warning.usual_minutes,
+                    "detectedAt": warning.detected_at.isoformat(),
                 },
                 {
                     "type": "service",
@@ -290,6 +336,9 @@ def _service(session: Session, tenant: UUID, today: date) -> list[Candidate]:
                     "order_line_id": str(warning.order_item_id),
                 },
                 [warning.waited_minutes, warning.usual_minutes, status],
+                title_key="serve" if status == "ready" else "check",
+                title_params={"dish": warning.item_name, "table": warning.table_label},
+                summary_key="service",
             )
         )
     return candidates
@@ -297,7 +346,7 @@ def _service(session: Session, tenant: UUID, today: date) -> list[Candidate]:
 
 def candidates(session: Session, tenant: UUID, today: date) -> list[Candidate]:
     """Read current facts in priority order, without changing the underlying records."""
-    context = metrics._restaurant(session, tenant)
+    context = metrics.restaurant_context(session, tenant)
     yesterday = today - timedelta(days=1)
     published = session.get(db.PublishedDailyFindings, (tenant, yesterday))
     sales = (

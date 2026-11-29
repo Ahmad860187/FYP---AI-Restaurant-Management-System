@@ -2,9 +2,11 @@
 
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from types import SimpleNamespace
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+import pytest
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
@@ -138,7 +140,9 @@ def test_cost_candidate_matches_recorded_lost_margin_for_completed_days(session,
     assert candidate.evidence["source"]["path"] == (
         f"/insights/margin-losers?start_date={start}&end_date={end}&limit=50"
     )
-    assert {"label": "Portions sold", "value": "4"} in candidate.evidence["details"]
+    assert {"label": "Portions sold", "label_key": "portionsSold", "value": "4"} in (
+        candidate.evidence["details"]
+    )
 
 
 def _menu_with_price_suggestion(client, engine):
@@ -246,6 +250,64 @@ def test_daily_price_confirmation_does_not_overwrite_a_newer_price(staff_api):
         assert menu_prices.current_price(session, RESTAURANT_ID, HUMMUS_ITEM) == Decimal("6.51")
         assert session.get(SuggestionDecision, (RESTAURANT_ID, proposal["id"])) is None
         assert session.scalar(select(PriceChangeApproval.id)) is None
+
+
+@pytest.mark.parametrize("changed_fact", ["cost", "price"])
+def test_declined_price_survives_day_and_volume_change(staff_api, monkeypatch, changed_fact):
+    client, engine = staff_api
+    tenant = RESTAURANT_ID
+    restaurant_context = metrics.restaurant_context
+    with Session(engine) as session:
+        actual = restaurant_context(session, tenant)
+    day = actual.today - timedelta(days=1)
+    now = actual.now - timedelta(days=1)
+
+    def clock(session, tenant):
+        context = restaurant_context(session, tenant)
+        values = dict(context._mapping)
+        values.update(today=day, now=now)
+        return SimpleNamespace(**values)
+
+    monkeypatch.setattr(metrics, "restaurant_context", clock)
+    monkeypatch.setattr(metrics, "_restaurant", clock)
+    proposal = _menu_with_price_suggestion(client, engine)
+    decline = client.post(f"{URL}/{proposal['id']}/decision", json={"decision": "declined"})
+    assert decline.status_code == 200, decline.text
+
+    with Session(engine) as session:
+        _, rollover = metrics.business_window(session, day, day, actual.timezone)
+        placed = rollover - timedelta(hours=1)
+        dish = session.get(MenuItem, HUMMUS_ITEM)
+        add_order(session, tenant, placed, [(dish, 1, "6.50")])
+        session.commit()
+    day, now = actual.today, actual.now
+    with Session(engine) as session:
+        [candidate] = suggestions._costs(session, tenant, day, actual.timezone)
+        assert candidate.fingerprint == proposal["id"]
+        assert candidate.effect_amount > Decimal(proposal["expected_effect"]["amount"])
+    response = client.get(URL)
+    assert response.status_code == 200, response.text
+    assert all(row["subject"] != str(HUMMUS_ITEM) for row in response.json()["suggestions"])
+
+    with Session(engine) as session:
+        if changed_fact == "cost":
+            ingredient = session.scalar(
+                select(Ingredient).where(
+                    Ingredient.restaurant_id == tenant,
+                    Ingredient.name == "Price suggestion test ingredient",
+                )
+            )
+            change = change_ingredient_cost(session, tenant, ingredient.id, Decimal("0.016"))
+            change.change.changed_at = placed
+        else:
+            actor = session.scalar(select(StaffUser.id).where(StaffUser.login == "test.owner"))
+            menu_prices.set_price(session, tenant, HUMMUS_ITEM, Decimal("6.51"), actor_id=actor)
+        session.commit()
+    response = client.get(URL)
+    assert response.status_code == 200, response.text
+    [new] = [row for row in response.json()["suggestions"] if row["subject"] == str(HUMMUS_ITEM)]
+    assert new["id"] != proposal["id"]
+    assert new["price_change"] != proposal["price_change"]
 
 
 def test_service_candidate_needs_an_open_line_and_a_persisted_warning(staff_api):

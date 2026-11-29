@@ -55,6 +55,19 @@ def upgrade() -> None:
         ),
     )
     op.execute("""
+        CREATE FUNCTION reject_suggestion_decision_changes() RETURNS trigger
+        LANGUAGE plpgsql AS $$
+        BEGIN
+            RAISE EXCEPTION 'Daily suggestion decisions are append-only' USING ERRCODE = '55000';
+        END;
+        $$
+    """)
+    op.execute("""
+        CREATE TRIGGER suggestion_decisions_append_only
+        BEFORE UPDATE OR DELETE ON suggestion_decisions FOR EACH ROW
+        EXECUTE FUNCTION reject_suggestion_decision_changes()
+    """)
+    op.execute("""
         CREATE TRIGGER archive_suggestion_decision
         AFTER INSERT ON staff_access_events FOR EACH ROW
         WHEN (NEW.outcome = 'allowed' AND NEW.action = 'suggestions.decide')
@@ -76,3 +89,4 @@ def downgrade() -> None:
     """)
     op.execute("DROP TRIGGER archive_suggestion_decision ON staff_access_events")
     op.drop_table("suggestion_decisions")
+    op.execute("DROP FUNCTION reject_suggestion_decision_changes()")

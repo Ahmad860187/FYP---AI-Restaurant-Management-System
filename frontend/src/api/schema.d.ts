@@ -1978,6 +1978,12 @@ export interface components {
             subject: string;
             /** Title */
             title: string;
+            /** Title Key */
+            title_key?: string | null;
+            /** Title Params */
+            title_params?: {
+                [key: string]: string | number;
+            };
             expected_effect: components["schemas"]["SuggestionEffect"];
             evidence: components["schemas"]["SuggestionEvidence"];
             price_change?: components["schemas"]["SuggestionPriceChange"] | null;
@@ -4495,6 +4501,8 @@ export interface components {
         SuggestionEvidence: {
             /** Summary */
             summary: string;
+            /** Summary Key */
+            summary_key?: string | null;
             /** Details */
             details: components["schemas"]["SuggestionEvidenceDetail"][];
             /** Source */
@@ -4506,6 +4514,8 @@ export interface components {
         SuggestionEvidenceDetail: {
             /** Label */
             label: string;
+            /** Label Key */
+            label_key?: string | null;
             /** Value */
             value: string;
         };

@@ -752,6 +752,61 @@
     "failed": "Could not confirm the entry. Try again."
   },
   "suggestions": {
+    "stale": "The suggestion changed. Review the refreshed list before deciding.",
+    "titles": {
+      "sales": "Review the sales shortfall at {{hour}}",
+      "margin": "Review the margin on {{dish}}",
+      "prep": "Plan {{quantity}} portions of {{dish}} for {{part}}",
+      "serve": "Serve {{dish}} at table {{table}}",
+      "check": "Check {{dish}} at table {{table}}"
+    },
+    "summaries": {
+      "sales": "Potential net sales if this hour returns to its recorded baseline.",
+      "price": "Potential margin recovered with the proposed price at the same volume.",
+      "margin": "Potential margin recovered by restoring the prior margin at the same volume.",
+      "prep": "Ingredient cost avoided for each extra portion not made.",
+      "service": "Delay above the recorded usual range at detection, used as the recovery target."
+    },
+    "dayparts": {
+      "morning": "morning",
+      "lunch": "lunch",
+      "evening": "evening"
+    },
+    "labels": {
+      "businessDate": "Business date",
+      "hour": "Hour",
+      "observedSales": "Observed net sales",
+      "typicalSales": "Typical net sales",
+      "contributor": "Recorded contributor",
+      "salesWindow": "Sales window",
+      "portionsSold": "Portions sold",
+      "marginLost": "Margin lost per portion",
+      "earlierCost": "Earlier ingredient cost",
+      "laterCost": "Later ingredient cost",
+      "prepTarget": "Prep target",
+      "comparableDays": "Comparable days",
+      "soldOutDays": "Sold-out days excluded",
+      "bookings": "Bookings included",
+      "table": "Table",
+      "dish": "Dish",
+      "station": "Station",
+      "waitMinutes": "Wait at detection (minutes)",
+      "usualMinutes": "Usual upper bound (minutes)",
+      "detectedAt": "Detected at"
+    },
+    "sourceLabels": {
+      "business_date": "Business date",
+      "hour": "Hour",
+      "menu_item_id": "Menu item ID",
+      "start_date": "Start date",
+      "end_date": "End date",
+      "item_id": "Item ID",
+      "part": "Service period",
+      "as_of": "As of",
+      "alert_id": "Alert ID",
+      "order_id": "Order ID",
+      "order_line_id": "Order line ID"
+    },
     "heading": "Daily suggestions",
     "empty": "No suggestions for this business day.",
     "estimate": "Estimated impact",

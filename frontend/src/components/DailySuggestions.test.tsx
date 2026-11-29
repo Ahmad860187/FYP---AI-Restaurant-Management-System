@@ -7,7 +7,9 @@ import {
   within,
 } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { ApiFailure } from '../api/restaurant'
 import type { Suggestion } from '../api/suggestions'
+import i18n from '../i18n'
 import { DailySuggestions } from './DailySuggestions'
 
 const staffRequest = vi.hoisted(() => vi.fn())
@@ -53,7 +55,10 @@ beforeEach(() => {
     this.removeAttribute('open')
   })
 })
-afterEach(cleanup)
+afterEach(async () => {
+  cleanup()
+  await i18n.changeLanguage('en')
+})
 
 test('shows the estimate and opens its evidence snapshot', async () => {
   render(<DailySuggestions />)
@@ -233,4 +238,88 @@ test('keeps approval and decline controls hidden for report-only staff', async (
   expect(
     screen.queryByRole('button', { name: /^(Approve|Decline)/ }),
   ).not.toBeInTheDocument()
+})
+
+test.each([
+  [
+    'fr',
+    'Examiner la marge de Chicken plate',
+    'Portions vendues',
+    'Marge potentiellement récupérée au prix proposé, à volume de ventes constant.',
+  ],
+  [
+    'ar',
+    'راجع هامش ربح Chicken plate',
+    'الحصص المباعة',
+    'هامش الربح الممكن استعادته بالسعر المقترح مع ثبات حجم المبيعات.',
+  ],
+])(
+  'localizes the suggestion and its evidence in %s',
+  async (lang, title, label, summary) => {
+    await i18n.changeLanguage(lang)
+    staffRequest.mockResolvedValue({
+      ...day,
+      suggestions: [
+        {
+          ...suggestion,
+          title_key: 'margin',
+          title_params: { dish: 'Chicken plate' },
+          evidence: {
+            ...suggestion.evidence,
+            summary_key: 'price',
+            details: [
+              {
+                label: 'Portions sold',
+                label_key: 'portionsSold',
+                value: '25',
+              },
+            ],
+          },
+        },
+      ],
+    })
+    render(<DailySuggestions />)
+    expect(await screen.findByRole('heading', { name: title })).toBeVisible()
+    expect(screen.getByText(summary)).toBeVisible()
+    const card = screen.getByRole('listitem')
+    fireEvent.click(within(card).getAllByRole('button')[0])
+    expect(within(screen.getByRole('dialog')).getByText(label)).toBeVisible()
+  },
+)
+
+test('refreshes a stale proposal and requires fresh confirmation', async () => {
+  const first: Suggestion = {
+    ...suggestion,
+    price_change: {
+      current_price: '16.50',
+      proposed_price: '17.24',
+      currency: 'USD',
+    },
+  }
+  const replacement: Suggestion = {
+    ...first,
+    id: 'updated',
+    price_change: {
+      current_price: '16.50',
+      proposed_price: '17.29',
+      currency: 'USD',
+    },
+  }
+  staffRequest
+    .mockResolvedValueOnce({ ...day, suggestions: [first] })
+    .mockRejectedValueOnce(
+      new ApiFailure(409, 'suggestion_unavailable', 'Stale'),
+    )
+    .mockResolvedValueOnce({ ...day, suggestions: [replacement] })
+
+  render(<DailySuggestions />)
+  fireEvent.click(await screen.findByRole('button', { name: /^Approve/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm price change' }))
+
+  expect(await screen.findByText('16.50 → 17.29 USD')).toBeVisible()
+  expect(screen.getByRole('alert')).toHaveTextContent('The suggestion changed.')
+  expect(
+    screen.queryByRole('button', { name: 'Confirm price change' }),
+  ).not.toBeInTheDocument()
+  expect(staffRequest).toHaveBeenCalledTimes(3)
 })

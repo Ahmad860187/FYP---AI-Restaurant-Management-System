@@ -1,7 +1,7 @@
 """Rank today’s actions and record an owner’s explicit decision (SCRUM-148)."""
 
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
 from itertools import zip_longest
 from typing import Annotated
@@ -9,7 +9,6 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy import and_, or_, select
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app import models as db
@@ -36,7 +35,7 @@ router = APIRouter(
     responses=error_responses(401, 403, 404, 503),
 )
 ReportAccess = Annotated[Access, Depends(require("reports.read"))]
-OwnerAccess = Annotated[Access, Depends(require("staff.manage"))]
+DecisionAccess = Annotated[Access, Depends(require("suggestions.decide"))]
 LIMIT = 3
 _SOURCE_ORDER = ("service", "cost", "sales", "prep")
 
@@ -84,6 +83,8 @@ def _visible(session: Session, tenant: UUID, today: date) -> list[DailySuggestio
                 kind=item.kind,
                 subject=item.subject,
                 title=item.title,
+                title_key=item.title_key,
+                title_params=item.title_params,
                 expected_effect=SuggestionEffect(
                     amount=format(item.effect_amount, "f"), unit=item.effect_unit
                 ),
@@ -109,7 +110,7 @@ def daily_suggestions(
     """Use the restaurant's business day and current recorded evidence."""
     tenant = access.member.restaurant_id
     response.headers["Cache-Control"] = "no-store"
-    context = metrics._restaurant(session, tenant)
+    context = metrics.restaurant_context(session, tenant)
     return DailySuggestions(
         business_date=context.today,
         timezone=context.timezone,
@@ -154,7 +155,7 @@ def _check_confirmed_price(
 def decide_suggestion(
     suggestion_id: SuggestionId,
     request: SuggestionDecisionRequest,
-    access: OwnerAccess,
+    access: DecisionAccess,
     session: DatabaseSession,
     response: Response,
 ) -> SuggestionDecisionResult:
@@ -164,63 +165,57 @@ def decide_suggestion(
     stored = session.get(db.SuggestionDecision, (tenant, suggestion_id))
     if stored is not None:
         return _saved_result(stored, request)
-    today = metrics._restaurant(session, tenant).today
+    today = metrics.restaurant_context(session, tenant).today
     proposal = next(
         (row for row in _visible(session, tenant, today) if row.id == suggestion_id), None
     )
     if proposal is None:
-        # The read may have filtered out a decline just written by a concurrent request.
-        stored = session.get(db.SuggestionDecision, (tenant, suggestion_id))
-        if stored is not None:
-            return _saved_result(stored, request)
         raise ApiError(409, "suggestion_unavailable", "The suggestion changed. Refresh the list.")
     quote = proposal.price_change if request.decision == "approved" else None
     _check_confirmed_price(request, quote)
-    decision = db.SuggestionDecision
-    created = session.scalar(
-        insert(decision)
-        .values(
-            restaurant_id=tenant,
-            fingerprint=suggestion_id,
-            business_date=today,
-            decision=request.decision,
-            execution_status="manual" if request.decision == "approved" else "not_requested",
-            reason=request.reason,
-            proposal=proposal.model_dump(mode="json"),
+    # require() locks the restaurant before reading the decision and the price.
+    # Concurrent retries see the first committed decision before taking any action.
+    execution_status = "manual" if request.decision == "approved" else "not_requested"
+    approval_id = None
+    if quote is not None:
+        if "menu.prices.update" not in access.permissions:
+            raise ApiError(403, "permission_denied", "You do not have permission for this action.")
+        start, end = suggestions.price_review_dates(today)
+        approval = record_price_approval(
+            session,
+            tenant,
+            access.user_id,
+            UUID(proposal.subject),
+            PriceApproval(
+                period=Period(start_date=start, end_date=end),
+                seen_price=quote.current_price,
+                price=quote.proposed_price,
+            ),
+            match_suggestion=True,
         )
-        .on_conflict_do_nothing(index_elements=[decision.restaurant_id, decision.fingerprint])
-        .returning(decision)
+        execution_status = "applied"
+        approval_id = approval.id
+    created = db.SuggestionDecision(
+        restaurant_id=tenant,
+        fingerprint=suggestion_id,
+        business_date=today,
+        decision=request.decision,
+        execution_status=execution_status,
+        price_approval_id=approval_id,
+        reason=request.reason,
+        proposal=proposal.model_dump(mode="json"),
     )
-    if created is None:
-        created = session.get_one(decision, (tenant, suggestion_id))
-    else:
-        if quote is not None:
-            approval = record_price_approval(
-                session,
-                tenant,
-                access.user_id,
-                UUID(proposal.subject),
-                PriceApproval(
-                    period=Period(
-                        start_date=today - timedelta(days=7), end_date=today - timedelta(days=1)
-                    ),
-                    seen_price=quote.current_price,
-                    price=quote.proposed_price,
-                ),
-                match_suggestion=True,
-            )
-            created.execution_status = "applied"
-            created.price_approval_id = approval.id
-        session.add(
-            db.StaffAudit(
-                restaurant_id=tenant,
-                actor_id=access.user_id,
-                action="suggestions.decide",
-                outcome="allowed",
-                target=suggestion_id,
-                detail=request.decision,
-            )
+    session.add(created)
+    session.add(
+        db.StaffAudit(
+            restaurant_id=tenant,
+            actor_id=access.user_id,
+            action="suggestions.decide",
+            outcome="allowed",
+            target=suggestion_id,
+            detail=request.decision,
         )
+    )
     result = _saved_result(created, request)
     session.commit()
     return result
