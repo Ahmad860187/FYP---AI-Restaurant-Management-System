@@ -74,6 +74,8 @@ class MarginReport:
     compared_to: datetime  # the end of the comparison: the period's end, or now
     ranked: list[MarginLoser]
     unranked: list[Unranked]
+    # Every dish whose margin is known, losing or not, by menu item (SCRUM-91).
+    computed: dict[uuid.UUID, MarginLoser]
 
 
 def _prices(session: Session, restaurant_id: uuid.UUID, currency: str, at: datetime | None):
@@ -115,14 +117,17 @@ def report(
     end: date,
     starts_at: datetime,
     ends_at: datetime,
+    *,
+    compare_now: bool = False,
 ) -> MarginReport:
     """Dishes over the business days ``start`` to ``end``, which run ``starts_at`` to
     ``ends_at``. Prices and costs are compared at ``starts_at`` and at ``ends_at``, or now
     when the period has not ended. Ranked highest margin lost first; dishes with no loss
-    or no sale are left out.
+    or no sale are left out. ``compare_now`` compares with now even for a past period
+    (a price suggestion is always about today's price).
     """
     now = session.scalar(select(func.now()))
-    until = ends_at if ends_at <= now else None  # None: today's prices and costs
+    until = ends_at if ends_at <= now and not compare_now else None  # None: today's
 
     currency = session.scalar(
         select(Restaurant.menu_currency).where(Restaurant.id == restaurant_id)
@@ -161,7 +166,7 @@ def report(
         ).all()
     )
 
-    ranked, unranked = [], []
+    ranked, unranked, computed = [], [], {}
     for item_id, name in session.execute(
         select(MenuItem.id, MenuItem.name).where(MenuItem.restaurant_id == restaurant_id)
     ):
@@ -187,11 +192,16 @@ def report(
             cost_end=dish.cost_end.quantize(COST_STEP, ROUND_HALF_UP),
             changes=[(item, label) for item, label in changes if item.ingredient_id in dish.uses],
         )
+        computed[item_id] = loser
         if loser.margin_lost > 0:
             ranked.append(loser)
 
     ranked.sort(key=lambda dish: (-dish.margin_lost, dish.name, dish.menu_item_id))
     unranked.sort(key=lambda dish: (-dish.units_sold, dish.name, dish.menu_item_id))
     return MarginReport(
-        currency=currency, compared_to=until or now, ranked=ranked, unranked=unranked
+        currency=currency,
+        compared_to=until or now,
+        ranked=ranked,
+        unranked=unranked,
+        computed=computed,
     )
