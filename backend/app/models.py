@@ -611,8 +611,7 @@ class StaffSession(Base):
     __table_args__ = (ForeignKeyConstraint(["user_id"], ["staff_users.id"], ondelete="CASCADE"),)
 
 
-class StaffAudit(Base):
-    __tablename__ = "staff_access_events"
+class _StaffAuditFields:
     id: Mapped[uuid.UUID] = _uuid_pk()
     restaurant_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
     actor_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
@@ -621,11 +620,22 @@ class StaffAudit(Base):
     target: Mapped[str | None] = mapped_column(String(100))
     detail: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _created_at()
+
+
+class StaffAudit(_StaffAuditFields, Base):
+    __tablename__ = "staff_access_events"
     __table_args__ = (
         ForeignKeyConstraint(["restaurant_id"], ["restaurants.id"], ondelete="RESTRICT"),
         ForeignKeyConstraint(["actor_id"], ["staff_users.id"], ondelete="RESTRICT"),
         Index("ix_staff_access_events_tenant_time", "restaurant_id", "created_at"),
     )
+
+
+class StaffSensitiveAudit(_StaffAuditFields, Base):
+    """Append-only history keeps actor and restaurant IDs if the originals are retired."""
+
+    __tablename__ = "staff_sensitive_events"
+    __table_args__ = (Index("ix_staff_sensitive_events_tenant_time", "restaurant_id", "created_at"),)
 
 
 class StaffLoginLimit(Base):

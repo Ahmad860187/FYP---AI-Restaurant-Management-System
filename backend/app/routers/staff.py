@@ -10,6 +10,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request, Response
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import aliased
 
 from app.dependencies import DatabaseSession
 from app.errors import ApiError, error_responses
@@ -20,6 +21,7 @@ from app.models import (
     StaffAudit,
     StaffMember,
     StaffRole,
+    StaffSensitiveAudit,
     StaffSession,
     StaffUser,
 )
@@ -208,7 +210,7 @@ def member_view(member: StaffMember, user: StaffUser) -> MemberView:
 
 @router.get("/restaurants/{restaurant_id}/staff/memberships", response_model=list[MemberView])
 def members(restaurant_id: UUID, access: OwnerAccess, session: DatabaseSession) -> list[MemberView]:
-    return [
+    people = [
         member_view(member, user)
         for member, user in session.execute(
             select(StaffMember, StaffUser)
@@ -217,6 +219,18 @@ def members(restaurant_id: UUID, access: OwnerAccess, session: DatabaseSession) 
             .order_by(StaffUser.login)
         )
     ]
+    session.add_all(
+        StaffAudit(
+            restaurant_id=restaurant_id,
+            actor_id=access.user_id,
+            action="staff.memberships.read",
+            outcome="allowed",
+            target=str(person.id),
+        )
+        for person in people
+    )
+    session.commit()
+    return people
 
 
 @router.post(
@@ -245,6 +259,7 @@ def enroll(
                 action="staff.enroll",
                 outcome="allowed",
                 target=str(user.id),
+                detail=json.dumps({"before": None, "after": {"role_id": str(role.id)}}),
             )
         )
         session.commit()
@@ -279,6 +294,7 @@ def change_member(
     # Owner changes use the operator recovery tool, not a grantable UI role.
     if member.is_owner:
         raise ApiError(409, "owner_protected", "Owner membership cannot be changed here.")
+    before = {"active": member.active, "role_id": str(member.role_id) if member.role_id else None}
     member.active, member.role_id = body.active, role.id
     session.add(
         StaffAudit(
@@ -287,7 +303,9 @@ def change_member(
             action="staff.membership",
             outcome="allowed",
             target=str(member.id),
-            detail=json.dumps({"active": body.active, "role_id": str(role.id)}),
+            detail=json.dumps(
+                {"before": before, "after": {"active": body.active, "role_id": str(role.id)}}
+            ),
         )
     )
     session.commit()
@@ -300,13 +318,16 @@ def events(
 ) -> list[StaffAudit]:
     if offset < 0:
         raise ApiError(422, "validation_error", "Offset must be non-negative.")
+    # Use the immutable version of a sensitive event even if the live copy changes.
+    archived = select(StaffSensitiveAudit).where(StaffSensitiveAudit.restaurant_id == restaurant_id)
+    unarchived = select(StaffAudit).where(
+        StaffAudit.restaurant_id == restaurant_id,
+        ~select(StaffSensitiveAudit.id).where(StaffSensitiveAudit.id == StaffAudit.id).exists(),
+    )
+    event = aliased(StaffAudit, unarchived.union_all(archived).subquery())
     return list(
         session.scalars(
-            select(StaffAudit)
-            .where(StaffAudit.restaurant_id == restaurant_id)
-            .order_by(StaffAudit.created_at.desc(), StaffAudit.id.desc())
-            .offset(offset)
-            .limit(50)
+            select(event).order_by(event.created_at.desc(), event.id.desc()).offset(offset).limit(50)
         )
     )
 
