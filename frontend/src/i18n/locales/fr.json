@@ -618,5 +618,23 @@
     "save": "Enregistrer",
     "saved": "Temps habituel enregistré.",
     "failed": "Impossible d'enregistrer le temps habituel. Réessayez."
+  },
+  "schedule": {
+    "heading": "Planning de la semaine",
+    "week": "Semaine commençant le lundi",
+    "open": "Ouvrir la semaine",
+    "notice": "Planning disponible",
+    "edit": "Modifier les créneaux",
+    "employee": "Employé",
+    "chooseEmployee": "Choisir un employé",
+    "starts_at": "Début du créneau",
+    "ends_at": "Fin du créneau",
+    "remove": "Retirer le créneau",
+    "add": "Ajouter un créneau",
+    "publish": "Publier le planning",
+    "saved": "Planning publié.",
+    "noShifts": "Vous n’avez aucun créneau cette semaine.",
+    "notPublished": "Cette semaine n’a pas encore été publiée.",
+    "permission": "Gérer les plannings du personnel"
   }
 }

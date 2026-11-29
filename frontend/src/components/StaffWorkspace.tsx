@@ -15,6 +15,7 @@ import type {
   StaffRole,
   StaffSession,
 } from '../api/staff'
+import { StaffSchedule } from './StaffSchedule'
 import './StaffWorkspace.css'
 import { requireConnection } from '../connectivity'
 
@@ -28,6 +29,7 @@ const permissions = [
   'orders.create',
   'kitchen.read',
   'kitchen.update',
+  'staff.schedule.manage',
 ]
 export function StaffWorkspace() {
   const { t, i18n } = useTranslation()
@@ -55,6 +57,7 @@ export function StaffWorkspace() {
     'orders.create': t('staff.createOrders'),
     'kitchen.read': t('staff.readKitchen'),
     'kitchen.update': t('staff.updateKitchen'),
+    'staff.schedule.manage': t('schedule.permission'),
   }
 
   const [session, setSession] = useState<StaffSession | null>(null)
@@ -215,6 +218,12 @@ export function StaffWorkspace() {
           <p>{t('staff.noGrants')}</p>
         )}
       </section>
+      {access && (
+        <StaffSchedule
+          key={access.user_id}
+          canManage={access.permissions.includes('staff.schedule.manage')}
+        />
+      )}
       {access?.owner && (
         <>
           <section className="staff-card">

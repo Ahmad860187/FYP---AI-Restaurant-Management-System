@@ -10,6 +10,7 @@ export function SidebarAccount() {
     login: string
     owner: boolean
   } | null>(null)
+  const [scheduleNotice, setScheduleNotice] = useState(false)
   const [status, setStatus] = useState<
     'checking' | 'signedIn' | 'signedOut' | 'unavailable'
   >('checking')
@@ -25,9 +26,15 @@ export function SidebarAccount() {
         if (request !== version) return
         setAccount({ login: session.login, owner: access.owner })
         setStatus('signedIn')
+        const preview = await staffRequest<{ published_weeks: string[] }>(
+          tenantPath + '/staff/schedule?preview=true',
+        ).catch(() => null)
+        if (request === version)
+          setScheduleNotice(Boolean(preview?.published_weeks?.length))
       } catch (error) {
         if (request !== version) return
         setAccount(null)
+        setScheduleNotice(false)
         setStatus(
           error instanceof ApiFailure && error.status === 401
             ? 'signedOut'
@@ -41,11 +48,13 @@ export function SidebarAccount() {
     }
     window.addEventListener('staff-session-changed', update)
     window.addEventListener('hashchange', update)
+    window.addEventListener('staff-schedule-published', update)
     window.addEventListener('focus', update)
     return () => {
       version++
       window.removeEventListener('staff-session-changed', update)
       window.removeEventListener('hashchange', update)
+      window.removeEventListener('staff-schedule-published', update)
       window.removeEventListener('focus', update)
     }
   }, [])
@@ -71,6 +80,7 @@ export function SidebarAccount() {
       <span className="sidebar-account-copy">
         <small>{t(`account.${status}`)}</small>
         <strong>{account?.login ?? t('account.openStaff')}</strong>
+        {scheduleNotice && <span>{t('schedule.notice')}</span>}
         {account && (
           <span>{account.owner ? t('staff.owner') : t('account.staff')}</span>
         )}

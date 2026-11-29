@@ -2,7 +2,7 @@
 
 import json
 import secrets
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Annotated
 from uuid import UUID
@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import aliased
 
+from app import scheduling
 from app.dependencies import DatabaseSession
 from app.errors import ApiError, error_responses
 from app.models import (
@@ -25,7 +26,9 @@ from app.models import (
     StaffSession,
     StaffUser,
 )
+from app.permissions import SCHEDULE_MANAGE
 from app.schemas.common import Money
+from app.schemas.scheduling import SchedulePublish, ScheduleView
 from app.schemas.staff import (
     AccessView,
     Enroll,
@@ -59,6 +62,7 @@ OwnerAccess = Annotated[Access, Depends(require("staff.manage"))]
 ReadAccess = Annotated[Access, Depends(require("staff.access"))]
 PriceAccess = Annotated[Access, Depends(require("menu.prices.update"))]
 ReportAccess = Annotated[Access, Depends(require("reports.read"))]
+ScheduleAccess = Annotated[Access, Depends(require(SCHEDULE_MANAGE))]
 
 
 def view(identity: CurrentIdentity, session: DatabaseSession) -> SessionView:
@@ -439,3 +443,39 @@ def change_password(
         httponly=True,
         samesite="lax",
     )
+
+
+@router.get(
+    "/restaurants/{restaurant_id}/staff/schedule",
+    response_model=ScheduleView,
+    summary="Read a published staff schedule",
+)
+def read_schedule(
+    access: ReadAccess,
+    session: DatabaseSession,
+    response: Response,
+    week_start: date | None = None,
+    manage: bool = False,
+    preview: bool = False,
+) -> ScheduleView:
+    """Staff see their own shifts. Schedule managers can request the full roster."""
+    if manage and SCHEDULE_MANAGE not in access.permissions:
+        raise ApiError(403, "permission_denied", "You do not have permission to manage schedules.")
+    response.headers["Cache-Control"] = "no-store"
+    session.commit()
+    session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+    return scheduling.view(session, access, week_start, manage, preview)
+
+
+@router.put(
+    "/restaurants/{restaurant_id}/staff/schedule",
+    response_model=ScheduleView,
+    summary="Publish a weekly staff schedule",
+)
+def publish_schedule(
+    body: SchedulePublish,
+    access: ScheduleAccess,
+    session: DatabaseSession,
+) -> ScheduleView:
+    """Publish one restaurant's weekly roster using a version to protect concurrent edits."""
+    return scheduling.publish(session, access, body)

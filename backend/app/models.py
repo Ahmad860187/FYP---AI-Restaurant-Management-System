@@ -573,7 +573,7 @@ class StaffRole(Base):
         CheckConstraint(
             "permissions <@ ARRAY['discounts.apply','orders.void','payments.refund',"
             "'menu.prices.update','reports.read','orders.read','orders.create',"
-            "'kitchen.read','kitchen.update']::varchar[]",
+            "'kitchen.read','kitchen.update','staff.schedule.manage']::varchar[]",
             name="permissions_known",
         ),
     )
@@ -596,7 +596,46 @@ class StaffMember(Base):
             ondelete="RESTRICT",
         ),
         UniqueConstraint("restaurant_id", "user_id"),
+        UniqueConstraint("restaurant_id", "id"),
         CheckConstraint("is_owner OR role_id IS NOT NULL", name="role_required"),
+    )
+
+
+class StaffWeek(Base):
+    __tablename__ = "staff_weeks"
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    week_start: Mapped[date] = mapped_column(Date, primary_key=True)
+    version: Mapped[int] = mapped_column(Integer)
+    published_at: Mapped[datetime] = _created_at()
+    __table_args__ = (
+        ForeignKeyConstraint(["restaurant_id"], ["restaurants.id"], ondelete="RESTRICT"),
+        CheckConstraint("version > 0", name="version_positive"),
+        CheckConstraint("extract(isodow from week_start) = 1", name="starts_monday"),
+    )
+
+
+class StaffShift(Base):
+    __tablename__ = "staff_shifts"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    week_start: Mapped[date] = mapped_column(Date)
+    member_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["restaurant_id", "week_start"],
+            ["staff_weeks.restaurant_id", "staff_weeks.week_start"],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "member_id"],
+            ["staff_memberships.restaurant_id", "staff_memberships.id"],
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint("ends_at > starts_at", name="end_after_start"),
+        Index("ix_staff_shifts_restaurant_week", "restaurant_id", "week_start"),
+        Index("ix_staff_shifts_restaurant_member", "restaurant_id", "member_id", "starts_at"),
     )
 
 

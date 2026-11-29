@@ -616,5 +616,23 @@
     "save": "Save",
     "saved": "Usual time saved.",
     "failed": "Could not save the usual time. Try again."
+  },
+  "schedule": {
+    "heading": "Weekly schedule",
+    "week": "Week starting Monday",
+    "open": "Open week",
+    "notice": "New schedule available",
+    "edit": "Edit shifts",
+    "employee": "Employee",
+    "chooseEmployee": "Choose employee",
+    "starts_at": "Shift starts",
+    "ends_at": "Shift ends",
+    "remove": "Remove shift",
+    "add": "Add shift",
+    "publish": "Publish schedule",
+    "saved": "Schedule published.",
+    "noShifts": "You have no shifts this week.",
+    "notPublished": "This week has not been published.",
+    "permission": "Manage staff schedules"
   }
 }
