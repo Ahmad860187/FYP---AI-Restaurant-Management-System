@@ -74,6 +74,8 @@ const fixture = {
       new_unit_cost: '0.234567',
       currency: 'USD',
       base_unit: 'g',
+      rise_percent: '90.00',
+      dishes: [{ menu_item_id: 'dish-1', name: 'Hummus plate' }],
     },
   ],
 }
@@ -168,7 +170,9 @@ test('shows exact server figures and explicitly missing forecast inputs', async 
   expect(screen.getByText(/Unavailable: Demand forecast/)).toBeInTheDocument()
   expect(
     screen.getByRole('region', { name: 'Ingredient price rises' }),
-  ).toHaveTextContent('0.123456 → 0.234567 USD/g')
+  ).toHaveTextContent(
+    '0.123456 → 0.234567 USD/g · +90.00% · Affects: Hummus plate',
+  )
   expect(
     screen.getByRole('region', { name: 'Sold out yesterday' }),
   ).toHaveTextContent('3.5 hours')
@@ -400,7 +404,9 @@ test('price evidence pins the brief day, keeps cost precision and warns if the c
   )
   expect(
     screen.getByRole('dialog', { name: 'Source records' }),
-  ).toHaveTextContent('0.123456 → 0.234567 USD/g')
+  ).toHaveTextContent(
+    '0.123456 → 0.234567 USD/g · +90.00% · Affects: Hummus plate',
+  )
   expect(
     screen.getByText('No supplier invoice was recorded for this cost change.'),
   ).toBeVisible()
@@ -600,4 +606,13 @@ test('a failed later page can be retried at the same pinned query', async () => 
     fixture.sales.evidence.recompute,
     expect.any(AbortSignal),
   )
+})
+
+test('a rise from a zero cost on an unused ingredient says so', async () => {
+  const rise = { ...fixture.price_rises[0], rise_percent: null, dishes: [] }
+  api.staffRequest.mockResolvedValueOnce({ ...fixture, price_rises: [rise] })
+  render(<ShiftBriefWorkspace />)
+  expect(
+    await screen.findByRole('region', { name: 'Ingredient price rises' }),
+  ).toHaveTextContent('from a zero cost · No dish uses it now')
 })

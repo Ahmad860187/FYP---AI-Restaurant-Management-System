@@ -1,19 +1,22 @@
 """Pre-shift brief and its in-app notice (SCRUM-68)."""
 
+from collections.abc import Iterable
 from datetime import date, datetime, timedelta
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from app import models as db
 from app.dependencies import DatabaseSession
 from app.errors import error_responses
 from app.insights import daily_findings, metrics, prep_suggestions, price_rises
 from app.invoices import price_source
+from app.recipes import dishes_using_ingredients
 from app.schemas.alerts import ServiceNote, TableAlert
 from app.schemas.common import UtcDatetime
 from app.schemas.insights import MetricResult, Period, SalesSummaryQuery, SoldOutTimeQuery
@@ -28,6 +31,11 @@ router = APIRouter(
 NOTICE_LEAD_TIME = timedelta(hours=1)
 
 
+class BriefDish(BaseModel):
+    menu_item_id: UUID
+    name: str
+
+
 class BriefPriceRise(BaseModel):
     source_id: int
     ingredient_id: UUID
@@ -37,6 +45,12 @@ class BriefPriceRise(BaseModel):
     currency: str
     base_unit: str
     changed_at: UtcDatetime
+    rise_percent: str | None = Field(
+        description="Rounded up to 0.01, as in `…/insights/price-rises`. Null from a zero cost."
+    )
+    dishes: list[BriefDish] = Field(
+        description="Dishes whose recipe uses the ingredient now, directly or in a sub-recipe."
+    )
     invoice: InvoicePriceSource | None = Field(
         default=None, exclude_if=lambda source: source is None
     )
@@ -172,12 +186,24 @@ def brief_notice(
     return BriefNotice(shift=BriefShift.model_validate(shift, from_attributes=True))
 
 
+def _price_records(session: Session, tenant: UUID, rows: Iterable[Any]) -> list[BriefPriceRise]:
+    """Brief records for ``evidence_query`` rows, each with its rise and the dishes it hits.
+
+    The rise and the dishes follow `…/insights/price-rises` (SCRUM-88), so the two agree.
+    """
+    rows = list(rows)
+    dishes = dishes_using_ingredients(session, tenant, {item.id for _, item, _, _ in rows})
+    return [_price_record(*row, dishes[row[1].id]) for row in rows]
+
+
 def _price_record(
     event: db.IngredientCostChange,
     item: db.Ingredient,
     invoice: db.SupplierInvoice | None,
     line: db.SupplierInvoiceLine | None,
+    dishes: list[db.Recipe],
 ) -> BriefPriceRise:
+    rise = price_rises.rise_percent(event.old_unit_cost, event.new_unit_cost)
     return BriefPriceRise(
         source_id=event.id,
         ingredient_id=item.id,
@@ -187,6 +213,8 @@ def _price_record(
         currency=item.currency,
         base_unit=item.base_unit,
         changed_at=event.changed_at,
+        rise_percent=None if rise is None else format(rise, "f"),
+        dishes=[BriefDish(menu_item_id=dish.menu_item_id, name=dish.name) for dish in dishes],
         invoice=price_source(invoice, line),
     )
 
@@ -213,12 +241,13 @@ def price_evidence(
     change = db.IngredientCostChange
     query = price_rises.evidence_query(tenant, scope.starts_at, scope.ends_at)
     count = session.scalar(select(func.count()).select_from(query.subquery()))
-    records = [
-        _price_record(*row)
-        for row in session.execute(
+    records = _price_records(
+        session,
+        tenant,
+        session.execute(
             query.order_by(change.changed_at.desc(), change.id.desc()).offset(offset).limit(limit)
-        )
-    ]
+        ),
+    )
     session.add(
         db.StaffAudit(
             restaurant_id=tenant,
@@ -325,12 +354,11 @@ def read_brief(
     scope = sales.interpretation.period
     query = price_rises.evidence_query(tenant, scope.starts_at, scope.ends_at)
     count = session.scalar(select(func.count()).select_from(query.subquery()))
-    prices = [
-        _price_record(*row)
-        for row in session.execute(
-            query.order_by(change.changed_at.desc(), change.id.desc()).limit(3)
-        )
-    ]
+    prices = _price_records(
+        session,
+        tenant,
+        session.execute(query.order_by(change.changed_at.desc(), change.id.desc()).limit(3)),
+    )
     hourly_findings = daily_findings.for_brief(session, tenant, scope.start_date)
     missing = []
     if not prep or not prep.demand:

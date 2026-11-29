@@ -7,11 +7,12 @@ from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app import models as db
 from app.insights import metrics
+from app.recipes import add_component
 from scripts.seed import RESTAURANT_ID as R
 from scripts.seed import seed_id
 from tests.test_insights import OTHER_ID, add_order, utc
@@ -491,3 +492,60 @@ def test_price_evidence_uses_inclusive_start_and_exclusive_end_of_business_day(f
         "2026-11-13T02:00:00Z",
         "2026-11-14T01:59:59Z",
     }
+
+
+@pytest.fixture
+def friday_recipes(friday):
+    """Recipes and ingredients this test commits are removed afterwards."""
+    yield friday
+    with friday[1].begin() as connection:
+        connection.execute(text("TRUNCATE recipes, ingredients CASCADE"))
+
+
+def test_price_rises_show_the_rise_and_the_dishes_they_hit(friday_recipes, saturday):
+    client, engine, _ = friday_recipes
+    chicken_item = seed_id("menu:chicken")
+    with Session(engine) as session:
+        garlic = db.Ingredient(
+            restaurant_id=R,
+            name="Garlic",
+            base_unit="g",
+            unit_cost=Decimal("0.125"),
+            currency="USD",
+        )
+        salt = db.Ingredient(
+            restaurant_id=R, name="Salt", base_unit="g", unit_cost=Decimal("0.01"), currency="USD"
+        )
+        plate = db.Recipe(
+            restaurant_id=R,
+            name="Chicken plate",
+            yield_quantity=1,
+            yield_unit="piece",
+            menu_item_id=chicken_item,
+        )
+        session.add_all([garlic, salt, plate])
+        session.flush()
+        add_component(session, R, plate.id, ingredient_id=garlic.id, quantity=Decimal(5), unit="g")
+        for item, old, new, hour in [(garlic, "0.1", "0.125", 10), (salt, "0", "0.01", 11)]:
+            session.add(
+                db.IngredientCostChange(
+                    restaurant_id=R,
+                    ingredient_id=item.id,
+                    old_unit_cost=Decimal(old),
+                    new_unit_cost=Decimal(new),
+                    changed_at=utc(f"2026-11-13T{hour}:00"),
+                )
+            )
+        session.commit()
+
+    brief = client.get(URL).json()
+    evidence = client.get(URL + "/price-evidence?business_date=2026-11-13").json()
+
+    by_name = {rise["name"]: rise for rise in brief["price_rises"]}
+    # The same rounding and dishes as …/insights/price-rises (SCRUM-88).
+    assert by_name["Garlic"]["rise_percent"] == "25.00"
+    assert by_name["Garlic"]["dishes"] == [
+        {"menu_item_id": str(chicken_item), "name": "Chicken plate"}
+    ]
+    assert (by_name["Salt"]["rise_percent"], by_name["Salt"]["dishes"]) == (None, [])
+    assert evidence["records"] == brief["price_rises"]

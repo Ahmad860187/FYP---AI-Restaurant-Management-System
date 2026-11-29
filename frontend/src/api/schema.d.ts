@@ -1239,6 +1239,16 @@ export interface components {
              */
             created_at: string;
         };
+        /** BriefDish */
+        BriefDish: {
+            /**
+             * Menu Item Id
+             * Format: uuid
+             */
+            menu_item_id: string;
+            /** Name */
+            name: string;
+        };
         /** BriefNotice */
         BriefNotice: {
             shift?: components["schemas"]["BriefShift"] | null;
@@ -1287,6 +1297,16 @@ export interface components {
              * @example 2026-10-18T12:00:00Z
              */
             changed_at: string;
+            /**
+             * Rise Percent
+             * @description Rounded up to 0.01, as in `…/insights/price-rises`. Null from a zero cost.
+             */
+            rise_percent: string | null;
+            /**
+             * Dishes
+             * @description Dishes whose recipe uses the ingredient now, directly or in a sub-recipe.
+             */
+            dishes: components["schemas"]["BriefDish"][];
             invoice?: components["schemas"]["InvoicePriceSource"] | null;
         };
         /** BriefShift */
