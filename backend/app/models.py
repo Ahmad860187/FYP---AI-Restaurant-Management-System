@@ -573,7 +573,8 @@ class StaffRole(Base):
         CheckConstraint(
             "permissions <@ ARRAY['discounts.apply','orders.void','payments.refund',"
             "'menu.prices.update','reports.read','orders.read','orders.create',"
-            "'kitchen.read','kitchen.update','staff.schedule.manage']::varchar[]",
+            "'kitchen.read','kitchen.update','staff.schedule.manage',"
+            "'staff.payroll.read']::varchar[]",
             name="permissions_known",
         ),
     )
@@ -663,6 +664,34 @@ class StaffScheduleNotice(Base):
             "version > 0 AND seen_version >= 0 AND seen_version <= version",
             name="valid_versions",
         ),
+    )
+
+
+class StaffClockEntry(Base):
+    __tablename__ = "staff_clock_entries"
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    member_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    version: Mapped[int] = mapped_column(Integer)
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["restaurant_id", "member_id"],
+            ["staff_memberships.restaurant_id", "staff_memberships.id"],
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("restaurant_id", "member_id", "version"),
+        CheckConstraint("ends_at IS NULL OR ends_at >= starts_at", name="end_after_start"),
+        CheckConstraint("version > 0", name="version_positive"),
+        Index(
+            "ix_staff_clock_entries_open",
+            "restaurant_id",
+            "member_id",
+            unique=True,
+            postgresql_where=text("ends_at IS NULL"),
+        ),
+        Index("ix_staff_clock_entries_tenant_start", "restaurant_id", "starts_at"),
     )
 
 
