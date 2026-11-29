@@ -41,6 +41,8 @@ export interface paths {
          *
          *     - 201: created. 200: replay of the same key and body, returning the order's current state.
          *     - 409 `idempotency_key_reused`: same key, different body.
+         *     - 409 `order_price_changed`: a dine-in order's reviewed total no longer matches the menu.
+         *       No order is created and the key stays available.
          *     - 422 `validation_error`: the body breaks the schema (all problems listed together).
          *       A rejected request does not consume its Idempotency-Key.
          *     - 422 `menu_item_not_found` / `menu_item_unavailable`: one detail per failing line,
@@ -90,6 +92,29 @@ export interface paths {
          * @description 404 `restaurant_not_found`.
          */
         get: operations["list_stations_api_v1_restaurants__restaurant_id__stations_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/stations/load": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Warn about overloaded kitchen stations
+         * @description Every station's open items against its measured normal level (SCRUM-108).
+         *
+         *     One entry per station, so an overloaded station gives one warning naming its tables
+         *     and the expected delay. 404 `restaurant_not_found`.
+         */
+        get: operations["get_station_loads_api_v1_restaurants__restaurant_id__stations_load_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -661,6 +686,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/service-alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check tables and list today's table warnings
+         * @description Judges every open dine-in table, records a warning the first time a visit leaves
+         *     its normal range, and lists today's warnings (SCRUM-105). Repeating the request never
+         *     warns twice about the same visit. 404 `restaurant_not_found`.
+         */
+        get: operations["get_service_alerts_api_v1_restaurants__restaurant_id__service_alerts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/service-alerts/{alert_id}/action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record what the manager did about a table warning
+         * @description One touch, attached to the visit's warning (SCRUM-107). The first record stays,
+         *     so a double tap is safe. 404 `alert_not_found`.
+         */
+        post: operations["record_alert_action_api_v1_restaurants__restaurant_id__service_alerts__alert_id__action_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -726,6 +794,17 @@ export interface components {
             menu_item_id: string;
             /** Name */
             name: string;
+        };
+        /**
+         * AlertAction
+         * @description One touch: the suggested action was done, or the manager handled it another way.
+         */
+        AlertAction: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "serve_ready" | "check_station" | "other";
         };
         /** AskAnswer */
         AskAnswer: {
@@ -962,6 +1041,8 @@ export interface components {
             table_label: string;
             /** Lines */
             lines: components["schemas"]["OrderLineCreate"][];
+            /** @description Total shown in review. The server still prices each line. */
+            expected_total?: components["schemas"]["Money"] | null;
         };
         /** Discount */
         Discount: {
@@ -1907,6 +1988,52 @@ export interface components {
              */
             metric: "sales_summary";
         };
+        /** ServiceAlerts */
+        ServiceAlerts: {
+            /** Business Date */
+            business_date: string;
+            /**
+             * Alerts
+             * @description Today's table warnings, newest first.
+             */
+            alerts: components["schemas"]["TableAlert"][];
+            /**
+             * Learning
+             * @description True when no dish on an open table has enough served orders (20 in 30 days) to know its normal range yet, so no table can be judged.
+             */
+            learning: boolean;
+            /** @description Only while this check finds the whole restaurant slow: at least 3 tables, and at least half of the open tables that can be judged, deteriorating at once. Recorded once per business day. */
+            service_note?: components["schemas"]["ServiceNote"] | null;
+            /**
+             * Not Notified
+             * @description Deteriorating tables without a warning right now, because the restaurant is slow (the note covers them) or the cap of 5 warnings per service is reached.
+             * @default 0
+             */
+            not_notified: number;
+        };
+        /**
+         * ServiceNote
+         * @description The whole restaurant is slow: one note instead of a warning per table (SCRUM-106).
+         */
+        ServiceNote: {
+            /**
+             * Detected At
+             * Format: date-time
+             * @description When the whole restaurant was first found slow this business day; a later slowdown the same day keeps this time, so the screen labels it as the first.
+             * @example 2026-10-18T12:00:00Z
+             */
+            detected_at: string;
+            /**
+             * Slow Tables
+             * @description Deteriorating tables at this check.
+             */
+            slow_tables: number;
+            /**
+             * Open Tables
+             * @description Open tables that could be judged at this check.
+             */
+            open_tables: number;
+        };
         /** SessionView */
         SessionView: {
             /**
@@ -1982,6 +2109,45 @@ export interface components {
             name: string;
         };
         /**
+         * StationLoad
+         * @description One station's open items against its measured normal level (SCRUM-108).
+         */
+        StationLoad: {
+            /**
+             * Station Id
+             * Format: uuid
+             */
+            station_id: string;
+            /** Name */
+            name: string;
+            /**
+             * State
+             * @description `learning`: too little timing data (fewer than 50 finished lines in 30 days), so no warning is raised. `overloaded`: more open items than its normal level.
+             * @enum {string}
+             */
+            state: "learning" | "normal" | "overloaded";
+            /**
+             * Open Items
+             * @description Lines at this station not ready yet, on orders of the current business day.
+             */
+            open_items: number;
+            /**
+             * Normal Items
+             * @description Measured normal level: the 90th percentile of the open lines counted each time a line reached the station in the last 30 days. Null while learning.
+             */
+            normal_items?: number | null;
+            /**
+             * Tables
+             * @description Tables (or `#<order number>` for takeaway) with open lines here, oldest order first. Empty unless overloaded or learning.
+             */
+            tables?: string[];
+            /**
+             * Expected Delay Minutes
+             * @description Only when overloaded: extra waiting from the lines above the normal level, by Little's law with the station's median arrival-to-ready time.
+             */
+            expected_delay_minutes?: number | null;
+        };
+        /**
          * StationQueue
          * @description Authoritative snapshot of a station's open tickets, oldest first.
          *
@@ -2002,6 +2168,56 @@ export interface components {
             generated_at: string;
             /** Tickets */
             tickets: components["schemas"]["KitchenTicket"][];
+        };
+        /**
+         * TableAlert
+         * @description One deteriorating table visit, worded on the screen as table, one line, one action.
+         */
+        TableAlert: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Table Label */
+            table_label: string;
+            /**
+             * Detected At
+             * Format: date-time
+             * @description RFC 3339 timestamp in UTC, always ending in Z.
+             * @example 2026-10-18T12:00:00Z
+             */
+            detected_at: string;
+            /**
+             * Item Name
+             * @description The dish that waits longest beyond its normal range.
+             */
+            item_name: string;
+            /** Station Name */
+            station_name: string;
+            /**
+             * Waited Minutes
+             * @description Minutes since it was ordered, when detected.
+             */
+            waited_minutes: number;
+            /**
+             * Usual Minutes
+             * @description The top of the dish's normal range: 90% of its orders are served within it.
+             */
+            usual_minutes: number;
+            /**
+             * Suggestion
+             * @description `serve_ready`: the dish is ready at the pass, take it to the table. `check_station`: ask its station and tell the guests how long.
+             * @enum {string}
+             */
+            suggestion: "serve_ready" | "check_station";
+            /**
+             * Action
+             * @description What the manager recorded doing about it, in one touch (SCRUM-107).
+             */
+            action?: ("serve_ready" | "check_station" | "other") | null;
+            /** Acted At */
+            acted_at?: string | null;
         };
         /**
          * TakeawayOrderCreate
@@ -2307,6 +2523,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Station"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_station_loads_api_v1_restaurants__restaurant_id__stations_load_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StationLoad"][];
                 };
             };
             /** @description Unauthorized */
@@ -4655,6 +4938,145 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PriceRiseFindings"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_service_alerts_api_v1_restaurants__restaurant_id__service_alerts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceAlerts"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    record_alert_action_api_v1_restaurants__restaurant_id__service_alerts__alert_id__action_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                alert_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertAction"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableAlert"];
                 };
             };
             /** @description Unauthorized */

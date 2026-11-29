@@ -1,11 +1,15 @@
-"""Archive sensitive staff events in an append-only table (SCRUM-123)."""
+"""Archive sensitive staff events in an append-only table (SCRUM-123).
+
+Revision ID: 0026
+Revises: 0025
+"""
 
 from collections.abc import Sequence
 
 from alembic import op
 
 revision: str = "0026"
-down_revision: str | None = "0021"
+down_revision: str | None = "0025"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -32,7 +36,7 @@ def upgrade() -> None:
         BEGIN
             INSERT INTO public.staff_sensitive_events ({AUDIT_COLUMNS})
             VALUES (NEW.id, NEW.restaurant_id, NEW.actor_id, NEW.action,
-                    NEW.outcome, NEW.target, NEW.detail, NEW.created_at);
+                    NEW.outcome, NEW.target, NEW.detail, now());
             RETURN NEW;
         END;
         $$

@@ -219,17 +219,17 @@ def members(restaurant_id: UUID, access: OwnerAccess, session: DatabaseSession) 
             .order_by(StaffUser.login)
         )
     ]
-    session.add_all(
-        StaffAudit(
-            restaurant_id=restaurant_id,
-            actor_id=access.user_id,
-            action="staff.memberships.read",
-            outcome="allowed",
-            target=str(person.id),
+    if people:
+        session.add(
+            StaffAudit(
+                restaurant_id=restaurant_id,
+                actor_id=access.user_id,
+                action="staff.memberships.read",
+                outcome="allowed",
+                detail=json.dumps({"members": [str(person.id) for person in people]}),
+            )
         )
-        for person in people
-    )
-    session.commit()
+        session.commit()
     return people
 
 
