@@ -1287,6 +1287,8 @@ export interface components {
         InvoiceConfirmation: {
             /** Supplier */
             supplier: string;
+            /** Supplier Reference */
+            supplier_reference?: string | null;
             /**
              * Invoice Date
              * Format: date
@@ -1348,6 +1350,8 @@ export interface components {
             line_id: string;
             /** Supplier */
             supplier: string;
+            /** Supplier Reference */
+            supplier_reference?: string | null;
             /**
              * Invoice Date
              * Format: date
@@ -1361,6 +1365,8 @@ export interface components {
             unit_cost: string;
             /** Base Unit */
             base_unit: string;
+            /** Exact Base Unit Cost */
+            exact_base_unit_cost: string;
             currency: components["schemas"]["Currency"];
         };
         /** InvoiceReceipt */

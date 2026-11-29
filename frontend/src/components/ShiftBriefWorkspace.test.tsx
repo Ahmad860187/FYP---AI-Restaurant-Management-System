@@ -284,11 +284,13 @@ test('one tap on a price rise opens its confirmed invoice line', async () => {
       invoice_id: 'invoice-1',
       line_id: 'line-1',
       supplier: 'Synthetic invoice supplier',
+      supplier_reference: 'TEST-103',
       invoice_date: '2026-11-24',
       quantity: '2.500',
       unit: 'kg',
       unit_cost: '234.567000',
       base_unit: 'g',
+      exact_base_unit_cost: '0.234567',
       currency: 'USD',
     },
   }
@@ -307,6 +309,9 @@ test('one tap on a price rise opens its confirmed invoice line', async () => {
     await screen.findByText(/Synthetic invoice supplier/),
   ).toHaveTextContent('2.500 kg · 234.567000 USD/kg')
   expect(screen.getByText(/Invoice line line-1/)).toBeVisible()
+  expect(
+    screen.getByText(/Exact invoice rate per g · 0.234567 USD/),
+  ).toBeVisible()
 })
 
 test('late evidence cannot reappear after session access is refused', async () => {

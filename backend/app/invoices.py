@@ -20,6 +20,10 @@ from app.recipes import (
 from app.schemas.invoices import InvoiceConfirmation, InvoicePriceSource
 
 
+def _base_unit_cost(cost: Decimal, unit: str, base_unit: str) -> Decimal:
+    return cost / convert(Decimal(1), unit, base_unit)
+
+
 def confirm(
     session: Session, tenant: UUID, actor: UUID, key: UUID, body: InvoiceConfirmation
 ) -> tuple[UUID, bool]:
@@ -39,6 +43,8 @@ def confirm(
             for line in supplied_lines
         ],
     )
+    if body.supplier_reference is not None:
+        data = (*data, body.supplier_reference)
     fingerprint = hashlib.sha256(json.dumps(data).encode()).hexdigest()
     invoice, line, ingredient = db.SupplierInvoice, db.SupplierInvoiceLine, db.Ingredient
     existing = session.scalar(
@@ -50,6 +56,17 @@ def confirm(
                 409, "idempotency_key_reused", "This key already confirmed another invoice."
             )
         return existing.id, False
+
+    if body.supplier_reference is not None and session.scalar(
+        select(invoice.id).where(
+            invoice.restaurant_id == tenant,
+            invoice.supplier == body.supplier,
+            invoice.supplier_reference == body.supplier_reference,
+        )
+    ):
+        raise ApiError(
+            409, "invoice_already_confirmed", "This supplier invoice number was already confirmed."
+        )
 
     restaurant = session.get(db.Restaurant, tenant)
     if body.currency != restaurant.menu_currency:
@@ -71,9 +88,8 @@ def confirm(
         raise ApiError(404, "ingredient_not_found", "An ingredient could not be found.")
     try:
         unit_costs = {
-            entry.ingredient_id: (
-                entry.unit_cost
-                / convert(Decimal(1), entry.unit, ingredients[entry.ingredient_id].base_unit)
+            entry.ingredient_id: _base_unit_cost(
+                entry.unit_cost, entry.unit, ingredients[entry.ingredient_id].base_unit
             ).quantize(UNIT_COST_STEP, ROUND_HALF_UP)
             for entry in supplied_lines
         }
@@ -99,6 +115,7 @@ def confirm(
     saved = invoice(
         restaurant_id=tenant,
         supplier=body.supplier,
+        supplier_reference=body.supplier_reference,
         invoice_date=body.invoice_date,
         currency=restaurant.menu_currency,
         idempotency_key=key,
@@ -156,10 +173,14 @@ def price_source(
         invoice_id=invoice.id,
         line_id=line.id,
         supplier=invoice.supplier,
+        supplier_reference=invoice.supplier_reference,
         invoice_date=invoice.invoice_date,
         quantity=format(line.quantity, "f"),
         unit=line.unit,
         unit_cost=format(line.unit_cost, "f"),
         base_unit=line.base_unit,
+        exact_base_unit_cost=format(
+            _base_unit_cost(line.unit_cost, line.unit, line.base_unit), "f"
+        ),
         currency=invoice.currency,
     )

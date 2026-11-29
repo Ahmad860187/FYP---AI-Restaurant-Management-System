@@ -47,6 +47,9 @@ test('preserves the entered invoice and retries the same confirmation after a lo
     target: { value: '4.75' },
   })
 
+  fireEvent.click(screen.getByRole('button', { name: 'Review invoice' }))
+  expect(screen.getByText(/2.500 kg · 4.75 USD per kg/)).toBeVisible()
+  expect(staffRequest).toHaveBeenCalledTimes(1)
   const confirm = screen.getByRole('button', { name: 'Confirm invoice' })
   fireEvent.click(confirm)
   expect(await screen.findByRole('alert')).toHaveTextContent(
@@ -63,6 +66,7 @@ test('preserves the entered invoice and retries the same confirmation after a lo
     'POST',
     {
       supplier: 'Synthetic supplier',
+      supplier_reference: null,
       invoice_date: '2026-11-24',
       currency: 'USD',
       lines: [

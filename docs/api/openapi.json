@@ -5109,6 +5109,19 @@
             "minLength": 1,
             "title": "Supplier"
           },
+          "supplier_reference": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Reference"
+          },
           "invoice_date": {
             "type": "string",
             "format": "date",
@@ -5250,6 +5263,17 @@
             "type": "string",
             "title": "Supplier"
           },
+          "supplier_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier Reference"
+          },
           "invoice_date": {
             "type": "string",
             "format": "date",
@@ -5271,6 +5295,10 @@
             "type": "string",
             "title": "Base Unit"
           },
+          "exact_base_unit_cost": {
+            "type": "string",
+            "title": "Exact Base Unit Cost"
+          },
           "currency": {
             "$ref": "#/components/schemas/Currency"
           }
@@ -5285,6 +5313,7 @@
           "unit",
           "unit_cost",
           "base_unit",
+          "exact_base_unit_cost",
           "currency"
         ],
         "title": "InvoicePriceSource",

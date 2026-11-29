@@ -103,11 +103,13 @@ def test_confirmation_and_replay_keep_exact_invoice_line_for_the_brief(invoice_a
         "invoice_id": invoice_id,
         "line_id": line_id,
         "supplier": body["supplier"],
+        "supplier_reference": None,
         "invoice_date": day.isoformat(),
         "quantity": "2.500",
         "unit": "kg",
         "unit_cost": "4.750000",
         "base_unit": "g",
+        "exact_base_unit_cost": "0.004750",
         "currency": "USD",
     }
     assert finding["invoice"] == source
@@ -119,6 +121,23 @@ def test_confirmation_and_replay_keep_exact_invoice_line_for_the_brief(invoice_a
     [record] = evidence.json()["records"]
     assert record["source_id"] == finding["source_id"]
     assert record["invoice"] == source
+
+
+def test_refuses_duplicate_reference_after_browser_reloads(invoice_api):
+    client, engine = invoice_api
+    login(client)
+    day, item = invoice_setup(engine)
+    body = {**body_for(day, item), "supplier_reference": "TEST-42"}
+    headers = {"Idempotency-Key": str(uuid4())}
+    first = client.post(INVOICES, json=body, headers=headers)
+    assert first.status_code == 201, first.text
+    resend = client.post(INVOICES, json=body, headers=headers)
+    assert resend.status_code == 200 and resend.json() == first.json()
+    duplicate = client.post(INVOICES, json=body, headers={"Idempotency-Key": str(uuid4())})
+    assert duplicate.status_code == 409
+    assert duplicate.json()["code"] == "invoice_already_confirmed"
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(db.SupplierInvoice)) == 1
 
 
 def test_refuses_invalid_units_old_invoices_and_unprivileged_writes(invoice_api):

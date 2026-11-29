@@ -407,6 +407,12 @@
     "invalid": "Saisissez un pourboire avec deux décimales au maximum."
   },
   "invoice": {
+    "reference": "Numéro de facture (si disponible)",
+    "review": "Vérifier la facture",
+    "edit": "Modifier la facture",
+    "reviewWarning": "Vérifiez les quantités, les unités et les prix de la facture. La confirmation met à jour le coût des ingrédients.",
+    "reviewRate": "{{amount}} {{currency}} par {{unit}}",
+    "exactBaseRate": "Prix exact de la facture par {{unit}} · {{amount}} {{currency}}",
     "heading": "Confirmer une facture fournisseur",
     "supplier": "Fournisseur",
     "date": "Date de la facture",

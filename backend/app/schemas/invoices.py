@@ -20,6 +20,10 @@ class InvoiceLineInput(Input):
 
 class InvoiceConfirmation(Input):
     supplier: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+    supplier_reference: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+        | None
+    ) = None
     invoice_date: date
     currency: Currency
     lines: list[InvoiceLineInput] = Field(min_length=1, max_length=100)
@@ -53,9 +57,11 @@ class InvoicePriceSource(BaseModel):
     invoice_id: UUID
     line_id: UUID
     supplier: str
+    supplier_reference: str | None = None
     invoice_date: date
     quantity: str
     unit: str
     unit_cost: str
     base_unit: str
+    exact_base_unit_cost: str
     currency: Currency

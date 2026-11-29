@@ -273,7 +273,14 @@ export function BriefEvidence({
                 <p>
                   {t('invoice.source')}{' '}
                   <bdi>
-                    {rise.invoice.supplier} · {rise.invoice.invoice_date} ·{' '}
+                    {[
+                      rise.invoice.supplier,
+                      rise.invoice.supplier_reference,
+                      rise.invoice.invoice_date,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}{' '}
+                    ·{' '}
                     {rise.invoice.quantity} {unit(rise.invoice.unit)} ·{' '}
                     {rise.invoice.unit_cost} {rise.invoice.currency}/
                     {unit(rise.invoice.unit)}
@@ -282,6 +289,12 @@ export function BriefEvidence({
                   {t('invoice.lineId', { id: rise.invoice.line_id })}
                   {rise.invoice.unit !== rise.invoice.base_unit && (
                     <>
+                      <br />
+                      {t('invoice.exactBaseRate', {
+                        amount: rise.invoice.exact_base_unit_cost,
+                        currency: rise.invoice.currency,
+                        unit: unit(rise.invoice.base_unit),
+                      })}
                       <br />
                       {t('invoice.converted')}
                     </>

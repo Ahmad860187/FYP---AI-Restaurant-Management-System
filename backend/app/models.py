@@ -677,6 +677,7 @@ class SupplierInvoice(Base):
     id: Mapped[uuid.UUID] = _uuid_pk()
     restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
     supplier: Mapped[str] = mapped_column(String(200))
+    supplier_reference: Mapped[str | None] = mapped_column(String(100))
     invoice_date: Mapped[date] = mapped_column(Date)
     currency: Mapped[str] = mapped_column(String(3))
     idempotency_key: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
@@ -693,6 +694,12 @@ class SupplierInvoice(Base):
         ForeignKeyConstraint(["confirmed_by"], ["staff_users.id"], ondelete="RESTRICT"),
         UniqueConstraint("restaurant_id", "id"),
         UniqueConstraint("restaurant_id", "idempotency_key"),
+        UniqueConstraint(
+            "restaurant_id",
+            "supplier",
+            "supplier_reference",
+            name="uq_supplier_invoices_supplier_reference",
+        ),
         CheckConstraint("btrim(supplier) <> ''", name="supplier_not_blank"),
         CheckConstraint("request_hash ~ '^[0-9a-f]{64}$'", name="request_hash_sha256_hex"),
     )

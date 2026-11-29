@@ -405,6 +405,12 @@
     "invalid": "Enter a tip with no more than two decimal places."
   },
   "invoice": {
+    "reference": "Invoice number (if available)",
+    "review": "Review invoice",
+    "edit": "Edit invoice",
+    "reviewWarning": "Check the quantities, units, and prices against the invoice. Confirming updates the ingredient costs.",
+    "reviewRate": "{{amount}} {{currency}} per {{unit}}",
+    "exactBaseRate": "Exact invoice rate per {{unit}} · {{amount}} {{currency}}",
     "heading": "Confirm supplier invoice",
     "supplier": "Supplier",
     "date": "Invoice date",
