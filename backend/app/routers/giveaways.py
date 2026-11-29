@@ -10,11 +10,11 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.dependencies import DatabaseSession
-from app.errors import error_responses
+from app.errors import ApiError, error_responses
 from app.insights import giveaways, metrics
 from app.models import StaffAudit
 from app.schemas.common import UtcDatetime
-from app.schemas.insights import Period, PeriodUsed
+from app.schemas.insights import MAX_EVIDENCE_DAYS, Period, PeriodUsed
 from app.staff_auth import Access, require
 
 router = APIRouter(
@@ -118,6 +118,15 @@ def _period(session: Session, tenant: UUID, period: Period) -> tuple[Any, Period
     session.commit()
     session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
     _, resolved, scope = metrics.resolve_scope(session, tenant, SimpleNamespace(period=period))
+    # Gross sales open as sales_summary evidence, which covers at most this many days, so
+    # a longer report would show a figure the owner cannot trace.
+    if (resolved.end - resolved.start).days >= MAX_EVIDENCE_DAYS:
+        raise ApiError(
+            422,
+            "period_too_long",
+            f"The giveaways report covers at most {MAX_EVIDENCE_DAYS} business days, so "
+            "every figure can be opened as its records.",
+        )
     used = PeriodUsed(
         start_date=resolved.start,
         end_date=resolved.end,
@@ -160,6 +169,9 @@ def read_giveaways(
     discount counts on the business day of its order, as in `sales_summary`. Every
     figure is read from one database snapshot. A reason is one row under its name
     today, even when it was renamed during the period.
+
+    - 422 `period_too_long`: more than 31 business days, the most that `sales_summary`
+      evidence covers, so gross sales can always be opened as records.
     """
     tenant = access.member.restaurant_id
     response.headers["Cache-Control"] = "no-store"
@@ -236,6 +248,8 @@ def list_giveaway_discounts(
     the sum of every matching discount and equals the reported figure. The count, the
     totals and the page are read from one database snapshot. Each record keeps the
     reason label recorded when it was applied. Who applied a discount is not returned.
+
+    - 422 `period_too_long`: more than 31 business days, as for the report.
     """
     tenant = access.member.restaurant_id
     response.headers["Cache-Control"] = "no-store"

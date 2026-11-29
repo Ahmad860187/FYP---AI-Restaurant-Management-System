@@ -739,6 +739,9 @@ export interface paths {
          *     discount counts on the business day of its order, as in `sales_summary`. Every
          *     figure is read from one database snapshot. A reason is one row under its name
          *     today, even when it was renamed during the period.
+         *
+         *     - 422 `period_too_long`: more than 31 business days, the most that `sales_summary`
+         *       evidence covers, so gross sales can always be opened as records.
          */
         get: operations["read_giveaways_api_v1_restaurants__restaurant_id__insights_giveaways_get"];
         put?: never;
@@ -763,6 +766,8 @@ export interface paths {
          *     the sum of every matching discount and equals the reported figure. The count, the
          *     totals and the page are read from one database snapshot. Each record keeps the
          *     reason label recorded when it was applied. Who applied a discount is not returned.
+         *
+         *     - 422 `period_too_long`: more than 31 business days, as for the report.
          */
         get: operations["list_giveaway_discounts_api_v1_restaurants__restaurant_id__insights_giveaways_discounts_get"];
         put?: never;

@@ -28,6 +28,7 @@ from tests.test_staff_access import staff_api as staff_api
 
 URL = BASE + "/insights/giveaways"
 RECORDS = URL + "/discounts"
+EVIDENCE = BASE + "/insights/evidence"
 OTHER_URL = f"/api/v1/restaurants/{OTHER_ID}/insights/giveaways"
 FRIDAY = {"start_date": "2026-11-13"}
 LONG_WAIT = seed_id("discount-reason:Long wait")
@@ -288,6 +289,19 @@ def test_discount_records_are_paged_with_the_full_total(week):
     assert len(set(ids)) == 3
     assert client.get(RECORDS, params={"limit": 101}).status_code == 422
     assert client.get(RECORDS, params={"offset": -1}).status_code == 422
+
+
+def test_report_and_records_cover_at_most_the_evidence_window(week):
+    client, _, _ = week
+    # 31 business days is the most sales_summary evidence opens, so it is the limit here too.
+    month = {"start_date": "2026-10-14", "end_date": "2026-11-13"}
+    longer = {"start_date": "2026-10-13", "end_date": "2026-11-13"}
+    for url in (URL, RECORDS):
+        read(client, url, **month)  # asserts 200
+        refused = client.get(url, params=longer)
+        assert (refused.status_code, refused.json()["code"]) == (422, "period_too_long")
+    evidence = client.post(EVIDENCE, json={"metric": "sales_summary", "period": month})
+    assert evidence.status_code == 200, evidence.text
 
 
 def test_period_without_orders_or_without_discounts_never_shows_a_made_up_figure(week):

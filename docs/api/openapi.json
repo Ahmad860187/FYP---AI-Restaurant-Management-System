@@ -4001,7 +4001,7 @@
           "insights"
         ],
         "summary": "Report what was given away, in money and as a share of sales",
-        "description": "Read-only, `reports.read`, no-store. Discounts in the period with their share of\ngross sales, by reason. Voids, comps and refunds are `not_recorded` (never a zero)\nbecause the system does not record them yet.\n\nThe period is given as query parameters with the same rules as a metric period. A\ndiscount counts on the business day of its order, as in `sales_summary`. Every\nfigure is read from one database snapshot. A reason is one row under its name\ntoday, even when it was renamed during the period.",
+        "description": "Read-only, `reports.read`, no-store. Discounts in the period with their share of\ngross sales, by reason. Voids, comps and refunds are `not_recorded` (never a zero)\nbecause the system does not record them yet.\n\nThe period is given as query parameters with the same rules as a metric period. A\ndiscount counts on the business day of its order, as in `sales_summary`. Every\nfigure is read from one database snapshot. A reason is one row under its name\ntoday, even when it was renamed during the period.\n\n- 422 `period_too_long`: more than 31 business days, the most that `sales_summary`\n  evidence covers, so gross sales can always be opened as records.",
         "operationId": "read_giveaways_api_v1_restaurants__restaurant_id__insights_giveaways_get",
         "parameters": [
           {
@@ -4185,7 +4185,7 @@
           "insights"
         ],
         "summary": "List the discounts behind a giveaway figure",
-        "description": "Read-only, `reports.read`, no-store. The discounts counted by `…/giveaways` for the\nsame period, optionally for one reason, by order time, then when applied. `totals` is\nthe sum of every matching discount and equals the reported figure. The count, the\ntotals and the page are read from one database snapshot. Each record keeps the\nreason label recorded when it was applied. Who applied a discount is not returned.",
+        "description": "Read-only, `reports.read`, no-store. The discounts counted by `…/giveaways` for the\nsame period, optionally for one reason, by order time, then when applied. `totals` is\nthe sum of every matching discount and equals the reported figure. The count, the\ntotals and the page are read from one database snapshot. Each record keeps the\nreason label recorded when it was applied. Who applied a discount is not returned.\n\n- 422 `period_too_long`: more than 31 business days, as for the report.",
         "operationId": "list_giveaway_discounts_api_v1_restaurants__restaurant_id__insights_giveaways_discounts_get",
         "parameters": [
           {
