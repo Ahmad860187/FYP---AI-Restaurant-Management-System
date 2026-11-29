@@ -1,6 +1,8 @@
 import { useTranslation } from 'react-i18next'
 import { useEffect, useState } from 'react'
-import { getMenu, ApiFailure } from '../api/restaurant'
+import { ApiFailure } from '../api/restaurant'
+import type { ApiMenu } from '../api/restaurant'
+import { watchMenu } from '../api/liveMenu'
 import {
   restoreSession,
   signIn,
@@ -17,6 +19,7 @@ import type {
 } from '../api/staff'
 import './StaffWorkspace.css'
 import { requireConnection } from '../connectivity'
+import { money } from '../domain/menu'
 
 const permissions = [
   'discounts.apply',
@@ -65,15 +68,15 @@ export function StaffWorkspace() {
   const [busy, setBusy] = useState(true)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
-  const [dishes, setDishes] = useState<{ id: string; name: string }[]>([])
+  const [dishes, setDishes] = useState<ApiMenu['items']>([])
+  const [menuVersion, setMenuVersion] = useState(0)
+  const mayPrice = access?.permissions.includes('menu.prices.update')
   const [count, setCount] = useState<number | null>(null)
 
   async function load(next: StaffSession) {
     setSession(next)
     const rights = await staffRequest<StaffAccess>(tenantPath + '/staff/access')
     setAccess(rights)
-    if (rights.permissions.includes('menu.prices.update'))
-      setDishes((await getMenu()).items)
     if (rights.owner) {
       const [r, m, e] = await Promise.all([
         staffRequest<StaffRole[]>(tenantPath + '/staff/roles'),
@@ -102,6 +105,14 @@ export function StaffWorkspace() {
       live = false
     }
   }, [])
+
+  useEffect(() => {
+    if (!mayPrice) return
+    return watchMenu(
+      (menu) => setDishes(menu.items),
+      (failure) => setError(String(failure)),
+    )
+  }, [mayPrice, access?.user_id, menuVersion])
 
   async function act(operation: () => Promise<unknown>, success: string) {
     setBusy(true)
@@ -454,7 +465,7 @@ export function StaffWorkspace() {
           </button>
         </form>
       </section>
-      {access?.permissions.includes('menu.prices.update') && (
+      {mayPrice && (
         <section className="staff-card">
           <h2>{t('staff.changePrice')}</h2>
           <p>{t('staff.priceIntro')}</p>
@@ -468,6 +479,7 @@ export function StaffWorkspace() {
                   'PUT',
                   { amount: data.get('amount') },
                 )
+                setMenuVersion((value) => value + 1)
                 await load(session)
               }, t('staff.priceUpdated'))
             }}
@@ -477,7 +489,7 @@ export function StaffWorkspace() {
               <select name="item" required>
                 {dishes.map((d) => (
                   <option key={d.id} value={d.id}>
-                    {d.name}
+                    {d.name} · {money(d.price, i18n.resolvedLanguage ?? 'en')}
                   </option>
                 ))}
               </select>

@@ -41,6 +41,8 @@ export interface paths {
          *
          *     - 201: created. 200: replay of the same key and body, returning the order's current state.
          *     - 409 `idempotency_key_reused`: same key, different body.
+         *     - 409 `order_price_changed`: a dine-in order's reviewed total no longer matches the menu.
+         *       No order is created and the key stays available.
          *     - 422 `validation_error`: the body breaks the schema (all problems listed together).
          *       A rejected request does not consume its Idempotency-Key.
          *     - 422 `menu_item_not_found` / `menu_item_unavailable`: one detail per failing line,
@@ -962,6 +964,8 @@ export interface components {
             table_label: string;
             /** Lines */
             lines: components["schemas"]["OrderLineCreate"][];
+            /** @description Total shown in review. The server still prices each line. */
+            expected_total?: components["schemas"]["Money"] | null;
         };
         /** Discount */
         Discount: {

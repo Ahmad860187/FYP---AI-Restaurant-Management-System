@@ -286,6 +286,7 @@
     "permissionDenied": "Vous n’avez plus l’autorisation de modifier les articles en cuisine."
   },
   "guest": {
+    "priceChanged": "Le prix a changé. Vérifiez le nouveau total avant de passer commande.",
     "title": "Notre menu",
     "intro": "Découvrez les plats du jour. Pour commander, demandez à votre serveur.",
     "table": "Table {{table}}",

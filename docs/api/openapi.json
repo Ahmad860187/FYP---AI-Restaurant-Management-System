@@ -66,7 +66,7 @@
           "orders"
         ],
         "summary": "Place an order",
-        "description": "The server prices every line from its own menu and routes lines to stations.\n\n- 201: created. 200: replay of the same key and body, returning the order's current state.\n- 409 `idempotency_key_reused`: same key, different body.\n- 422 `validation_error`: the body breaks the schema (all problems listed together).\n  A rejected request does not consume its Idempotency-Key.\n- 422 `menu_item_not_found` / `menu_item_unavailable`: one detail per failing line,\n  located at `[\"body\", \"lines\", <index>, \"menu_item_id\"]`.\n- 404 `restaurant_not_found`.\n\nBodies are compared after validation (canonical JSON of the validated request), so\nwhitespace and key order never cause a false 409. Concurrent retries with one key\nall receive the single order that was created.",
+        "description": "The server prices every line from its own menu and routes lines to stations.\n\n- 201: created. 200: replay of the same key and body, returning the order's current state.\n- 409 `idempotency_key_reused`: same key, different body.\n- 409 `order_price_changed`: a dine-in order's reviewed total no longer matches the menu.\n  No order is created and the key stays available.\n- 422 `validation_error`: the body breaks the schema (all problems listed together).\n  A rejected request does not consume its Idempotency-Key.\n- 422 `menu_item_not_found` / `menu_item_unavailable`: one detail per failing line,\n  located at `[\"body\", \"lines\", <index>, \"menu_item_id\"]`.\n- 404 `restaurant_not_found`.\n\nBodies are compared after validation (canonical JSON of the validated request), so\nwhitespace and key order never cause a false 409. Concurrent retries with one key\nall receive the single order that was created.",
         "operationId": "create_order_api_v1_restaurants__restaurant_id__orders_post",
         "parameters": [
           {
@@ -4249,6 +4249,17 @@
             "maxItems": 50,
             "minItems": 1,
             "title": "Lines"
+          },
+          "expected_total": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Money"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Total shown in review. The server still prices each line."
           }
         },
         "additionalProperties": false,
