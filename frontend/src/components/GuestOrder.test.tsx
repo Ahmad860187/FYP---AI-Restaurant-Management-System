@@ -152,7 +152,9 @@ describe('guest ordering from the table QR menu (SCRUM-55)', () => {
       expect(screen.getByRole('dialog')).toHaveTextContent('USD 16.50'),
     )
     fireEvent.click(dialog.getByRole('button', { name: 'Send order' }))
-    expect(await screen.findByText('Order #42 sent to the kitchen')).toBeVisible()
+    expect(
+      await screen.findByText('Order #42 sent to the kitchen'),
+    ).toBeVisible()
     const [[, first], [, second]] = posts()
     expect(JSON.parse(first.body).expected_total.amount).toBe('13.00')
     expect(JSON.parse(second.body).expected_total.amount).toBe('16.50')

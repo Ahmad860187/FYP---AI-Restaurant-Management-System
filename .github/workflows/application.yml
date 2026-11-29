@@ -230,14 +230,7 @@ jobs:
       - name: Check generated API types match docs/api/openapi.json
         run: npm run api:check
       - name: Check frontend formatting
-        run: |
-          if ! npm run format; then
-            npm exec --offline -- prettier --write src/components/GuestOrder.test.tsx
-            echo BEGIN_PRETTIER_PATCH
-            git diff --no-color -- src/components/GuestOrder.test.tsx
-            echo END_PRETTIER_PATCH
-            exit 1
-          fi
+        run: npm run format
       - name: Lint frontend
         run: npm run lint
       - name: Test frontend
