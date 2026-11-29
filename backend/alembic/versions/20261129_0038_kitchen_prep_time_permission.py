@@ -35,6 +35,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    """Remove the prep-time permission from every role, including grants made by the owner."""
     op.execute(f"""
         UPDATE staff_roles
         SET permissions = array_remove(permissions, '{GRANT}'), version = version + 1
