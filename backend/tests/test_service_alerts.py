@@ -157,6 +157,67 @@ def test_takeaway_orders_are_not_table_visits(staff_api):
     assert alerts(client)["alerts"] == []
 
 
+def serve(client, order):
+    for line in order[0]["lines"]:
+        for state in ("preparing", "ready", "served"):
+            response = client.patch(BASE + f"/order-lines/{line['id']}", json={"status": state})
+            assert response.status_code == 200, response.text
+
+
+def test_a_later_party_at_the_same_table_is_warned_again(staff_api):
+    client, engine = staff_api
+    login(client)
+    served_history(engine, station(client, "Cold mezze"))
+    lunch = place(client, "T4", 85)
+    backdate(engine, lunch)
+    [first] = alerts(client)["alerts"]
+    # Lunch was warned an hour ago and has been served since.
+    with Session(engine) as session:
+        session.execute(
+            text("UPDATE service_alerts SET detected_at = :at"),
+            {"at": datetime.now(UTC) - timedelta(minutes=60)},
+        )
+        session.commit()
+    serve(client, lunch)
+    # A new party at T4 ordered 40 minutes ago, after that warning, and is waiting.
+    backdate(engine, place(client, "T4", 40))
+    result = alerts(client)["alerts"]
+    assert [a["table_label"] for a in result] == ["T4", "T4"]
+    assert result[1]["id"] == first["id"] and result[0]["waited_minutes"] == 40
+
+
+def test_the_same_visit_is_not_warned_twice(staff_api):
+    client, engine = staff_api
+    login(client)
+    served_history(engine, station(client, "Cold mezze"))
+    first, second = place(client, "T4", 30), place(client, "T4", 26)
+    backdate(engine, first, second)
+    assert len(alerts(client)["alerts"]) == 1
+    # The first line is served; the second, ordered before the warning, still waits.
+    serve(client, first)
+    assert len(alerts(client)["alerts"]) == 1
+
+
+def test_a_wait_that_rounds_to_the_usual_time_is_not_shown_as_longer(staff_api):
+    client, engine = staff_api
+    login(client)
+    served_history(engine, station(client, "Cold mezze"))
+    # 15.9 minutes against a usual 15: shown as 15 against 15, so no warning yet.
+    backdate(engine, place(client, "T4", 15.9))
+    assert alerts(client)["alerts"] == []
+
+
+def test_the_default_manager_role_sees_table_warnings(staff_api):
+    client, engine = staff_api
+    login(client)
+    served_history(engine, station(client, "Cold mezze"))
+    backdate(engine, place(client, "T4", 25))
+    enroll(client, "Manager")
+    client.cookies.clear()
+    login(client, "test.waiter")
+    assert [a["table_label"] for a in alerts(client)["alerts"]] == ["T4"]
+
+
 def test_only_the_manager_on_duty_sees_table_warnings(staff_api):
     client, _ = staff_api
     login(client)
@@ -225,6 +286,50 @@ def test_two_slow_tables_are_still_warned_one_by_one(staff_api):
     assert sorted(a["table_label"] for a in result["alerts"]) == ["T1", "T2"]
 
 
+def test_the_slow_note_is_shown_only_while_the_restaurant_is_slow(staff_api):
+    client, engine = staff_api
+    login(client)
+    served_history(engine, station(client, "Cold mezze"))
+    lunch = [place(client, f"L{n}", 30 + n) for n in range(3)] + [place(client, "L9", 2)]
+    backdate(engine, *lunch)
+    assert alerts(client)["service_note"]["slow_tables"] == 3
+    for order in lunch:
+        serve(client, order)
+    # Evening: two slow tables are not the whole restaurant, so no stale lunch note,
+    # and they are warned one by one.
+    backdate(engine, place(client, "E1", 30), place(client, "E2", 35))
+    evening = alerts(client)
+    assert evening["service_note"] is None
+    assert sorted(a["table_label"] for a in evening["alerts"]) == ["E1", "E2"]
+
+
+def test_an_overlapping_check_waits_for_the_one_in_progress(staff_api):
+    """The cap holds across screens: a second check waits for the lock of the first."""
+    import threading
+
+    from app.service_alerts import _LOCK, _TODAY
+
+    client, engine = staff_api
+    login(client)
+    served_history(engine, station(client, "Cold mezze"))
+    backdate(engine, *[place(client, f"S{n}", 20 + n) for n in range(7)])
+    backdate(engine, *[place(client, f"F{n}", 2) for n in range(8)])
+    done = []
+    with Session(engine) as holder:
+        today = holder.execute(_TODAY, {"restaurant": RESTAURANT_ID}).scalar_one()
+        holder.execute(_LOCK, {"restaurant": str(RESTAURANT_ID), "today": today.isoformat()})
+        # Another check is mid-way: it has recorded five warnings but not committed.
+        reader = threading.Thread(target=lambda: done.append(alerts(client)))
+        reader.start()
+        reader.join(timeout=1.5)
+        assert reader.is_alive()  # blocked on the lock, not counting on its own
+        holder.rollback()
+    reader.join(timeout=10)
+    assert len(done[0]["alerts"]) == 5
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(ServiceAlert)) == 5
+
+
 def test_one_touch_records_the_managers_action_on_the_visit(staff_api):
     from app.models import StaffUser
 
@@ -263,3 +368,21 @@ def test_only_the_manager_on_duty_records_actions(staff_api):
     login(client, "test.waiter")
     path = BASE + f"/service-alerts/{alert['id']}/action"
     assert client.post(path, json={"action": "other"}).status_code == 403
+
+
+def test_an_action_through_another_restaurant_or_without_csrf_changes_nothing(staff_api):
+    client, engine = staff_api
+    login(client)
+    served_history(engine, station(client, "Cold mezze"))
+    backdate(engine, place(client, "T4", 25))
+    [alert] = alerts(client)["alerts"]
+    other = f"/api/v1/restaurants/{uuid4()}/service-alerts/{alert['id']}/action"
+    assert client.post(other, json={"action": "other"}).status_code == 404
+    path = BASE + f"/service-alerts/{alert['id']}/action"
+    token = client.headers.pop("X-CSRF-Token")
+    assert client.post(path, json={"action": "other"}).status_code == 403
+    client.headers["X-CSRF-Token"] = token
+    wrong = client.post(path, json={"action": "other"}, headers={"Origin": "https://evil.test"})
+    assert wrong.status_code == 403
+    with Session(engine) as session:
+        assert session.scalar(select(ServiceAlert.action)) is None

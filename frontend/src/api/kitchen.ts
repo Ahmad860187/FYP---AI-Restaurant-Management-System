@@ -32,6 +32,12 @@ export const advanceLine = (
     'PATCH',
     { status },
   )
+export const setDefaultPrepTime = (menuItem: string, minutes: number | null) =>
+  staffRequest<S['DefaultPrepTimeSet']>(
+    tenantPath + `/menu-items/${menuItem}/default-prep-time`,
+    'PUT',
+    { minutes },
+  )
 export function stationSocket(station: string) {
   const url = new URL(
     import.meta.env.VITE_API_BASE_URL || '/api/v1',

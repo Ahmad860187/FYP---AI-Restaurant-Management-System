@@ -3,7 +3,7 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, TypeAdapter
+from pydantic import BaseModel, Field, StrictInt, TypeAdapter
 
 from app.schemas.common import RequestModel, UtcDatetime
 from app.schemas.orders import (
@@ -23,6 +23,7 @@ class Station(BaseModel):
 
 class TicketLine(BaseModel):
     order_line_id: UUID
+    menu_item_id: UUID
     name: str
     quantity: int
     notes: str | None = None
@@ -38,6 +39,21 @@ class TicketLine(BaseModel):
     )
     modifiers: list[ChosenModifier] = Field(default_factory=list, description=MODIFIERS_DESCRIPTION)
     status: LineStatus
+    start_at: UtcDatetime | None = Field(
+        default=None,
+        description=(
+            "When to start this line so the order's lines are ready together (SCRUM-145). "
+            "Only for lines not started yet; recalculated on every read, so a late start "
+            "elsewhere in the order moves it. Advice only: any line can be started at any time."
+        ),
+    )
+    start_time_estimated: bool = Field(
+        default=False,
+        description=(
+            "True when the dish has too little preparation history, so the head chef's "
+            "default time (or 10 minutes when none is set) is used instead of its measured time."
+        ),
+    )
 
 
 class KitchenTicket(BaseModel):
@@ -73,7 +89,9 @@ class StationLoad(BaseModel):
             "so no warning is raised. `overloaded`: more open items than its normal level."
         )
     )
-    open_items: int = Field(description="Lines at this station not ready yet.")
+    open_items: int = Field(
+        description="Lines at this station not ready yet, on orders of the current business day."
+    )
     normal_items: float | None = Field(
         default=None,
         description=(
@@ -101,6 +119,19 @@ class LineStatusUpdate(RequestModel):
     """One-touch advance. Allowed: queued->preparing, preparing->ready, ready->served."""
 
     status: Literal[LineStatus.PREPARING, LineStatus.READY, LineStatus.SERVED]
+
+
+class DefaultPrepTime(RequestModel):
+    """The head chef's default preparation time for a dish with too little history."""
+
+    minutes: Annotated[StrictInt, Field(ge=1, le=240)] | None = Field(
+        description="Whole minutes; null removes the default (10 minutes is used)."
+    )
+
+
+class DefaultPrepTimeSet(BaseModel):
+    menu_item_id: UUID
+    minutes: int | None
 
 
 class LineStatusChange(BaseModel):

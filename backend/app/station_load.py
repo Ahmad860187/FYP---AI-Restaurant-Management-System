@@ -2,10 +2,10 @@
 
 A station's normal level is measured from its own history: over the last LOOKBACK_DAYS,
 each time a line reached the station, how many of its lines were open (arrived, not yet
-ready) counting that one. The normal level is the NORMAL_PERCENTILE of those counts, so
-ordinary busy moments do not raise a warning. A station with fewer than MIN_ARRIVALS
-finished lines in that window has too little timing data: it raises no warning and
-says it is still learning (AC2).
+ready) counting that one. The normal level is the NORMAL_PERCENTILE of those counts (an
+actual count, never a fraction), so ordinary busy moments do not raise a warning. A
+station with fewer than MIN_ARRIVALS finished lines in that window has too little timing
+data: it raises no warning and says it is still learning (AC2).
 
 The expected delay follows Little's law: at its normal level the station finishes about
 `normal / turnaround` lines per minute, where turnaround is its median arrival-to-ready
@@ -56,7 +56,7 @@ _HISTORY = text(
     normal AS (
         SELECT station_id,
                COUNT(*) AS arrivals,
-               percentile_cont(:percentile) WITHIN GROUP (ORDER BY level) AS level
+               percentile_disc(:percentile) WITHIN GROUP (ORDER BY level) AS level
         FROM levels
         WHERE delta = 1
         GROUP BY station_id
@@ -79,7 +79,11 @@ _OPEN = text(
     SELECT item.station_id, orders.channel, orders.table_label, orders.display_number
     FROM order_items item
     JOIN orders ON orders.restaurant_id = item.restaurant_id AND orders.id = item.order_id
+    JOIN restaurants ON restaurants.id = item.restaurant_id
     WHERE item.restaurant_id = :restaurant AND item.status IN ('queued', 'preparing')
+      -- Today's business day only: a ticket nobody bumped yesterday is not load now.
+      AND orders.business_date = ((now() AT TIME ZONE restaurants.timezone)
+                                  - make_interval(hours => :rollover))::date
     ORDER BY orders.created_at, orders.id
     """
 )
@@ -101,7 +105,9 @@ def station_loads(session: Session, restaurant_id: UUID, now: datetime) -> list[
         )
     }
     open_lines: dict[UUID, list] = {}
-    for row in session.execute(_OPEN, {"restaurant": restaurant_id}):
+    for row in session.execute(
+        _OPEN, {"restaurant": restaurant_id, "rollover": db.BUSINESS_DAY_ROLLOVER_HOURS}
+    ):
         open_lines.setdefault(row.station_id, []).append(row)
 
     loads = []

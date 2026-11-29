@@ -49,6 +49,7 @@ from sqlalchemy import (
     Integer,
     MetaData,
     Numeric,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -158,11 +159,18 @@ class Restaurant(Base):
     menu_currency: Mapped[str] = mapped_column(String(3), server_default=text("'USD'"))
     # IANA name; defines the business day for display numbers (see app/order_numbers.py).
     timezone: Mapped[str] = mapped_column(String(64), server_default=text(f"'{DEFAULT_TIMEZONE}'"))
+    # An ingredient cost rise above this percentage is reported as a finding (SCRUM-88).
+    price_rise_tolerance_percent: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2, asdecimal=True), server_default=text("5.00")
+    )
     created_at: Mapped[datetime] = _created_at()
 
     __table_args__ = (
         # Target of orders' (restaurant_id, currency) FK.
         UniqueConstraint("id", "menu_currency"),
+        CheckConstraint(
+            "price_rise_tolerance_percent >= 0", name="price_rise_tolerance_not_negative"
+        ),
         CheckConstraint("btrim(name) <> ''", name="name_not_blank"),
         CheckConstraint(_in("menu_currency", SUPPORTED_CURRENCIES), name="menu_currency_supported"),
         CheckConstraint("btrim(timezone) <> ''", name="timezone_not_blank"),
@@ -216,6 +224,9 @@ class MenuItem(Base):
     # Restaurant-entered labels (US-019), not verified dietary claims.
     allergens: Mapped[list[str]] = _allergens()
     is_available: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    # Head chef's default preparation time, used while the dish has too little history
+    # (SCRUM-145). NULL: not set.
+    default_prep_minutes: Mapped[int | None] = mapped_column(SmallInteger)
     created_at: Mapped[datetime] = _created_at()
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -236,6 +247,10 @@ class MenuItem(Base):
         CheckConstraint("btrim(name) <> ''", name="name_not_blank"),
         CheckConstraint("sort_order >= 0", name="sort_order_not_negative"),
         CheckConstraint("array_position(allergens, NULL) IS NULL", name="allergens_no_nulls"),
+        CheckConstraint(
+            "default_prep_minutes IS NULL OR default_prep_minutes BETWEEN 1 AND 240",
+            name="default_prep_minutes_range",
+        ),
     )
 
 
@@ -1204,9 +1219,10 @@ ALERT_ACTIONS = (*ALERT_SUGGESTIONS, "other")
 class ServiceAlert(Base):
     """One warning to the manager on duty about a deteriorating table visit (SCRUM-105).
 
-    A visit is a dine-in table's orders in one business day, so the unique key sends one
-    notification per visit however often detection runs. Facts are stored, not text, so
-    the screen words them in the reader's language.
+    A table is already warned for its current visit when its latest warning came after
+    its oldest open line was ordered, so a later party at the same table is warned again.
+    One warning per line at most. Facts are stored, not text, so the screen words them in
+    the reader's language.
     """
 
     __tablename__ = "service_alerts"
@@ -1238,7 +1254,8 @@ class ServiceAlert(Base):
             ["order_items.restaurant_id", "order_items.id"],
             ondelete="RESTRICT",
         ),
-        UniqueConstraint("restaurant_id", "business_date", "table_label"),
+        UniqueConstraint("restaurant_id", "order_item_id"),
+        Index("ix_service_alerts_restaurant_id_business_date", "restaurant_id", "business_date"),
         CheckConstraint("btrim(table_label) <> ''", name="table_label_not_blank"),
         CheckConstraint("waited_minutes > usual_minutes", name="waited_beyond_usual"),
         CheckConstraint("usual_minutes > 0", name="usual_minutes_positive"),

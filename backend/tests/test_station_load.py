@@ -166,6 +166,25 @@ def test_history_older_than_the_window_is_not_used(staff_api):
     assert loads(client)["Grill"]["state"] == "learning"
 
 
+def test_open_lines_from_an_earlier_business_day_are_not_load(staff_api):
+    client, engine = staff_api
+    login(client)
+    no_open_lines(engine)
+    history(engine, station(client, "Grill"), 60)
+    for table in ("T1", "T2", "T3"):
+        place(client, CHICKEN, table)
+    # Three tickets nobody bumped, left over from three days ago.
+    with Session(engine) as session:
+        session.execute(
+            Order.__table__.update()
+            .where(Order.table_label.in_(["T1", "T2", "T3"]))
+            .values(business_date=Order.business_date - timedelta(days=3))
+        )
+        session.commit()
+    grill = loads(client)["Grill"]
+    assert grill["state"] == "normal" and grill["open_items"] == 0
+
+
 def test_station_load_needs_kitchen_read(staff_api):
     client, _ = staff_api
     login(client)

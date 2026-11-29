@@ -666,6 +666,110 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/menu-items/{menu_item_id}/default-prep-time": {
+      "put": {
+        "tags": [
+          "kitchen"
+        ],
+        "summary": "Set a dish's default preparation time",
+        "description": "Used for start times while the dish has too little history (SCRUM-145 AC3).\n\n404 `restaurant_not_found` or `menu_item_not_found`.",
+        "operationId": "set_default_prep_time_api_v1_restaurants__restaurant_id__menu_items__menu_item_id__default_prep_time_put",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "menu_item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Item Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefaultPrepTime"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DefaultPrepTimeSet"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/staff/session": {
       "get": {
         "tags": [
@@ -3069,6 +3173,7 @@
             "required": false,
             "schema": {
               "type": "integer",
+              "maximum": 2147483647,
               "minimum": 0,
               "default": 0,
               "title": "Offset"
@@ -3201,13 +3306,131 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence": {
+      "get": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "Price Evidence",
+        "description": "Page the cost rises above the tolerance for an explicit restaurant business day.",
+        "operationId": "price_evidence_api_v1_restaurants__restaurant_id__insights_brief_price_evidence_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "business_date",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Business Date"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BriefPriceEvidence"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/restaurants/{restaurant_id}/insights/brief": {
       "get": {
         "tags": [
           "insights"
         ],
         "summary": "Read the available pre-shift brief",
-        "description": "Yesterday's completed restaurant business day (04:00 rollover).\n\nreports.read. Read-only and no-store. Produces a brief when opened, not a scheduled\ndelivery. Missing demand/prep/shift sources are explicit; no generated estimates.\nPrice rises are the latest three events, with a total count and original costs.",
+        "description": "Yesterday's completed restaurant business day (04:00 rollover).\n\nreports.read. Read-only and no-store. Produces a brief when opened, not a scheduled\ndelivery. Missing demand/prep/shift sources are explicit; no generated estimates.\nPrice rises are the latest three above the restaurant's tolerance (the SCRUM-88\nrule), with a total count and original costs.",
         "operationId": "read_brief_api_v1_restaurants__restaurant_id__insights_brief_get",
         "parameters": [
           {
@@ -3278,6 +3501,190 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/insights/price-rises": {
+      "get": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "List ingredient price rises above the tolerance",
+        "description": "Read-only, `reports.read`, no-store. One finding per recorded ingredient cost change\nwhose rise is above the restaurant's tolerance, newest first, with the dishes affected.\n\nThe period is given as query parameters with the same rules as a metric period; with\nnone, the last 7 complete business days are used and `defaults_applied` says so. An\nempty `findings` list means no recorded rise was above the tolerance.\n\n- 422 `validation_error` / `period_in_future`: as for a metric query.\n- 404 `not_found`, 403 `permission_denied`: as for every staff report.",
+        "operationId": "list_price_rises_api_v1_restaurants__restaurant_id__insights_price_rises_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "preset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "today",
+                    "yesterday",
+                    "this_week",
+                    "last_week",
+                    "last_7_days",
+                    "this_month",
+                    "last_month"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Preset"
+            }
+          },
+          {
+            "name": "weekday",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "monday",
+                    "tuesday",
+                    "wednesday",
+                    "thursday",
+                    "friday",
+                    "saturday",
+                    "sunday"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The most recent completed business day on this weekday.",
+              "title": "Weekday"
+            },
+            "description": "The most recent completed business day on this weekday."
+          },
+          {
+            "name": "weeks_back",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 52,
+              "minimum": 0,
+              "description": "With `weekday`: 1 is the same weekday one week earlier.",
+              "default": 0,
+              "title": "Weeks Back"
+            },
+            "description": "With `weekday`: 1 is the same weekday one week earlier."
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start Date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceRiseFindings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -3540,6 +3947,25 @@
           "permissions"
         ],
         "title": "AccessView"
+      },
+      "AffectedDish": {
+        "properties": {
+          "menu_item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Item Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "menu_item_id",
+          "name"
+        ],
+        "title": "AffectedDish"
       },
       "AlertAction": {
         "properties": {
@@ -3900,6 +4326,55 @@
         "title": "BillSummary",
         "description": "One of today's bills in the cashier's list."
       },
+      "BriefPriceEvidence": {
+        "properties": {
+          "business_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Business Date"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "record_count": {
+            "type": "integer",
+            "title": "Record Count"
+          },
+          "offset": {
+            "type": "integer",
+            "title": "Offset"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          },
+          "records": {
+            "items": {
+              "$ref": "#/components/schemas/BriefPriceRise"
+            },
+            "type": "array",
+            "title": "Records"
+          }
+        },
+        "type": "object",
+        "required": [
+          "business_date",
+          "timezone",
+          "record_count",
+          "offset",
+          "next_offset",
+          "records"
+        ],
+        "title": "BriefPriceEvidence"
+      },
       "BriefPriceRise": {
         "properties": {
           "source_id": {
@@ -3994,6 +4469,57 @@
         ],
         "title": "Currency",
         "description": "ISO 4217 codes supported by the first slice (ADR-0001 H1)."
+      },
+      "DefaultPrepTime": {
+        "properties": {
+          "minutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 240.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minutes",
+            "description": "Whole minutes; null removes the default (10 minutes is used)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "minutes"
+        ],
+        "title": "DefaultPrepTime",
+        "description": "The head chef's default preparation time for a dish with too little history."
+      },
+      "DefaultPrepTimeSet": {
+        "properties": {
+          "menu_item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Item Id"
+          },
+          "minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minutes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "menu_item_id",
+          "minutes"
+        ],
+        "title": "DefaultPrepTimeSet"
       },
       "DineInOrderCreate": {
         "properties": {
@@ -4380,6 +4906,12 @@
           "timezone": {
             "type": "string",
             "title": "Timezone"
+          },
+          "period_complete": {
+            "type": "boolean",
+            "title": "Period Complete",
+            "description": "The business-day window has ended at the server's recomputation time.",
+            "default": false
           },
           "metric": {
             "type": "string",
@@ -5778,6 +6310,144 @@
         ],
         "title": "PriceChange"
       },
+      "PriceRiseFinding": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "const": "ingredient_price_rise",
+            "title": "Kind",
+            "default": "ingredient_price_rise"
+          },
+          "source_id": {
+            "type": "integer",
+            "title": "Source Id",
+            "description": "The `ingredient_cost_changes` record behind the finding."
+          },
+          "ingredient_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Ingredient Id"
+          },
+          "ingredient_name": {
+            "type": "string",
+            "title": "Ingredient Name"
+          },
+          "supplier": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Supplier",
+            "description": "Always null until supplier invoices exist (SCRUM-83)."
+          },
+          "old_unit_cost": {
+            "type": "string",
+            "title": "Old Unit Cost",
+            "description": "Exact decimal string, per `base_unit`."
+          },
+          "new_unit_cost": {
+            "type": "string",
+            "title": "New Unit Cost"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "base_unit": {
+            "type": "string",
+            "title": "Base Unit"
+          },
+          "rise_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rise Percent",
+            "description": "Rounded up to 0.01. Null when the old cost was zero."
+          },
+          "changed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Changed At",
+            "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          },
+          "dishes": {
+            "items": {
+              "$ref": "#/components/schemas/AffectedDish"
+            },
+            "type": "array",
+            "title": "Dishes",
+            "description": "Dishes whose recipe uses the ingredient now, directly or in a sub-recipe."
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_id",
+          "ingredient_id",
+          "ingredient_name",
+          "supplier",
+          "old_unit_cost",
+          "new_unit_cost",
+          "currency",
+          "base_unit",
+          "rise_percent",
+          "changed_at",
+          "dishes"
+        ],
+        "title": "PriceRiseFinding"
+      },
+      "PriceRiseFindings": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/PeriodUsed"
+          },
+          "defaults_applied": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Defaults Applied"
+          },
+          "tolerance_percent": {
+            "type": "string",
+            "title": "Tolerance Percent"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/PriceRiseFinding"
+            },
+            "type": "array",
+            "title": "Findings"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "defaults_applied",
+          "tolerance_percent",
+          "findings",
+          "notes"
+        ],
+        "title": "PriceRiseFindings"
+      },
       "RoleView": {
         "properties": {
           "id": {
@@ -5923,7 +6593,7 @@
                 "type": "null"
               }
             ],
-            "description": "Set once per business day when at least 3 tables, and at least half of the open tables that can be judged, deteriorate at the same check."
+            "description": "Only while this check finds the whole restaurant slow: at least 3 tables, and at least half of the open tables that can be judged, deteriorating at once. Recorded once per business day."
           },
           "not_notified": {
             "type": "integer",
@@ -5946,7 +6616,7 @@
             "type": "string",
             "format": "date-time",
             "title": "Detected At",
-            "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+            "description": "When the whole restaurant was first found slow this business day.",
             "examples": [
               "2026-10-18T12:00:00Z"
             ]
@@ -5954,12 +6624,12 @@
           "slow_tables": {
             "type": "integer",
             "title": "Slow Tables",
-            "description": "Deteriorating tables when it was detected."
+            "description": "Deteriorating tables at this check."
           },
           "open_tables": {
             "type": "integer",
             "title": "Open Tables",
-            "description": "Open tables that could be judged then."
+            "description": "Open tables that could be judged at this check."
           }
         },
         "type": "object",
@@ -6159,7 +6829,7 @@
           "open_items": {
             "type": "integer",
             "title": "Open Items",
-            "description": "Lines at this station not ready yet."
+            "description": "Lines at this station not ready yet, on orders of the current business day."
           },
           "normal_items": {
             "anyOf": [
@@ -6366,6 +7036,11 @@
             "format": "uuid",
             "title": "Order Line Id"
           },
+          "menu_item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Item Id"
+          },
           "name": {
             "type": "string",
             "title": "Name"
@@ -6411,11 +7086,35 @@
           },
           "status": {
             "$ref": "#/components/schemas/LineStatus"
+          },
+          "start_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+                "examples": [
+                  "2026-10-18T12:00:00Z"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start At",
+            "description": "When to start this line so the order's lines are ready together (SCRUM-145). Only for lines not started yet; recalculated on every read, so a late start elsewhere in the order moves it. Advice only: any line can be started at any time."
+          },
+          "start_time_estimated": {
+            "type": "boolean",
+            "title": "Start Time Estimated",
+            "description": "True when the dish has too little preparation history, so the head chef's default time (or 10 minutes when none is set) is used instead of its measured time.",
+            "default": false
           }
         },
         "type": "object",
         "required": [
           "order_line_id",
+          "menu_item_id",
           "name",
           "quantity",
           "status"

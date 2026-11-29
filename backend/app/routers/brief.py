@@ -4,14 +4,14 @@ from datetime import date
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel
 from sqlalchemy import func, select
 
 from app import models as db
 from app.dependencies import DatabaseSession
 from app.errors import error_responses
-from app.insights import metrics
+from app.insights import metrics, price_rises
 from app.schemas.common import UtcDatetime
 from app.schemas.insights import MetricResult, Period, SalesSummaryQuery, SoldOutTimeQuery
 from app.staff_auth import Access, require
@@ -49,6 +49,85 @@ class ShiftBrief(BaseModel):
     notes: list[str]
 
 
+class BriefPriceEvidence(BaseModel):
+    business_date: date
+    timezone: str
+    record_count: int
+    offset: int
+    next_offset: int | None
+    records: list[BriefPriceRise]
+
+
+@router.get("/brief/price-evidence", response_model=BriefPriceEvidence)
+def price_evidence(
+    business_date: date,
+    access: Annotated[Access, Depends(require("reports.read"))],
+    session: DatabaseSession,
+    response: Response,
+    offset: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> BriefPriceEvidence:
+    """Page the cost rises above the tolerance for an explicit restaurant business day."""
+    tenant = access.member.restaurant_id
+    session.commit()
+    session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+    response.headers["Cache-Control"] = "no-store"
+    _, _, scope = metrics.resolve_scope(
+        session,
+        tenant,
+        SalesSummaryQuery(metric="sales_summary", period=Period(start_date=business_date)),
+    )
+    change, ingredient = db.IngredientCostChange, db.Ingredient
+    query = (
+        select(change, ingredient)
+        .join(
+            ingredient,
+            (ingredient.id == change.ingredient_id)
+            & (ingredient.restaurant_id == change.restaurant_id),
+        )
+        .where(
+            change.restaurant_id == tenant,
+            change.changed_at >= scope.starts_at,
+            change.changed_at < scope.ends_at,
+        )
+    )
+    query = price_rises.above_tolerance(query)
+    count = session.scalar(select(func.count()).select_from(query.subquery()))
+    records = [
+        BriefPriceRise(
+            source_id=event.id,
+            ingredient_id=item.id,
+            name=item.name,
+            old_unit_cost=format(event.old_unit_cost, "f"),
+            new_unit_cost=format(event.new_unit_cost, "f"),
+            currency=item.currency,
+            base_unit=item.base_unit,
+            changed_at=event.changed_at,
+        )
+        for event, item in session.execute(
+            query.order_by(change.changed_at.desc(), change.id.desc()).offset(offset).limit(limit)
+        )
+    ]
+    session.add(
+        db.StaffAudit(
+            restaurant_id=tenant,
+            actor_id=access.user_id,
+            action="reports.read",
+            outcome="allowed",
+            target="evidence:brief_prices",
+        )
+    )
+    session.commit()
+    return BriefPriceEvidence(
+        business_date=business_date,
+        timezone=scope.timezone,
+        record_count=count,
+        offset=offset,
+        next_offset=offset + limit if offset + limit < count else None,
+        records=records,
+    )
+
+
 @router.get("/brief", response_model=ShiftBrief, summary="Read the available pre-shift brief")
 def read_brief(
     access: Annotated[Access, Depends(require("reports.read"))],
@@ -59,7 +138,8 @@ def read_brief(
 
     reports.read. Read-only and no-store. Produces a brief when opened, not a scheduled
     delivery. Missing demand/prep/shift sources are explicit; no generated estimates.
-    Price rises are the latest three events, with a total count and original costs.
+    Price rises are the latest three above the restaurant's tolerance (the SCRUM-88
+    rule), with a total count and original costs.
     """
     tenant = access.member.restaurant_id
     # Authorization can commit its own audit transaction. Start the report
@@ -111,9 +191,9 @@ def read_brief(
             change.restaurant_id == tenant,
             change.changed_at >= scope.starts_at,
             change.changed_at < scope.ends_at,
-            change.new_unit_cost > change.old_unit_cost,
         )
     )
+    query = price_rises.above_tolerance(query)
     count = session.scalar(select(func.count()).select_from(query.subquery()))
     prices = [
         BriefPriceRise(
@@ -161,6 +241,7 @@ def read_brief(
             "Only recorded events are summarized. An empty section is omitted, "
             "not a forecast of no problems.",
             "Ingredient costs are per base unit, not dish selling prices. "
-            "Latest three rises shown; costs retain their recorded precision.",
+            "Latest three rises above the restaurant's tolerance shown; costs retain "
+            "their recorded precision.",
         ],
     )
