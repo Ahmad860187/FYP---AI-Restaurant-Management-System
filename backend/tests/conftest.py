@@ -19,6 +19,12 @@ from alembic import command
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 
+@pytest.fixture(autouse=True)
+def disable_daily_findings_scheduler(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep TestClient lifespans away from the configured application database."""
+    monkeypatch.setenv("DAILY_FINDINGS_SCHEDULER", "off")
+
+
 def _test_database_url() -> str:
     url = os.getenv("TEST_DATABASE_URL", "").strip()
     if not url:

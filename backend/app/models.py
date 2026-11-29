@@ -36,6 +36,7 @@ database; ``tests/test_schema.py`` fails if these models drift from it.
 import uuid
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import (
     BigInteger,
@@ -56,7 +57,7 @@ from sqlalchemy import (
     func,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, UUID
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 SUPPORTED_CURRENCIES = ("USD", "LBP")
@@ -174,6 +175,18 @@ class Restaurant(Base):
         CheckConstraint("btrim(name) <> ''", name="name_not_blank"),
         CheckConstraint(_in("menu_currency", SUPPORTED_CURRENCIES), name="menu_currency_supported"),
         CheckConstraint("btrim(timezone) <> ''", name="timezone_not_blank"),
+    )
+
+
+class PublishedDailyFindings(Base):
+    __tablename__ = "published_daily_findings"
+
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(UUID, primary_key=True)
+    business_date: Mapped[date] = mapped_column(Date, primary_key=True)
+    report: Mapped[dict[str, Any]] = mapped_column(JSONB)
+
+    __table_args__ = (
+        ForeignKeyConstraint(["restaurant_id"], ["restaurants.id"], ondelete="CASCADE"),
     )
 
 

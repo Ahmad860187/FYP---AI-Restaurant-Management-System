@@ -1,13 +1,10 @@
-# SCRUM-147 — hourly sales baseline calculation slice
+# SCRUM-147 - daily sales findings
 
-This starts the calculation that can be built while upstream work is pending.
-It does not produce published findings or complete SCRUM-147.
-
-## What is implemented
+## Hourly baseline
 
 `app/insights/sales_baseline.py` consumes the existing catalog's single-day
-`sales_breakdown` results with `by=hour`. No new upstream API or database schema
-is introduced. Callers supply the restaurant business date from the catalog.
+`sales_breakdown` results with `by=hour`. Callers supply the restaurant business
+date from the catalog.
 
 For each hour, use the same hour on the eight immediately preceding matching
 weekdays. Tenant, timezone and channel selection must match. Calculate one
@@ -19,14 +16,12 @@ and upper four samples; IQR = Q3 - Q1. Ordinary values lie inclusively within
 absolute value (`MIN_RELATIVE_BAND`). This avoids a zero-width band for flat,
 nonzero history without narrowing wider learned variation. The expected value
 is the historical median. There is no global absolute money cutoff; bounds
-scale with that restaurant's matching observations. Decimal arithmetic retains
-exact values; estimated medians can contain fractional cents. A future public
-response must label estimates and format money through `metrics.fixed`.
+scale with that restaurant's matching observations. The API labels the historical
+median as an estimate and preserves fractional cents with Decimal arithmetic.
 
 Candidates are ordered by absolute deviation from the median within the selected
 currency, ties by hour; default maximum three. A candidate states the observation,
-estimated normal, bounds and all eight dated training values. These are internal
-calculation objects, not a new API contract or a claim about the cause.
+estimated normal, bounds and all eight dated training values.
 
 ## Missing data and limits
 
@@ -50,44 +45,42 @@ calculation objects, not a new API contract or a claim about the cause.
   still has a zero-width band, so any new activity is a novelty candidate. These
   controlled tests establish behavior, not a pilot false-alarm rate.
 
-## Still required before end-to-end delivery
+## Publication and evidence
 
-- SCRUM-143/#61: integrate verified causes and their source records. Ask for the
-  target day versus the same weekday one week earlier (or a representative median
-  week's actual date). Label the actual date comparison; a period comparison must
-  not be presented as explaining the eight-week median deviation.
-- SCRUM-72: attach actual one-action evidence for target and comparison inputs.
-- SCRUM-155: evaluate planted problems and ordinary days on independent synthetic
-  history; record precision/recall and tune the method before making quality claims.
-- Read-only orchestration, permissions, consistent snapshots, daily scheduling,
-  persistence/idempotency as needed, brief and suggestions integration, user-facing
-  missing/no-unusual-change states and other finding types remain unimplemented.
+The API checks at startup and every minute. It saves one report per restaurant
+for the latest business day completed at the local 04:00 rollover, including
+days without recorded sales. When comparison history is missing, the scheduler
+waits at least 20 minutes before retrying that restaurant's completed day. Both
+the brief and Daily suggestions on the Ask page use the published report when
+one is available. If a findings query fails or a saved report is invalid, the
+brief returns its other sections and shows findings as unavailable. Migration
+`0033` adds the report table.
 
-No language model, real-model quality claim, translation, automatic action or
-teammate-owned implementation is added. This calculation slice can be reviewed
-independently; merging it does not complete or unblock all of SCRUM-147.
+A PostgreSQL transaction lock lets a worker skip a restaurant another worker
+is publishing for. Set `DAILY_FINDINGS_SCHEDULER=off` to disable automatic
+publication in tests. The application starts the scheduler by default.
 
-## Acceptance coverage of this PR
+For each flagged hour, SCRUM-143 compares that same hour with the recorded date
+closest to the median, using the most recent date to settle ties. The finding
+shows the largest supported contributor and names the comparison date. The
+comparison identifies where the change appears in the order records.
+Establishing why it happened requires separate evidence. The app indicates
+when the records do not show a single clear contributor.
 
-| Criterion | Delivered here | Remaining |
-|---|---|---|
-| AC1: capped daily findings with size, cause and evidence | Internal candidates capped at three, with exact deviation amounts | Daily check, verified causes, one-action evidence and published findings |
-| AC2: compare with this restaurant's own normal day/time | Tested eight-week matching-weekday/hour calculation | Tune and validate on SCRUM-155; add authenticated data orchestration |
-| AC3: do not fill the list when nothing unusual happened | Distinct internal normal, incomplete and unavailable outcomes | User-facing states and integration |
-| AC4: feed brief and daily suggestions | No integration in this slice | Connect to SCRUM-68 and SCRUM-148 after the required inputs are verified |
+The evidence drawer opens the orders for the flagged hour across the target date
+and all eight sample dates. Each relevant order shows its share of the chosen
+contributor, so the difference between the two comparison dates can be checked
+against the records. The drawer flags updated figures when the source data changes.
 
-## Validation — 27 Nov 2026
+## Synthetic validation - 29 Nov 2026
 
-- 39 calculation tests: 36 controlled catalog-result cases and three real PostgreSQL
-  catalog integrations. These cover omitted zero-sales hours, quiet history,
-  unavailable whole days, currency coverage, relative-band boundaries and wider
-  learned variation, plus exact discounts and 01:30 business-date assignment.
-- Full backend suite on fresh isolated PostgreSQL 18: 853 passed, 0 skipped.
-  Ruff formatting and lint passed.
-- Root process checks: 31 passed. Frontend API type check, formatting, lint,
-  152 tests and production build passed. Local Python 3.14.4 and Node 25.9.0;
-  hosted CI separately validates the project's Python 3.13 and Node 24 versions.
-- No frontend source, API schema, model prompt or catalog registration is changed
-  by this calculation correction. No local browser/container rerun.
-- No official SCRUM-155 precision/recall result or deployed feature is claimed by
-  these tests. Hosted CI is separate evidence, reported in the PR.
+Seeds 42 and 73 each supply 34 eligible business days after eight weeks of history.
+The check detected all seven planted discount days and flagged sales decreases
+on three other days per seed. That gives 70% precision and 100% recall for
+detecting the planted discount days. Nineteen comparison days had empty reports
+with normal status in each run.
+
+The PostgreSQL test also shows that six discounted orders reconcile to a
+`-90.00 USD` contributor even when a different hour makes the full day's sales
+increase. Run `pytest -s tests/test_daily_findings.py` with a dedicated PostgreSQL
+test database to reproduce the checks.
