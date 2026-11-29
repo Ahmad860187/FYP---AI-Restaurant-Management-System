@@ -77,7 +77,13 @@ class MarginReport:
 
 
 def _prices(session: Session, restaurant_id: uuid.UUID, currency: str, at: datetime | None):
-    """Menu price of each item at ``at``, or the current one when ``at`` is None."""
+    """Menu price of each item in effect just before ``at``, or the current one when
+    ``at`` is None.
+
+    "Just before" is the rule ingredient costs follow too (a change at ``at`` is not yet
+    applied), so a price that starts exactly at a period's end, the next business day's
+    rollover, belongs to the next day.
+    """
     price = MenuItemPrice
     query = select(price.menu_item_id, price.amount).where(
         price.restaurant_id == restaurant_id, price.currency == currency
@@ -86,7 +92,7 @@ def _prices(session: Session, restaurant_id: uuid.UUID, currency: str, at: datet
         query = query.where(price.valid_to.is_(None))
     else:
         query = query.where(
-            price.valid_from <= at, or_(price.valid_to.is_(None), price.valid_to > at)
+            price.valid_from < at, or_(price.valid_to.is_(None), price.valid_to >= at)
         )
     return dict(session.execute(query).all())
 
