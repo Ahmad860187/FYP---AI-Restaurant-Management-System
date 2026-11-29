@@ -43,7 +43,10 @@ class ServiceNote(BaseModel):
     """The whole restaurant is slow: one note instead of a warning per table (SCRUM-106)."""
 
     detected_at: UtcDatetime = Field(
-        description="When the whole restaurant was first found slow this business day."
+        description=(
+            "When the whole restaurant was first found slow this business day; a later "
+            "slowdown the same day keeps this time, so the screen labels it as the first."
+        )
     )
     slow_tables: int = Field(description="Deteriorating tables at this check.")
     open_tables: int = Field(description="Open tables that could be judged at this check.")

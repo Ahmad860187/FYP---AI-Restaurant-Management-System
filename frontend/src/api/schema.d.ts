@@ -2015,7 +2015,7 @@ export interface components {
             /**
              * Detected At
              * Format: date-time
-             * @description When the whole restaurant was first found slow this business day.
+             * @description When the whole restaurant was first found slow this business day; a later slowdown the same day keeps this time, so the screen labels it as the first.
              * @example 2026-10-18T12:00:00Z
              */
             detected_at: string;

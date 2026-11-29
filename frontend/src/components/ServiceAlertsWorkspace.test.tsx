@@ -298,7 +298,7 @@ test('a slow restaurant shows one service-wide note instead of a warning per tab
     name: 'The whole restaurant is slow',
   })
   expect(note).toHaveTextContent('3 of 4 tables are waiting longer than usual.')
-  expect(note).toHaveTextContent(/Slow since \d{2}:\d{2}/)
+  expect(note).toHaveTextContent(/First found slow today at \d{2}:\d{2}/)
   expect(screen.getAllByRole('alert')).toHaveLength(1)
   expect(screen.queryByText(/limit of 5 warnings/)).toBeNull()
 })
@@ -323,6 +323,55 @@ test('tables held back by the cap are counted, not warned one by one', async () 
     ),
   ).toBeVisible()
   expect(screen.getAllByRole('alert')).toHaveLength(1)
+})
+
+test('a read that finishes as the account changes never shows the old account', async () => {
+  let finish: (value: unknown) => void = () => {}
+  api.getStationLoads.mockImplementationOnce(
+    () => new Promise((resolve) => (finish = resolve)),
+  )
+  render(<ServiceAlertsWorkspace />)
+  await vi.waitFor(() => expect(api.getStationLoads).toHaveBeenCalled())
+  // The new account's access check is still on its way.
+  api.staffRequest.mockImplementation(() => new Promise(() => {}))
+  await act(async () => {
+    window.dispatchEvent(new Event('staff-session-changed'))
+    finish([
+      load({ state: 'overloaded', open_items: 5, expected_delay_minutes: 30 }),
+    ])
+    await Promise.resolve()
+  })
+  expect(screen.queryByText(/Grill is overloaded/)).toBeNull()
+})
+
+test('replacing a slow read does not report its cancellation as an error', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    api.getStationLoads
+      .mockImplementationOnce(
+        (signal: AbortSignal) =>
+          new Promise((_, reject) =>
+            signal.addEventListener('abort', () =>
+              reject(new DOMException('Aborted', 'AbortError')),
+            ),
+          ),
+      )
+      .mockImplementationOnce(() => new Promise(() => {}))
+    render(<ServiceAlertsWorkspace />)
+    await vi.waitFor(() => expect(api.getStationLoads).toHaveBeenCalled())
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(ALERTS_REFRESH_MS)
+    })
+    // The first read was cancelled on purpose and the second is still on its way.
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(api.getStationLoads).toHaveBeenCalledTimes(2)
+    expect(screen.queryByText(/Aborted/)).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 test('one touch on the suggested action records it on the visit warning', async () => {

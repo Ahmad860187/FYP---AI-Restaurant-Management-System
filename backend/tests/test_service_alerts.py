@@ -179,6 +179,16 @@ def test_a_later_party_at_the_same_table_is_warned_again(staff_api):
         )
         session.commit()
     serve(client, lunch)
+    with Session(engine) as session:
+        # Lunch was served 50 minutes ago, so the table was clear before the next order.
+        session.execute(
+            text(
+                "UPDATE order_item_status_events SET changed_at = :at WHERE to_status = 'served'"
+                " AND order_item_id IN (SELECT id FROM order_items WHERE order_id = :order)"
+            ),
+            {"at": datetime.now(UTC) - timedelta(minutes=50), "order": lunch[0]["id"]},
+        )
+        session.commit()
     # A new party at T4 ordered 40 minutes ago, after that warning, and is waiting.
     backdate(engine, place(client, "T4", 40))
     result = alerts(client)["alerts"]
@@ -194,6 +204,26 @@ def test_the_same_visit_is_not_warned_twice(staff_api):
     backdate(engine, first, second)
     assert len(alerts(client)["alerts"]) == 1
     # The first line is served; the second, ordered before the warning, still waits.
+    serve(client, first)
+    assert len(alerts(client)["alerts"]) == 1
+
+
+def test_a_second_course_ordered_while_the_first_is_open_is_the_same_visit(staff_api):
+    client, engine = staff_api
+    login(client)
+    served_history(engine, station(client, "Cold mezze"))
+    first = place(client, "T4", 85)
+    backdate(engine, first)
+    assert len(alerts(client)["alerts"]) == 1
+    with Session(engine) as session:
+        session.execute(
+            text("UPDATE service_alerts SET detected_at = :at"),
+            {"at": datetime.now(UTC) - timedelta(minutes=60)},
+        )
+        session.commit()
+    # A second course is ordered after the warning while the first is still open, then
+    # the first is served: the table never cleared, so it is still one visit.
+    backdate(engine, place(client, "T4", 40))
     serve(client, first)
     assert len(alerts(client)["alerts"]) == 1
 
