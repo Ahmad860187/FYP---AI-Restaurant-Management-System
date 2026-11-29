@@ -117,6 +117,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `POST /api/v1/restaurants/{restaurant_id}/insights/ask` | Ask in plain language (English, Arabic, Arabizi, French). The model picks one metric and words the answer; the server fills every figure and adds a `basis` sentence (branch, period, filters). `reports.read`, CSRF/Origin; audited as `reports.read`. Returns 200 with `status: "unavailable"` when AI cannot answer. The owner screen is `#/ask` (SCRUM-67). | US-026a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/giveaways` | What was given away in a period, in money and as a share of gross sales, by reason. Discounts only for now; voids, comps and refunds are `not_recorded`. `reports.read`; read-only, `no-store`; audited as `reports.read`. Backend only: no screen calls it yet. | US-038 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/giveaways/discounts` | The discounts behind a giveaway figure, paged, with the sum of all of them; optional `reason_id`. `reports.read`; read-only, `no-store`. | US-038 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/price-rises` | Ingredient cost rises above the restaurant's tolerance, newest first, each with the dishes affected; `reports.read`. Read-only, `no-store`; audited as `reports.read`. Backend only: no screen calls it yet. | US-036a |
 
 ### Placing an order
 
@@ -220,11 +221,24 @@ The response is `AskAnswer`: `status` (`answered`, `not_supported`, `unavailable
 - **Period:** the metric period fields as query parameters (`preset`, `weekday` + `weeks_back`, or `start_date` + `end_date`), with the same rules and errors. With none, the last 7 complete business days are used and `defaults_applied` says so.
 - **Categories:** always four, in this order: `discounts`, `voids`, `comps`, `refunds`. Only discounts are recorded today, so the other three have `status: "not_recorded"` with `amount: null`, never a zero. `total_given_away` is therefore discounts only, and `notes` says so.
 - **Figures:** exact decimal strings. `gross_sales` is order lines before discounts, paid or not. `share_of_sales_percent` is of gross sales, rounded half up to 0.01. A discount counts on the business day of its order, so `gross_sales`, `orders` and the discount total equal the `sales_summary` metric for the same period.
-- **By reason:** `reason_id`, the `reason_label` recorded on the discounts (a renamed reason gives two rows), amount, share, and how many discounts and orders. Largest amount first.
+- **By reason:** `reason_id`, the reason's name today as `reason_label`, amount, share, and how many discounts and orders. Largest amount first. A renamed reason stays one row, so the row and its evidence (`reason_id`) always count the same discounts; each evidence record keeps the label recorded when it was applied.
+- **One snapshot:** each response is read from one database snapshot (`REPEATABLE READ`), so an order or discount saved during the request cannot make gross sales, the discount totals, the record count and the records disagree.
 - **No orders in the period:** `currencies` is empty and `notes` says there are no orders.
 - **Evidence (AC2):** `GET …/insights/giveaways/discounts` lists the discounts counted for the same period, by order time and then when applied, optionally for one `reason_id`, with `offset` and `limit` (1 to 100, default 50). `totals` is the sum of every matching discount, not only the page, and equals the reported figure. Each record gives the order (`order_id`, `business_date`, `display_number`, `channel`), the reason, `kind`, `percent`, `amount` and when it was applied. `gross_sales` and `orders`, which every share is calculated from, are the `sales_summary` metric for the same period; open their records with `POST …/insights/evidence` for `sales_summary`.
 
 **Covers part of US-038.** Not done: voids, comps and refunds (no records exist); the breakdown by shift (no shift model) and by item (a discount is on the whole order). The breakdown by employee is left out on purpose: no figure is shown per employee and who applied a discount is not returned, until SCRUM-95 defines how to state such figures fairly (product rule: no employee ranking). There is no report screen yet.
+
+## Ingredient price rises (SCRUM-88)
+
+`GET …/insights/price-rises` returns one finding per recorded ingredient cost change (`ingredient_cost_changes`, SCRUM-42) whose rise is above `restaurants.price_rise_tolerance_percent` (default `5.00`).
+
+- **Period:** the metric period fields as query parameters (`preset`, `weekday` + `weeks_back`, or `start_date` + `end_date`), with the same rules and errors. With none, the last 7 complete business days are used and `defaults_applied` says so; use `preset=today` to include today's changes.
+- **Rule:** exact, `(new - old) × 100 > tolerance × old`. A rise equal to the tolerance and a fall are not reported; a rise from a zero cost is reported with `rise_percent: null`.
+- **Finding:** `kind` (`ingredient_price_rise`), `source_id` (the cost-change record, as evidence), the ingredient, `old_unit_cost` and `new_unit_cost` as exact decimal strings per `base_unit`, `currency`, `rise_percent` (rounded up to 0.01, so it never shows as equal to the tolerance), `changed_at` and `dishes` (`menu_item_id`, `name`).
+- **Dishes** are those whose recipe uses the ingredient now, directly or through a sub-recipe. The tolerance is also today's. Neither is a snapshot from the time of the change.
+- An empty `findings` list means no recorded rise was above the tolerance in the period.
+
+**Covers part of US-036a AC1 only.** There is no supplier or invoice model yet (SCRUM-83), so `supplier` is always `null` and the trigger is any recorded cost change, not a confirmed invoice. There is no endpoint that changes an ingredient's cost or the tolerance yet; both are set in the database. The pre-shift brief uses this same rule for its price-rise count, its latest three and `brief/price-evidence`, so the two can never disagree; the brief does not show the percentage or the dishes yet.
 
 ### Available pre-shift brief (SCRUM-68, partial)
 
@@ -232,7 +246,8 @@ The brief's View evidence controls open records in place, without reselecting
 the date. Sales and sold-out history send the original `evidence.recompute`
 body to the evidence endpoint. Ingredient price rises use
 `GET .../insights/brief/price-evidence?business_date=YYYY-MM-DD&offset=0&limit=50`:
-all increases in that restaurant's 04:00-to-04:00 business day, latest first,
+all rises above the restaurant's tolerance (the SCRUM-88 rule) in that
+restaurant's 04:00-to-04:00 business day, latest first,
 with exact recorded costs, source IDs, timestamps and a total event count.
 The default page size is 50, maximum 100; offsets must be 0–2147483647.
 Each page uses a consistent database snapshot after authorization and records
@@ -242,7 +257,7 @@ the screen warns when recomputed rows or counts differ from the original brief.
 
 `GET /restaurants/{restaurant_id}/insights/brief` requires `reports.read` and
 returns yesterday's completed business-day sales, sold-out history and the latest
-three recorded ingredient price-rise events with their total count. Money stays
+three recorded ingredient price rises above the tolerance with their total count. Money stays
 in exact strings and separate currencies; input gaps are listed explicitly.
 Response is `no-store`; each report uses a database snapshot started after
 authorization and records its successful access. This is on-demand, not scheduled

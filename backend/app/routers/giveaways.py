@@ -37,7 +37,9 @@ class GiveawayCategory(BaseModel):
 
 class GiveawayReason(BaseModel):
     reason_id: UUID
-    reason_label: str = Field(description="As recorded on the discounts.")
+    reason_label: str = Field(
+        description="The reason's name today. A renamed reason stays one row."
+    )
     amount: str
     share_of_sales_percent: str | None
     discounts: int
@@ -70,7 +72,7 @@ class DiscountRecord(BaseModel):
     display_number: int
     channel: str
     reason_id: UUID
-    reason_label: str
+    reason_label: str = Field(description="As recorded when the discount was applied.")
     kind: str
     percent: str | None
     amount: str
@@ -107,7 +109,14 @@ def _percent(amount: Any, gross_sales: Any) -> str | None:
 
 
 def _period(session: Session, tenant: UUID, period: Period) -> tuple[Any, PeriodUsed]:
-    """The period rule shared with the metrics and the evidence screen."""
+    """The period rule shared with the metrics and the evidence screen.
+
+    Also starts the snapshot every figure of the response is read from, so a write
+    during the request cannot make the totals disagree with each other or with their
+    records. Authorization may have committed its audit, hence the commit first.
+    """
+    session.commit()
+    session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
     _, resolved, scope = metrics.resolve_scope(session, tenant, SimpleNamespace(period=period))
     used = PeriodUsed(
         start_date=resolved.start,
@@ -148,7 +157,9 @@ def read_giveaways(
     because the system does not record them yet.
 
     The period is given as query parameters with the same rules as a metric period. A
-    discount counts on the business day of its order, as in `sales_summary`.
+    discount counts on the business day of its order, as in `sales_summary`. Every
+    figure is read from one database snapshot. A reason is one row under its name
+    today, even when it was renamed during the period.
     """
     tenant = access.member.restaurant_id
     response.headers["Cache-Control"] = "no-store"
@@ -222,8 +233,9 @@ def list_giveaway_discounts(
 ) -> DiscountRecords:
     """Read-only, `reports.read`, no-store. The discounts counted by `…/giveaways` for the
     same period, optionally for one reason, by order time, then when applied. `totals` is
-    the sum of every matching discount and equals the reported figure. Who applied a
-    discount is not returned.
+    the sum of every matching discount and equals the reported figure. The count, the
+    totals and the page are read from one database snapshot. Each record keeps the
+    reason label recorded when it was applied. Who applied a discount is not returned.
     """
     tenant = access.member.restaurant_id
     response.headers["Cache-Control"] = "no-store"

@@ -102,8 +102,13 @@ def test_price_rises_keep_precision_count_limit_and_tenant_scope(friday, saturda
                         changed_at=utc(f"2026-11-13T{hour}:00"),
                     )
                 )
-        # Outside the previous day and a price reduction must not be reported.
-        for at, old, new in [("2026-11-14T02:00", "1", "2"), ("2026-11-13T14:00", "2", "1")]:
+        # Outside the previous day, a price reduction and a rise within the restaurant's
+        # tolerance (exactly 5%, SCRUM-88) must not be reported.
+        for at, old, new in [
+            ("2026-11-14T02:00", "1", "2"),
+            ("2026-11-13T14:00", "2", "1"),
+            ("2026-11-13T15:00", "1", "1.05"),
+        ]:
             session.add(
                 db.IngredientCostChange(
                     restaurant_id=R,
@@ -207,6 +212,8 @@ def test_price_evidence_reaches_records_beyond_fifty_with_stable_timestamp_ties(
             currency="USD",
         )
         session.add(ingredient)
+        # These rises are tiny, so report every rise: tolerance 0.
+        session.get(db.Restaurant, R).price_rise_tolerance_percent = Decimal(0)
         session.flush()
         for index in range(61):
             old = Decimal(1) + Decimal(index) / 1_000_000

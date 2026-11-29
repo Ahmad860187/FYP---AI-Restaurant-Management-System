@@ -17,7 +17,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import Select, and_, func, select
 from sqlalchemy.orm import Session
 
-from app.models import Order, OrderDiscount, OrderItem
+from app.models import DiscountReason, Order, OrderDiscount, OrderItem
 
 PERCENT_STEP = Decimal("0.01")
 NOT_RECORDED = ("voids", "comps", "refunds")
@@ -26,7 +26,7 @@ NOT_RECORDED = ("voids", "comps", "refunds")
 @dataclass(frozen=True)
 class ReasonTotal:
     reason_id: uuid.UUID
-    reason_label: str  # as recorded on the discounts; a renamed reason gives two rows
+    reason_label: str  # the reason's name today; each discount keeps its recorded label
     amount: Decimal
     discounts: int
     orders: int
@@ -71,7 +71,11 @@ def _discounts_of_orders(query: Select) -> Select:
 def totals(
     session: Session, restaurant_id: uuid.UUID, start: date, end: date
 ) -> list[CurrencyTotal]:
-    """One entry per currency that has orders in the business days ``start`` to ``end``."""
+    """One entry per currency that has orders in the business days ``start`` to ``end``.
+
+    A reason is one row whatever it was called when each discount was applied, so the
+    row and ``discounts(reason_id=…)`` always count the same records.
+    """
 
     line_total = (
         select(func.coalesce(func.sum(OrderItem.unit_price * OrderItem.quantity), 0))
@@ -96,18 +100,24 @@ def totals(
                 select(
                     OrderDiscount.currency,
                     OrderDiscount.reason_id,
-                    OrderDiscount.reason_label,
+                    DiscountReason.label,
                     amount,
                     func.count(),
                     func.count(OrderDiscount.order_id.distinct()),
                 )
+            ).join(
+                DiscountReason,
+                and_(
+                    DiscountReason.restaurant_id == OrderDiscount.restaurant_id,
+                    DiscountReason.id == OrderDiscount.reason_id,
+                ),
             ),
             restaurant_id,
             start,
             end,
         )
-        .group_by(OrderDiscount.currency, OrderDiscount.reason_id, OrderDiscount.reason_label)
-        .order_by(amount.desc(), OrderDiscount.reason_label, OrderDiscount.reason_id)
+        .group_by(OrderDiscount.currency, OrderDiscount.reason_id, DiscountReason.label)
+        .order_by(amount.desc(), DiscountReason.label, OrderDiscount.reason_id)
     ):
         reasons.setdefault(currency, []).append(
             ReasonTotal(reason_id, label, total, discounts, orders)

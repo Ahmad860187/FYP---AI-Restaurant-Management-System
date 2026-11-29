@@ -11,7 +11,7 @@ from sqlalchemy import func, select
 from app import models as db
 from app.dependencies import DatabaseSession
 from app.errors import error_responses
-from app.insights import metrics
+from app.insights import metrics, price_rises
 from app.schemas.common import UtcDatetime
 from app.schemas.insights import MetricResult, Period, SalesSummaryQuery, SoldOutTimeQuery
 from app.staff_auth import Access, require
@@ -67,7 +67,7 @@ def price_evidence(
     offset: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
 ) -> BriefPriceEvidence:
-    """Page the recorded cost increases for an explicit restaurant business day."""
+    """Page the cost rises above the tolerance for an explicit restaurant business day."""
     tenant = access.member.restaurant_id
     session.commit()
     session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
@@ -89,9 +89,9 @@ def price_evidence(
             change.restaurant_id == tenant,
             change.changed_at >= scope.starts_at,
             change.changed_at < scope.ends_at,
-            change.new_unit_cost > change.old_unit_cost,
         )
     )
+    query = price_rises.above_tolerance(query)
     count = session.scalar(select(func.count()).select_from(query.subquery()))
     records = [
         BriefPriceRise(
@@ -138,7 +138,8 @@ def read_brief(
 
     reports.read. Read-only and no-store. Produces a brief when opened, not a scheduled
     delivery. Missing demand/prep/shift sources are explicit; no generated estimates.
-    Price rises are the latest three events, with a total count and original costs.
+    Price rises are the latest three above the restaurant's tolerance (the SCRUM-88
+    rule), with a total count and original costs.
     """
     tenant = access.member.restaurant_id
     # Authorization can commit its own audit transaction. Start the report
@@ -190,9 +191,9 @@ def read_brief(
             change.restaurant_id == tenant,
             change.changed_at >= scope.starts_at,
             change.changed_at < scope.ends_at,
-            change.new_unit_cost > change.old_unit_cost,
         )
     )
+    query = price_rises.above_tolerance(query)
     count = session.scalar(select(func.count()).select_from(query.subquery()))
     prices = [
         BriefPriceRise(
@@ -240,6 +241,7 @@ def read_brief(
             "Only recorded events are summarized. An empty section is omitted, "
             "not a forecast of no problems.",
             "Ingredient costs are per base unit, not dish selling prices. "
-            "Latest three rises shown; costs retain their recorded precision.",
+            "Latest three rises above the restaurant's tolerance shown; costs retain "
+            "their recorded precision.",
         ],
     )

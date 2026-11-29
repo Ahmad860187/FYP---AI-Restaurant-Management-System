@@ -18,6 +18,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.insights import giveaways
 from app.models import DiscountReason, MenuItem, OrderDiscount, StaffAudit, StaffUser
 from scripts.seed import RESTAURANT_ID, seed_id
 from scripts.staff import bootstrap
@@ -186,6 +187,91 @@ def test_underlying_discounts_reproduce_every_figure(week):
         assert page["record_count"] == reason["discounts"] == len(page["records"])
         assert {record["order_id"] for record in page["records"]} <= set(orders.values())
         assert len({record["order_id"] for record in page["records"]}) == reason["orders"]
+
+
+def test_renamed_reason_is_one_row_that_matches_its_evidence(week):
+    client, engine, orders = week
+    with Session(engine) as session:
+        owner = session.scalar(select(StaffUser.id).where(StaffUser.login == "test.owner"))
+        session.get(DiscountReason, LONG_WAIT).label = "Slow kitchen"
+        add_discount(session, RESTAURANT_ID, orders["c"], LONG_WAIT, "Slow kitchen", "1.00", owner)
+        session.commit()
+
+    [usd] = read(client, **FRIDAY).json()["currencies"]
+    slow, regular = usd["by_reason"]
+    assert slow == {
+        "reason_id": str(LONG_WAIT),
+        "reason_label": "Slow kitchen",
+        "amount": "3.25",
+        "share_of_sales_percent": "9.85",
+        "discounts": 3,
+        "orders": 3,
+    }
+    assert (regular["reason_label"], regular["amount"]) == ("Regular guest", "2.00")
+
+    page = read(client, RECORDS, **FRIDAY, reason_id=str(LONG_WAIT)).json()
+    assert page["totals"] == [{"currency": "USD", "amount": slow["amount"]}]
+    assert page["record_count"] == slow["discounts"] == len(page["records"])
+    # Each record keeps the label it was given at the time.
+    assert [record["reason_label"] for record in page["records"]] == [
+        "Long wait",
+        "Long wait",
+        "Slow kitchen",
+    ]
+
+
+def sell_during_the_read(monkeypatch, engine, on_query):
+    """Commit a discounted Friday order from a second session, between two reads of one
+    request: just before the ``on_query``-th discount query is built."""
+    original, built = giveaways._discounts_of_orders, []
+
+    def hooked(query):
+        built.append(query)
+        if len(built) == on_query:
+            with Session(engine) as other:
+                owner = other.scalar(select(StaffUser.id).where(StaffUser.login == "test.owner"))
+                lemonade = other.get(MenuItem, seed_id("menu:lemonade"))
+                add_order(
+                    other,
+                    RESTAURANT_ID,
+                    utc("2026-11-13T20:00"),
+                    [(lemonade, 1, "4.50")],
+                    discount="2.00",
+                    by=owner,
+                )
+                other.commit()
+        return original(query)
+
+    monkeypatch.setattr(giveaways, "_discounts_of_orders", hooked)
+
+
+def figures(report):
+    [usd] = report["currencies"]
+    return usd["orders"], usd["gross_sales"], usd["total_given_away"]
+
+
+def test_report_is_one_snapshot_when_an_order_is_saved_during_the_read(week, monkeypatch):
+    client, engine, _ = week
+    # Saved after gross sales were read and before the discounts are read.
+    sell_during_the_read(monkeypatch, engine, on_query=1)
+
+    assert figures(read(client, **FRIDAY).json()) == (3, "33.00", "4.25")
+    assert figures(read(client, **FRIDAY).json()) == (4, "37.50", "6.25")
+
+
+def test_discount_records_are_one_snapshot_when_one_is_saved_during_the_read(week, monkeypatch):
+    client, engine, _ = week
+    # Saved after the count and total were read and before the page is read.
+    sell_during_the_read(monkeypatch, engine, on_query=2)
+
+    during = read(client, RECORDS, **FRIDAY).json()
+    assert (during["record_count"], len(during["records"])) == (3, 3)
+    assert during["totals"] == [{"currency": "USD", "amount": "4.25"}]
+    assert sum(Decimal(record["amount"]) for record in during["records"]) == Decimal("4.25")
+
+    after = read(client, RECORDS, **FRIDAY).json()
+    assert (after["record_count"], len(after["records"])) == (4, 4)
+    assert after["totals"] == [{"currency": "USD", "amount": "6.25"}]
 
 
 def test_discount_records_are_paged_with_the_full_total(week):
