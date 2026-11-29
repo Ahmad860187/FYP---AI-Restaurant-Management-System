@@ -89,6 +89,9 @@ def _approve_in_the_past(session: Session, days_ago: int, measure_days: int = 14
 
 @pytest.fixture
 def hummus(session: Session, menu):
+    # Only this test's sales count: other tests may leave committed orders behind. The
+    # truncate is part of this test's transaction, which is rolled back afterwards.
+    session.execute(text("TRUNCATE orders CASCADE"))
     for recipe in ("sauce", "hummus"):
         mark_recipe_complete(session, R, menu[recipe])
     return session.get(MenuItem, HUMMUS_ITEM)
