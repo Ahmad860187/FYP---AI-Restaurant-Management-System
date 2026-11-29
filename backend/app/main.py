@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from app.errors import install_error_handlers
 from app.insights.metrics import METRICS
 from app.routers import (
+    alerts,
     ask,
     bills,
     brief,
@@ -56,6 +57,7 @@ for module in (
     brief,
     giveaways,
     price_rises,
+    alerts,
 ):
     app.include_router(module.router, prefix=API_PREFIX)
 

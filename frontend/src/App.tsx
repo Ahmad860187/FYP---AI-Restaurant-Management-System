@@ -9,7 +9,8 @@ import {
   useSyncExternalStore,
 } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ApiFailure, getMenu, postOrder } from './api/restaurant'
+import { watchMenu } from './api/liveMenu'
+import { ApiFailure, postOrder } from './api/restaurant'
 import type { ApiMenu, ApiOrder } from './api/restaurant'
 import { CartLineItem } from './components/CartLineItem'
 import { DishCard } from './components/DishCard'
@@ -34,6 +35,7 @@ import {
   money,
   orderBody,
   quantityOf,
+  reconcileMenuDraft,
   subtotalCents,
 } from './domain/menu'
 import type { CartLine, MenuItem } from './domain/menu'
@@ -73,6 +75,11 @@ const AskWorkspace = lazy(() =>
     default: module.AskWorkspace,
   })),
 )
+const ServiceAlertsWorkspace = lazy(() =>
+  import('./components/ServiceAlertsWorkspace').then((module) => ({
+    default: module.ServiceAlertsWorkspace,
+  })),
+)
 const KitchenWorkspace = lazy(() =>
   import('./components/KitchenWorkspace').then((module) => ({
     default: module.KitchenWorkspace,
@@ -110,41 +117,34 @@ function App() {
   const allergyStuck = hasStuckAllergyDrafts(lines)
   // Once nothing is stuck, a later draft must not bring back an old message.
   if (!allergyStuck && allergyBlocked !== 0) setAllergyBlocked(0)
-  useEffect(() => {
-    const controller = new AbortController()
-    getMenu(controller.signal)
-      .then((next) => {
-        if (controller.signal.aborted) return
-        setMenu(next)
-        const fresh = new Map(menuItems(next).map((item) => [item.id, item]))
-        setLines((previous) =>
-          previous.flatMap((line) => {
-            const item = fresh.get(line.item.id)
-            return item?.available ? [{ ...line, item }] : []
-          }),
-        )
-      })
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) {
+  useEffect(
+    () =>
+      watchMenu(
+        (next, initial) => {
+          setMenu(next)
+          setMenuLoading(false)
+          setMenuError('')
+          setLines((previous) => reconcileMenuDraft(previous, next, initial))
+        },
+        (error) => {
           setMenu(null)
           setMenuError(
             error instanceof Error
               ? error.message
               : i18next.t('menu.loadFailed'),
           )
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setMenuLoading(false)
-      })
-    return () => controller.abort()
-  }, [reloadToken])
+          setMenuLoading(false)
+        },
+      ),
+    [reloadToken],
+  )
   const staff = route === '/staff'
   const kitchen = route === '/kitchen'
   const billsRoute = route === '/bills'
   const askRoute = route === '/ask'
   const evidenceRoute = route === '/insights'
   const briefRoute = route === '/brief'
+  const alertsRoute = route === '/alerts'
   const knownRoute = [
     '/menu',
     '/orders/new',
@@ -154,6 +154,7 @@ function App() {
     '/staff',
     '/brief',
     '/insights',
+    '/alerts',
   ].includes(route)
   const quantity = lines.reduce((total, line) => total + line.quantity, 0)
   const items = menu ? menuItems(menu, language, t('menu.otherCategory')) : []
@@ -331,6 +332,14 @@ function App() {
             <span>{t('nav.kitchen')}</span>
           </a>
           <a
+            href="#/alerts"
+            aria-label={t('nav.alerts')}
+            aria-current={alertsRoute ? 'page' : undefined}
+          >
+            <Icon name="clock" />
+            <span>{t('nav.alerts')}</span>
+          </a>
+          <a
             href="#/bills"
             aria-label={t('nav.bills')}
             aria-current={billsRoute ? 'page' : undefined}
@@ -372,11 +381,13 @@ function App() {
                       ? t('staff.nav')
                       : billsRoute
                         ? t('nav.bills')
-                        : kitchen
-                          ? t('nav.kitchen')
-                          : route === '/orders/new'
-                            ? t('nav.newOrder')
-                            : t('nav.newOrder')}
+                        : alertsRoute
+                          ? t('nav.alerts')
+                          : kitchen
+                            ? t('nav.kitchen')
+                            : route === '/orders/new'
+                              ? t('nav.newOrder')
+                              : t('nav.newOrder')}
             </strong>
           </div>
           <div className="topbar-actions">
@@ -405,7 +416,7 @@ function App() {
                       ? 'clock'
                       : askRoute
                         ? 'ask'
-                        : kitchen
+                        : kitchen || alertsRoute
                           ? 'kitchen'
                           : billsRoute
                             ? 'order'
@@ -428,13 +439,15 @@ function App() {
                         ? t('staff.heading')
                         : billsRoute
                           ? t('heading.bills')
-                          : !knownRoute
-                            ? t('heading.notFound')
-                            : kitchen
-                              ? t('heading.kitchen')
-                              : route === '/orders/new'
-                                ? t('heading.newOrder')
-                                : t('heading.newOrder')}
+                          : alertsRoute
+                            ? t('heading.alerts')
+                            : !knownRoute
+                              ? t('heading.notFound')
+                              : kitchen
+                                ? t('heading.kitchen')
+                                : route === '/orders/new'
+                                  ? t('heading.newOrder')
+                                  : t('heading.newOrder')}
               </h1>
             </div>
           </div>
@@ -457,6 +470,10 @@ function App() {
           ) : askRoute ? (
             <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
               <AskWorkspace />
+            </Suspense>
+          ) : alertsRoute ? (
+            <Suspense fallback={<p role="status">{t('app.loading')}</p>}>
+              <ServiceAlertsWorkspace />
             </Suspense>
           ) : !knownRoute ? (
             <section className="empty-route">
@@ -707,6 +724,7 @@ function App() {
         !briefRoute &&
         !evidenceRoute &&
         !askRoute &&
+        !alertsRoute &&
         knownRoute &&
         quantity > 0 && (
           <button

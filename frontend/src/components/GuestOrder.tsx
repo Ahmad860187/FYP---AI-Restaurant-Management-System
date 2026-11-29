@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiFailure, postOrder } from '../api/restaurant'
-import type { ApiOrder, OrderBody } from '../api/restaurant'
+import type { ApiMoney, ApiOrder, OrderBody } from '../api/restaurant'
 import { ConnectionRequired } from '../connectivity'
 import { isRefusal } from '../domain/attempts'
 import {
@@ -12,6 +12,7 @@ import {
 } from '../domain/guestSend'
 import {
   commitAllergyDrafts,
+  decimalAmount,
   formatCents,
   hasAllergyDrafts,
   hasStuckAllergyDrafts,
@@ -47,9 +48,9 @@ export function GuestOrder({
   lines: CartLine[]
   setLines: Dispatch<SetStateAction<CartLine[]>>
   allergenChoices: string[]
-  currency: string
+  currency: ApiMoney['currency']
   table: string
-  /** The server refused a dish as unavailable: reload the menu, which drops it. */
+  /** Reload the menu after a refusal based on unavailable items or changed prices. */
   onMenuStale: () => void
 }) {
   const { t, i18n } = useTranslation()
@@ -113,6 +114,9 @@ export function GuestOrder({
   }
 
   function explain(error: unknown, pending: boolean): string[] {
+    if (error instanceof ApiFailure && error.code === 'order_price_changed') {
+      return [t('guest.priceChanged')]
+    }
     if (error instanceof ApiFailure && UNAVAILABLE_CODES.includes(error.code)) {
       return [
         t('order.partlyUnavailable'),
@@ -143,7 +147,10 @@ export function GuestOrder({
 
   async function send() {
     if (sending || lines.length === 0) return
-    const body = orderBody(lines, 'Dine in', table)
+    const body = orderBody(lines, 'Dine in', table, {
+      amount: decimalAmount(subtotalCents(lines)),
+      currency,
+    })
     const serialized = JSON.stringify(body)
     // An unconfirmed order is sent again exactly as it was, with its key, so the
     // server applies it once; otherwise the same order keeps its key too.
@@ -174,7 +181,11 @@ export function GuestOrder({
         error instanceof ConnectionRequired && error.reason === 'required'
       ))
         setGuestSendUnconfirmed(true)
-      if (error instanceof ApiFailure && UNAVAILABLE_CODES.includes(error.code))
+      if (
+        error instanceof ApiFailure &&
+        (error.code === 'order_price_changed' ||
+          UNAVAILABLE_CODES.includes(error.code))
+      )
         onMenuStale()
     } finally {
       setSending(false)
