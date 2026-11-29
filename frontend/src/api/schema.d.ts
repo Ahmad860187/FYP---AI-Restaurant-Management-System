@@ -840,6 +840,9 @@ export interface paths {
          *     confirmed before a later shift of the same day is never missed (SCRUM-88). ``until``
          *     later than now is read as now.
          *
+         *     Without `reports.read`, only the brief's own window can be read: a `since` earlier
+         *     than the start of the member's brief is 403 `permission_denied`.
+         *
          *     - 422 `validation_error`: ``until`` without a timezone or before the window starts.
          */
         get: operations["price_evidence_api_v1_restaurants__restaurant_id__insights_brief_price_evidence_get"];

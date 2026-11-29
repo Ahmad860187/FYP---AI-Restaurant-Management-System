@@ -688,7 +688,7 @@ def test_price_rises_show_the_rise_and_the_dishes_they_hit(friday_recipes, satur
 
 
 def test_the_kitchen_role_reads_the_brief_but_not_the_owner_reports(friday, saturday):
-    client, _, _ = friday
+    client, engine, _ = friday
     enroll(client, "Kitchen")
     login(client, "test.waiter")  # the enrolled member, here with the Kitchen role
 
@@ -698,6 +698,29 @@ def test_the_kitchen_role_reads_the_brief_but_not_the_owner_reports(friday, satu
     assert brief.json()["can_open_sales_records"] is False
     evidence = client.get(URL + "/price-evidence?business_date=2026-11-13")
     assert evidence.status_code == 200, evidence.text
+    # Older supplier costs are report data: outside the brief's window they need reports.read.
+    with Session(engine) as session, session.begin():
+        item = db.Ingredient(
+            restaurant_id=R, name="Sumac", base_unit="g", unit_cost=Decimal("0.3"), currency="USD"
+        )
+        session.add(item)
+        session.flush()
+        session.add(
+            db.IngredientCostChange(
+                restaurant_id=R,
+                ingredient_id=item.id,
+                old_unit_cost=Decimal("0.1"),
+                new_unit_cost=Decimal("0.3"),
+                changed_at=utc("2026-11-05T12:00"),
+            )
+        )
+    for params in (
+        {"business_date": "2026-11-05"},
+        {"business_date": "2026-11-13", "since": "2026-11-04T02:00:00Z"},
+    ):
+        older = client.get(URL + "/price-evidence", params=params)
+        assert older.status_code == 403, params
+        assert older.json()["code"] == "permission_denied"
     # Order-level sales of any past hour still need reports.read, even inside the brief.
     historical = client.get(
         URL + "/daily-sales-evidence", params={"business_date": "2026-11-10", "hour": 20}
@@ -716,8 +739,9 @@ def test_a_waiter_still_cannot_read_the_brief(friday, saturday):
     assert client.get(URL).status_code == 403
 
 
-def test_a_rise_after_the_last_shift_is_in_the_first_brief_after_closed_days(friday, saturday):
+def test_a_rise_after_the_last_service_is_in_another_chefs_first_brief(friday, saturday):
     client, engine, _ = friday
+    _, chef = enroll(client, "Kitchen")
     week = date(2026, 11, 9)
     with Session(engine) as session, session.begin():
         owner = session.scalar(
@@ -725,7 +749,19 @@ def test_a_rise_after_the_last_shift_is_in_the_first_brief_after_closed_days(fri
         )
         session.add(db.StaffWeek(restaurant_id=R, week_start=week, version=1))
         session.flush()
-        # The member's last shift is Saturday; Sunday and Monday have none.
+        # The restaurant's last service is the owner's on Saturday; Sunday and Monday have
+        # none. Tuesday is the Kitchen chef's first published shift.
+        session.add(db.StaffWeek(restaurant_id=R, week_start=date(2026, 11, 16), version=1))
+        session.flush()
+        session.add(
+            db.StaffShift(
+                restaurant_id=R,
+                week_start=date(2026, 11, 16),
+                member_id=chef["id"],
+                starts_at=utc("2026-11-17T10:30"),
+                ends_at=utc("2026-11-17T19:00"),
+            )
+        )
         session.add(
             db.StaffShift(
                 restaurant_id=R,
@@ -751,10 +787,12 @@ def test_a_rise_after_the_last_shift_is_in_the_first_brief_after_closed_days(fri
         )
     saturday.today = date(2026, 11, 17)  # Tuesday
     saturday.now = utc("2026-11-17T08:00")
+    login(client, "test.waiter")  # the Kitchen chef, who has no earlier shift
 
     brief = client.get(URL).json()
 
-    # The window reaches back to the business day of that previous shift, not just Monday.
+    # The window reaches back to the restaurant's previous service, not just Monday.
+    assert brief["previous_shift"] is None
     assert brief["price_rises_since"] == "2026-11-14T02:00:00Z"
     assert [rise["changed_at"] for rise in brief["price_rises"]] == ["2026-11-14T20:00:00Z"]
     evidence = client.get(

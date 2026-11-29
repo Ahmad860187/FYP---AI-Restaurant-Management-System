@@ -4719,7 +4719,7 @@
           "insights"
         ],
         "summary": "Price Evidence",
-        "description": "Page the cost rises above the tolerance from the start of ``business_date`` up to\n``until`` (the brief's ``price_rises_until``) or now: the brief's window, so a rise\nconfirmed before a later shift of the same day is never missed (SCRUM-88). ``until``\nlater than now is read as now.\n\n- 422 `validation_error`: ``until`` without a timezone or before the window starts.",
+        "description": "Page the cost rises above the tolerance from the start of ``business_date`` up to\n``until`` (the brief's ``price_rises_until``) or now: the brief's window, so a rise\nconfirmed before a later shift of the same day is never missed (SCRUM-88). ``until``\nlater than now is read as now.\n\nWithout `reports.read`, only the brief's own window can be read: a `since` earlier\nthan the start of the member's brief is 403 `permission_denied`.\n\n- 422 `validation_error`: ``until`` without a timezone or before the window starts.",
         "operationId": "price_evidence_api_v1_restaurants__restaurant_id__insights_brief_price_evidence_get",
         "parameters": [
           {

@@ -154,11 +154,21 @@ def _due(shift: db.StaffShift | None, now: datetime) -> bool:
 PRICE_WINDOW_DAYS = 31
 
 
+def _previous_service(session: DatabaseSession, tenant: UUID, before: datetime) -> datetime | None:
+    """Start of the restaurant's last published shift, anyone's, that ended by ``before``."""
+    return session.scalar(
+        select(db.StaffShift.starts_at)
+        .where(db.StaffShift.restaurant_id == tenant, db.StaffShift.ends_at <= before)
+        .order_by(db.StaffShift.ends_at.desc(), db.StaffShift.id)
+        .limit(1)
+    )
+
+
 def _price_window_start(
     yesterday: datetime, previous_shift: datetime | None, timezone: str, until: datetime
 ) -> datetime:
     """Start of the brief's price window (SCRUM-88): yesterday's start, or the start of
-    the business day of the member's previous shift if that is earlier, at most
+    the business day of the restaurant's previous service if that is earlier, at most
     PRICE_WINDOW_DAYS before ``until``."""
     start = yesterday
     if previous_shift is not None:
@@ -290,6 +300,23 @@ def _price_record(
     )
 
 
+def _brief_price_window(
+    session: DatabaseSession, access: Access, now: datetime, timezone: str
+) -> datetime:
+    """The start of the price window the member's brief shows right now."""
+    tenant = access.member.restaurant_id
+    shift = _first_shift(session, tenant, access.member.id, now, include_active=True)
+    cutoff = shift.starts_at if shift is not None else now
+    _, _, yesterday = metrics.resolve_scope(
+        session,
+        tenant,
+        SalesSummaryQuery(metric="sales_summary", period=Period(preset="yesterday")),
+    )
+    return _price_window_start(
+        yesterday.starts_at, _previous_service(session, tenant, cutoff), timezone, now
+    )
+
+
 @router.get("/brief/price-evidence", response_model=BriefPriceEvidence)
 def price_evidence(
     business_date: date,
@@ -312,6 +339,9 @@ def price_evidence(
     confirmed before a later shift of the same day is never missed (SCRUM-88). ``until``
     later than now is read as now.
 
+    Without `reports.read`, only the brief's own window can be read: a `since` earlier
+    than the start of the member's brief is 403 `permission_denied`.
+
     - 422 `validation_error`: ``until`` without a timezone or before the window starts."""
     tenant = access.member.restaurant_id
     session.commit()
@@ -331,6 +361,13 @@ def price_evidence(
     until = restaurant.now if until is None else min(until, restaurant.now)
     if until - start > timedelta(days=PRICE_WINDOW_DAYS + 1):
         raise ApiError(422, "validation_error", "The price window covers at most 31 days.")
+    # Supplier costs are report data: brief.read opens only the window of the brief.
+    if "reports.read" not in access.permissions and start < _brief_price_window(
+        session, access, restaurant.now, scope.timezone
+    ):
+        raise ApiError(
+            403, "permission_denied", "Older price records need permission to read reports."
+        )
     query = price_rises.evidence_query(tenant, start, until)
     count = session.scalar(select(func.count()).select_from(query.subquery()))
     records = _price_records(
@@ -473,13 +510,14 @@ def read_brief(
     change = db.IngredientCostChange
     scope = sales.interpretation.period
     # Rises since the earlier of yesterday's start and the start of the business day of
-    # this member's previous shift, up to now: one confirmed before this shift, even
-    # earlier today or before days without a shift, is in this brief (SCRUM-88 AC1
-    # "appears in the next brief"). At most PRICE_WINDOW_DAYS back.
+    # the restaurant's previous service (anyone's shift, so a chef on a first shift is
+    # covered too), up to now: one confirmed before this shift, even earlier today or
+    # before days without a shift, is in this brief (SCRUM-88 AC1 "appears in the next
+    # brief"). At most PRICE_WINDOW_DAYS back.
     prices_until = context.now
     prices_since = _price_window_start(
         scope.starts_at,
-        previous.shift.starts_at if previous else None,
+        _previous_service(session, tenant, previous_cutoff),
         context.timezone,
         prices_until,
     )

@@ -119,7 +119,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `POST /api/v1/restaurants/{restaurant_id}/insights/metrics/query` | Compute one metric with the interpretation it used and its evidence; `reports.read`, CSRF/Origin. Read-only; audited as `reports.read`. | US-026a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief` | Completed-day figures, demand and prep for the current or next shift, and previous-shift warnings; `brief.read` (Kitchen, Head Chef and Manager by default). Price rises run from the start of the previous completed business day up to now (`price_rises_since` / `price_rises_until`). | US-027a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/notice` | A brief notice for the signed-in member's published shift during the hour before it starts; `brief.read`, no-store. | US-027a |
-| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence` | Recorded price rises from `since` (default: the start of `business_date`) up to `until` or now (send the brief's `price_rises_since` / `price_rises_until`), with bounded `offset`/`limit`; returns the window as `starts_at`/`ends_at`; `brief.read`, no-store, audited. | US-028 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence` | Recorded price rises from `since` (default: the start of `business_date`) up to `until` or now (send the brief's `price_rises_since` / `price_rises_until`), with bounded `offset`/`limit`; returns the window as `starts_at`/`ends_at`; `brief.read`, no-store, audited. Without `reports.read`, a window starting before the brief's is 403 `permission_denied`. | US-028 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/daily-sales-evidence` | Orders behind one completed-day sales finding and its historical comparison; `reports.read` (order-level sales), no-store, audited. | SCRUM-72 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/demand-evidence` | Matching-weekday counts and paged contributing orders for one forecast daypart. Use the brief’s prep `business_date` and `today` (as `as_of`); `brief.read`, no-store, audited. | SCRUM-72 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/prep-evidence` | Paged orders and stockout exclusions for a brief dish and daypart, using the brief’s reference date and its zero-booking assumption; `brief.read`, no-store, audited. | SCRUM-72 |
@@ -334,7 +334,8 @@ the screen warns when recomputed rows or counts differ from the original brief.
 returns yesterday's completed business-day sales, sold-out history and the latest
 three recorded ingredient price rises above the tolerance with their total count.
 Price rises run up to now from the start of yesterday or, if earlier, from the start of
-the business day of the member's previous shift, at most 31 days back
+the business day of the restaurant's previous service (the last published shift,
+anyone's), at most 31 days back
 (`price_rises_since`, `price_rises_until`). A rise confirmed earlier today, or after
 the last shift before days without one, is in the next brief (SCRUM-88 AC1). `brief.read` (SCRUM-88, migration
 `0039`) opens only the brief and its own evidence pages; it is granted to the
