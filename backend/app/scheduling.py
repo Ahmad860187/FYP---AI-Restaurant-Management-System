@@ -145,10 +145,11 @@ def view(
         members=members,
         shifts=shifts,
     )
-    if record_read and (members or shifts):
-        targets = [str(member.id) for member in members] if manage else [str(access.member.id)]
-        _record(session, access, "staff.schedule.read", start, {"members": targets})
-        session.commit()
+    if record_read and manage:
+        targets = [str(member.id) for member in members if member.id != access.member.id]
+        if targets:
+            _record(session, access, "staff.schedule.read", start, {"members": targets})
+            session.commit()
     return result
 
 
@@ -213,7 +214,10 @@ def _proposed_shifts(
     zone: ZoneInfo,
 ) -> dict[UUID, db.StaffShift]:
     start = body.week_start
-    by_values = {_values(shift): shift.id for shift in existing.values()}
+    explicit_ids = {shift.id for shift in body.shifts if shift.id is not None}
+    by_values = {
+        _values(shift): shift.id for shift in existing.values() if shift.id not in explicit_ids
+    }
     rows: dict[UUID, db.StaffShift] = {}
     for index, shift in enumerate(body.shifts, 1):
         if not 0 <= (shift.starts_at.date() - start).days < 7:

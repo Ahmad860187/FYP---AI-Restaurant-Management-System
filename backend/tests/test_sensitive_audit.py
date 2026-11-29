@@ -28,7 +28,8 @@ def test_sensitive_values_and_reads_are_archived(staff_api):
         json={"version": role["version"], "permissions": ["menu.prices.update"]},
     )
     assert grants.status_code == 200, grants.text
-    assert client.get(BASE + "/staff/memberships").status_code == 200
+    membership_list = client.get(BASE + "/staff/memberships")
+    assert membership_list.status_code == 200
 
     price_url = BASE + f"/menu-items/{seed_id('menu:hummus')}/price"
     price = client.put(price_url, json={"amount": "7.00"})
@@ -50,12 +51,10 @@ def test_sensitive_values_and_reads_are_archived(staff_api):
         "before": role["permissions"],
         "after": ["menu.prices.update"],
     }
-    [read] = [
-        event
-        for event in events
-        if event["action"] == "staff.memberships.read" and event["target"] == member["id"]
-    ]
-    assert read["detail"] is None
+    [read] = [event for event in events if event["action"] == "staff.memberships.read"]
+    captured = json.loads(read["detail"])["members"]
+    assert member["id"] in captured
+    assert captured == [person["id"] for person in membership_list.json()]
 
 
 @pytest.mark.parametrize(
@@ -77,13 +76,16 @@ def test_runtime_records_events_without_owning_the_archive(connection):
     connection.execute(text("SET LOCAL ROLE restaurant_runtime"))
     event_id = connection.scalar(
         text("""
-            INSERT INTO staff_access_events (action, outcome)
-            VALUES ('staff.grants', 'allowed') RETURNING id
+            INSERT INTO staff_access_events (action, outcome, created_at)
+            VALUES ('staff.grants', 'allowed', now() - interval '1 year') RETURNING id
         """)
     )
     assert (
         connection.scalar(
-            text("SELECT action FROM staff_sensitive_events WHERE id = :id"), {"id": event_id}
+            text(
+                "SELECT action FROM staff_sensitive_events WHERE id = :id AND created_at = now()"
+            ),
+            {"id": event_id},
         )
         == "staff.grants"
     )

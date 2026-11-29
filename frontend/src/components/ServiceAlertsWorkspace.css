@@ -1,0 +1,45 @@
+.alerts-workspace {
+  display: grid;
+  gap: 1rem;
+  max-width: 40rem;
+}
+.alert-card {
+  border: 2px solid var(--danger, #b42318);
+  border-radius: 12px;
+  padding: 1rem;
+}
+.alert-card h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.2rem;
+}
+.alert-card p {
+  margin: 0.25rem 0;
+}
+.alerts-learning,
+.alerts-calm {
+  margin: 0;
+  opacity: 0.8;
+}
+.alerts-error {
+  color: var(--danger, #b42318);
+}
+
+.table-alert h2 {
+  font-size: 1.5rem;
+}
+.alert-action {
+  font-size: 1.05rem;
+}
+
+.alert-buttons {
+  display: grid;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+.alert-buttons .primary-button {
+  min-height: 3rem;
+  font-size: 1.05rem;
+}
+.alert-done {
+  font-weight: 600;
+}

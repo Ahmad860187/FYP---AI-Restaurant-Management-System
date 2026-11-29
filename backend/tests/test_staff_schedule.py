@@ -111,8 +111,11 @@ def test_publish_and_employee_scope(staff_api, monkeypatch):
     )
     assert [shift["id"] for shift in change["before"]["shifts"]] == [ids[member["id"]]]
     assert [shift["id"] for shift in change["after"]["shifts"]] == [ids[member["id"]]]
-    # Only the initial roster request and the employee's initial read fetched personal rows.
-    assert sum(event["action"] == "staff.schedule.read" for event in events) == 2
+    reads = [event for event in events if event["action"] == "staff.schedule.read"]
+    assert len(reads) == 1
+    targets = json.loads(reads[0]["detail"])["members"]
+    assert member["id"] in targets
+    assert manager["id"] not in targets
 
     zone = ZoneInfo(initial.json()["timezone"])
     now = (starts + timedelta(minutes=15)).replace(tzinfo=zone)
@@ -138,3 +141,32 @@ def test_publish_and_employee_scope(staff_api, monkeypatch):
     kept = client.put(url, json=body)
     assert kept.status_code == 200, kept.text
     assert kept.json()["shifts"][0]["id"] == ids[manager["id"]]
+
+    # The original slot can be reused when its existing ID is explicitly moved elsewhere.
+    begins = starts + timedelta(days=1)
+    slot = {
+        "member_id": member["id"],
+        "starts_at": begins.isoformat(),
+        "ends_at": (begins + timedelta(hours=2)).isoformat(),
+    }
+    body = {**body, "version": kept.json()["version"], "shifts": [*body["shifts"], slot]}
+    added = client.put(url, json=body)
+    assert added.status_code == 200, added.text
+    original = next(shift for shift in added.json()["shifts"] if shift["member_id"] == member["id"])
+    moved = {
+        **slot,
+        "id": original["id"],
+        "starts_at": slot["ends_at"],
+        "ends_at": (begins + timedelta(hours=4)).isoformat(),
+    }
+    updated = client.put(
+        url,
+        json={**body, "version": added.json()["version"], "shifts": [body["shifts"][0], slot, moved]},
+    )
+    assert updated.status_code == 200, updated.text
+    employee_shifts = [
+        shift for shift in updated.json()["shifts"] if shift["member_id"] == member["id"]
+    ]
+    assert len(employee_shifts) == 2
+    assert employee_shifts[0]["id"] != original["id"]
+    assert employee_shifts[1]["id"] == original["id"]
