@@ -57,6 +57,20 @@ def set_rate(
             set_by=actor_id,
         )
         session.add(rate)
+        session.add(
+            db.StaffAudit(
+                restaurant_id=restaurant_id,
+                actor_id=actor_id,
+                action="exchange_rate.update",
+                outcome="allowed",
+                detail=json.dumps(
+                    {
+                        "before": str(current.lbp_per_usd) if current else None,
+                        "after": str(update.lbp_per_usd),
+                    }
+                ),
+            )
+        )
         session.flush()
         return schemas.ExchangeRateView(lbp_per_usd=rate.lbp_per_usd, valid_from=rate.valid_from)
 

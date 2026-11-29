@@ -12,7 +12,7 @@ Use Docker Compose from the repository root:
 
 ```bash
 docker compose up -d db
-docker compose run --rm backend alembic upgrade head
+docker compose run --rm migrate
 docker compose run --rm backend python -m scripts.seed
 docker compose up --build -d backend frontend
 ```

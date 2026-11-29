@@ -10,9 +10,10 @@ SENSITIVE = frozenset(
     }
 )
 OPERATIONAL = frozenset({"orders.read", "orders.create", "kitchen.read", "kitchen.update"})
-PERMISSIONS = SENSITIVE | OPERATIONAL
+SCHEDULE_MANAGE = "staff.schedule.manage"
+PERMISSIONS = SENSITIVE | OPERATIONAL | {SCHEDULE_MANAGE}
 DEFAULT_ROLES = {
-    "Manager": OPERATIONAL,
+    "Manager": OPERATIONAL | {SCHEDULE_MANAGE},
     "Waiter": frozenset({"orders.read", "orders.create"}),
     "Cashier": frozenset({"orders.read", "orders.create"}),
     "Kitchen": frozenset({"kitchen.read", "kitchen.update"}),
