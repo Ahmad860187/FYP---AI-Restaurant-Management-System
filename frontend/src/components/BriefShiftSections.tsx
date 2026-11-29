@@ -21,6 +21,7 @@ export function BriefShiftSections({ brief }: { brief: Brief }) {
     dateStyle: 'medium',
     timeZone: 'UTC',
   })
+  const formatDate = (value: string) => day.format(new Date(value))
   const plan = brief.prep
   const forecast = parts.flatMap((part) => {
     const estimate = plan?.demand?.[part]
@@ -54,7 +55,7 @@ export function BriefShiftSections({ brief }: { brief: Brief }) {
                 {Object.entries(estimate.orders_by_date)
                   .map(
                     ([date, count]) =>
-                      day.format(new Date(date)) +
+                      formatDate(date) +
                       ' · ' +
                       t('brief.orders', { count }),
                   )
@@ -85,6 +86,30 @@ export function BriefShiftSections({ brief }: { brief: Brief }) {
                           ]
                     })
                     .join(' / ')}
+                  <details>
+                    <summary>{t('prep.basis')}</summary>
+                    {parts.map((part) => {
+                      if (dish[part] == null) return null
+                      const { dates, sold_out_dates } = dish.basis[part]
+                      return (
+                        <div key={part}>
+                          <p>
+                            <strong>{t(partLabels[part])}</strong>{' '}
+                            {dates.map(formatDate).join(', ')}
+                          </p>
+                          {sold_out_dates.length > 0 && (
+                            <p>
+                              {t('prep.soldOutExcluded', {
+                                dates: sold_out_dates
+                                  .map(formatDate)
+                                  .join(', '),
+                              })}
+                            </p>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </details>
                 </li>
               ))}
             </ul>
@@ -96,8 +121,8 @@ export function BriefShiftSections({ brief }: { brief: Brief }) {
           <section aria-label={t('brief.problems')}>
             <details className="brief-compact-details">
               <summary>{t('brief.problems')}</summary>
-              {previous.service_notes.map((note) => (
-                <p key={note.detected_at}>
+              {previous.service_notes.map((note, index) => (
+                <p key={`${note.detected_at}-${index}`}>
                   {t('alerts.serviceSlowDetail', {
                     slow: note.slow_tables,
                     open: note.open_tables,

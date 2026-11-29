@@ -283,13 +283,15 @@ in exact strings and separate currencies; input gaps are listed explicitly.
 The response is `no-store`. Each report reads a database snapshot started after
 authorization and audits successful access.
 
-For a published shift, the brief uses the shift's restaurant business date
-to show estimates by daypart. The forecast is the median of recorded matching
-weekday order counts rounded up, with the underlying dates and counts. Prep
-uses the existing portion estimates with zero booked tables assumed.
-Warnings and recorded actions are read from the member's previous completed
-shift. The app polls for a brief notice while the workspace is visible and
-shows a direct link during the hour before the member's next shift.
+The brief uses the member's active published shift or, between shifts, their next
+published shift. Estimates use the business date on which that shift starts.
+The forecast is the median of recorded matching weekday order counts rounded up,
+with the underlying dates and counts. Prep uses the existing portion estimates
+with zero booked tables assumed and shows the dates used and any sold-out dates
+excluded. Warnings and recorded actions come from the last shift that ended
+by the selected shift's start, or by the current time when no shift is selected.
+The app polls for a brief notice while the workspace is visible and shows a
+direct link during the hour before the member's next shift.
 
 ## Impact on other tickets
 

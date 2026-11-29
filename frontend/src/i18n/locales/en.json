@@ -410,6 +410,7 @@
   "brief": {
     "ready": "Your pre-shift brief is ready",
     "nextShift": "Next shift {{time}}",
+    "currentShift": "Current shift {{time}}",
     "forecastBasis": "Forecast records",
     "forecastMethod": "Median order counts from comparable weekdays, rounded up.",
     "prepBasis": "Historical prep estimates with zero booked tables assumed.",

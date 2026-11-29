@@ -92,12 +92,18 @@ def _member_shifts(tenant: UUID, member: UUID):
     )
 
 
-def _next_shift(
-    session: DatabaseSession, tenant: UUID, member: UUID, now: datetime
+def _first_shift(
+    session: DatabaseSession,
+    tenant: UUID,
+    member: UUID,
+    now: datetime,
+    *,
+    include_active: bool = False,
 ) -> db.StaffShift | None:
+    boundary = db.StaffShift.ends_at if include_active else db.StaffShift.starts_at
     return session.scalar(
         _member_shifts(tenant, member)
-        .where(db.StaffShift.starts_at > now)
+        .where(boundary > now)
         .order_by(db.StaffShift.starts_at, db.StaffShift.id)
         .limit(1)
     )
@@ -108,11 +114,11 @@ def _due(shift: db.StaffShift | None, now: datetime) -> bool:
 
 
 def _previous_shift(
-    session: DatabaseSession, tenant: UUID, member: UUID, now: datetime
+    session: DatabaseSession, tenant: UUID, member: UUID, before: datetime
 ) -> PreviousShift | None:
     shift = session.scalar(
         _member_shifts(tenant, member)
-        .where(db.StaffShift.ends_at <= now)
+        .where(db.StaffShift.ends_at <= before)
         .order_by(db.StaffShift.ends_at.desc(), db.StaffShift.id)
         .limit(1)
     )
@@ -160,7 +166,7 @@ def brief_notice(
     session.commit()
     session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
     now = metrics._restaurant(session, tenant).now
-    shift = _next_shift(session, tenant, member, now)
+    shift = _first_shift(session, tenant, member, now)
     if not _due(shift, now):
         return BriefNotice()
     return BriefNotice(shift=BriefShift.model_validate(shift, from_attributes=True))
@@ -276,13 +282,17 @@ def read_brief(
     session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
     response.headers["Cache-Control"] = "no-store"
     context = metrics._restaurant(session, tenant)
-    shift = _next_shift(session, tenant, member, context.now)
-    previous = _previous_shift(session, tenant, member, context.now)
+    shift = _first_shift(session, tenant, member, context.now, include_active=True)
+    previous_cutoff = shift.starts_at if shift is not None else context.now
+    previous = _previous_shift(session, tenant, member, previous_cutoff)
     prep = None
     if shift is not None:
         local_start = shift.starts_at.astimezone(ZoneInfo(context.timezone))
         day = (local_start - timedelta(hours=db.BUSINESS_DAY_ROLLOVER_HOURS)).date()
-        prep = prep_suggestions.suggest(session, tenant, day, (0, 0, 0))
+        # A shift can still be active after its business day has ended.
+        prep = prep_suggestions.suggest(
+            session, tenant, day, (0, 0, 0), as_of=min(day, context.today)
+        )
     sales = metrics.run(
         session,
         tenant,

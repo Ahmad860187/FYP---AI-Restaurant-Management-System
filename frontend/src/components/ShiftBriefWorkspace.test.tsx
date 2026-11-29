@@ -112,6 +112,12 @@ test('shows estimated demand, prep, and recorded handoff in the scheduled brief'
           morning: 6,
           lunch: null,
           evening: null,
+          basis: {
+            morning: {
+              dates: ['2026-11-11'],
+              sold_out_dates: ['2026-11-04'],
+            },
+          },
         },
       ],
     },
@@ -136,9 +142,24 @@ test('shows estimated demand, prep, and recorded handoff in the scheduled brief'
   expect(screen.getByText(/4 orders/)).toBeVisible()
   fireEvent.click(screen.getByText('Preparation quantities'))
   expect(screen.getByText('Prep test hummus')).toBeVisible()
+  const prep = screen.getByRole('region', { name: 'Preparation quantities' })
+  fireEvent.click(within(prep).getByText(i18n.t('prep.basis')))
+  expect(within(prep).getByText('Nov 11, 2026')).toBeVisible()
+  expect(
+    within(prep).getByText('Excluded sold-out dates Nov 4, 2026'),
+  ).toBeVisible()
   fireEvent.click(screen.getByText('Previous shift problems and actions'))
   expect(screen.getByText(/Handled another way/)).toBeVisible()
   expect(screen.queryByText(/^Unavailable:/)).not.toBeInTheDocument()
+})
+
+test('labels a shift that started before the brief was generated', async () => {
+  api.staffRequest.mockResolvedValue({
+    ...fixture,
+    next_shift: { starts_at: '2026-11-25T06:50:00Z' },
+  })
+  render(<ShiftBriefWorkspace />)
+  expect(await screen.findByText(/Current shift/)).toBeVisible()
 })
 
 test('shows exact server figures and explicitly missing forecast inputs', async () => {

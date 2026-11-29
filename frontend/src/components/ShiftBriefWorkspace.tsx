@@ -150,16 +150,22 @@ export function ShiftBriefWorkspace() {
           </p>
           {brief.next_shift && (
             <p className="brief-next-shift">
-              {t('brief.nextShift', {
-                time: new Date(brief.next_shift.starts_at).toLocaleString(
-                  i18n.language,
-                  {
-                    dateStyle: 'medium',
-                    timeStyle: 'short',
-                    timeZone: brief.timezone,
-                  },
-                ),
-              })}
+              {t(
+                Date.parse(brief.next_shift.starts_at) <=
+                  Date.parse(brief.generated_at)
+                  ? 'brief.currentShift'
+                  : 'brief.nextShift',
+                {
+                  time: new Date(brief.next_shift.starts_at).toLocaleString(
+                    i18n.language,
+                    {
+                      dateStyle: 'medium',
+                      timeStyle: 'short',
+                      timeZone: brief.timezone,
+                    },
+                  ),
+                },
+              )}
             </p>
           )}
           {brief.sales.status === 'ok' && (
