@@ -32,11 +32,13 @@ def _latest(session: Session, access: Access) -> db.StaffClockEntry | None:
 
 
 def _view(entry: db.StaffClockEntry | None) -> s.ClockView:
+    if entry is None:
+        return s.ClockView(version=0, clocked_in=False, starts_at=None, ends_at=None)
     return s.ClockView(
-        version=entry.version if entry else 0,
-        clocked_in=entry is not None and entry.ends_at is None,
-        starts_at=entry.starts_at if entry else None,
-        ends_at=entry.ends_at if entry else None,
+        version=entry.version,
+        clocked_in=entry.ends_at is None,
+        starts_at=entry.starts_at.astimezone(UTC),
+        ends_at=entry.ends_at.astimezone(UTC) if entry.ends_at is not None else None,
     )
 
 

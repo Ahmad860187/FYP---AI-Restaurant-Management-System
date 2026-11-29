@@ -3,15 +3,21 @@
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select, update
+from sqlalchemy import event, select, update
 
 from app.models import StaffClockEntry, StaffSensitiveAudit
 from tests.test_staff_access import BASE, enroll, login
 from tests.test_staff_access import staff_api as staff_api
 
 
-def test_clock_retries_are_idempotent_and_payroll_requires_a_grant(staff_api):
+def test_clock_retries_are_idempotent_and_payroll_requires_a_grant(staff_api, request):
     client, engine = staff_api
+
+    def use_restaurant_timezone(connection):
+        connection.exec_driver_sql("SET LOCAL TIME ZONE 'Asia/Beirut'")
+
+    event.listen(engine, "begin", use_restaurant_timezone)
+    request.addfinalizer(lambda: event.remove(engine, "begin", use_restaurant_timezone))
     login(client)
     _, employee = enroll(client)
     schedule = BASE + "/staff/schedule"
@@ -45,11 +51,14 @@ def test_clock_retries_are_idempotent_and_payroll_requires_a_grant(staff_api):
     opened = client.put(url, json=body)
     assert opened.status_code == 200, opened.text
     assert opened.json()["clocked_in"] is True
+    assert opened.json()["starts_at"].endswith("Z")
     assert client.put(url, json=body).json() == opened.json()
-    closed = client.put(url, json={"clocked_in": False, "version": 1})
+    close_body = {"clocked_in": False, "version": 1}
+    closed = client.put(url, json=close_body)
     assert closed.status_code == 200, closed.text
-    assert closed.json()["ends_at"]
+    assert closed.json()["ends_at"].endswith("Z")
     assert closed.json()["version"] == 2
+    assert client.put(url, json=close_body).json() == closed.json()
     assert client.put(url, json=body).status_code == 409
     assert client.get(report, params=period).status_code == 403
 
