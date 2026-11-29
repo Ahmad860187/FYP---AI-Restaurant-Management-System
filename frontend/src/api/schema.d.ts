@@ -778,6 +778,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/insights/margin-losers/{menu_item_id}/suggestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Suggest a price for a dish losing margin
+         * @description Read-only, `reports.read`, no-store. For a dish on the margin-losers list of the same
+         *     period: the price that restores its margin, the margin restored, and the expected
+         *     effect on demand with its 95% range, estimated only from the dish's own past price
+         *     changes. Nothing is changed; approving a price is a separate step.
+         *
+         *     - 404 `dish_not_on_list`: the dish is not losing margin in the period, or its margin
+         *       cannot be computed (see `unranked` in the list).
+         *     - 422 `validation_error` / `period_in_future`, 403 `permission_denied`: as for the list.
+         */
+        get: operations["suggest_price_api_v1_restaurants__restaurant_id__insights_margin_losers__menu_item_id__suggestion_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -1101,6 +1128,36 @@ export interface components {
             menu_item_id: string;
             /** Minutes */
             minutes: number | null;
+        };
+        /** DemandEffect */
+        DemandEffect: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "estimated" | "not_enough_history";
+            /**
+             * Expected Change Percent
+             * @description Expected change in dishes sold at the suggested price, to 0.1.
+             */
+            expected_change_percent: string | null;
+            /**
+             * Change Percent Low
+             * @description Low end of the 95% range.
+             */
+            change_percent_low: string | null;
+            /** Change Percent High */
+            change_percent_high: string | null;
+            /**
+             * Elasticity
+             * @description Median elasticity of the measured changes.
+             */
+            elasticity: string | null;
+            /**
+             * Basis
+             * @description The dish's own past price changes the estimate is built from.
+             */
+            basis: components["schemas"]["PastPriceChange"][];
         };
         /**
          * DineInOrderCreate
@@ -1895,6 +1952,39 @@ export interface components {
             /** New Password */
             new_password: string;
         };
+        /** PastPriceChange */
+        PastPriceChange: {
+            /**
+             * Changed At
+             * Format: date-time
+             * @description RFC 3339 timestamp in UTC, always ending in Z.
+             * @example 2026-10-18T12:00:00Z
+             */
+            changed_at: string;
+            /** Old Price */
+            old_price: string;
+            /** New Price */
+            new_price: string;
+            /**
+             * Days Before
+             * @description Open days measured before the change (at most 28).
+             */
+            days_before: number;
+            /** Days After */
+            days_after: number;
+            /**
+             * Daily Before
+             * @description Dishes sold per open day before, to 0.01.
+             */
+            daily_before: string;
+            /** Daily After */
+            daily_after: string;
+            /**
+             * Elasticity
+             * @description Arc elasticity of this change, to 0.01.
+             */
+            elasticity: string;
+        };
         /** Payment */
         Payment: {
             /**
@@ -2149,6 +2239,68 @@ export interface components {
             tolerance_percent: string;
             /** Findings */
             findings: components["schemas"]["PriceRiseFinding"][];
+            /** Notes */
+            notes: string[];
+        };
+        /** PriceSuggestion */
+        PriceSuggestion: {
+            period: components["schemas"]["PeriodUsed"];
+            /** Defaults Applied */
+            defaults_applied: string[];
+            /** Currency */
+            currency: string;
+            /**
+             * Menu Item Id
+             * Format: uuid
+             */
+            menu_item_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Units Sold
+             * @description Dishes sold in the period.
+             */
+            units_sold: number;
+            /** Current Price */
+            current_price: string;
+            /**
+             * Cost Now
+             * @description Recipe cost of one dish today, to 0.000001.
+             */
+            cost_now: string;
+            /**
+             * Margin Now Per Dish
+             * @description current_price - cost_now, exact.
+             */
+            margin_now_per_dish: string;
+            /**
+             * Margin Lost Per Dish
+             * @description As in the margin-losers list.
+             */
+            margin_lost_per_dish: string;
+            /**
+             * Suggested Price
+             * @description current_price + margin_lost_per_dish, rounded up to the cent. Never applied automatically.
+             */
+            suggested_price: string;
+            /**
+             * Margin Restored Per Dish
+             * @description suggested_price - current_price.
+             */
+            margin_restored_per_dish: string;
+            /**
+             * Margin Restored For Period
+             * @description margin_restored_per_dish x units_sold: the period again at the new price if the same number of dishes sold.
+             */
+            margin_restored_for_period: string;
+            /**
+             * Break Even Drop Percent
+             * @description Share of dishes that can be lost at the suggested price before total margin falls below today's, to 0.1. Null when today's margin is not positive.
+             */
+            break_even_drop_percent: string | null;
+            demand: components["schemas"]["DemandEffect"];
+            /** Cost Changes */
+            cost_changes: components["schemas"]["CostChangeEvidence"][];
             /** Notes */
             notes: string[];
         };
@@ -5456,6 +5608,82 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MarginLosers"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    suggest_price_api_v1_restaurants__restaurant_id__insights_margin_losers__menu_item_id__suggestion_get: {
+        parameters: {
+            query?: {
+                preset?: ("today" | "yesterday" | "this_week" | "last_week" | "last_7_days" | "this_month" | "last_month") | null;
+                /** @description The most recent completed business day on this weekday. */
+                weekday?: ("monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday") | null;
+                /** @description With `weekday`: 1 is the same weekday one week earlier. */
+                weeks_back?: number;
+                start_date?: string | null;
+                end_date?: string | null;
+            };
+            header?: never;
+            path: {
+                menu_item_id: string;
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceSuggestion"];
                 };
             };
             /** @description Unauthorized */

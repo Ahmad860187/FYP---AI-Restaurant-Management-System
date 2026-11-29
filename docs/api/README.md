@@ -120,6 +120,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `POST /api/v1/restaurants/{restaurant_id}/insights/ask` | Ask in plain language (English, Arabic, Arabizi, French). The model picks one metric and words the answer; the server fills every figure and adds a `basis` sentence (branch, period, filters). `reports.read`, CSRF/Origin; audited as `reports.read`. Returns 200 with `status: "unavailable"` when AI cannot answer. The owner screen is `#/ask` (SCRUM-67). | US-026a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/price-rises` | Ingredient cost rises above the restaurant's tolerance, newest first, each with the dishes affected; `reports.read`. Read-only, `no-store`; audited as `reports.read`. Backend only: no screen calls it yet. | US-036a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/margin-losers` | Dishes ranked by margin lost since the period started times dishes sold, with the cost changes behind each; dishes without a known margin listed apart. `reports.read`, no-store, one snapshot; audited as `reports.read`. Backend only: no screen calls it yet. | US-037a |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/margin-losers/{menu_item_id}/suggestion` | For a dish on that list: the price that restores its margin, the margin restored, a break-even and the expected effect on demand with its 95% range, from the dish's own price history. `reports.read`, no-store, one snapshot; audited. Never changes a price. Backend only. | US-037b |
 
 ### Placing an order
 
@@ -270,6 +271,15 @@ shift delivery. See [scope and missing integrations](../design/SCRUM-68.md).
 - **Evidence:** each ranked dish has its prices and costs then and now, and `cost_changes`: the cost-change records (`source_id`, ingredient, old and new cost, `changed_at`) since the period started of ingredients it uses, directly or through a sub-recipe.
 - **`unranked`:** dishes whose margin cannot be computed, never ranked and never shown as zero, most sold first, with the first `reason` that applies: `no_recipe`, `recipe_incomplete` (the dish recipe or a sub-recipe is not marked complete) or `no_price` (no menu price at the start of the period or now).
 - Money is in the menu currency as exact decimal strings. A dish's cost is rounded half up to 0.000001 (the precision of ingredient costs) and every other figure is exact from it, so `margin_lost_per_dish × units_sold` always equals `margin_lost`; round for display only. Menu prices are never changed; suggesting a price is SCRUM-91.
+
+### Suggested price (SCRUM-91)
+
+`GET …/insights/margin-losers/{menu_item_id}/suggestion` takes the same period query parameters as the list (without `limit`) and answers for one dish on it (US-037b AC2). A dish not losing margin in the period, or without a known margin, gets 404 `dish_not_on_list`.
+
+- **Suggested price** = `current_price + margin_lost_per_dish`, rounded up to the cent: the margin the dish had when the period started. `margin_restored_per_dish` = suggested − current; `margin_restored_for_period` = that × `units_sold`.
+- **`break_even_drop_percent`:** the share of dishes that can be lost at the suggested price before total margin falls below today's, `(new margin − margin now) / new margin`. Exact, no estimate; null when today's margin is not positive.
+- **`demand`:** estimated only from the dish's own recorded menu price changes (`menu_item_prices`). For each change, average dishes per open day (a day with any order) in up to 28 business days before and after, stopping at the next change and before today, gives an arc elasticity; the 95% range comes from the day-to-day spread. A change needs 7 open days on each side and some sales before it. `basis` lists every change used. Without one, `status` is `not_enough_history` and no figure is given. Seasons or events are not separated out.
+- Nothing is changed: no automatic or demand-based repricing (CF-04). Approving a price and measuring it is SCRUM-92.
 
 ## Impact on other tickets
 

@@ -4205,6 +4205,200 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/insights/margin-losers/{menu_item_id}/suggestion": {
+      "get": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "Suggest a price for a dish losing margin",
+        "description": "Read-only, `reports.read`, no-store. For a dish on the margin-losers list of the same\nperiod: the price that restores its margin, the margin restored, and the expected\neffect on demand with its 95% range, estimated only from the dish's own past price\nchanges. Nothing is changed; approving a price is a separate step.\n\n- 404 `dish_not_on_list`: the dish is not losing margin in the period, or its margin\n  cannot be computed (see `unranked` in the list).\n- 422 `validation_error` / `period_in_future`, 403 `permission_denied`: as for the list.",
+        "operationId": "suggest_price_api_v1_restaurants__restaurant_id__insights_margin_losers__menu_item_id__suggestion_get",
+        "parameters": [
+          {
+            "name": "menu_item_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Menu Item Id"
+            }
+          },
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "preset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "today",
+                    "yesterday",
+                    "this_week",
+                    "last_week",
+                    "last_7_days",
+                    "this_month",
+                    "last_month"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Preset"
+            }
+          },
+          {
+            "name": "weekday",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "monday",
+                    "tuesday",
+                    "wednesday",
+                    "thursday",
+                    "friday",
+                    "saturday",
+                    "sunday"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The most recent completed business day on this weekday.",
+              "title": "Weekday"
+            },
+            "description": "The most recent completed business day on this weekday."
+          },
+          {
+            "name": "weeks_back",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 52,
+              "minimum": 0,
+              "description": "With `weekday`: 1 is the same weekday one week earlier.",
+              "default": 0,
+              "title": "Weeks Back"
+            },
+            "description": "With `weekday`: 1 is the same weekday one week earlier."
+          },
+          {
+            "name": "start_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start Date"
+            }
+          },
+          {
+            "name": "end_date",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End Date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceSuggestion"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -4891,6 +5085,83 @@
           "minutes"
         ],
         "title": "DefaultPrepTimeSet"
+      },
+      "DemandEffect": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "estimated",
+              "not_enough_history"
+            ],
+            "title": "Status"
+          },
+          "expected_change_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Change Percent",
+            "description": "Expected change in dishes sold at the suggested price, to 0.1."
+          },
+          "change_percent_low": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Percent Low",
+            "description": "Low end of the 95% range."
+          },
+          "change_percent_high": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Percent High"
+          },
+          "elasticity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elasticity",
+            "description": "Median elasticity of the measured changes."
+          },
+          "basis": {
+            "items": {
+              "$ref": "#/components/schemas/PastPriceChange"
+            },
+            "type": "array",
+            "title": "Basis",
+            "description": "The dish's own past price changes the estimate is built from."
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "expected_change_percent",
+          "change_percent_low",
+          "change_percent_high",
+          "elasticity",
+          "basis"
+        ],
+        "title": "DemandEffect"
       },
       "DineInOrderCreate": {
         "properties": {
@@ -6548,6 +6819,62 @@
         ],
         "title": "PasswordChange"
       },
+      "PastPriceChange": {
+        "properties": {
+          "changed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Changed At",
+            "description": "RFC 3339 timestamp in UTC, always ending in Z.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          },
+          "old_price": {
+            "type": "string",
+            "title": "Old Price"
+          },
+          "new_price": {
+            "type": "string",
+            "title": "New Price"
+          },
+          "days_before": {
+            "type": "integer",
+            "title": "Days Before",
+            "description": "Open days measured before the change (at most 28)."
+          },
+          "days_after": {
+            "type": "integer",
+            "title": "Days After"
+          },
+          "daily_before": {
+            "type": "string",
+            "title": "Daily Before",
+            "description": "Dishes sold per open day before, to 0.01."
+          },
+          "daily_after": {
+            "type": "string",
+            "title": "Daily After"
+          },
+          "elasticity": {
+            "type": "string",
+            "title": "Elasticity",
+            "description": "Arc elasticity of this change, to 0.01."
+          }
+        },
+        "type": "object",
+        "required": [
+          "changed_at",
+          "old_price",
+          "new_price",
+          "days_before",
+          "days_after",
+          "daily_before",
+          "daily_after",
+          "elasticity"
+        ],
+        "title": "PastPriceChange"
+      },
       "Payment": {
         "properties": {
           "id": {
@@ -7143,6 +7470,122 @@
           "notes"
         ],
         "title": "PriceRiseFindings"
+      },
+      "PriceSuggestion": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/PeriodUsed"
+          },
+          "defaults_applied": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Defaults Applied"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "menu_item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Menu Item Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "units_sold": {
+            "type": "integer",
+            "title": "Units Sold",
+            "description": "Dishes sold in the period."
+          },
+          "current_price": {
+            "type": "string",
+            "title": "Current Price"
+          },
+          "cost_now": {
+            "type": "string",
+            "title": "Cost Now",
+            "description": "Recipe cost of one dish today, to 0.000001."
+          },
+          "margin_now_per_dish": {
+            "type": "string",
+            "title": "Margin Now Per Dish",
+            "description": "current_price - cost_now, exact."
+          },
+          "margin_lost_per_dish": {
+            "type": "string",
+            "title": "Margin Lost Per Dish",
+            "description": "As in the margin-losers list."
+          },
+          "suggested_price": {
+            "type": "string",
+            "title": "Suggested Price",
+            "description": "current_price + margin_lost_per_dish, rounded up to the cent. Never applied automatically."
+          },
+          "margin_restored_per_dish": {
+            "type": "string",
+            "title": "Margin Restored Per Dish",
+            "description": "suggested_price - current_price."
+          },
+          "margin_restored_for_period": {
+            "type": "string",
+            "title": "Margin Restored For Period",
+            "description": "margin_restored_per_dish x units_sold: the period again at the new price if the same number of dishes sold."
+          },
+          "break_even_drop_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Break Even Drop Percent",
+            "description": "Share of dishes that can be lost at the suggested price before total margin falls below today's, to 0.1. Null when today's margin is not positive."
+          },
+          "demand": {
+            "$ref": "#/components/schemas/DemandEffect"
+          },
+          "cost_changes": {
+            "items": {
+              "$ref": "#/components/schemas/CostChangeEvidence"
+            },
+            "type": "array",
+            "title": "Cost Changes"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "defaults_applied",
+          "currency",
+          "menu_item_id",
+          "name",
+          "units_sold",
+          "current_price",
+          "cost_now",
+          "margin_now_per_dish",
+          "margin_lost_per_dish",
+          "suggested_price",
+          "margin_restored_per_dish",
+          "margin_restored_for_period",
+          "break_even_drop_percent",
+          "demand",
+          "cost_changes",
+          "notes"
+        ],
+        "title": "PriceSuggestion"
       },
       "RoleView": {
         "properties": {
