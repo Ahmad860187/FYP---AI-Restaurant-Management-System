@@ -682,5 +682,30 @@
     "noShifts": "You have no shifts this week.",
     "notPublished": "This week has not been published.",
     "permission": "Manage staff schedules"
+  },
+  "prep": {
+    "pastDate": "Choose today or a future business date.",
+    "needHistory": "{{available}} comparable days recorded, {{needed}} required.",
+    "basis": "View basis",
+    "typical": "Typical quantity {{quantity}}",
+    "bookingsRaised": "Bookings raised the suggestion.",
+    "soldOutExcluded": "Excluded sold-out dates {{dates}}",
+    "costs": "Cost of over- or under-preparing",
+    "wastePerPortion": "Ingredient cost per extra portion · {{amount}}",
+    "salesPerPortion": "Potential sale per missing portion · {{amount}}",
+    "missingCost": "Unavailable",
+    "heading": "Preparation quantities",
+    "bookingsHelp": "Enter the number of booked tables for each part of the day. Use 0 when there are no bookings. Suggestions use sales from matching weekdays.",
+    "date": "Business date",
+    "morning": "Morning (04:00–12:00)",
+    "lunch": "Lunch (12:00–17:00)",
+    "evening": "Evening (17:00–04:00)",
+    "calculate": "Suggest quantities",
+    "sample": "{{date}} ({{timezone}}), {{count}} comparable days",
+    "noHistory": "There are no recorded sales on comparable days yet.",
+    "dish": "Dish",
+    "noItemHistory": "No history",
+    "error": "Preparation quantities could not be calculated.",
+    "bookingsIgnored": "Your bookings were not used for this dish because it has no comparable dine-in sales."
   }
 }
