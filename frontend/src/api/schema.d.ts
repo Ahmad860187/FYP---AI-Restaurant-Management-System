@@ -1551,22 +1551,28 @@ export interface components {
              */
             units_sold: number;
             /**
-             * Price Then
-             * @description Menu price when the period started; exact decimal.
+             * Price At Start
+             * @description Menu price at `compared_from`; exact decimal.
              */
-            price_then: string;
-            /** Price Now */
-            price_now: string;
+            price_at_start: string;
             /**
-             * Cost Then
-             * @description Recipe cost of one dish when the period started, rounded half up to 0.000001 (the precision of ingredient costs). Every figure below is exact from it.
+             * Price At End
+             * @description Menu price at `compared_to`.
              */
-            cost_then: string;
-            /** Cost Now */
-            cost_now: string;
+            price_at_end: string;
+            /**
+             * Cost At Start
+             * @description Recipe cost of one dish at `compared_from`, rounded half up to 0.000001 (the precision of ingredient costs). Every figure below is exact from it.
+             */
+            cost_at_start: string;
+            /**
+             * Cost At End
+             * @description Recipe cost of one dish at `compared_to`.
+             */
+            cost_at_end: string;
             /**
              * Margin Lost Per Dish
-             * @description (price_then - cost_then) - (price_now - cost_now), exact.
+             * @description (price_at_start - cost_at_start) - (price_at_end - cost_at_end), exact.
              */
             margin_lost_per_dish: string;
             /**
@@ -1576,7 +1582,7 @@ export interface components {
             margin_lost: string;
             /**
              * Cost Changes
-             * @description Cost changes since the period started of ingredients the dish uses.
+             * @description Cost changes between `compared_from` and `compared_to` of ingredients the dish uses.
              */
             cost_changes: components["schemas"]["CostChangeEvidence"][];
         };
@@ -1587,6 +1593,20 @@ export interface components {
             defaults_applied: string[];
             /** Currency */
             currency: string;
+            /**
+             * Compared From
+             * Format: date-time
+             * @description When prices and costs are first read.
+             * @example 2026-10-18T12:00:00Z
+             */
+            compared_from: string;
+            /**
+             * Compared To
+             * Format: date-time
+             * @description When they are read again: the end of the period, or now if it has not ended. Changes after it are not counted.
+             * @example 2026-10-18T12:00:00Z
+             */
+            compared_to: string;
             /**
              * Ranked
              * @description Highest margin lost first.
@@ -2684,9 +2704,10 @@ export interface components {
             name: string;
             /**
              * Reason
+             * @description `new_since_start`: no menu price at `compared_from`, only later. `no_price`: no menu price at `compared_to`.
              * @enum {string}
              */
-            reason: "no_recipe" | "recipe_incomplete" | "no_price";
+            reason: "no_recipe" | "recipe_incomplete" | "new_since_start" | "no_price";
             /** Units Sold */
             units_sold: number;
         };

@@ -8,7 +8,7 @@ moves the garlic sauce from 0.00445 to 0.0057 per g, so:
     Fries                        0.400 -> 0.400   loses nothing
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -31,11 +31,12 @@ from tests.test_staff_access import staff_api as staff_api
 URL = BASE + "/insights/margin-losers"
 
 
-def _prices_since_yesterday(session: Session) -> None:
+def _backdate_prices(session: Session) -> None:
+    """Seeded prices start two days ago, before yesterday's business day."""
     session.execute(
         update(MenuItemPrice)
         .where(MenuItemPrice.restaurant_id == R)
-        .values(valid_from=MenuItemPrice.valid_from - timedelta(days=1))
+        .values(valid_from=MenuItemPrice.valid_from - timedelta(days=2))
     )
 
 
@@ -51,21 +52,24 @@ def _sell(session: Session, *lines: tuple) -> None:
 
 @pytest.fixture
 def week(session: Session, menu):
-    """The worked example with finished recipes, prices since yesterday and today's sales.
+    """The worked example with finished recipes, prices for two days and today's sales.
 
     The seed already sold 2 hummus and 1 chicken today, so 5 hummus, 3 chicken, 6 fries.
     """
     for recipe in ("sauce", "plate", "hummus", "fries"):
         mark_recipe_complete(session, R, menu[recipe])
-    _prices_since_yesterday(session)
+    _backdate_prices(session)
     _sell(session, (CHICKEN_ITEM, 2), (HUMMUS_ITEM, 3), (FRIES_ITEM, 6))
     return menu
 
 
-def _report(session: Session) -> margin_losers.MarginReport:
+def _report(session: Session, ends_at: datetime | None = None) -> margin_losers.MarginReport:
+    """Today's sales, comparing an hour ago with ``ends_at`` (default: a period not over)."""
     today = session.scalar(select(Order.business_date))
-    starts_at = datetime.now(UTC) - timedelta(hours=1)
-    return margin_losers.report(session, R, today, today, starts_at)
+    now = datetime.now(UTC)
+    return margin_losers.report(
+        session, R, today, today, now - timedelta(hours=1), ends_at or now + timedelta(days=1)
+    )
 
 
 def test_dishes_are_ranked_by_margin_lost_times_dishes_sold(session, week):
@@ -76,11 +80,11 @@ def test_dishes_are_ranked_by_margin_lost_times_dishes_sold(session, week):
     ranked = {dish.menu_item_id: dish for dish in found.ranked}
     assert list(ranked) == [HUMMUS_ITEM, CHICKEN_ITEM]  # fries lost nothing
     hummus, chicken = ranked[HUMMUS_ITEM], ranked[CHICKEN_ITEM]
-    assert (hummus.cost_then, hummus.cost_now) == (Decimal("0.445"), Decimal("0.57"))
+    assert (hummus.cost_start, hummus.cost_end) == (Decimal("0.445"), Decimal("0.57"))
     assert (hummus.margin_lost_per_dish, hummus.units_sold) == (Decimal("0.125"), 5)
     assert hummus.margin_lost == Decimal("0.625")
-    assert (chicken.cost_then, chicken.cost_now) == (Decimal("3.478"), Decimal("3.528"))
-    assert (chicken.price_then, chicken.margin_lost) == (Decimal("16.50"), Decimal("0.15"))
+    assert (chicken.cost_start, chicken.cost_end) == (Decimal("3.478"), Decimal("3.528"))
+    assert (chicken.price_start, chicken.margin_lost) == (Decimal("16.50"), Decimal("0.15"))
     assert hummus.changes == chicken.changes == [(change, "Garlic")]
     assert found.currency == "USD"
 
@@ -122,9 +126,19 @@ def test_cost_at_the_start_comes_from_the_cost_history(session, week):
     [hummus, chicken] = _report(session).ranked
 
     # Garlic cost 0.02 at the start: the sauce moves 0.0057 -> 0.00695 per g.
-    assert (hummus.cost_then, hummus.cost_now) == (Decimal("0.57"), Decimal("0.695"))
-    assert (chicken.cost_then, chicken.cost_now) == (Decimal("3.528"), Decimal("3.578"))
+    assert (hummus.cost_start, hummus.cost_end) == (Decimal("0.57"), Decimal("0.695"))
+    assert (chicken.cost_start, chicken.cost_end) == (Decimal("3.528"), Decimal("3.578"))
     assert chicken.changes == [(later, "Garlic")]
+
+
+def test_a_change_after_a_past_period_is_not_counted(session, week):
+    ended = datetime.now(UTC) - timedelta(minutes=30)
+    change_ingredient_cost(session, R, week["garlic"], Decimal("0.02"))  # after it ended
+
+    found = _report(session, ends_at=ended)
+
+    assert found.ranked == []  # costs and prices are read at the period's end
+    assert found.compared_to == ended
 
 
 def test_dishes_without_a_known_margin_are_listed_apart_never_ranked(session, week):
@@ -140,7 +154,7 @@ def test_dishes_without_a_known_margin_are_listed_apart_never_ranked(session, we
 
     assert found.ranked == []
     unranked = {dish.menu_item_id: (dish.reason, dish.units_sold) for dish in found.unranked}
-    assert unranked[FRIES_ITEM] == ("no_price", 6)  # no price when the period started
+    assert unranked[FRIES_ITEM] == ("new_since_start", 6)  # priced only after the start
     assert unranked[HUMMUS_ITEM] == ("recipe_incomplete", 5)
     assert unranked[CHICKEN_ITEM] == ("recipe_incomplete", 3)
     assert unranked[seed_id("menu:lemonade")] == ("no_recipe", 2)  # sold by the seed
@@ -173,7 +187,7 @@ def test_owner_reads_margin_losers_with_evidence_and_waiter_cannot(recipe_api):
         session.flush()
         add_component(session, R, plate.id, ingredient_id=garlic.id, quantity=Decimal(5), unit="g")
         mark_recipe_complete(session, R, plate.id)
-        _prices_since_yesterday(session)
+        _backdate_prices(session)
         session.commit()
         _sell(session, (CHICKEN_ITEM, 4))
         change = change_ingredient_cost(session, R, garlic.id, Decimal("0.0125")).change
@@ -201,10 +215,10 @@ def test_owner_reads_margin_losers_with_evidence_and_waiter_cannot(recipe_api):
         "menu_item_id": str(CHICKEN_ITEM),
         "name": "Lemon herb chicken",
         "units_sold": 5,
-        "price_then": "16.50",
-        "price_now": "16.50",
-        "cost_then": "0.050000",
-        "cost_now": "0.062500",
+        "price_at_start": "16.50",
+        "price_at_end": "16.50",
+        "cost_at_start": "0.050000",
+        "cost_at_end": "0.062500",
         "margin_lost_per_dish": "0.012500",
         "margin_lost": "0.062500",
     }
@@ -225,6 +239,24 @@ def test_owner_reads_margin_losers_with_evidence_and_waiter_cannot(recipe_api):
             "No period was given, so the last 7 complete business days were used."
         ]
         assert default["period"]["description"].startswith("last 7 days = ")
+
+    # Today's rise is not blamed on yesterday: a past period is compared at its own end.
+    today = body["period"]["start_date"]
+    yesterday = str(date.fromisoformat(today) - timedelta(days=1))
+    window = client.get(URL, params={"start_date": yesterday}).json()["period"]
+    with Session(engine) as session:
+        chicken = session.get(MenuItem, CHICKEN_ITEM)
+        placed = datetime.fromisoformat(window["starts_at"]) + timedelta(hours=6)
+        add_order(session, R, placed, [(chicken, 1, "16.50")])
+        session.commit()
+    past = client.get(URL, params={"start_date": yesterday}).json()
+    assert (past["compared_from"], past["compared_to"]) == (
+        past["period"]["starts_at"],
+        past["period"]["ends_at"],
+    )
+    assert past["ranked"] == []
+    assert str(CHICKEN_ITEM) not in {dish["menu_item_id"] for dish in past["unranked"]}
+    assert body["compared_to"] < body["period"]["ends_at"]  # today: compared now
 
     enroll(client, "Waiter")
     login(client, "test.waiter")

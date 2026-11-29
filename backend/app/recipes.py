@@ -494,27 +494,33 @@ def _is_complete(costing: _Costing, recipe_id: uuid.UUID) -> bool:
 
 @dataclass(frozen=True)
 class DishCostSince:
-    """One dish recipe costed with the ingredient costs at ``since`` and today (SCRUM-90)."""
+    """One dish recipe costed with the ingredient costs at two instants (SCRUM-90)."""
 
     recipe: Recipe
     complete: bool  # the dish recipe and every sub-recipe it uses are marked complete
-    cost_then: Decimal  # one dish (batch / yield), unrounded
-    cost_now: Decimal
+    cost_start: Decimal  # one dish (batch / yield), unrounded
+    cost_end: Decimal
     uses: frozenset[uuid.UUID]  # the asked ingredients the dish uses, directly or not
 
 
 def dish_costs_since(
-    session: Session, restaurant_id: uuid.UUID, since: datetime, ingredient_ids: set[uuid.UUID]
+    session: Session,
+    restaurant_id: uuid.UUID,
+    since: datetime,
+    until: datetime | None,
+    ingredient_ids: set[uuid.UUID],
 ) -> dict[uuid.UUID, DishCostSince]:
-    """Every dish recipe by menu item, with today's recipe at both instants."""
+    """Every dish recipe by menu item, costed at ``since`` and at ``until`` (None: now),
+    with today's recipe at both instants."""
 
-    now, then = _Costing(session, restaurant_id), _Costing(session, restaurant_id, since)
+    now = _Costing(session, restaurant_id, until)
+    then = _Costing(session, restaurant_id, since)
     return {
         recipe.menu_item_id: DishCostSince(
             recipe=recipe,
             complete=_is_complete(now, recipe.id),
-            cost_then=then.unit_cost(recipe.id),
-            cost_now=now.unit_cost(recipe.id),
+            cost_start=then.unit_cost(recipe.id),
+            cost_end=now.unit_cost(recipe.id),
             uses=frozenset(i for i in ingredient_ids if _uses_ingredient(now, recipe.id, i)),
         )
         for recipe in now.recipes.values()

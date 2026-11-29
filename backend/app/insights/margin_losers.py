@@ -1,8 +1,9 @@
 """Dishes losing the most margin (SCRUM-90, US-037a AC1).
 
 A dish's margin is its menu price minus its recipe cost. The margin lost per dish is the
-margin at the start of the period minus the margin today, with today's recipe at both
-instants, so only ingredient cost changes (SCRUM-42) and menu price changes move it.
+margin at the start of the period minus the margin at its end (now, if the period
+includes today), with today's recipe at both instants, so only ingredient cost changes
+(SCRUM-42) and menu price changes inside the period move it.
 Dishes are ranked by margin lost per dish multiplied by how many were sold in the
 period, highest first. Everything is exact ``Decimal`` computed from recorded rows: the
 ingredient cost history, the menu price history and the order lines.
@@ -31,7 +32,7 @@ from app.models import (
 )
 from app.recipes import dish_costs_since
 
-UNRANKED_REASONS = ("no_recipe", "recipe_incomplete", "no_price")
+UNRANKED_REASONS = ("no_recipe", "recipe_incomplete", "new_since_start", "no_price")
 # A dish's cost is kept at the precision of ingredient costs, so every reported figure
 # is exact and margin_lost_per_dish x units_sold reproduces margin_lost.
 COST_STEP = Decimal("0.000001")
@@ -42,17 +43,17 @@ class MarginLoser:
     menu_item_id: uuid.UUID
     name: str
     units_sold: int
-    price_then: Decimal
-    price_now: Decimal
-    cost_then: Decimal  # one dish, rounded half up to COST_STEP
-    cost_now: Decimal
-    # The cost changes since the start of the period that the dish uses, with the
+    price_start: Decimal
+    price_end: Decimal
+    cost_start: Decimal  # one dish, rounded half up to COST_STEP
+    cost_end: Decimal
+    # The cost changes inside the compared window that the dish uses, with the
     # ingredient's name, oldest first.
     changes: list[tuple[IngredientCostChange, str]]
 
     @property
     def margin_lost_per_dish(self) -> Decimal:
-        return (self.price_then - self.cost_then) - (self.price_now - self.cost_now)
+        return (self.price_start - self.cost_start) - (self.price_end - self.cost_end)
 
     @property
     def margin_lost(self) -> Decimal:
@@ -70,6 +71,7 @@ class Unranked:
 @dataclass(frozen=True)
 class MarginReport:
     currency: str
+    compared_to: datetime  # the end of the comparison: the period's end, or now
     ranked: list[MarginLoser]
     unranked: list[Unranked]
 
@@ -101,16 +103,28 @@ def _units_sold(query: Select, restaurant_id: uuid.UUID, start: date, end: date)
 
 
 def report(
-    session: Session, restaurant_id: uuid.UUID, start: date, end: date, starts_at: datetime
+    session: Session,
+    restaurant_id: uuid.UUID,
+    start: date,
+    end: date,
+    starts_at: datetime,
+    ends_at: datetime,
 ) -> MarginReport:
-    """Dishes over the business days ``start`` to ``end``; ``starts_at`` is when ``start``
-    begins. Ranked highest margin lost first; dishes with no loss or no sale are left out.
+    """Dishes over the business days ``start`` to ``end``, which run ``starts_at`` to
+    ``ends_at``. Prices and costs are compared at ``starts_at`` and at ``ends_at``, or now
+    when the period has not ended. Ranked highest margin lost first; dishes with no loss
+    or no sale are left out.
     """
+    now = session.scalar(select(func.now()))
+    until = ends_at if ends_at <= now else None  # None: today's prices and costs
 
     currency = session.scalar(
         select(Restaurant.menu_currency).where(Restaurant.id == restaurant_id)
     )
     change = IngredientCostChange
+    window = [change.restaurant_id == restaurant_id, change.changed_at >= starts_at]
+    if until is not None:
+        window.append(change.changed_at < until)
     changes = session.execute(
         select(change, Ingredient.name)
         .join(
@@ -120,14 +134,14 @@ def report(
                 Ingredient.id == change.ingredient_id,
             ),
         )
-        .where(change.restaurant_id == restaurant_id, change.changed_at >= starts_at)
+        .where(*window)
         .order_by(change.changed_at, change.id)
     ).all()
     dishes = dish_costs_since(
-        session, restaurant_id, starts_at, {item.ingredient_id for item, _ in changes}
+        session, restaurant_id, starts_at, until, {item.ingredient_id for item, _ in changes}
     )
-    prices_then = _prices(session, restaurant_id, currency, starts_at)
-    prices_now = _prices(session, restaurant_id, currency, None)
+    prices_start = _prices(session, restaurant_id, currency, starts_at)
+    prices_end = _prices(session, restaurant_id, currency, until)
     sold = dict(
         session.execute(
             _units_sold(
@@ -146,22 +160,25 @@ def report(
         select(MenuItem.id, MenuItem.name).where(MenuItem.restaurant_id == restaurant_id)
     ):
         dish, units = dishes.get(item_id), int(sold.get(item_id, 0))
-        then, now = prices_then.get(item_id), prices_now.get(item_id)
-        if dish is None or not dish.complete or then is None or now is None:
-            reason = (
-                "no_recipe" if dish is None else "recipe_incomplete" if not dish.complete
-                else "no_price"
-            )  # fmt: skip
+        first, last = prices_start.get(item_id), prices_end.get(item_id)
+        reason = (
+            "no_recipe" if dish is None
+            else "recipe_incomplete" if not dish.complete
+            else "no_price" if last is None
+            else "new_since_start" if first is None
+            else None
+        )  # fmt: skip
+        if reason is not None:
             unranked.append(Unranked(item_id, name, reason, units))
             continue
         loser = MarginLoser(
             menu_item_id=item_id,
             name=name,
             units_sold=units,
-            price_then=then,
-            price_now=now,
-            cost_then=dish.cost_then.quantize(COST_STEP, ROUND_HALF_UP),
-            cost_now=dish.cost_now.quantize(COST_STEP, ROUND_HALF_UP),
+            price_start=first,
+            price_end=last,
+            cost_start=dish.cost_start.quantize(COST_STEP, ROUND_HALF_UP),
+            cost_end=dish.cost_end.quantize(COST_STEP, ROUND_HALF_UP),
             changes=[(item, label) for item, label in changes if item.ingredient_id in dish.uses],
         )
         if loser.margin_lost > 0:
@@ -169,4 +186,6 @@ def report(
 
     ranked.sort(key=lambda dish: (-dish.margin_lost, dish.name, dish.menu_item_id))
     unranked.sort(key=lambda dish: (-dish.units_sold, dish.name, dish.menu_item_id))
-    return MarginReport(currency=currency, ranked=ranked, unranked=unranked)
+    return MarginReport(
+        currency=currency, compared_to=until or now, ranked=ranked, unranked=unranked
+    )

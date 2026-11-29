@@ -6009,28 +6009,30 @@
             "title": "Units Sold",
             "description": "Dishes sold in the period."
           },
-          "price_then": {
+          "price_at_start": {
             "type": "string",
-            "title": "Price Then",
-            "description": "Menu price when the period started; exact decimal."
+            "title": "Price At Start",
+            "description": "Menu price at `compared_from`; exact decimal."
           },
-          "price_now": {
+          "price_at_end": {
             "type": "string",
-            "title": "Price Now"
+            "title": "Price At End",
+            "description": "Menu price at `compared_to`."
           },
-          "cost_then": {
+          "cost_at_start": {
             "type": "string",
-            "title": "Cost Then",
-            "description": "Recipe cost of one dish when the period started, rounded half up to 0.000001 (the precision of ingredient costs). Every figure below is exact from it."
+            "title": "Cost At Start",
+            "description": "Recipe cost of one dish at `compared_from`, rounded half up to 0.000001 (the precision of ingredient costs). Every figure below is exact from it."
           },
-          "cost_now": {
+          "cost_at_end": {
             "type": "string",
-            "title": "Cost Now"
+            "title": "Cost At End",
+            "description": "Recipe cost of one dish at `compared_to`."
           },
           "margin_lost_per_dish": {
             "type": "string",
             "title": "Margin Lost Per Dish",
-            "description": "(price_then - cost_then) - (price_now - cost_now), exact."
+            "description": "(price_at_start - cost_at_start) - (price_at_end - cost_at_end), exact."
           },
           "margin_lost": {
             "type": "string",
@@ -6043,7 +6045,7 @@
             },
             "type": "array",
             "title": "Cost Changes",
-            "description": "Cost changes since the period started of ingredients the dish uses."
+            "description": "Cost changes between `compared_from` and `compared_to` of ingredients the dish uses."
           }
         },
         "type": "object",
@@ -6051,10 +6053,10 @@
           "menu_item_id",
           "name",
           "units_sold",
-          "price_then",
-          "price_now",
-          "cost_then",
-          "cost_now",
+          "price_at_start",
+          "price_at_end",
+          "cost_at_start",
+          "cost_at_end",
           "margin_lost_per_dish",
           "margin_lost",
           "cost_changes"
@@ -6076,6 +6078,24 @@
           "currency": {
             "type": "string",
             "title": "Currency"
+          },
+          "compared_from": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Compared From",
+            "description": "When prices and costs are first read.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          },
+          "compared_to": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Compared To",
+            "description": "When they are read again: the end of the period, or now if it has not ended. Changes after it are not counted.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
           },
           "ranked": {
             "items": {
@@ -6111,6 +6131,8 @@
           "period",
           "defaults_applied",
           "currency",
+          "compared_from",
+          "compared_to",
           "ranked",
           "ranked_count",
           "unranked",
@@ -8340,9 +8362,11 @@
             "enum": [
               "no_recipe",
               "recipe_incomplete",
+              "new_since_start",
               "no_price"
             ],
-            "title": "Reason"
+            "title": "Reason",
+            "description": "`new_since_start`: no menu price at `compared_from`, only later. `no_price`: no menu price at `compared_to`."
           },
           "units_sold": {
             "type": "integer",

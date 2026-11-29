@@ -42,26 +42,30 @@ class MarginLoser(BaseModel):
     menu_item_id: UUID
     name: str
     units_sold: int = Field(description="Dishes sold in the period.")
-    price_then: str = Field(description="Menu price when the period started; exact decimal.")
-    price_now: str
-    cost_then: str = Field(
-        description="Recipe cost of one dish when the period started, rounded half up to "
-        "0.000001 (the precision of ingredient costs). Every figure below is exact from it."
+    price_at_start: str = Field(description="Menu price at `compared_from`; exact decimal.")
+    price_at_end: str = Field(description="Menu price at `compared_to`.")
+    cost_at_start: str = Field(
+        description="Recipe cost of one dish at `compared_from`, rounded half up to 0.000001 "
+        "(the precision of ingredient costs). Every figure below is exact from it."
     )
-    cost_now: str
+    cost_at_end: str = Field(description="Recipe cost of one dish at `compared_to`.")
     margin_lost_per_dish: str = Field(
-        description="(price_then - cost_then) - (price_now - cost_now), exact."
+        description="(price_at_start - cost_at_start) - (price_at_end - cost_at_end), exact."
     )
     margin_lost: str = Field(description="margin_lost_per_dish x units_sold, exact; the rank.")
     cost_changes: list[CostChangeEvidence] = Field(
-        description="Cost changes since the period started of ingredients the dish uses."
+        description="Cost changes between `compared_from` and `compared_to` of ingredients "
+        "the dish uses."
     )
 
 
 class UnrankedDish(BaseModel):
     menu_item_id: UUID
     name: str
-    reason: Literal["no_recipe", "recipe_incomplete", "no_price"]
+    reason: Literal["no_recipe", "recipe_incomplete", "new_since_start", "no_price"] = Field(
+        description="`new_since_start`: no menu price at `compared_from`, only later. "
+        "`no_price`: no menu price at `compared_to`."
+    )
     units_sold: int
 
 
@@ -69,6 +73,11 @@ class MarginLosers(BaseModel):
     period: PeriodUsed
     defaults_applied: list[str]
     currency: str
+    compared_from: UtcDatetime = Field(description="When prices and costs are first read.")
+    compared_to: UtcDatetime = Field(
+        description="When they are read again: the end of the period, or now if it has not "
+        "ended. Changes after it are not counted."
+    )
     ranked: list[MarginLoser] = Field(description="Highest margin lost first.")
     ranked_count: int = Field(description="Dishes losing margin, before `limit`.")
     unranked: list[UnrankedDish] = Field(
@@ -107,7 +116,9 @@ def list_margin_losers(
     # A plain Period, so a request without dates is recognised as the default period.
     period = Period(**query.model_dump(include=set(Period.model_fields)))
     _, resolved, scope = metrics.resolve_scope(session, tenant, SimpleNamespace(period=period))
-    found = margin_losers.report(session, tenant, resolved.start, resolved.end, scope.starts_at)
+    found = margin_losers.report(
+        session, tenant, resolved.start, resolved.end, scope.starts_at, scope.ends_at
+    )
     result = MarginLosers(
         period=PeriodUsed(
             start_date=resolved.start,
@@ -118,15 +129,17 @@ def list_margin_losers(
         ),
         defaults_applied=resolved.defaults,
         currency=found.currency,
+        compared_from=scope.starts_at,
+        compared_to=found.compared_to,
         ranked=[
             MarginLoser(
                 menu_item_id=dish.menu_item_id,
                 name=dish.name,
                 units_sold=dish.units_sold,
-                price_then=format(dish.price_then, "f"),
-                price_now=format(dish.price_now, "f"),
-                cost_then=format(dish.cost_then, "f"),
-                cost_now=format(dish.cost_now, "f"),
+                price_at_start=format(dish.price_start, "f"),
+                price_at_end=format(dish.price_end, "f"),
+                cost_at_start=format(dish.cost_start, "f"),
+                cost_at_end=format(dish.cost_end, "f"),
                 margin_lost_per_dish=format(dish.margin_lost_per_dish, "f"),
                 margin_lost=format(dish.margin_lost, "f"),
                 cost_changes=[
@@ -156,8 +169,9 @@ def list_margin_losers(
         notes=[
             *resolved.notes,
             "Margin is menu price minus recipe cost. Both are compared between the start "
-            "of the period and today, with today's recipes, so only ingredient cost and "
-            "menu price changes move it. Costs come from the recorded cost history.",
+            "and the end of the period (now, if it has not ended), with today's recipes, so "
+            "only ingredient cost and menu price changes inside it move the margin. Costs "
+            "come from the recorded cost history.",
             "A dish's cost is rounded half up to 0.000001, the precision of ingredient "
             "costs; every other figure is exact from it, so margin_lost_per_dish x "
             "units_sold always equals margin_lost.",
