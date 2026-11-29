@@ -524,7 +524,22 @@
       "dish_name": "Plat",
       "counted_from": "Compté depuis",
       "counted_until": "Compté jusqu’à",
-      "counted_hours": "Heures comptées"
+      "counted_hours": "Heures comptées",
+      "contributor_amount": "Contribution",
+      "period": "Période",
+      "food_cost_order": "Commande avec coût des ingrédients",
+      "served_order_line": "Article de commande servi",
+      "wait_minutes": "Attente (minutes)",
+      "served_at": "Heure du service",
+      "station_name": "Poste",
+      "unit": "Unité",
+      "ingredient_costs": "Coûts des ingrédients",
+      "stock_movement_id": "Identifiant du mouvement de stock",
+      "ingredient": "Ingrédient",
+      "unit_cost": "Coût unitaire",
+      "ingredient_cost_change_id": "Identifiant du changement de coût",
+      "cost_basis": "Source du coût",
+      "amount": "Montant"
     },
     "filters": {
       "channel": "Canal",
@@ -533,7 +548,12 @@
       "hour": "Heure",
       "dine_in": "Sur place",
       "takeaway": "À emporter",
-      "sold_out": "En rupture"
+      "sold_out": "En rupture",
+      "compared": "Période de comparaison",
+      "explained": "Période analysée",
+      "new_unit_cost": "Coût après le changement enregistré",
+      "old_unit_cost": "Coût avant le changement enregistré",
+      "ingredient_unit_cost": "Coût enregistré de l’ingrédient"
     },
     "retry": "Réessayer",
     "units": {
@@ -597,6 +617,7 @@
     "defaults": "Valeurs par défaut utilisées",
     "notes": "Remarques",
     "figures": "Chiffres",
+    "viewContributor": "Voir les justificatifs pour {{label}}",
     "measures": {
       "orders": "Commandes",
       "gross_sales": "Ventes brutes",
@@ -622,7 +643,8 @@
       "periods": "fois",
       "hours": "heures",
       "percent": "%",
-      "points": "points"
+      "points": "points",
+      "minutes": "minutes"
     }
   },
   "kitchenTiming": {

@@ -448,6 +448,73 @@ def _changes(result: MetricResult, head: str, words: Words) -> str:
     return f"{head}: {'. '.join(sentences)}."
 
 
+_MEASURED_TOPICS = {
+    "food_cost": (
+        "Ingredient cost of sold dishes",
+        "تكلفة مكوّنات الأطباق المباعة",
+        "Coût des ingrédients des plats vendus",
+    ),
+    "waiting_time": (
+        "Average wait from ordering to service",
+        "متوسط الانتظار من الطلب حتى التقديم",
+        "Attente moyenne entre la commande et le service",
+    ),
+    "waste": (
+        "Food waste is not recorded yet.",
+        "لم يبدأ تسجيل هدر الطعام بعد.",
+        "Le gaspillage alimentaire n’est pas encore enregistré.",
+    ),
+}
+
+
+def _measured_comparison(result: MetricResult, language: Language) -> str:
+    """Use recorded amounts and stable wording for operational comparisons."""
+    index = ("en", "ar", "fr").index(language)
+    interpretation = result.interpretation
+    figure = interpretation.filters["figure"]
+    topic = _MEASURED_TOPICS[figure][index]
+    period = interpretation.period
+    previous = interpretation.filters.get("compared_with", "")
+    compared = ("compared with", "مقارنةً بـ", "par rapport à")[index]
+    head = f"{period.start_date}–{period.end_date} {compared} {previous.replace('..', '–')}"
+    if not result.rows:
+        if figure == "waste":
+            return f"{head}. {topic}"
+        missing = (
+            "The recorded data is insufficient to compare both periods.",
+            "البيانات المسجّلة غير كافية لمقارنة الفترتين.",
+            "Les données enregistrées sont insuffisantes pour comparer les deux périodes.",
+        )[index]
+        return f"{head}. {topic}. {missing}"
+
+    minutes = ("min", "دقيقة", "min")[index]
+
+    def change_amount(row: MetricRow, name: str) -> str:
+        measure = next(measure for measure in row.measures if measure.name == name)
+        return f"{measure.value} {minutes if measure.unit == 'minutes' else measure.unit}"
+
+    totals = [
+        f"{change_amount(row, 'before')} → {change_amount(row, 'after')}"
+        for row in result.rows
+        if _group(row) == "total"
+    ]
+    amounts = [
+        f"{row.label} ({change_amount(row, 'change')})"
+        for row in result.rows
+        if _group(row) != "total"
+    ]
+    text = f"{head}. {topic} — {', '.join(totals)}."
+    if amounts:
+        contributors = ("Main contributors", "أبرز العوامل", "Principaux contributeurs")[index]
+        return f"{text} {contributors} — {', '.join(amounts)}."
+    unclear = (
+        "The data does not identify a clear contributor.",
+        "البيانات لا تحدّد عاملاً واضحاً.",
+        "Les données ne font ressortir aucun contributeur clair.",
+    )[index]
+    return f"{text} {unclear}"
+
+
 def _generic(row: MetricRow, label: str, words: Words) -> str:
     figures = ", ".join(f"{measure.name} {_amount(measure)}" for measure in row.measures)
     return f"{label} ({figures})"
@@ -506,6 +573,8 @@ def fixed_answer(result: MetricResult, language: Language) -> str:
     Arabic keeps Western digits, ISO dates and currency codes; French gets English. An
     unavailable result says so with the period; no figure is ever replaced by a zero.
     """
+    if result.metric == "operating_change":
+        return _measured_comparison(result, language)
     words = _words(language)
     period = _head(result, words)
     if result.status == "unavailable" or not result.rows:

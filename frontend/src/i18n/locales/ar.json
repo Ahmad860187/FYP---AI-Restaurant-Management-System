@@ -554,7 +554,22 @@
       "dish_name": "الطبق",
       "counted_from": "بداية المدة المحتسبة",
       "counted_until": "نهاية المدة المحتسبة",
-      "counted_hours": "الساعات المحتسبة"
+      "counted_hours": "الساعات المحتسبة",
+      "contributor_amount": "المساهمة",
+      "period": "الفترة",
+      "food_cost_order": "طلب مع تكلفة المكونات",
+      "served_order_line": "صنف مقدّم من الطلب",
+      "wait_minutes": "الانتظار (بالدقائق)",
+      "served_at": "وقت التقديم",
+      "station_name": "المحطة",
+      "unit": "الوحدة",
+      "ingredient_costs": "تكاليف المكونات",
+      "stock_movement_id": "معرّف حركة المخزون",
+      "ingredient": "المكوّن",
+      "unit_cost": "تكلفة الوحدة",
+      "ingredient_cost_change_id": "معرّف تغيير تكلفة المكوّن",
+      "cost_basis": "مصدر التكلفة",
+      "amount": "المبلغ"
     },
     "filters": {
       "channel": "قناة الطلب",
@@ -563,7 +578,12 @@
       "hour": "الساعة",
       "dine_in": "داخل المطعم",
       "takeaway": "سفري",
-      "sold_out": "نافد"
+      "sold_out": "نافد",
+      "compared": "فترة المقارنة",
+      "explained": "الفترة محلّ التفسير",
+      "new_unit_cost": "التكلفة بعد التغيير المسجّل",
+      "old_unit_cost": "التكلفة قبل التغيير المسجّل",
+      "ingredient_unit_cost": "تكلفة المكوّن المسجّلة"
     },
     "retry": "إعادة المحاولة",
     "units": {
@@ -627,6 +647,7 @@
     "defaults": "الافتراضات المستخدمة",
     "notes": "ملاحظات",
     "figures": "الأرقام",
+    "viewContributor": "عرض السجلات الخاصة بـ {{label}}",
     "measures": {
       "orders": "الطلبات",
       "gross_sales": "إجمالي المبيعات",
@@ -652,7 +673,8 @@
       "periods": "مرات",
       "hours": "ساعات",
       "percent": "%",
-      "points": "نقاط"
+      "points": "نقاط",
+      "minutes": "دقائق"
     }
   },
   "kitchenTiming": {

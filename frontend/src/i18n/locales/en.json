@@ -522,7 +522,22 @@
       "dish_name": "Dish",
       "counted_from": "Counted from",
       "counted_until": "Counted until",
-      "counted_hours": "Counted hours"
+      "counted_hours": "Counted hours",
+      "contributor_amount": "Contribution",
+      "period": "Period",
+      "food_cost_order": "Food cost order",
+      "served_order_line": "Served order line",
+      "wait_minutes": "Wait (minutes)",
+      "served_at": "Served at",
+      "station_name": "Station",
+      "unit": "Unit",
+      "ingredient_costs": "Ingredient costs",
+      "stock_movement_id": "Stock movement ID",
+      "ingredient": "Ingredient",
+      "unit_cost": "Unit cost",
+      "ingredient_cost_change_id": "Ingredient cost change ID",
+      "cost_basis": "Cost source",
+      "amount": "Amount"
     },
     "filters": {
       "channel": "Channel",
@@ -531,7 +546,12 @@
       "hour": "Hour",
       "dine_in": "Dine in",
       "takeaway": "Takeaway",
-      "sold_out": "Sold out"
+      "sold_out": "Sold out",
+      "compared": "Comparison period",
+      "explained": "Period explained",
+      "new_unit_cost": "Cost after recorded change",
+      "old_unit_cost": "Cost before recorded change",
+      "ingredient_unit_cost": "Recorded ingredient cost"
     },
     "retry": "Try again",
     "units": {
@@ -595,6 +615,7 @@
     "defaults": "Defaults used",
     "notes": "Notes",
     "figures": "Figures",
+    "viewContributor": "View evidence for {{label}}",
     "measures": {
       "orders": "Orders",
       "gross_sales": "Gross sales",
@@ -620,7 +641,8 @@
       "periods": "times",
       "hours": "hours",
       "percent": "%",
-      "points": "points"
+      "points": "points",
+      "minutes": "minutes"
     }
   },
   "kitchenTiming": {

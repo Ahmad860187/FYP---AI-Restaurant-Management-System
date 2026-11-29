@@ -3835,6 +3835,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/SalesChangeQuery"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OperatingChangeQuery"
                   }
                 ],
                 "discriminator": {
@@ -3844,7 +3847,8 @@
                     "sales_breakdown": "#/components/schemas/SalesBreakdownQuery",
                     "top_dishes": "#/components/schemas/TopDishesQuery",
                     "sold_out_time": "#/components/schemas/SoldOutTimeQuery",
-                    "sales_change": "#/components/schemas/SalesChangeQuery"
+                    "sales_change": "#/components/schemas/SalesChangeQuery",
+                    "operating_change": "#/components/schemas/OperatingChangeQuery"
                   }
                 },
                 "title": "Query"
@@ -4016,7 +4020,7 @@
           "insights"
         ],
         "summary": "Inspect Evidence",
-        "description": "Recompute a metric and page its actual contributing records, not caller IDs.\n\nSend the finding's evidence.recompute body to pin its business dates. Results\nreflect current records, not a historical snapshot; later pages can change if\norders or availability change. reports.read plus CSRF/Origin are required.\nFor sales_change, `contributor` is a row key of the result (e.g.\n`channel:takeaway:USD`) and pages the orders of both periods behind it, each with\n`contributor_amount`, its own part of that row.",
+        "description": "Recompute a metric and page its actual contributing records, not caller IDs.\n\nSend the finding's evidence.recompute body to pin its business dates. Results\nreflect current records, not a historical snapshot; later pages can change if\norders or availability change. reports.read plus CSRF/Origin are required.\nFor a comparison, `contributor` is a returned row key (e.g. `channel:takeaway:USD`).\nIt pages the source records of both periods, with their individual contribution amounts.",
         "operationId": "inspect_evidence_api_v1_restaurants__restaurant_id__insights_evidence_post",
         "parameters": [
           {
@@ -4109,6 +4113,9 @@
                   },
                   {
                     "$ref": "#/components/schemas/SalesChangeQuery"
+                  },
+                  {
+                    "$ref": "#/components/schemas/OperatingChangeQuery"
                   }
                 ],
                 "discriminator": {
@@ -4118,7 +4125,8 @@
                     "sales_breakdown": "#/components/schemas/SalesBreakdownQuery",
                     "top_dishes": "#/components/schemas/TopDishesQuery",
                     "sold_out_time": "#/components/schemas/SoldOutTimeQuery",
-                    "sales_change": "#/components/schemas/SalesChangeQuery"
+                    "sales_change": "#/components/schemas/SalesChangeQuery",
+                    "operating_change": "#/components/schemas/OperatingChangeQuery"
                   }
                 },
                 "title": "Query"
@@ -9341,6 +9349,74 @@
         "title": "Money",
         "description": "Server-computed amount. Clients display it and never do money arithmetic on floats."
       },
+      "OperatingChangeQuery": {
+        "properties": {
+          "period": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Period"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The period to explain. Omitted: the last 7 complete business days."
+          },
+          "channel": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OrderChannel"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Omitted: every channel."
+          },
+          "compare_to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Period"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The period to compare with; it must not overlap `period`. Omitted: the same number of business days just before, or with `period.weekday` the same weekday one week earlier."
+          },
+          "limit": {
+            "type": "integer",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "description": "Contributors listed per dimension.",
+            "default": 2
+          },
+          "metric": {
+            "type": "string",
+            "const": "operating_change",
+            "title": "Metric"
+          },
+          "figure": {
+            "type": "string",
+            "enum": [
+              "food_cost",
+              "waiting_time",
+              "waste"
+            ],
+            "title": "Figure",
+            "description": "food_cost is ingredient usage for sold dishes; waiting_time is order to service; waste is recorded food waste."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "metric",
+          "figure"
+        ],
+        "title": "OperatingChangeQuery",
+        "description": "Why food cost, waiting time or food waste changed between two periods."
+      },
       "Order": {
         "properties": {
           "id": {
@@ -10751,11 +10827,6 @@
             ],
             "description": "Omitted: every channel."
           },
-          "metric": {
-            "type": "string",
-            "const": "sales_change",
-            "title": "Metric"
-          },
           "compare_to": {
             "anyOf": [
               {
@@ -10774,6 +10845,11 @@
             "title": "Limit",
             "description": "Contributors listed per dimension.",
             "default": 2
+          },
+          "metric": {
+            "type": "string",
+            "const": "sales_change",
+            "title": "Metric"
           }
         },
         "additionalProperties": false,

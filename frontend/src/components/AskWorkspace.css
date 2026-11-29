@@ -116,6 +116,11 @@
   display: inline-block;
   margin-inline-end: 16px;
 }
+.ask-source-link {
+  display: block;
+  min-block-size: 44px;
+  margin-block-start: 4px;
+}
 @media (max-width: 520px) {
   .ask-basis dl {
     grid-template-columns: 1fr;
