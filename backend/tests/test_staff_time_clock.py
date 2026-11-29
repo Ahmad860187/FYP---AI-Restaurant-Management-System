@@ -3,9 +3,9 @@
 from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 
-from app.models import StaffClockEntry
+from app.models import StaffClockEntry, StaffSensitiveAudit
 from tests.test_staff_access import BASE, enroll, login
 from tests.test_staff_access import staff_api as staff_api
 
@@ -70,3 +70,13 @@ def test_clock_retries_are_idempotent_and_payroll_requires_a_grant(staff_api):
     assert row["scheduled_seconds"] == 4 * 3600
     assert row["actual_seconds"] == 3 * 3600
     assert row["open_punch"] is False
+
+    with engine.connect() as conn:
+        actions = list(
+            conn.scalars(
+                select(StaffSensitiveAudit.action).where(StaffSensitiveAudit.target == employee["id"])
+            )
+        )
+    assert actions.count("staff.time_clock.read") == 1
+    assert actions.count("staff.time_clock.update") == 2
+    assert actions.count("staff.payroll.read") == 1

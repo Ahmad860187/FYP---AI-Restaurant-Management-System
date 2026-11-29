@@ -69,9 +69,21 @@ def upgrade() -> None:
         "staff_clock_entries",
         ["restaurant_id", "starts_at"],
     )
+    op.execute(f"""
+        CREATE TRIGGER archive_staff_time_clock_event
+        AFTER INSERT ON staff_access_events FOR EACH ROW
+        WHEN (
+            NEW.outcome = 'allowed'
+            AND NEW.action IN (
+                'staff.time_clock.read', 'staff.time_clock.update', '{PAYROLL}'
+            )
+        )
+        EXECUTE FUNCTION archive_sensitive_staff_event()
+    """)
 
 
 def downgrade() -> None:
+    op.execute("DROP TRIGGER archive_staff_time_clock_event ON staff_access_events")
     op.drop_table("staff_clock_entries")
     op.execute(f"""
         UPDATE staff_roles SET permissions = array_remove(permissions, '{PAYROLL}'),

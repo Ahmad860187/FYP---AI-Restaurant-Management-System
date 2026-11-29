@@ -40,9 +40,23 @@ def _view(entry: db.StaffClockEntry | None) -> s.ClockView:
     )
 
 
+def _audit_read(session: Session, access: Access, targets: set[UUID], action: str) -> None:
+    session.add_all(
+        db.StaffAudit(
+            restaurant_id=access.member.restaurant_id,
+            actor_id=access.user_id,
+            action=action,
+            outcome="allowed",
+            target=str(target),
+        )
+        for target in targets
+    )
+    session.commit()
+
+
 def read(session: Session, access: Access) -> s.ClockView:
     result = _view(_latest(session, access))
-    scheduling.audit_read(session, access, {access.member.id}, "staff.time_clock.read")
+    _audit_read(session, access, {access.member.id}, "staff.time_clock.read")
     return result
 
 
@@ -70,7 +84,7 @@ def punch(session: Session, access: Access, change: s.ClockChange) -> s.ClockVie
         entry.ends_at = max(now, entry.starts_at)
         entry.version += 1
     session.add(
-        db.StaffSensitiveAudit(
+        db.StaffAudit(
             restaurant_id=access.member.restaurant_id,
             actor_id=access.user_id,
             action="staff.time_clock.update",
@@ -141,5 +155,5 @@ def payroll(session: Session, access: Access, start: date, end: date) -> s.Payro
             for person in people
         ],
     )
-    scheduling.audit_read(session, access, {person.id for person in people}, "staff.payroll.read")
+    _audit_read(session, access, {person.id for person in people}, "staff.payroll.read")
     return report
