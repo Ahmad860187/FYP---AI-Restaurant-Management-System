@@ -7,10 +7,19 @@ from uuid import uuid4
 from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
-from app.models import Order, OrderItem, OrderItemStatusEvent, ServiceAlert
+from app.models import (
+    Order,
+    OrderItem,
+    OrderItemStatusEvent,
+    Payment,
+    ServiceAlert,
+    StaffMember,
+    TableServiceIncident,
+)
 from app.service_alerts import MIN_SAMPLES
 from scripts.seed import RESTAURANT_ID, seed_id
 from tests.test_kitchen_live import station
+from tests.test_payments import pay
 from tests.test_staff_access import BASE, PASSWORD, enroll, login
 from tests.test_staff_access import staff_api as staff_api
 
@@ -93,6 +102,26 @@ def backdate(engine, *orders):
         session.commit()
 
 
+def punch(client, clocked_in):
+    endpoint = BASE + "/staff/time-clock"
+    current = client.get(endpoint).json()
+    response = client.put(endpoint, json={"version": current["version"], "clocked_in": clocked_in})
+    assert response.status_code == 200, response.text
+
+
+def manager_login(client, name="test.owner"):
+    login(client, name)
+    punch(client, True)
+
+
+def log_incident(client, order, kind, key=None):
+    return client.post(
+        BASE + f"/orders/{order[0]['id']}/table-incidents",
+        json={"kind": kind},
+        headers={"Idempotency-Key": str(key or uuid4())},
+    )
+
+
 def alerts(client):
     response = client.get(BASE + "/service-alerts")
     assert response.status_code == 200, response.text
@@ -101,7 +130,7 @@ def alerts(client):
 
 def test_a_table_beyond_its_normal_range_is_one_short_warning(staff_api):
     client, engine = staff_api
-    login(client)
+    manager_login(client)
     served_history(engine, station(client, "Cold mezze"))
     backdate(engine, place(client, "T4", 25), place(client, "T5", 5))
 
@@ -111,6 +140,9 @@ def test_a_table_beyond_its_normal_range_is_one_short_warning(staff_api):
     [alert] = first["alerts"]
     assert {key: alert[key] for key in alert if key not in ("id", "detected_at")} == {
         "table_label": "T4",
+        "kind": "wait",
+        "incident_count": None,
+        "usual_count": None,
         "item_name": "Hummus & warm pita",
         "station_name": "Cold mezze",
         "waited_minutes": 25,
@@ -127,7 +159,7 @@ def test_a_table_beyond_its_normal_range_is_one_short_warning(staff_api):
 
 def test_a_dish_waiting_at_the_pass_suggests_serving_it(staff_api):
     client, engine = staff_api
-    login(client)
+    manager_login(client)
     served_history(engine, station(client, "Cold mezze"))
     order = place(client, "T7", 20)
     backdate(engine, order)
@@ -142,7 +174,7 @@ def test_a_dish_waiting_at_the_pass_suggests_serving_it(staff_api):
 
 def test_dishes_without_enough_history_are_not_judged(staff_api):
     client, engine = staff_api
-    login(client)
+    manager_login(client)
     served_history(engine, station(client, "Cold mezze"), count=MIN_SAMPLES - 1)
     backdate(engine, place(client, "T4", 90))
     result = alerts(client)
@@ -151,7 +183,7 @@ def test_dishes_without_enough_history_are_not_judged(staff_api):
 
 def test_takeaway_orders_are_not_table_visits(staff_api):
     client, engine = staff_api
-    login(client)
+    manager_login(client)
     served_history(engine, station(client, "Cold mezze"))
     backdate(engine, place(client, None, 40, channel="takeaway"))
     assert alerts(client)["alerts"] == []
@@ -166,7 +198,7 @@ def serve(client, order):
 
 def test_a_later_party_at_the_same_table_is_warned_again(staff_api):
     client, engine = staff_api
-    login(client)
+    manager_login(client)
     served_history(engine, station(client, "Cold mezze"))
     lunch = place(client, "T4", 85)
     backdate(engine, lunch)
@@ -198,7 +230,7 @@ def test_a_later_party_at_the_same_table_is_warned_again(staff_api):
 
 def test_the_same_visit_is_not_warned_twice(staff_api):
     client, engine = staff_api
-    login(client)
+    manager_login(client)
     served_history(engine, station(client, "Cold mezze"))
     first, second = place(client, "T4", 30), place(client, "T4", 26)
     backdate(engine, first, second)
@@ -210,7 +242,7 @@ def test_the_same_visit_is_not_warned_twice(staff_api):
 
 def test_a_second_course_ordered_while_the_first_is_open_is_the_same_visit(staff_api):
     client, engine = staff_api
-    login(client)
+    manager_login(client)
     served_history(engine, station(client, "Cold mezze"))
     first = place(client, "T4", 85)
     backdate(engine, first)
@@ -230,7 +262,7 @@ def test_a_second_course_ordered_while_the_first_is_open_is_the_same_visit(staff
 
 def test_a_wait_that_rounds_to_the_usual_time_is_not_shown_as_longer(staff_api):
     client, engine = staff_api
-    login(client)
+    manager_login(client)
     served_history(engine, station(client, "Cold mezze"))
     # 15.9 minutes against a usual 15: shown as 15 against 15, so no warning yet.
     backdate(engine, place(client, "T4", 15.9))
@@ -244,19 +276,19 @@ def test_the_default_manager_role_sees_table_warnings(staff_api):
     backdate(engine, place(client, "T4", 25))
     enroll(client, "Manager")
     client.cookies.clear()
-    login(client, "test.waiter")
+    manager_login(client, "test.waiter")
     assert [a["table_label"] for a in alerts(client)["alerts"]] == ["T4"]
 
 
 def test_only_the_manager_on_duty_sees_table_warnings(staff_api):
     client, _ = staff_api
-    login(client)
+    manager_login(client)
     enroll(client, "Waiter")
     login(client, "test.waiter")
     assert client.get(BASE + "/service-alerts").status_code == 403
 
     client.cookies.clear()
-    login(client)
+    manager_login(client)
     roles = client.get(BASE + "/staff/roles").json()
     kitchen = next(r for r in roles if r["name"] == "Kitchen")
     response = client.post(
@@ -270,7 +302,7 @@ def test_only_the_manager_on_duty_sees_table_warnings(staff_api):
 
 def test_warnings_are_capped_per_service_worst_first(staff_api):
     client, engine = staff_api
-    login(client)
+    manager_login(client)
     served_history(engine, station(client, "Cold mezze"))
     # 7 slow tables among 15 that can be judged: not the whole restaurant, so capped.
     slow = [place(client, f"S{n}", 20 + n) for n in range(7)]
@@ -287,7 +319,7 @@ def test_warnings_are_capped_per_service_worst_first(staff_api):
 
 def test_a_slow_restaurant_gets_one_service_wide_note_instead(staff_api):
     client, engine = staff_api
-    login(client)
+    manager_login(client)
     served_history(engine, station(client, "Cold mezze"))
     # 3 of the 4 open tables are slow at once: the whole restaurant is slow.
     backdate(
@@ -308,7 +340,7 @@ def test_a_slow_restaurant_gets_one_service_wide_note_instead(staff_api):
 
 def test_two_slow_tables_are_still_warned_one_by_one(staff_api):
     client, engine = staff_api
-    login(client)
+    manager_login(client)
     served_history(engine, station(client, "Cold mezze"))
     backdate(engine, place(client, "T1", 25), place(client, "T2", 30))
     result = alerts(client)
@@ -318,7 +350,7 @@ def test_two_slow_tables_are_still_warned_one_by_one(staff_api):
 
 def test_the_slow_note_is_shown_only_while_the_restaurant_is_slow(staff_api):
     client, engine = staff_api
-    login(client)
+    manager_login(client)
     served_history(engine, station(client, "Cold mezze"))
     lunch = [place(client, f"L{n}", 30 + n) for n in range(3)] + [place(client, "L9", 2)]
     backdate(engine, *lunch)
@@ -340,7 +372,7 @@ def test_an_overlapping_check_waits_for_the_one_in_progress(staff_api):
     from app.service_alerts import _LOCK, _TODAY
 
     client, engine = staff_api
-    login(client)
+    manager_login(client)
     served_history(engine, station(client, "Cold mezze"))
     backdate(engine, *[place(client, f"S{n}", 20 + n) for n in range(7)])
     backdate(engine, *[place(client, f"F{n}", 2) for n in range(8)])
@@ -364,7 +396,7 @@ def test_one_touch_records_the_managers_action_on_the_visit(staff_api):
     from app.models import StaffUser
 
     client, engine = staff_api
-    login(client)
+    manager_login(client)
     served_history(engine, station(client, "Cold mezze"))
     backdate(engine, place(client, "T4", 25))
     [alert] = alerts(client)["alerts"]
@@ -390,7 +422,7 @@ def test_one_touch_records_the_managers_action_on_the_visit(staff_api):
 
 def test_only_the_manager_on_duty_records_actions(staff_api):
     client, engine = staff_api
-    login(client)
+    manager_login(client)
     served_history(engine, station(client, "Cold mezze"))
     backdate(engine, place(client, "T4", 25))
     [alert] = alerts(client)["alerts"]
@@ -402,7 +434,7 @@ def test_only_the_manager_on_duty_records_actions(staff_api):
 
 def test_an_action_through_another_restaurant_or_without_csrf_changes_nothing(staff_api):
     client, engine = staff_api
-    login(client)
+    manager_login(client)
     served_history(engine, station(client, "Cold mezze"))
     backdate(engine, place(client, "T4", 25))
     [alert] = alerts(client)["alerts"]
@@ -416,3 +448,135 @@ def test_an_action_through_another_restaurant_or_without_csrf_changes_nothing(st
     assert wrong.status_code == 403
     with Session(engine) as session:
         assert session.scalar(select(ServiceAlert.action)) is None
+
+
+def test_table_service_requests_and_remakes_warn_even_after_food_is_served(staff_api):
+    client, engine = staff_api
+    manager_login(client)
+    served_history(engine, station(client, "Cold mezze"), count=0)
+    first = place(client, "T4", 4)
+    backdate(engine, first)
+    serve(client, first)
+
+    key = uuid4()
+    assert log_incident(client, first, "service_request", key).status_code == 204
+    assert log_incident(client, first, "service_request", key).status_code == 204
+    misuse = log_incident(client, first, "remake", key)
+    assert misuse.status_code == 409 and misuse.json()["code"] == "idempotency_key_reused"
+    assert alerts(client)["alerts"] == []
+
+    assert log_incident(client, first, "service_request").status_code == 204
+    [warning] = alerts(client)["alerts"]
+    assert (warning["kind"], warning["incident_count"], warning["usual_count"]) == (
+        "service_request",
+        2,
+        1,
+    )
+    assert warning["suggestion"] == "check_guest"
+    result = client.post(
+        BASE + f"/service-alerts/{warning['id']}/action", json={"action": "check_guest"}
+    )
+    assert result.status_code == 200 and result.json()["action"] == "check_guest"
+    assert log_incident(client, first, "remake").status_code == 204
+    assert len(alerts(client)["alerts"]) == 1
+
+    second = place(client, "T5", 4)
+    serve(client, second)
+    assert log_incident(client, second, "remake").status_code == 204
+    [remake, request] = alerts(client)["alerts"]
+    assert remake["kind"] == "remake"
+    assert remake["suggestion"] == "confirm_remake"
+    assert remake["incident_count"] == 1 and remake["usual_count"] == 0
+    assert request["id"] == warning["id"]
+
+
+def test_only_one_clocked_in_manager_receives_warnings_across_handoff(staff_api):
+    client, engine = staff_api
+    login(client)
+    enroll(client, "Manager")
+    served_history(engine, station(client, "Cold mezze"))
+    backdate(engine, place(client, "T4", 25))
+    assert alerts(client)["on_duty"] is False
+    with Session(engine) as session:
+        assert session.scalar(select(func.count()).select_from(ServiceAlert)) == 0
+
+    punch(client, True)
+    manager_login(client, "test.waiter")
+    assert alerts(client)["on_duty"] is False
+    login(client)
+    result = alerts(client)
+    assert result["on_duty"] is True
+    [warning] = result["alerts"]
+    path = BASE + f"/service-alerts/{warning['id']}/action"
+
+    punch(client, False)
+    assert alerts(client)["alerts"] == []
+    assert client.post(path, json={"action": "other"}).status_code == 403
+    login(client, "test.waiter")
+    delegated = alerts(client)
+    assert delegated["on_duty"] is True and delegated["alerts"] == []
+    assert client.post(path, json={"action": "other"}).status_code == 404
+    backdate(engine, place(client, "T5", 24))
+    assert [a["table_label"] for a in alerts(client)["alerts"]] == ["T5"]
+
+
+def test_logging_rejects_closed_and_takeaway_bills_but_honors_a_retry(staff_api):
+    client, _ = staff_api
+    manager_login(client)
+    dine_in = place(client, "T4", 4)
+    takeaway = place(client, None, 4, channel="takeaway")
+    assert log_incident(client, takeaway, "remake").status_code == 404
+    key = uuid4()
+    assert log_incident(client, dine_in, "remake", key).status_code == 204
+    payment = pay(client, dine_in[0]["id"], "cash", "USD", "6.50")
+    assert payment.status_code == 201, payment.text
+    assert log_incident(client, dine_in, "remake", key).status_code == 204
+    response = log_incident(client, dine_in, "remake")
+    assert response.status_code == 409 and response.json()["code"] == "table_order_closed"
+    assert alerts(client)["alerts"] == []
+
+
+def test_request_threshold_learns_from_the_restaurants_completed_bills(staff_api):
+    client, engine = staff_api
+    manager_login(client)
+    served_history(engine, station(client, "Cold mezze"), count=MIN_SAMPLES + 1)
+    with Session(engine) as session:
+        owner = session.scalar(select(StaffMember).where(StaffMember.is_owner))
+        history = session.scalars(
+            select(Order).where(Order.table_label.like("H%")).order_by(Order.created_at)
+        ).all()
+        for past in history:
+            session.add(
+                Payment(
+                    restaurant_id=RESTAURANT_ID,
+                    order_id=past.id,
+                    order_currency="USD",
+                    method="cash",
+                    currency="USD",
+                    tendered=Decimal("6.50"),
+                    applied=Decimal("6.50"),
+                    recorded_by=owner.user_id,
+                    idempotency_key=uuid4(),
+                    request_hash="b" * 64,
+                )
+            )
+            session.add_all(
+                TableServiceIncident(
+                    restaurant_id=RESTAURANT_ID,
+                    order_id=past.id,
+                    recorded_by=owner.id,
+                    idempotency_key=uuid4(),
+                    kind="service_request",
+                    recorded_at=past.created_at + timedelta(minutes=minute),
+                )
+                for minute in range(1, 4)
+            )
+        session.commit()
+
+    current = place(client, "T4", 0)
+    for _ in range(3):
+        assert log_incident(client, current, "service_request").status_code == 204
+    assert alerts(client)["alerts"] == []
+    assert log_incident(client, current, "service_request").status_code == 204
+    [warning] = alerts(client)["alerts"]
+    assert warning["usual_count"] == 3 and warning["incident_count"] == 4

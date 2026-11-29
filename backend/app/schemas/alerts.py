@@ -7,26 +7,30 @@ from pydantic import BaseModel, Field
 
 from app.schemas.common import RequestModel, UtcDatetime
 
+IncidentKind = Literal["service_request", "remake"]
+AlertSuggestion = Literal["serve_ready", "check_station", "check_guest", "confirm_remake"]
+AlertActionKind = Literal["serve_ready", "check_station", "check_guest", "confirm_remake", "other"]
+
+
+class TableIncidentCreate(RequestModel):
+    kind: IncidentKind
+
 
 class TableAlert(BaseModel):
-    """One deteriorating table visit, worded on the screen as table, one line, one action."""
+    """One deteriorating table visit: the table, one line of context and one action."""
 
     id: UUID
     table_label: str
     detected_at: UtcDatetime
-    item_name: str = Field(description="The dish that waits longest beyond its normal range.")
-    station_name: str
-    waited_minutes: int = Field(description="Minutes since it was ordered, when detected.")
-    usual_minutes: int = Field(
-        description="The top of the dish's normal range: 90% of its orders are served within it."
-    )
-    suggestion: Literal["serve_ready", "check_station"] = Field(
-        description=(
-            "`serve_ready`: the dish is ready at the pass, take it to the table. "
-            "`check_station`: ask its station and tell the guests how long."
-        )
-    )
-    action: Literal["serve_ready", "check_station", "other"] | None = Field(
+    kind: Literal["wait", "service_request", "remake"] = "wait"
+    item_name: str | None = None
+    station_name: str | None = None
+    waited_minutes: int | None = None
+    usual_minutes: int | None = None
+    incident_count: int | None = None
+    usual_count: int | None = None
+    suggestion: AlertSuggestion
+    action: AlertActionKind | None = Field(
         default=None,
         description="What the manager recorded doing about it, in one touch (SCRUM-107).",
     )
@@ -36,7 +40,7 @@ class TableAlert(BaseModel):
 class AlertAction(RequestModel):
     """One touch: the suggested action was done, or the manager handled it another way."""
 
-    action: Literal["serve_ready", "check_station", "other"]
+    action: AlertActionKind
 
 
 class ServiceNote(BaseModel):
@@ -54,6 +58,7 @@ class ServiceNote(BaseModel):
 
 class ServiceAlerts(BaseModel):
     business_date: str
+    on_duty: bool = Field(description="Whether this caller is the designated on-duty manager.")
     alerts: list[TableAlert] = Field(description="Today's table warnings, newest first.")
     learning: bool = Field(
         description=(

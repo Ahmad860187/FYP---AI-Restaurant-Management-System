@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import type { components } from '../api/schema'
+import { TableAlertDetail } from './TableAlertCard'
 
 const parts = ['morning', 'lunch', 'evening'] as const
 const partLabels = {
@@ -10,6 +11,8 @@ const partLabels = {
 const actionLabels = {
   serve_ready: 'alerts.suggest.serve_ready',
   check_station: 'alerts.suggest.check_station',
+  check_guest: 'alerts.suggest.check_guest',
+  confirm_remake: 'alerts.suggest.confirm_remake',
   other: 'alerts.handledOtherwise',
 } as const
 type Brief = components['schemas']['ShiftBrief']
@@ -138,11 +141,7 @@ export function BriefShiftSections({ brief }: { brief: Brief }) {
                       <strong>
                         {t('alerts.tableTitle', { table: alert.table_label })}
                       </strong>{' '}
-                      {t('alerts.waiting', {
-                        ...words,
-                        waited: alert.waited_minutes,
-                        usual: alert.usual_minutes,
-                      })}
+                      <TableAlertDetail alert={alert} />
                     </p>
                     {alert.action && alert.acted_at && (
                       <p>

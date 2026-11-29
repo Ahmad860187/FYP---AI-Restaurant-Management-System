@@ -948,6 +948,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/orders/{order_id}/table-incidents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Log a service request or remake on an open dine-in bill
+         * @description Record one event without changing the kitchen ticket, inventory or bill.
+         */
+        post: operations["record_table_incident_api_v1_restaurants__restaurant_id__orders__order_id__table_incidents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/restaurants/{restaurant_id}/service-alerts": {
         parameters: {
             query?: never;
@@ -956,10 +976,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Check tables and list today's table warnings
-         * @description Judges every open dine-in table, records a warning the first time a visit leaves
-         *     its normal range, and lists today's warnings (SCRUM-105). Repeating the request never
-         *     warns twice about the same visit. 404 `restaurant_not_found`.
+         * Check tables and list today's warnings for the manager on duty
+         * @description Judge open dine-in visits. Only the designated clocked-in manager receives warnings.
          */
         get: operations["get_service_alerts_api_v1_restaurants__restaurant_id__service_alerts_get"];
         put?: never;
@@ -981,8 +999,7 @@ export interface paths {
         put?: never;
         /**
          * Record what the manager did about a table warning
-         * @description One touch, attached to the visit's warning (SCRUM-107). The first record stays,
-         *     so a double tap is safe. 404 `alert_not_found`.
+         * @description One touch, attached to the visit's warning (SCRUM-107). The first record stays.
          */
         post: operations["record_alert_action_api_v1_restaurants__restaurant_id__service_alerts__alert_id__action_post"];
         delete?: never;
@@ -1155,7 +1172,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "serve_ready" | "check_station" | "other";
+            action: "serve_ready" | "check_station" | "check_guest" | "confirm_remake" | "other";
         };
         /** AskAnswer */
         AskAnswer: {
@@ -3283,6 +3300,11 @@ export interface components {
             /** Business Date */
             business_date: string;
             /**
+             * On Duty
+             * @description Whether this caller is the designated on-duty manager.
+             */
+            on_duty: boolean;
+            /**
              * Alerts
              * @description Today's table warnings, newest first.
              */
@@ -3465,7 +3487,7 @@ export interface components {
         };
         /**
          * TableAlert
-         * @description One deteriorating table visit, worded on the screen as table, one line, one action.
+         * @description One deteriorating table visit: the table, one line of context and one action.
          */
         TableAlert: {
             /**
@@ -3483,35 +3505,43 @@ export interface components {
              */
             detected_at: string;
             /**
-             * Item Name
-             * @description The dish that waits longest beyond its normal range.
-             */
-            item_name: string;
-            /** Station Name */
-            station_name: string;
-            /**
-             * Waited Minutes
-             * @description Minutes since it was ordered, when detected.
-             */
-            waited_minutes: number;
-            /**
-             * Usual Minutes
-             * @description The top of the dish's normal range: 90% of its orders are served within it.
-             */
-            usual_minutes: number;
-            /**
-             * Suggestion
-             * @description `serve_ready`: the dish is ready at the pass, take it to the table. `check_station`: ask its station and tell the guests how long.
+             * Kind
+             * @default wait
              * @enum {string}
              */
-            suggestion: "serve_ready" | "check_station";
+            kind: "wait" | "service_request" | "remake";
+            /** Item Name */
+            item_name?: string | null;
+            /** Station Name */
+            station_name?: string | null;
+            /** Waited Minutes */
+            waited_minutes?: number | null;
+            /** Usual Minutes */
+            usual_minutes?: number | null;
+            /** Incident Count */
+            incident_count?: number | null;
+            /** Usual Count */
+            usual_count?: number | null;
+            /**
+             * Suggestion
+             * @enum {string}
+             */
+            suggestion: "serve_ready" | "check_station" | "check_guest" | "confirm_remake";
             /**
              * Action
              * @description What the manager recorded doing about it, in one touch (SCRUM-107).
              */
-            action?: ("serve_ready" | "check_station" | "other") | null;
+            action?: ("serve_ready" | "check_station" | "check_guest" | "confirm_remake" | "other") | null;
             /** Acted At */
             acted_at?: string | null;
+        };
+        /** TableIncidentCreate */
+        TableIncidentCreate: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "service_request" | "remake";
         };
         /**
          * TakeawayOrderCreate
@@ -7398,6 +7428,88 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    record_table_incident_api_v1_restaurants__restaurant_id__orders__order_id__table_incidents_post: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Reuse the same UUID when retrying a log entry. */
+                "Idempotency-Key": string;
+            };
+            path: {
+                restaurant_id: string;
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TableIncidentCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

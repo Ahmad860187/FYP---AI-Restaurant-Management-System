@@ -27,6 +27,7 @@ import { money } from '../domain/menu'
 import { formatRate } from '../domain/rate'
 import { PaymentPanel } from './PaymentPanel'
 import { Receipt } from './Receipt'
+import { TableIncidents } from './TableIncidents'
 import './BillsWorkspace.css'
 
 // One tap each: reason, size, confirm, so a discount takes seconds (US-003a AC3).
@@ -120,6 +121,7 @@ export function BillsWorkspace() {
   }, [selected, reload, t])
 
   function choose(order: string) {
+    if (shown.current === order) return
     shown.current = order
     setSelected(order)
     setBill(null)
@@ -391,6 +393,9 @@ export function BillsWorkspace() {
                 {t('receipt.print')}
               </button>
             </div>
+            {canPay && bill.channel === 'dine_in' && bill.status === 'open' && (
+              <TableIncidents key={bill.order_id} order={bill.order_id} />
+            )}
             <Receipt bill={bill} />
             {canPay && (
               <PaymentPanel

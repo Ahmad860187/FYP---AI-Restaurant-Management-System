@@ -655,7 +655,15 @@
     "measuredNormal": "Stations with enough data are within their normal level.",
     "tableTitle": "Table {{table}}",
     "waiting": "{{item}} has waited {{waited}} min (usually up to {{usual}})",
+    "offDuty": "Table warnings go to the manager on duty.",
+    "incident": {
+      "service_request": "{{count}} service requests (usually up to {{usual}})",
+      "remake_one": "{{count}} dish remake (usually up to {{usual}})",
+      "remake_other": "{{count}} dish remakes (usually up to {{usual}})"
+    },
     "suggest": {
+      "check_guest": "Check in with the guests and handle their requests.",
+      "confirm_remake": "Confirm the replacement with the kitchen and update the guests.",
       "serve_ready": "Take the ready {{item}} to the table now.",
       "check_station": "Ask {{station}} about {{item}} and tell the guests how long."
     },
@@ -669,6 +677,23 @@
     "handledOtherwise": "Handled another way",
     "recorded": "Done: {{action}} ({{time}})",
     "actionFailed": "Could not record that. Try again."
+  },
+  "tableIncidents": {
+    "label": "Table service",
+    "log": {
+      "service_request": "Log service request",
+      "remake": "Log dish remake"
+    },
+    "retry": {
+      "service_request": "Retry service request",
+      "remake": "Retry dish remake"
+    },
+    "saved": {
+      "service_request": "Service request logged.",
+      "remake": "Dish remake logged."
+    },
+    "closed": "This bill is closed. Refresh the list.",
+    "failed": "Could not confirm the entry. Try again."
   },
   "sourceEvidence": {
     "close": "Close evidence",

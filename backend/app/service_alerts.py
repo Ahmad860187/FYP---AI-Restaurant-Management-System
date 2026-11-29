@@ -1,42 +1,19 @@
-"""Warn the manager on duty about a deteriorating table visit (SCRUM-105).
+"""Detect deteriorating table visits and deliver capped warnings to one manager."""
 
-A visit is a dine-in table's orders in the current business day. It is deteriorating
-when one of its lines has waited longer than the normal range for that dish: the 90th
-percentile of its order-to-served times over the last LOOKBACK_DAYS, once the dish has
-MIN_SAMPLES served orders. Dishes without enough history are not judged.
-
-Detection runs whenever the alerts are read, under a lock per restaurant and business
-day so overlapping checks cannot both warn. A table's current visit runs back from its
-open lines through every earlier line that was still open when a later one was ordered,
-so a second course belongs to the same visit; once all its lines were served, the next
-order starts a new visit. A table is already warned when its latest warning came at or
-after the start of its current visit; a later party at the same table is warned again.
-A warning is about the visit's line furthest beyond its range, with one suggested action.
-Minutes are compared as shown: a line is beyond its range only when its whole minutes
-waited exceed the range rounded up.
-
-So the manager is not flooded (SCRUM-106), warnings are capped at MAX_TABLE_WARNINGS
-per service (a business day), worst first; the lock makes the cap hold across
-overlapping checks. When at least SLOW_MIN_TABLES tables, and at least half of the open
-tables that can be judged, are deteriorating at once, the whole restaurant is slow: one
-service-wide note is recorded (once per business day) instead of a warning per table.
-The note is shown only while a check still finds the restaurant slow, with that check's
-figures, and no table warning is added meanwhile.
-
-Only waiting time is measured: the product does not record guest service requests or
-remakes yet, so those signals cannot be judged.
-"""
-
-from datetime import datetime, timedelta
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
 from math import ceil
 from uuid import UUID
 
-from sqlalchemy import func, select, text
+from sqlalchemy import func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app import models as db
+from app import table_incidents
 from app.errors import ApiError
+from app.permissions import SCHEDULE_MANAGE
 from app.schemas.alerts import AlertAction, ServiceAlerts, ServiceNote, TableAlert
 
 LOOKBACK_DAYS = 30
@@ -44,6 +21,7 @@ MIN_SAMPLES = 20
 NORMAL_PERCENTILE = 0.9
 MAX_TABLE_WARNINGS = 5
 SLOW_MIN_TABLES = 3
+MANAGER_GRANTS = ("orders.read", "kitchen.read", SCHEDULE_MANAGE)
 
 _LOCK = text("SELECT pg_advisory_xact_lock(155105, hashtext(:restaurant || ':' || :today))")
 
@@ -73,7 +51,8 @@ _OPEN_LINES = text(
 
 _TABLE_LINES = text(
     """
-    SELECT orders.table_label, orders.created_at AS ordered_at, served.changed_at AS served_at
+    SELECT orders.table_label, orders.created_at AS ordered_at, served.changed_at AS served_at,
+           item.status <> 'served' AS is_open
     FROM order_items item
     JOIN orders ON orders.restaurant_id = item.restaurant_id AND orders.id = item.order_id
     LEFT JOIN order_item_status_events served
@@ -88,29 +67,63 @@ _TABLE_LINES = text(
 )
 
 
-def _visit_starts(session: Session, restaurant_id: UUID, today, lines) -> dict[str, datetime]:
-    """When each open table's current visit began: walk back from its oldest open line
-    through every line that was still being served when a later line was ordered."""
-    starts: dict[str, datetime] = {}
-    for line in lines:
-        starts[line.table_label] = min(
-            starts.get(line.table_label, line.ordered_at), line.ordered_at
-        )
-    history: dict[str, list] = {}
+def _visit_starts(session: Session, restaurant_id: UUID, today: date, tables: set[str]):
+    """Walk back from each table's latest order through overlapping food service."""
+    if not tables:
+        return {}
+    history = defaultdict(list)
     for row in session.execute(
-        _TABLE_LINES, {"restaurant": restaurant_id, "today": today, "tables": list(starts)}
+        _TABLE_LINES, {"restaurant": restaurant_id, "today": today, "tables": list(tables)}
     ):
-        if row.served_at is not None:
-            history.setdefault(row.table_label, []).append(row)
+        history[row.table_label].append(row)
+    starts = {}
     for table, rows in history.items():
-        moved = True
-        while moved:
-            moved = False
-            for row in rows:
-                if row.ordered_at < starts[table] < row.served_at:
-                    starts[table] = row.ordered_at
-                    moved = True
+        start = max(row.ordered_at for row in rows)
+        for row in sorted(rows, key=lambda row: row.ordered_at, reverse=True):
+            if row.ordered_at < start and (
+                row.is_open or (row.served_at and row.served_at > start)
+            ):
+                start = row.ordered_at
+        starts[table] = start
     return starts
+
+
+def business_date(session: Session, restaurant: UUID) -> date:
+    return session.execute(_TODAY, {"restaurant": restaurant}).scalar_one()
+
+
+def on_duty_manager(session: Session, restaurant: UUID, now: datetime) -> UUID | None:
+    """The longest continuously clocked-in eligible manager receives the alerts."""
+    punch, member, role, user = db.StaffClockEntry, db.StaffMember, db.StaffRole, db.StaffUser
+    return session.scalar(
+        select(member.id)
+        .join(punch, (punch.restaurant_id == member.restaurant_id) & (punch.member_id == member.id))
+        .join(user, user.id == member.user_id)
+        .outerjoin(role, (role.restaurant_id == member.restaurant_id) & (role.id == member.role_id))
+        .where(
+            member.restaurant_id == restaurant,
+            member.active,
+            user.active,
+            or_(member.is_owner, role.permissions.contains(list(MANAGER_GRANTS))),
+            punch.starts_at <= now,
+            punch.ends_at.is_(None),
+        )
+        .order_by(punch.starts_at, member.id)
+        .limit(1)
+        .with_for_update(read=True, of=punch)
+    )
+
+
+def _addressed_to(recipient: UUID):
+    # Pre-existing warnings have no stored recipient.
+    return or_(db.ServiceAlert.recipient_id == recipient, db.ServiceAlert.recipient_id.is_(None))
+
+
+@dataclass
+class Warning:
+    severity: float
+    kind: str
+    facts: dict
 
 
 _NORMAL = text(
@@ -140,19 +153,28 @@ def record_action(
     alert_id: UUID,
     action: AlertAction,
     staff_user_id: UUID,
+    member_id: UUID,
     now: datetime,
 ) -> TableAlert:
     """Attach the manager's action to the visit's warning (SCRUM-107). A second tap, or
     a second manager, keeps the first record, so a double tap is safe.
     """
+    if on_duty_manager(session, restaurant_id, now) != member_id:
+        raise ApiError(403, "manager_off_duty", "Only the on-duty manager can record an action.")
     alert = session.scalar(
         select(db.ServiceAlert)
-        .where(db.ServiceAlert.restaurant_id == restaurant_id, db.ServiceAlert.id == alert_id)
+        .where(
+            db.ServiceAlert.restaurant_id == restaurant_id,
+            db.ServiceAlert.id == alert_id,
+            _addressed_to(member_id),
+        )
         .with_for_update()
     )
     if alert is None:
         raise ApiError(404, "alert_not_found", "Alert was not found.")
     if alert.action is None:
+        if action.action not in {alert.suggestion, "other"}:
+            raise ApiError(422, "invalid_alert_action", "Choose the suggested action or other.")
         alert.action = action.action
         alert.acted_at = now
         alert.acted_by = staff_user_id
@@ -160,10 +182,15 @@ def record_action(
     return TableAlert.model_validate(alert, from_attributes=True)
 
 
-def check_tables(session: Session, restaurant_id: UUID, now: datetime) -> ServiceAlerts:
-    today = session.execute(_TODAY, {"restaurant": restaurant_id}).scalar_one()
+def check_tables(session: Session, restaurant_id: UUID, member_id: UUID) -> ServiceAlerts:
+    today = business_date(session, restaurant_id)
     # One check at a time per restaurant and day: read, decide and insert under the lock.
     session.execute(_LOCK, {"restaurant": str(restaurant_id), "today": today.isoformat()})
+    now = datetime.now(UTC)
+    if on_duty_manager(session, restaurant_id, now) != member_id:
+        return ServiceAlerts(
+            business_date=today.isoformat(), on_duty=False, alerts=[], learning=False
+        )
     lines = session.execute(_OPEN_LINES, {"restaurant": restaurant_id, "today": today}).all()
     normal = {
         row.menu_item_id: float(row.seconds)
@@ -179,7 +206,10 @@ def check_tables(session: Session, restaurant_id: UUID, now: datetime) -> Servic
         if row.samples >= MIN_SAMPLES
     }
 
-    visit_start = _visit_starts(session, restaurant_id, today, lines)
+    incidents = table_incidents.open_incidents(session, restaurant_id, today)
+    visit_start = _visit_starts(
+        session, restaurant_id, today, {row.table_label for row in [*lines, *incidents]}
+    )
     last_warned = dict(
         session.execute(
             select(db.ServiceAlert.table_label, func.max(db.ServiceAlert.detected_at))
@@ -191,7 +221,7 @@ def check_tables(session: Session, restaurant_id: UUID, now: datetime) -> Servic
         ).all()
     )
 
-    worst: dict[str, tuple[float, object, int, int]] = {}
+    waits: dict[str, Warning] = {}
     judged: set[str] = set()
     for line in lines:
         usual = normal.get(line.menu_item_id)
@@ -203,8 +233,61 @@ def check_tables(session: Session, restaurant_id: UUID, now: datetime) -> Servic
         if waited_minutes <= usual_minutes:
             continue
         beyond = waited - usual
-        if line.table_label not in worst or beyond > worst[line.table_label][0]:
-            worst[line.table_label] = (beyond, line, waited_minutes, usual_minutes)
+        if line.table_label not in waits or beyond > waits[line.table_label].severity:
+            waits[line.table_label] = Warning(
+                severity=beyond,
+                kind="wait",
+                facts={
+                    "order_item_id": line.id,
+                    "item_name": line.item_name,
+                    "station_name": line.station_name,
+                    "waited_minutes": waited_minutes,
+                    "usual_minutes": usual_minutes,
+                    "suggestion": "serve_ready" if line.status == "ready" else "check_station",
+                },
+            )
+
+    # Keep the existing kitchen-slowdown summary about waits. Other problems still
+    # deserve an individual recommendation, subject to the same service cap.
+    slow = len(waits) >= SLOW_MIN_TABLES and 2 * len(waits) >= len(judged)
+    worst = waits.copy()
+    if incidents:
+        counts = table_incidents.normal_counts(
+            session,
+            restaurant_id,
+            today,
+            now - timedelta(days=LOOKBACK_DAYS),
+            MIN_SAMPLES,
+            NORMAL_PERCENTILE,
+        )
+        grouped = defaultdict(list)
+        for event in incidents:
+            if event.ordered_at >= visit_start[event.table_label]:
+                grouped[event.table_label, event.kind].append(event)
+        # On equal excess counts, prioritize remakes over service requests. Both
+        # take precedence over waits when describing a visit with several problems.
+        for (table, kind), events in grouped.items():
+            usual = counts[kind]
+            severity = len(events) - usual
+            if severity <= 0:
+                continue
+            prior = worst.get(table)
+            if (
+                prior
+                and prior.kind != "wait"
+                and (prior.severity, prior.kind == "remake") >= (severity, kind == "remake")
+            ):
+                continue
+            worst[table] = Warning(
+                severity=severity,
+                kind=kind,
+                facts={
+                    "incident_id": events[-1].id,
+                    "incident_count": len(events),
+                    "usual_count": usual,
+                    "suggestion": "check_guest" if kind == "service_request" else "confirm_remake",
+                },
+            )
 
     # Visits that still need their warning (a visit already warned is not counted again).
     new = sorted(
@@ -213,9 +296,8 @@ def check_tables(session: Session, restaurant_id: UUID, now: datetime) -> Servic
             for table, entry in worst.items()
             if not (table in last_warned and last_warned[table] >= visit_start[table])
         ),
-        key=lambda item: -item[1][0],
+        key=lambda item: (item[1].kind == "wait", -item[1].severity, item[0]),
     )
-    slow = len(worst) >= SLOW_MIN_TABLES and 2 * len(worst) >= len(judged)
     if slow:
         session.execute(
             insert(db.ServiceWideNote)
@@ -223,37 +305,34 @@ def check_tables(session: Session, restaurant_id: UUID, now: datetime) -> Servic
                 restaurant_id=restaurant_id,
                 business_date=today,
                 detected_at=now,
-                slow_tables=len(worst),
+                slow_tables=len(waits),
                 open_tables=len(judged),
             )
             .on_conflict_do_nothing(index_elements=["restaurant_id", "business_date"])
         )
-        to_send = []
-    else:
-        sent = session.scalar(
-            select(func.count())
-            .select_from(db.ServiceAlert)
-            .where(
-                db.ServiceAlert.restaurant_id == restaurant_id,
-                db.ServiceAlert.business_date == today,
-            )
-        )
-        to_send = new[: max(0, MAX_TABLE_WARNINGS - sent)]
 
-    for _, (_, line, waited_minutes, usual_minutes) in to_send:
+    sent = session.scalar(
+        select(func.count())
+        .select_from(db.ServiceAlert)
+        .where(
+            db.ServiceAlert.restaurant_id == restaurant_id,
+            db.ServiceAlert.business_date == today,
+        )
+    )
+    to_send = [(table, entry) for table, entry in new if not slow or entry.kind != "wait"][
+        : max(0, MAX_TABLE_WARNINGS - sent)
+    ]
+    for table, entry in to_send:
         session.execute(
             insert(db.ServiceAlert)
             .values(
                 restaurant_id=restaurant_id,
                 business_date=today,
-                table_label=line.table_label,
+                table_label=table,
                 detected_at=now,
-                order_item_id=line.id,
-                item_name=line.item_name,
-                station_name=line.station_name,
-                waited_minutes=waited_minutes,
-                usual_minutes=usual_minutes,
-                suggestion="serve_ready" if line.status == "ready" else "check_station",
+                recipient_id=member_id,
+                kind=entry.kind,
+                **entry.facts,
             )
             .on_conflict_do_nothing(index_elements=["restaurant_id", "order_item_id"])
         )
@@ -262,7 +341,9 @@ def check_tables(session: Session, restaurant_id: UUID, now: datetime) -> Servic
     alerts = session.scalars(
         select(db.ServiceAlert)
         .where(
-            db.ServiceAlert.restaurant_id == restaurant_id, db.ServiceAlert.business_date == today
+            db.ServiceAlert.restaurant_id == restaurant_id,
+            db.ServiceAlert.business_date == today,
+            _addressed_to(member_id),
         )
         .order_by(db.ServiceAlert.detected_at.desc(), db.ServiceAlert.id)
     ).all()
@@ -278,10 +359,11 @@ def check_tables(session: Session, restaurant_id: UUID, now: datetime) -> Servic
     )
     return ServiceAlerts(
         business_date=today.isoformat(),
+        on_duty=True,
         alerts=[TableAlert.model_validate(alert, from_attributes=True) for alert in alerts],
         learning=bool(lines) and not normal,
         service_note=(
-            ServiceNote(detected_at=noted_at, slow_tables=len(worst), open_tables=len(judged))
+            ServiceNote(detected_at=noted_at, slow_tables=len(waits), open_tables=len(judged))
             if slow
             else None
         ),
