@@ -657,6 +657,34 @@
     "recorded": "Fait : {{action}} ({{time}})",
     "actionFailed": "Impossible d'enregistrer. Réessayez."
   },
+  "schedule": {
+    "personal": "Mon planning",
+    "roster": "Gérer les plannings",
+    "started": "Déjà commencé",
+    "errors": {
+      "failed": "Impossible de charger ou d’enregistrer le planning. Réessayez.",
+      "ambiguous_shift_time": "Choisissez une heure en dehors du changement d’heure.",
+      "shift_has_started": "Un service déjà commencé ne peut pas être ajouté, modifié ou supprimé.",
+      "stale_schedule": "Le planning a changé. Rouvrez la semaine avant de publier.",
+      "week_must_start_monday": "Choisissez un lundi pour le début de la semaine."
+    },
+    "heading": "Planning de la semaine",
+    "week": "Semaine commençant le lundi",
+    "open": "Ouvrir la semaine",
+    "notice": "Planning disponible",
+    "edit": "Modifier les créneaux",
+    "employee": "Employé",
+    "chooseEmployee": "Choisir un employé",
+    "starts_at": "Début du créneau",
+    "ends_at": "Fin du créneau",
+    "remove": "Retirer le créneau",
+    "add": "Ajouter un créneau",
+    "publish": "Publier le planning",
+    "saved": "Planning publié.",
+    "noShifts": "Vous n’avez aucun créneau cette semaine.",
+    "notPublished": "Cette semaine n’a pas encore été publiée.",
+    "permission": "Gérer les plannings du personnel"
+  },
   "prep": {
     "pastDate": "Choisissez aujourd’hui ou une date de service ultérieure.",
     "needHistory": "{{available}} jours comparables enregistrés sur {{needed}} nécessaires.",
