@@ -893,12 +893,15 @@
     "recordsTitle": "Remises derrière ce chiffre",
     "close": "Fermer les détails",
     "reconcile": "Ces enregistrements totalisent {{sum}}, le chiffre affiché ({{figure}}).",
+    "changed": "Les remises ont changé depuis l’ouverture du rapport : ces enregistrements totalisent maintenant {{sum}}, le rapport affichait {{figure}}. Affichez à nouveau le rapport.",
+    "none": "Aucune remise enregistrée sur cette période.",
     "order": "Commande n° {{number}} · {{date}}",
     "more": "Afficher plus",
     "signIn": "Connectez-vous en tant que personnel pour voir ce rapport.",
     "denied": "Votre rôle ne permet pas de voir les rapports.",
     "tooLong": "Choisissez au plus 31 journées, pour que chaque chiffre ouvre ses détails.",
     "failed": "Le rapport n’a pas pu être chargé. Réessayez.",
-    "nav": "Remises"
+    "nav": "Remises",
+    "open": "Rapport des remises, annulations, offerts et remboursements"
   }
 }

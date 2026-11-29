@@ -891,12 +891,15 @@
     "recordsTitle": "Discounts behind this figure",
     "close": "Close records",
     "reconcile": "These records sum to {{sum}}, the figure shown ({{figure}}).",
+    "changed": "The discounts changed since the report was opened: these records now sum to {{sum}}, the report showed {{figure}}. Show the report again.",
+    "none": "No discounts were recorded in this period.",
     "order": "Order #{{number}} · {{date}}",
     "more": "Load more records",
     "signIn": "Sign in as staff to see the Giveaways report.",
     "denied": "Your role cannot view reports.",
     "tooLong": "Choose at most 31 business days, so every figure can open its records.",
     "failed": "The report could not be loaded. Try again.",
-    "nav": "Giveaways"
+    "nav": "Giveaways",
+    "open": "Giveaways report: discounts, voids, comps and refunds"
   }
 }

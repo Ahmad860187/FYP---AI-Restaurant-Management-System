@@ -206,3 +206,74 @@ test('chosen dates are sent only when applied', async () => {
     expect.any(AbortSignal),
   )
 })
+
+test('records that no longer match the figure are flagged, not claimed to match', async () => {
+  api.staffRequest.mockResolvedValueOnce(report).mockResolvedValueOnce({
+    period,
+    reason_id: 'wait',
+    record_count: 3,
+    totals: [{ currency: 'USD', amount: '3.25' }],
+    offset: 0,
+    next_offset: null,
+    records: [record('a', 1, '1.25', 'Long wait')],
+  })
+  render(<GiveawaysWorkspace />)
+  const reasons = await screen.findByRole('table', {
+    name: 'Discounts by reason in USD',
+  })
+  fireEvent.click(
+    within(within(reasons).getAllByRole('row')[1]).getByRole('button', {
+      name: 'View records',
+    }),
+  )
+
+  const drawer = await screen.findByRole('dialog')
+  expect(await within(drawer).findByRole('alert')).toHaveTextContent(
+    /now sum to USD\s3\.25, the report showed USD\s2\.25/,
+  )
+  expect(drawer).not.toHaveTextContent('the figure shown')
+})
+
+test('a period with no discounts opens an empty, reconciled list', async () => {
+  const none = {
+    ...report,
+    currencies: [
+      {
+        ...report.currencies[0],
+        total_given_away: '0.00',
+        share_of_sales_percent: '0.00',
+        categories: [
+          {
+            category: 'discounts',
+            status: 'ok',
+            amount: '0.00',
+            share_of_sales_percent: '0.00',
+          },
+          ...report.currencies[0].categories.slice(1),
+        ],
+        by_reason: [],
+      },
+    ],
+  }
+  api.staffRequest.mockResolvedValueOnce(none).mockResolvedValueOnce({
+    period,
+    reason_id: null,
+    record_count: 0,
+    totals: [],
+    offset: 0,
+    next_offset: null,
+    records: [],
+  })
+  render(<GiveawaysWorkspace />)
+  fireEvent.click(await screen.findByRole('button', { name: 'View records' }))
+
+  const drawer = await screen.findByRole('dialog')
+  expect(
+    await within(drawer).findByText(
+      'No discounts were recorded in this period.',
+    ),
+  ).toBeVisible()
+  expect(drawer).toHaveTextContent(
+    /These records sum to USD\s0\.00, the figure shown \(USD\s0\.00\)\./,
+  )
+})

@@ -322,7 +322,10 @@ function DiscountEvidence({
 
   const first = pages[0]
   const records = pages.flatMap((page) => page.records)
-  const sum = first?.totals.find((item) => item.currency === opened.currency)
+  // No matching discount at all is a sum of zero, not a missing figure.
+  const sum =
+    first?.totals.find((item) => item.currency === opened.currency)?.amount ??
+    '0.00'
   const figure = opened.reason
     ? opened.reason.amount
     : report.currencies.find((item) => item.currency === opened.currency)!
@@ -338,14 +341,23 @@ function DiscountEvidence({
       busy={busy}
     >
       {error && <p role="alert">{error}</p>}
-      {first && sum && (
+      {first && cents(sum) === cents(figure) && (
         <p className="giveaways-reconcile">
           {t('giveaways.reconcile', {
-            sum: money(sum.amount, sum.currency),
+            sum: money(sum, opened.currency),
             figure: money(figure, opened.currency),
           })}
         </p>
       )}
+      {first && cents(sum) !== cents(figure) && (
+        <p className="giveaways-reconcile" role="alert">
+          {t('giveaways.changed', {
+            sum: money(sum, opened.currency),
+            figure: money(figure, opened.currency),
+          })}
+        </p>
+      )}
+      {first && first.record_count === 0 && <p>{t('giveaways.none')}</p>}
       <ul className="giveaways-records">
         {records
           .filter((record) => record.currency === opened.currency)

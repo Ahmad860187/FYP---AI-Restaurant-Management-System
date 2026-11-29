@@ -311,7 +311,7 @@ function App() {
         <nav aria-label={t('app.mainNavigation')}>
           <a
             href="#/insights"
-            aria-current={evidenceRoute ? 'page' : undefined}
+            aria-current={evidenceRoute || giveawaysRoute ? 'page' : undefined}
           >
             <Icon name="search" />
             <span>{t('nav.evidence')}</span>
@@ -356,14 +356,6 @@ function App() {
           >
             <Icon name="order" />
             <span>{t('nav.bills')}</span>
-          </a>
-          <a
-            href="#/giveaways"
-            aria-label={t('giveaways.nav')}
-            aria-current={giveawaysRoute ? 'page' : undefined}
-          >
-            <Icon name="search" />
-            <span>{t('giveaways.nav')}</span>
           </a>
           <a
             href="#/ask"
