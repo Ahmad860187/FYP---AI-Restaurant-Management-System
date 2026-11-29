@@ -35,6 +35,7 @@ MIN_OPEN_DAYS = 7
 Z95 = Decimal("1.96")
 ELASTICITY_STEP = Decimal("0.01")
 PERCENT_STEP = Decimal("0.1")
+ARC_STEP = Decimal("0.000000000001")
 
 
 @dataclass(frozen=True)
@@ -194,7 +195,9 @@ def _demand_change(elasticity: Decimal, new: Decimal, old: Decimal) -> Decimal |
     An arc change lies in [-2, 2): -2 is a fall to zero, and 2 or more has no finite
     answer (a rise from nothing). Outside that range there is no projection: None.
     """
-    change = elasticity * _arc(new, old)
+    # Rounded before the check: Decimal division can turn an exact 2 into 1.999…9, which
+    # would pass the bound and blow up the projection.
+    change = (elasticity * _arc(new, old)).quantize(ARC_STEP, ROUND_HALF_UP)
     if not Decimal(-2) <= change < 2:
         return None
     return ((2 + change) / (2 - change) - 1) * 100
