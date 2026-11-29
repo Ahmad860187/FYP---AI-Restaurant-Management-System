@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { getStationLoads } from '../api/kitchen'
 import type { StationLoad } from '../api/kitchen'
@@ -26,8 +26,12 @@ export function ServiceAlertsWorkspace() {
   // Bumped when the signed-in account changes or access is checked again, so every
   // read from before is dropped and nothing from the previous account stays on screen.
   const [session, setSession] = useState(0)
+  // Raised at once on an account change, before React renders again, so a read that
+  // finishes in the same moment is still recognised as belonging to the old account.
+  const generation = useRef(0)
 
   function restart() {
+    generation.current += 1
     setAuth(true)
     setAllowed(null)
     setLoads(null)
@@ -42,15 +46,17 @@ export function ServiceAlertsWorkspace() {
 
   useEffect(() => {
     let active = true
+    const mine = generation.current
+    const current = () => active && generation.current === mine
     async function start() {
       try {
         await restoreSession()
         const access = await staffRequest<StaffAccess>(
           tenantPath + '/staff/access',
         )
-        if (active) setAllowed(access.permissions.includes('kitchen.read'))
+        if (current()) setAllowed(access.permissions.includes('kitchen.read'))
       } catch (e) {
-        if (!active) return
+        if (!current()) return
         if (e instanceof ApiFailure && e.status === 401) setAuth(false)
         else setError(t('alerts.accessError'))
       }
@@ -65,17 +71,23 @@ export function ServiceAlertsWorkspace() {
     if (!allowed) return
     let active = true
     let controller: AbortController | undefined
+    const mine = generation.current
     async function refresh() {
+      // Each read keeps its own controller: replacing it must not make the old read's
+      // cancellation look like a failure of the new one.
+      const request = new AbortController()
       controller?.abort()
-      controller = new AbortController()
+      controller = request
+      const current = () =>
+        active && !request.signal.aborted && generation.current === mine
       try {
-        const next = await getStationLoads(controller.signal)
-        if (active) {
+        const next = await getStationLoads(request.signal)
+        if (current()) {
           setLoads(next)
           setError('')
         }
       } catch (e) {
-        if (!active || controller.signal.aborted) return
+        if (!current()) return
         // Signed out or access removed: drop the warnings, never show them as current.
         if (e instanceof ApiFailure && (e.status === 401 || e.status === 403)) {
           setLoads(null)
