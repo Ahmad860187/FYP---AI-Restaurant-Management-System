@@ -3206,20 +3206,20 @@ export interface components {
             effective_date: string;
             /**
              * Status
-             * @description `measuring` until `measured_from`; `not_enough_days` when either window has fewer than 7 open days or the dish has no complete recipe.
+             * @description `measuring` until `measured_from`; `not_enough_days` when either window has fewer than 7 open days; `price_changed` when another price was in effect in a window (a manual edit or a later approval), so no figure is given.
              * @enum {string}
              */
-            status: "measuring" | "measured" | "not_enough_days";
+            status: "measuring" | "measured" | "not_enough_days" | "price_changed";
             /**
              * Measured From
              * @description First business day the result is complete.
              */
             measured_from: string;
             /**
-             * Cost Now
-             * @description Recipe cost of one dish today, to 0.000001.
+             * Cost Per Dish
+             * @description Recipe cost of one dish when approved, frozen for both windows.
              */
-            cost_now: string | null;
+            cost_per_dish: string;
             before: components["schemas"]["EffectWindow"];
             after: components["schemas"]["EffectWindow"];
             /**

@@ -1,7 +1,7 @@
 """Approved menu price changes and how long they are measured (SCRUM-92).
 
-Revision ID: 0033
-Revises: 0032
+Revision ID: 0034
+Revises: 0033
 """
 
 from collections.abc import Sequence
@@ -10,8 +10,8 @@ import sqlalchemy as sa
 
 from alembic import op
 
-revision: str = "0033"
-down_revision: str | None = "0032"
+revision: str = "0034"
+down_revision: str | None = "0033"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
@@ -27,6 +27,7 @@ def upgrade() -> None:
         sa.Column("old_price", sa.Numeric(precision=14, scale=2), nullable=False),
         sa.Column("new_price", sa.Numeric(precision=14, scale=2), nullable=False),
         sa.Column("suggested_price", sa.Numeric(precision=14, scale=2), nullable=False),
+        sa.Column("cost_per_dish", sa.Numeric(precision=14, scale=6), nullable=False),
         sa.Column("period_start", sa.Date(), nullable=False),
         sa.Column("period_end", sa.Date(), nullable=False),
         sa.Column("measure_days", sa.SmallInteger(), server_default=sa.text("14"), nullable=False),
@@ -42,7 +43,7 @@ def upgrade() -> None:
             name=op.f("ck_price_change_approvals_currency_supported"),
         ),
         sa.CheckConstraint(
-            "new_price >= 0 AND suggested_price >= 0",
+            "new_price >= 0 AND suggested_price >= 0 AND cost_per_dish >= 0",
             name=op.f("ck_price_change_approvals_prices_not_negative"),
         ),
         sa.CheckConstraint(

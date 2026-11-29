@@ -1,7 +1,8 @@
 """Approving a price and measuring its effect (SCRUM-92) against migrated PostgreSQL.
 
-Synthetic data on the worked example of tests/test_recipes.py: the hummus plate costs
-0.445 today. Hummus went 6.50 -> 7.00 twenty days ago, measured over 14 days each side:
+Synthetic data on the worked example of tests/test_recipes.py: the hummus plate cost
+0.445 when the change was approved, and that cost is frozen for both windows.
+Hummus went 6.50 -> 7.00 twenty days ago, measured over 14 days each side:
 
     before  9 and 11 a day in turn (10 a day) x (6.50 - 0.445) = 60.55 a day
     after   7 and 9 a day in turn  (8 a day)  x (7.00 - 0.445) = 52.44 a day
@@ -14,9 +15,10 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 
+from app import menu_prices
 from app.insights import metrics, price_effect
 from app.models import (
     Ingredient,
@@ -76,6 +78,7 @@ def _approve_in_the_past(session: Session, days_ago: int, measure_days: int = 14
         old_price=Decimal("6.50"),
         new_price=Decimal("7.00"),
         suggested_price=Decimal("7.00"),
+        cost_per_dish=Decimal("0.445"),
         period_start=approved_at.date() - timedelta(days=7),
         period_end=approved_at.date() - timedelta(days=1),
         measure_days=measure_days,
@@ -104,21 +107,72 @@ def _measure(session: Session, approval) -> price_effect.PriceEffect:
 
 def test_an_approved_change_is_measured_against_the_days_before_it(session, hummus):
     approval = _approve_in_the_past(session, days_ago=20)
-    for step in range(14):
-        add_order(session, R, _noon(34 - step), [(hummus, 9 + 2 * (step % 2), "6.50")])
-        add_order(session, R, _noon(19 - step), [(hummus, 7 + 2 * (step % 2), "7.00")])
+    _two_weeks_each_side(session, hummus)
 
     effect = _measure(session, approval)
 
     assert effect.status == "measured"
     assert (effect.before.open_days, effect.after.open_days) == (14, 14)
     assert (effect.before.dishes_per_day, effect.after.dishes_per_day) == (10, 8)
-    assert effect.cost_now == Decimal("0.445")
+    assert effect.cost_per_dish == Decimal("0.445")
     assert effect.before.margin_per_day == Decimal("60.550")
     assert effect.after.margin_per_day == Decimal("52.440")
     assert effect.margin_change_per_day == Decimal("-8.110")
     assert effect.margin_change_low < effect.margin_change_per_day < effect.margin_change_high < 0
     assert effect.verdict == "loss"
+
+
+def _two_weeks_each_side(session: Session, hummus) -> None:
+    for step in range(14):
+        add_order(session, R, _noon(34 - step), [(hummus, 9 + 2 * (step % 2), "6.50")])
+        add_order(session, R, _noon(19 - step), [(hummus, 7 + 2 * (step % 2), "7.00")])
+
+
+def test_a_later_ingredient_change_leaves_a_finished_result_unchanged(session, hummus, menu):
+    approval = _approve_in_the_past(session, days_ago=20)
+    _two_weeks_each_side(session, hummus)
+    first = _measure(session, approval)
+
+    change_ingredient_cost(session, R, menu["garlic"], Decimal("0.05"))  # sauce costs 5x
+
+    again = _measure(session, approval)
+    assert (again.margin_change_per_day, again.verdict) == (first.margin_change_per_day, "loss")
+    assert again.cost_per_dish == Decimal("0.445")
+
+
+def test_a_manual_price_edit_inside_a_window_gives_no_result(session, hummus):
+    approval = _approve_in_the_past(session, days_ago=20)
+    _two_weeks_each_side(session, hummus)
+    approved = session.get(MenuItemPrice, approval.price_id)
+    approved.valid_to = _noon(18)  # 7.00 for two days, then 5.00
+    session.flush()
+    session.add(
+        MenuItemPrice(
+            restaurant_id=R,
+            menu_item_id=HUMMUS_ITEM,
+            currency="USD",
+            amount=Decimal("5.00"),
+            valid_from=_noon(18),
+        )
+    )
+    session.flush()
+
+    effect = _measure(session, approval)
+
+    assert (effect.status, effect.margin_change_per_day, effect.verdict) == (
+        "price_changed",
+        None,
+        None,
+    )
+
+
+def test_a_second_approval_while_measuring_shows_at_once(session, hummus):
+    approval = _approve_in_the_past(session, days_ago=3)
+    assert _measure(session, approval).status == "measuring"
+
+    menu_prices.set_price(session, R, HUMMUS_ITEM, Decimal("7.50"), actor_id=approval.approved_by)
+
+    assert _measure(session, approval).status == "price_changed"
 
 
 def test_a_change_is_measuring_until_its_window_is_complete(session, hummus):
@@ -167,6 +221,12 @@ def _losing_chicken(engine) -> None:
         add_component(session, R, plate.id, ingredient_id=garlic.id, quantity=Decimal(5), unit="g")
         mark_recipe_complete(session, R, plate.id)
         _backdate_prices(session)
+        # 16.50 held long before the approval, so its before window can be measured.
+        session.execute(
+            update(MenuItemPrice)
+            .where(MenuItemPrice.menu_item_id == CHICKEN_ITEM)
+            .values(valid_from=_noon(60))
+        )
         session.commit()
         chicken = session.get(MenuItem, CHICKEN_ITEM)
         add_order(session, R, datetime.now(UTC), [(chicken, 4, "16.50")])
@@ -222,6 +282,7 @@ def test_a_price_changes_only_when_the_owner_approves_it(recipe_api):
     assert effect.status_code == 200, effect.text
     assert effect.headers["Cache-Control"] == "no-store"
     assert (effect.json()["status"], effect.json()["verdict"]) == ("measuring", None)
+    assert effect.json()["cost_per_dish"] == "0.062500"  # frozen: 5 g x 0.0125
 
     enroll(client, "Waiter")
     login(client, "test.waiter")

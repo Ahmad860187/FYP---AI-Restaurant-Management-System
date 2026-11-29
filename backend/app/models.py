@@ -379,6 +379,9 @@ class PriceChangeApproval(Base):
     old_price: Mapped[Decimal] = mapped_column(MONEY)
     new_price: Mapped[Decimal] = mapped_column(MONEY)
     suggested_price: Mapped[Decimal] = mapped_column(MONEY)
+    # The recipe cost of one dish when approved, frozen so a later ingredient change
+    # cannot rewrite a measured result (to 0.000001, as in SCRUM-90).
+    cost_per_dish: Mapped[Decimal] = mapped_column(UNIT_COST)
     period_start: Mapped[date] = mapped_column(Date)
     period_end: Mapped[date] = mapped_column(Date)
     measure_days: Mapped[int] = mapped_column(
@@ -397,7 +400,10 @@ class PriceChangeApproval(Base):
         ForeignKeyConstraint(["approved_by"], ["staff_users.id"], ondelete="RESTRICT"),
         UniqueConstraint("price_id"),
         CheckConstraint(_in("currency", SUPPORTED_CURRENCIES), name="currency_supported"),
-        CheckConstraint("new_price >= 0 AND suggested_price >= 0", name="prices_not_negative"),
+        CheckConstraint(
+            "new_price >= 0 AND suggested_price >= 0 AND cost_per_dish >= 0",
+            name="prices_not_negative",
+        ),
         CheckConstraint("new_price <> old_price", name="price_changes"),
         CheckConstraint("period_end >= period_start", name="period_ordered"),
         CheckConstraint(

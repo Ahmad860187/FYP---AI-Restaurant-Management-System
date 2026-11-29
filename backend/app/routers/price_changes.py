@@ -77,12 +77,15 @@ class EffectWindow(BaseModel):
 class PriceChangeEffect(BaseModel):
     approval: ApprovedPriceChange
     effective_date: str = Field(description="Business date the new price started.")
-    status: Literal["measuring", "measured", "not_enough_days"] = Field(
+    status: Literal["measuring", "measured", "not_enough_days", "price_changed"] = Field(
         description="`measuring` until `measured_from`; `not_enough_days` when either window "
-        "has fewer than 7 open days or the dish has no complete recipe."
+        "has fewer than 7 open days; `price_changed` when another price was in effect in a "
+        "window (a manual edit or a later approval), so no figure is given."
     )
     measured_from: str = Field(description="First business day the result is complete.")
-    cost_now: str | None = Field(description="Recipe cost of one dish today, to 0.000001.")
+    cost_per_dish: str = Field(
+        description="Recipe cost of one dish when approved, frozen for both windows."
+    )
     before: EffectWindow
     after: EffectWindow
     margin_change_per_day: str | None = Field(description="after - before, to the cent.")
@@ -157,6 +160,7 @@ def approve_price(
         old_price=current,
         new_price=price,
         suggested_price=shown.advice.suggested_price,
+        cost_per_dish=shown.dish.cost_end,
         period_start=shown.resolved.start,
         period_end=shown.resolved.end,
         measure_days=body.measure_days,
@@ -217,9 +221,7 @@ def price_change_effect(
         effective_date=effect.effective_date.isoformat(),
         status=effect.status,
         measured_from=effect.measured_from.isoformat(),
-        cost_now=None
-        if effect.cost_now is None
-        else format(effect.cost_now.quantize(Decimal("0.000001")), "f"),
+        cost_per_dish=format(effect.cost_per_dish, "f"),
         before=_window(effect.before),
         after=_window(effect.after),
         margin_change_per_day=_money(effect.margin_change_per_day),
@@ -227,9 +229,10 @@ def price_change_effect(
         margin_change_high=_money(effect.margin_change_high),
         verdict=effect.verdict,
         notes=[
-            "Margin per open day is dishes sold that day times (price - today's recipe "
-            "cost), so later ingredient changes do not move the result. The change day is "
-            "left out.",
+            "Margin per open day is dishes sold that day times (price - the recipe cost "
+            "frozen at approval), so later ingredient changes do not move the result. The "
+            "change day is left out, and a result needs the old and approved prices to have "
+            "held through their windows.",
             "Seasons, events or other menu changes are not separated out: an `uncertain` "
             "verdict means the change cannot be told apart from day-to-day variation.",
         ],

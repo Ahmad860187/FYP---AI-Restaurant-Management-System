@@ -11196,27 +11196,21 @@
             "enum": [
               "measuring",
               "measured",
-              "not_enough_days"
+              "not_enough_days",
+              "price_changed"
             ],
             "title": "Status",
-            "description": "`measuring` until `measured_from`; `not_enough_days` when either window has fewer than 7 open days or the dish has no complete recipe."
+            "description": "`measuring` until `measured_from`; `not_enough_days` when either window has fewer than 7 open days; `price_changed` when another price was in effect in a window (a manual edit or a later approval), so no figure is given."
           },
           "measured_from": {
             "type": "string",
             "title": "Measured From",
             "description": "First business day the result is complete."
           },
-          "cost_now": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cost Now",
-            "description": "Recipe cost of one dish today, to 0.000001."
+          "cost_per_dish": {
+            "type": "string",
+            "title": "Cost Per Dish",
+            "description": "Recipe cost of one dish when approved, frozen for both windows."
           },
           "before": {
             "$ref": "#/components/schemas/EffectWindow"
@@ -11290,7 +11284,7 @@
           "effective_date",
           "status",
           "measured_from",
-          "cost_now",
+          "cost_per_dish",
           "before",
           "after",
           "margin_change_per_day",

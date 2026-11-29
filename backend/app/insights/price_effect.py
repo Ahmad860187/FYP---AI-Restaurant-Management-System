@@ -6,24 +6,27 @@ both prices and is left out. Until the after window is complete, the result is
 ``measuring`` and no figure is shown.
 
 The effect is margin per open day (a day with any order): dishes sold that day times
-(price − today's recipe cost). Holding the cost at today's isolates the price change from
-later ingredient changes. The 95% range comes from the day-to-day spread on each side;
+(price − the recipe cost frozen at approval). The frozen cost isolates the price change
+from later ingredient changes, so a finished result never moves. It is only computed
+while the old price held through the whole before window and the approved price
+through the whole after window; any other price in effect gives ``price_changed``.
+The 95% range comes from the day-to-day spread on each side;
 when it includes zero, the effect is ``uncertain``, never a firm number. Seasons, events
 or other menu changes are not separated out.
 """
 
 import uuid
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from statistics import mean
+from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.insights.price_suggestion import business_date, daily_sales, spread
-from app.models import PriceChangeApproval
-from app.recipes import dish_costs_since
+from app.models import BUSINESS_DAY_ROLLOVER_HOURS, MenuItemPrice, PriceChangeApproval
 
 MIN_OPEN_DAYS = 7
 
@@ -42,9 +45,11 @@ class Window:
 class PriceEffect:
     approval: PriceChangeApproval
     effective_date: date  # business date the new price started
-    status: str  # "measuring", "measured" or "not_enough_days"
+    # "measuring", "measured", "not_enough_days", or "price_changed": another price was
+    # in effect during a window (a manual edit or a later approval).
+    status: str
     measured_from: date  # first business day the result is complete after
-    cost_now: Decimal | None  # one dish, unrounded; None without a complete recipe
+    cost_per_dish: Decimal  # frozen at approval
     before: Window
     after: Window
     margin_change_per_day: Decimal | None
@@ -60,10 +65,10 @@ def _window(
     start: date,
     end: date,
     price: Decimal,
-    cost: Decimal | None,
+    cost: Decimal,
 ) -> tuple[Window, list[Decimal]]:
     days = daily_sales(session, restaurant_id, item_id, start, end) if start <= end else []
-    margins = [] if cost is None else [units * (price - cost) for units in days]
+    margins = [units * (price - cost) for units in days]
     return (
         Window(
             start=start,
@@ -74,6 +79,40 @@ def _window(
             margin_per_day=Decimal(mean(margins)) if margins else None,
         ),
         margins,
+    )
+
+
+def _day_start(day: date, timezone: str) -> datetime:
+    local = datetime.combine(day, time(BUSINESS_DAY_ROLLOVER_HOURS), ZoneInfo(timezone))
+    return local.astimezone(UTC)
+
+
+def price_held(
+    session: Session, approval: PriceChangeApproval, starts_at: datetime, ends_at: datetime
+) -> bool:
+    """True if the old price held from ``starts_at`` to the approval and the approved price
+    from then to ``ends_at``, with no other price in between."""
+    price = MenuItemPrice
+    rows = session.scalars(
+        select(price)
+        .where(
+            price.restaurant_id == approval.restaurant_id,
+            price.menu_item_id == approval.menu_item_id,
+            price.currency == approval.currency,
+            price.valid_from < ends_at,
+            or_(price.valid_to.is_(None), price.valid_to > starts_at),
+        )
+        .order_by(price.valid_from)
+    ).all()
+    if len(rows) != 2:
+        return False
+    old, new = rows
+    return (
+        old.amount == approval.old_price
+        and old.valid_from <= starts_at
+        and old.valid_to == new.valid_from
+        and new.id == approval.price_id
+        and (new.valid_to is None or new.valid_to >= ends_at)
     )
 
 
@@ -98,8 +137,7 @@ def measure(
     restaurant_id, item_id = approval.restaurant_id, approval.menu_item_id
     effective = business_date(approval.approved_at, timezone)
     days = timedelta(days=approval.measure_days)
-    dish = dish_costs_since(session, restaurant_id, approval.approved_at, None, set()).get(item_id)
-    cost = dish.cost_end if dish is not None and dish.complete else None
+    cost = approval.cost_per_dish
     last_complete = today - timedelta(days=1)
     before, margins_before = _window(
         session,
@@ -120,9 +158,18 @@ def measure(
         cost,
     )
     measured_from = effective + days + timedelta(days=1)
-    if today < measured_from:
+    # Checked up to now while measuring, so a later price change shows at once.
+    held = price_held(
+        session,
+        approval,
+        _day_start(before.start, timezone),
+        min(_day_start(measured_from, timezone), datetime.now(UTC)),
+    )
+    if not held:
+        status = "price_changed"
+    elif today < measured_from:
         status = "measuring"
-    elif cost is None or min(before.open_days, after.open_days) < MIN_OPEN_DAYS:
+    elif min(before.open_days, after.open_days) < MIN_OPEN_DAYS:
         status = "not_enough_days"
     else:
         status = "measured"
@@ -138,7 +185,7 @@ def measure(
         effective_date=effective,
         status=status,
         measured_from=measured_from,
-        cost_now=cost,
+        cost_per_dish=cost,
         before=before,
         after=after,
         margin_change_per_day=change,
