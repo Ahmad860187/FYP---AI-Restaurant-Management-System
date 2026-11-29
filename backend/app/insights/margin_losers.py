@@ -74,6 +74,8 @@ class MarginReport:
     compared_to: datetime  # the end of the comparison: the period's end, or now
     ranked: list[MarginLoser]
     unranked: list[Unranked]
+    # Every dish whose margin is known, losing or not, by menu item (SCRUM-91).
+    computed: dict[uuid.UUID, MarginLoser]
 
 
 def _prices(session: Session, restaurant_id: uuid.UUID, currency: str, at: datetime | None):
@@ -164,7 +166,7 @@ def report(
         ).all()
     )
 
-    ranked, unranked = [], []
+    ranked, unranked, computed = [], [], {}
     for item_id, name in session.execute(
         select(MenuItem.id, MenuItem.name).where(MenuItem.restaurant_id == restaurant_id)
     ):
@@ -190,11 +192,16 @@ def report(
             cost_end=dish.cost_end.quantize(COST_STEP, ROUND_HALF_UP),
             changes=[(item, label) for item, label in changes if item.ingredient_id in dish.uses],
         )
+        computed[item_id] = loser
         if loser.margin_lost > 0:
             ranked.append(loser)
 
     ranked.sort(key=lambda dish: (-dish.margin_lost, dish.name, dish.menu_item_id))
     unranked.sort(key=lambda dish: (-dish.units_sold, dish.name, dish.menu_item_id))
     return MarginReport(
-        currency=currency, compared_to=until or now, ranked=ranked, unranked=unranked
+        currency=currency,
+        compared_to=until or now,
+        ranked=ranked,
+        unranked=unranked,
+        computed=computed,
     )

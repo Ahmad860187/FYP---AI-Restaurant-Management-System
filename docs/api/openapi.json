@@ -5670,7 +5670,7 @@
           "insights"
         ],
         "summary": "Suggest a price for a dish losing margin",
-        "description": "Read-only, `reports.read`, no-store. For a dish losing margin between the start of the\nperiod and now (the list compared with today's prices and costs): the price that\nrestores its margin, the margin restored, and the expected effect on demand with its\n95% range, estimated only from the dish's own past price changes. Nothing is changed;\napproving a price is a separate step.\n\n- 404 `dish_not_on_list`: the dish is not losing margin from the start of the period\n  to now, or its margin cannot be computed (see `unranked` in the list).\n- 422 `validation_error` / `period_in_future`, 403 `permission_denied`: as for the list.",
+        "description": "Read-only, `reports.read`, no-store. For a dish on the margin-losers list: the price that\nrestores its margin, the margin restored, and the expected effect on demand with its\n95% range, estimated only from the dish's own past price changes. Nothing is changed;\napproving a price is a separate step.\n\nThe dish must be on the list for the same period (compared at the period's end). The\nsuggestion then uses today's prices and costs; if the margin has recovered since,\n`status` is `margin_recovered` and nothing is suggested.\n\n- 404 `dish_not_on_list`: the dish is not on the margin-losers list for the period.\n- 404 `margin_unknown_now`: on the list, but its margin cannot be computed today.\n- 422 `validation_error` / `period_in_future`, 403 `permission_denied`: as for the list.",
         "operationId": "suggest_price_api_v1_restaurants__restaurant_id__insights_margin_losers__menu_item_id__suggestion_get",
         "parameters": [
           {
@@ -6760,9 +6760,11 @@
             "type": "string",
             "enum": [
               "estimated",
-              "not_enough_history"
+              "not_enough_history",
+              "out_of_range"
             ],
-            "title": "Status"
+            "title": "Status",
+            "description": "`out_of_range`: the measured elasticity puts the suggested price beyond what can be projected, so no figure is given; the break-even still is."
           },
           "expected_change_percent": {
             "anyOf": [
@@ -9907,20 +9909,50 @@
           "margin_lost_per_dish": {
             "type": "string",
             "title": "Margin Lost Per Dish",
-            "description": "As in the margin-losers list."
+            "description": "From the start of the period to now; 0 or less when recovered."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "suggested",
+              "margin_recovered"
+            ],
+            "title": "Status",
+            "description": "`margin_recovered`: the dish was on the list for the period but its margin is back with today's prices and costs, so no new price is suggested and the suggestion fields below are null."
           },
           "suggested_price": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Suggested Price",
             "description": "current_price + margin_lost_per_dish, rounded up to the cent. Never applied automatically."
           },
           "margin_restored_per_dish": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Margin Restored Per Dish",
             "description": "suggested_price - current_price."
           },
           "margin_restored_for_period": {
-            "type": "string",
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Margin Restored For Period",
             "description": "margin_restored_per_dish x units_sold: the period again at the new price if the same number of dishes sold."
           },
@@ -9937,7 +9969,14 @@
             "description": "Share of dishes that can be lost at the suggested price before total margin falls below today's, to 0.1. Null when today's margin is not positive."
           },
           "demand": {
-            "$ref": "#/components/schemas/DemandEffect"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DemandEffect"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "cost_changes": {
             "items": {
@@ -9966,6 +10005,7 @@
           "cost_now",
           "margin_now_per_dish",
           "margin_lost_per_dish",
+          "status",
           "suggested_price",
           "margin_restored_per_dish",
           "margin_restored_for_period",

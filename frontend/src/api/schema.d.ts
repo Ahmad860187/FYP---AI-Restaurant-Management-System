@@ -995,14 +995,17 @@ export interface paths {
         };
         /**
          * Suggest a price for a dish losing margin
-         * @description Read-only, `reports.read`, no-store. For a dish losing margin between the start of the
-         *     period and now (the list compared with today's prices and costs): the price that
+         * @description Read-only, `reports.read`, no-store. For a dish on the margin-losers list: the price that
          *     restores its margin, the margin restored, and the expected effect on demand with its
          *     95% range, estimated only from the dish's own past price changes. Nothing is changed;
          *     approving a price is a separate step.
          *
-         *     - 404 `dish_not_on_list`: the dish is not losing margin from the start of the period
-         *       to now, or its margin cannot be computed (see `unranked` in the list).
+         *     The dish must be on the list for the same period (compared at the period's end). The
+         *     suggestion then uses today's prices and costs; if the margin has recovered since,
+         *     `status` is `margin_recovered` and nothing is suggested.
+         *
+         *     - 404 `dish_not_on_list`: the dish is not on the margin-losers list for the period.
+         *     - 404 `margin_unknown_now`: on the list, but its margin cannot be computed today.
          *     - 422 `validation_error` / `period_in_future`, 403 `permission_denied`: as for the list.
          */
         get: operations["suggest_price_api_v1_restaurants__restaurant_id__insights_margin_losers__menu_item_id__suggestion_get"];
@@ -1408,9 +1411,10 @@ export interface components {
         DemandEffect: {
             /**
              * Status
+             * @description `out_of_range`: the measured elasticity puts the suggested price beyond what can be projected, so no figure is given; the break-even still is.
              * @enum {string}
              */
-            status: "estimated" | "not_enough_history";
+            status: "estimated" | "not_enough_history" | "out_of_range";
             /**
              * Expected Change Percent
              * @description Expected change in dishes sold at the suggested price, to 0.1.
@@ -2852,30 +2856,36 @@ export interface components {
             margin_now_per_dish: string;
             /**
              * Margin Lost Per Dish
-             * @description As in the margin-losers list.
+             * @description From the start of the period to now; 0 or less when recovered.
              */
             margin_lost_per_dish: string;
+            /**
+             * Status
+             * @description `margin_recovered`: the dish was on the list for the period but its margin is back with today's prices and costs, so no new price is suggested and the suggestion fields below are null.
+             * @enum {string}
+             */
+            status: "suggested" | "margin_recovered";
             /**
              * Suggested Price
              * @description current_price + margin_lost_per_dish, rounded up to the cent. Never applied automatically.
              */
-            suggested_price: string;
+            suggested_price: string | null;
             /**
              * Margin Restored Per Dish
              * @description suggested_price - current_price.
              */
-            margin_restored_per_dish: string;
+            margin_restored_per_dish: string | null;
             /**
              * Margin Restored For Period
              * @description margin_restored_per_dish x units_sold: the period again at the new price if the same number of dishes sold.
              */
-            margin_restored_for_period: string;
+            margin_restored_for_period: string | null;
             /**
              * Break Even Drop Percent
              * @description Share of dishes that can be lost at the suggested price before total margin falls below today's, to 0.1. Null when today's margin is not positive.
              */
             break_even_drop_percent: string | null;
-            demand: components["schemas"]["DemandEffect"];
+            demand: components["schemas"]["DemandEffect"] | null;
             /** Cost Changes */
             cost_changes: components["schemas"]["CostChangeEvidence"][];
             /** Notes */

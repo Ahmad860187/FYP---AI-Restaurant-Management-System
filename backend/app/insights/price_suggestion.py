@@ -55,7 +55,9 @@ class PastPriceChange:
 
 @dataclass(frozen=True)
 class DemandEffect:
-    status: str  # "estimated" or "not_enough_history"
+    # "estimated", "not_enough_history", or "out_of_range": the measured elasticity puts
+    # the suggested price outside what the arc formula can project (no figure is given).
+    status: str
     change_percent: Decimal | None  # expected change in dishes sold at the suggested price
     change_percent_low: Decimal | None
     change_percent_high: Decimal | None
@@ -186,12 +188,36 @@ def past_changes(
     return measured
 
 
-def _demand_change(elasticity: Decimal, new: Decimal, old: Decimal) -> Decimal:
-    """Percent change in dishes sold for ``old -> new`` under an arc elasticity."""
+def _demand_change(elasticity: Decimal, new: Decimal, old: Decimal) -> Decimal | None:
+    """Percent change in dishes sold for ``old -> new`` under an arc elasticity.
+
+    An arc change lies in [-2, 2): -2 is a fall to zero, and 2 or more has no finite
+    answer (a rise from nothing). Outside that range there is no projection: None.
+    """
     change = elasticity * _arc(new, old)
-    if change <= -2:
-        return Decimal(-100)
+    if not Decimal(-2) <= change < 2:
+        return None
     return ((2 + change) / (2 - change) - 1) * 100
+
+
+def _demand(basis: list[PastPriceChange], new: Decimal, old: Decimal) -> DemandEffect:
+    if not basis:
+        return DemandEffect("not_enough_history", None, None, None, None, [])
+    central = Decimal(median(change.elasticity for change in basis))
+    low = min(change.elasticity_low for change in basis)
+    high = max(change.elasticity_high for change in basis)
+    elasticity = central.quantize(ELASTICITY_STEP, ROUND_HALF_UP)
+    moves = [_demand_change(e, new, old) for e in (central, low, high)]
+    if None in moves:
+        return DemandEffect("out_of_range", None, None, None, elasticity, basis)
+    return DemandEffect(
+        "estimated",
+        moves[0].quantize(PERCENT_STEP, ROUND_HALF_UP),
+        min(moves).quantize(PERCENT_STEP, ROUND_HALF_UP),
+        max(moves).quantize(PERCENT_STEP, ROUND_HALF_UP),
+        elasticity,
+        basis,
+    )
 
 
 def suggest(
@@ -219,21 +245,7 @@ def suggest(
         timezone,
         today,
     )
-    if not basis:
-        demand = DemandEffect("not_enough_history", None, None, None, None, [])
-    else:
-        central = Decimal(median(change.elasticity for change in basis))
-        low = min(change.elasticity_low for change in basis)
-        high = max(change.elasticity_high for change in basis)
-        moves = [_demand_change(e, suggested, dish.price_end) for e in (central, low, high)]
-        demand = DemandEffect(
-            "estimated",
-            moves[0].quantize(PERCENT_STEP, ROUND_HALF_UP),
-            min(moves).quantize(PERCENT_STEP, ROUND_HALF_UP),
-            max(moves).quantize(PERCENT_STEP, ROUND_HALF_UP),
-            central.quantize(ELASTICITY_STEP, ROUND_HALF_UP),
-            basis,
-        )
+    demand = _demand(basis, suggested, dish.price_end)
     return PriceSuggestion(
         dish=dish,
         suggested_price=suggested,

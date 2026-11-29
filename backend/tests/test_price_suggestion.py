@@ -11,7 +11,7 @@ change it sold 9 and 11 in turn (10 a day); on the 14 after, 7 and 9 (8 a day):
     elasticity                                   = -3.00
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -200,3 +200,87 @@ def test_owner_opens_a_suggestion_and_a_dish_off_the_list_is_refused(recipe_api)
     enroll(client, "Waiter")
     login(client, "test.waiter")
     assert client.get(URL.format(CHICKEN_ITEM)).status_code == 403
+
+
+def _change(elasticity: str) -> price_suggestion.PastPriceChange:
+    value = Decimal(elasticity)
+    return price_suggestion.PastPriceChange(
+        changed_at=_noon(30),
+        old_price=Decimal(9),
+        new_price=Decimal(11),
+        days_before=14,
+        days_after=14,
+        daily_before=Decimal(2),
+        daily_after=Decimal(6),
+        elasticity=value,
+        elasticity_low=value,
+        elasticity_high=value,
+    )
+
+
+@pytest.mark.parametrize("suggested", ["16.50", "17.00"])
+def test_a_projection_at_or_beyond_the_arc_limit_is_out_of_range(suggested):
+    # 9 -> 11 with sales 2 -> 6 a day is elasticity +5. 11 -> 16.50 is an arc rise of 0.4,
+    # so 5 x 0.4 = 2: the limit, with no finite answer; 17.00 is beyond it.
+    assert price_suggestion._demand_change(Decimal(5), Decimal(suggested), Decimal(11)) is None
+    demand = price_suggestion._demand([_change("5")], Decimal(suggested), Decimal(11))
+
+    assert (demand.status, demand.change_percent, demand.elasticity) == (
+        "out_of_range",
+        None,
+        Decimal("5.00"),
+    )
+    assert demand.basis  # the evidence is still shown
+
+
+def test_a_fall_to_zero_is_the_lower_limit_and_still_projected():
+    # -10 x the arc rise 0.2 of 9 -> 11 is exactly -2: every dish lost.
+    assert price_suggestion._demand_change(Decimal(-10), Decimal(11), Decimal(9)) == -100
+
+
+def test_a_dish_on_the_period_list_whose_margin_recovered_since_says_so(recipe_api):
+    client, engine = recipe_api
+    with Session(engine) as session:
+        garlic = Ingredient(
+            restaurant_id=R, name="Garlic", base_unit="g", unit_cost=Decimal("0.01"), currency="USD"
+        )
+        plate = Recipe(
+            restaurant_id=R,
+            name="Chicken plate",
+            yield_quantity=1,
+            yield_unit="piece",
+            menu_item_id=CHICKEN_ITEM,
+        )
+        session.add_all([garlic, plate])
+        session.flush()
+        add_component(session, R, plate.id, ingredient_id=garlic.id, quantity=Decimal(5), unit="g")
+        mark_recipe_complete(session, R, plate.id)
+        _backdate_prices(session)
+        session.commit()
+        garlic_id = garlic.id
+    login(client)
+    today = client.get(BASE + "/insights/margin-losers", params={"preset": "today"}).json()
+    yesterday = str(date.fromisoformat(today["period"]["start_date"]) - timedelta(days=1))
+    window = client.get(BASE + "/insights/margin-losers", params={"start_date": yesterday})
+    starts_at = datetime.fromisoformat(window.json()["period"]["starts_at"])
+    with Session(engine) as session:
+        chicken = session.get(MenuItem, CHICKEN_ITEM)
+        add_order(session, R, starts_at + timedelta(hours=8), [(chicken, 3, "16.50")])
+        rose = change_ingredient_cost(session, R, garlic_id, Decimal("0.02")).change
+        rose.changed_at = starts_at + timedelta(hours=2)  # during yesterday
+        session.commit()
+        change_ingredient_cost(session, R, garlic_id, Decimal("0.01"))  # back today
+        session.commit()
+
+    listed = client.get(BASE + "/insights/margin-losers", params={"start_date": yesterday})
+    assert [dish["menu_item_id"] for dish in listed.json()["ranked"]] == [str(CHICKEN_ITEM)]
+    opened = client.get(URL.format(CHICKEN_ITEM), params={"start_date": yesterday})
+
+    assert opened.status_code == 200, opened.text
+    body = opened.json()
+    assert (body["status"], body["suggested_price"], body["demand"]) == (
+        "margin_recovered",
+        None,
+        None,
+    )
+    assert body["margin_lost_per_dish"] == "0.000000"

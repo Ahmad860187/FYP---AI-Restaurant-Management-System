@@ -204,7 +204,10 @@ class PastPriceChange(BaseModel):
 
 
 class DemandEffect(BaseModel):
-    status: Literal["estimated", "not_enough_history"]
+    status: Literal["estimated", "not_enough_history", "out_of_range"] = Field(
+        description="`out_of_range`: the measured elasticity puts the suggested price "
+        "beyond what can be projected, so no figure is given; the break-even still is."
+    )
     expected_change_percent: str | None = Field(
         description="Expected change in dishes sold at the suggested price, to 0.1."
     )
@@ -226,13 +229,20 @@ class PriceSuggestion(BaseModel):
     current_price: str
     cost_now: str = Field(description="Recipe cost of one dish today, to 0.000001.")
     margin_now_per_dish: str = Field(description="current_price - cost_now, exact.")
-    margin_lost_per_dish: str = Field(description="As in the margin-losers list.")
-    suggested_price: str = Field(
+    margin_lost_per_dish: str = Field(
+        description="From the start of the period to now; 0 or less when recovered."
+    )
+    status: Literal["suggested", "margin_recovered"] = Field(
+        description="`margin_recovered`: the dish was on the list for the period but its "
+        "margin is back with today's prices and costs, so no new price is suggested and "
+        "the suggestion fields below are null."
+    )
+    suggested_price: str | None = Field(
         description="current_price + margin_lost_per_dish, rounded up to the cent. "
         "Never applied automatically."
     )
-    margin_restored_per_dish: str = Field(description="suggested_price - current_price.")
-    margin_restored_for_period: str = Field(
+    margin_restored_per_dish: str | None = Field(description="suggested_price - current_price.")
+    margin_restored_for_period: str | None = Field(
         description="margin_restored_per_dish x units_sold: the period again at the new price "
         "if the same number of dishes sold."
     )
@@ -240,7 +250,7 @@ class PriceSuggestion(BaseModel):
         description="Share of dishes that can be lost at the suggested price before total "
         "margin falls below today's, to 0.1. Null when today's margin is not positive."
     )
-    demand: DemandEffect
+    demand: DemandEffect | None
     cost_changes: list[CostChangeEvidence]
     notes: list[str]
 
@@ -257,6 +267,29 @@ def _evidence(dish: margin_losers.MarginLoser) -> list[CostChangeEvidence]:
         )
         for change, ingredient_name in dish.changes
     ]
+
+
+def _demand_note(demand: price_suggestion.DemandEffect | None) -> str:
+    if demand is None:
+        return (
+            "The margin has recovered since the period with today's prices and costs, so no "
+            "new price is suggested."
+        )
+    if demand.status == "out_of_range":
+        return (
+            "This dish's past price changes give an elasticity that cannot project the "
+            "suggested price, so no demand figure is shown. The break-even needs no estimate."
+        )
+    if demand.basis:
+        return (
+            "The demand estimate uses only this dish's own recorded price changes and the "
+            "sales on open days around them. Seasons, events or other changes are not "
+            "separated out, so treat the range as a guide."
+        )
+    return (
+        "This dish has no past price change with enough sales around it, so its effect on "
+        "demand is not estimated. The break-even figure needs no estimate."
+    )
 
 
 def _optional(value: Decimal | None) -> str | None:
@@ -276,14 +309,17 @@ def suggest_price(
     session: DatabaseSession,
     response: Response,
 ) -> PriceSuggestion:
-    """Read-only, `reports.read`, no-store. For a dish losing margin between the start of the
-    period and now (the list compared with today's prices and costs): the price that
+    """Read-only, `reports.read`, no-store. For a dish on the margin-losers list: the price that
     restores its margin, the margin restored, and the expected effect on demand with its
     95% range, estimated only from the dish's own past price changes. Nothing is changed;
     approving a price is a separate step.
 
-    - 404 `dish_not_on_list`: the dish is not losing margin from the start of the period
-      to now, or its margin cannot be computed (see `unranked` in the list).
+    The dish must be on the list for the same period (compared at the period's end). The
+    suggestion then uses today's prices and costs; if the margin has recovered since,
+    `status` is `margin_recovered` and nothing is suggested.
+
+    - 404 `dish_not_on_list`: the dish is not on the margin-losers list for the period.
+    - 404 `margin_unknown_now`: on the list, but its margin cannot be computed today.
     - 422 `validation_error` / `period_in_future`, 403 `permission_denied`: as for the list.
     """
     tenant = access.member.restaurant_id
@@ -293,7 +329,17 @@ def suggest_price(
     restaurant, resolved, scope = metrics.resolve_scope(
         session, tenant, SimpleNamespace(period=period)
     )
-    # Always about today's price: compared from the start of the period to now.
+    # The dish must be on the list the owner opened: the period's own comparison.
+    listed = margin_losers.report(
+        session, tenant, resolved.start, resolved.end, scope.starts_at, scope.ends_at
+    )
+    if all(item.menu_item_id != menu_item_id for item in listed.ranked):
+        raise ApiError(
+            404,
+            "dish_not_on_list",
+            "This dish is not losing margin in the period, so there is no price to suggest.",
+        )
+    # The suggestion itself is about today's price: start of the period compared to now.
     found = margin_losers.report(
         session,
         tenant,
@@ -303,17 +349,21 @@ def suggest_price(
         scope.ends_at,
         compare_now=True,
     )
-    dish = next((item for item in found.ranked if item.menu_item_id == menu_item_id), None)
+    dish = found.computed.get(menu_item_id)
     if dish is None:
         raise ApiError(
             404,
-            "dish_not_on_list",
-            "This dish is not losing margin in the period, so there is no price to suggest.",
+            "margin_unknown_now",
+            "This dish's margin cannot be computed with today's prices and recipe.",
         )
-    advice = price_suggestion.suggest(
-        session, tenant, dish, found.currency, restaurant.timezone, restaurant.today
+    advice = (
+        None
+        if dish.margin_lost_per_dish <= 0
+        else price_suggestion.suggest(
+            session, tenant, dish, found.currency, restaurant.timezone, restaurant.today
+        )
     )
-    demand = advice.demand
+    demand = None if advice is None else advice.demand
     result = PriceSuggestion(
         period=PeriodUsed(
             start_date=resolved.start,
@@ -329,13 +379,22 @@ def suggest_price(
         units_sold=dish.units_sold,
         current_price=format(dish.price_end, "f"),
         cost_now=format(dish.cost_end, "f"),
-        margin_now_per_dish=format(advice.margin_now_per_dish, "f"),
+        margin_now_per_dish=format(dish.price_end - dish.cost_end, "f"),
         margin_lost_per_dish=format(dish.margin_lost_per_dish, "f"),
-        suggested_price=format(advice.suggested_price, "f"),
-        margin_restored_per_dish=format(advice.margin_restored_per_dish, "f"),
-        margin_restored_for_period=format(advice.margin_restored_per_dish * dish.units_sold, "f"),
-        break_even_drop_percent=_optional(advice.break_even_drop_percent),
-        demand=DemandEffect(
+        status="margin_recovered" if advice is None else "suggested",
+        suggested_price=None if advice is None else format(advice.suggested_price, "f"),
+        margin_restored_per_dish=None
+        if advice is None
+        else format(advice.margin_restored_per_dish, "f"),
+        margin_restored_for_period=None
+        if advice is None
+        else format(advice.margin_restored_per_dish * dish.units_sold, "f"),
+        break_even_drop_percent=None
+        if advice is None
+        else _optional(advice.break_even_drop_percent),
+        demand=None
+        if demand is None
+        else DemandEffect(
             status=demand.status,
             expected_change_percent=_optional(demand.change_percent),
             change_percent_low=_optional(demand.change_percent_low),
@@ -360,12 +419,7 @@ def suggest_price(
             *resolved.notes,
             "The suggested price restores the margin the dish had when the period started. "
             "It is a suggestion: no price is changed automatically.",
-            "The demand estimate uses only this dish's own recorded price changes and the "
-            "sales on open days around them. Seasons, events or other changes are not "
-            "separated out, so treat the range as a guide."
-            if demand.basis
-            else "This dish has no past price change with enough sales around it, so its "
-            "effect on demand is not estimated. The break-even figure needs no estimate.",
+            _demand_note(demand),
         ],
     )
     session.add(
