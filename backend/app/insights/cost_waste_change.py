@@ -126,7 +126,7 @@ def format_money(amount: Decimal) -> str:
     return f"{whole}.{fraction.rstrip('0').ljust(2, '0')}"
 
 
-def _in_period(scope: Scope):
+def _in_period(scope: "Scope"):
     order = db.Order
     return and_(
         order.business_date.between(scope.start, scope.end),
@@ -135,7 +135,9 @@ def _in_period(scope: Scope):
     )
 
 
-def _cost_rows(session: Session, compared: Scope, explained: Scope, channel: OrderChannel | None):
+def _cost_rows(
+    session: Session, compared: "Scope", explained: "Scope", channel: OrderChannel | None
+):
     order, item, movement = db.Order, db.OrderItem, db.StockMovement
     ingredient, history = db.Ingredient, db.IngredientCostChange
     history_where = (
@@ -242,8 +244,8 @@ def _rank(parts: list[Contributor], total: Contributor, limit: int, names: dict[
 
 def explain(
     session: Session,
-    compared: Scope,
-    explained: Scope,
+    compared: "Scope",
+    explained: "Scope",
     *,
     limit: int,
     channel: OrderChannel | None = None,
