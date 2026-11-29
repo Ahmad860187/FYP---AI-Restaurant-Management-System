@@ -7,6 +7,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from app import menu_prices
 from app.dependencies import DatabaseSession
@@ -139,6 +140,21 @@ def approve_price(
     """
     tenant = access.member.restaurant_id
     response.headers["Cache-Control"] = "no-store"
+    result = _approved(record_price_approval(session, tenant, access.user_id, menu_item_id, body))
+    session.commit()
+    return result
+
+
+def record_price_approval(
+    session: Session,
+    tenant: UUID,
+    actor_id: UUID,
+    menu_item_id: UUID,
+    body: PriceApproval,
+    *,
+    match_suggestion: bool = False,
+) -> PriceChangeApproval:
+    """Apply and record an approval within the caller's transaction."""
     # The price the owner saw is the reference for every check below: a stale screen is
     # refused, and a price changed while the suggestion is recomputed is never overwritten.
     seen, price = Decimal(body.seen_price), Decimal(body.price)
@@ -150,11 +166,11 @@ def approve_price(
         raise stale
     if shown.advice is None:
         raise ApiError(409, "margin_recovered", "The margin has recovered; nothing to approve.")
+    if match_suggestion and shown.advice.suggested_price != price:
+        raise ApiError(409, "suggestion_unavailable", "The suggestion changed. Refresh the list.")
     if price == seen:
         raise ApiError(422, "price_unchanged", "The approved price equals the current price.")
-    closed, opened = menu_prices.set_price(
-        session, tenant, menu_item_id, price, actor_id=access.user_id
-    )
+    closed, opened = menu_prices.set_price(session, tenant, menu_item_id, price, actor_id=actor_id)
     if closed.amount != seen:  # changed after the reads, before the row lock
         raise stale
     approval = PriceChangeApproval(
@@ -169,14 +185,12 @@ def approve_price(
         period_start=shown.resolved.start,
         period_end=shown.resolved.end,
         measure_days=body.measure_days,
-        approved_by=access.user_id,
+        approved_by=actor_id,
         approved_at=opened.valid_from,
     )
     session.add(approval)
     session.flush()
-    result = _approved(approval)
-    session.commit()
-    return result
+    return approval
 
 
 def _money(value: Decimal | None) -> str | None:

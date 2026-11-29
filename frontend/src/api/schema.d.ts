@@ -1304,6 +1304,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/insights/suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List up to three evidence-backed actions
+         * @description Use the restaurant's business day and current recorded evidence.
+         */
+        get: operations["daily_suggestions_api_v1_restaurants__restaurant_id__insights_suggestions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/insights/suggestions/{suggestion_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record an owner's decision and apply an explicitly confirmed price
+         * @description An executable price and its decision commit together. Retries return the first result.
+         */
+        post: operations["decide_suggestion_api_v1_restaurants__restaurant_id__insights_suggestions__suggestion_id__decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -1925,6 +1965,52 @@ export interface components {
             next_offset: number | null;
             /** Records */
             records: components["schemas"]["SalesOrderSource"][];
+        };
+        /** DailySuggestion */
+        DailySuggestion: {
+            /** Id */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "sales" | "cost" | "prep" | "service";
+            /** Subject */
+            subject: string;
+            /** Title */
+            title: string;
+            /** Title Key */
+            title_key?: string | null;
+            /** Title Params */
+            title_params?: {
+                [key: string]: string | number;
+            };
+            expected_effect: components["schemas"]["SuggestionEffect"];
+            evidence: components["schemas"]["SuggestionEvidence"];
+            price_change?: components["schemas"]["SuggestionPriceChange"] | null;
+            /** Decision */
+            decision?: ("approved" | "declined") | null;
+            /** Execution Status */
+            execution_status?: ("manual" | "applied" | "not_requested") | null;
+            /** Price Approval Id */
+            price_approval_id?: string | null;
+        };
+        /** DailySuggestions */
+        DailySuggestions: {
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Timezone */
+            timezone: string;
+            /**
+             * Can Decide
+             * @description Only owners can record decisions in this release.
+             */
+            can_decide: boolean;
+            /** Suggestions */
+            suggestions: components["schemas"]["DailySuggestion"][];
         };
         /** DaypartDemand */
         DaypartDemand: {
@@ -4371,6 +4457,80 @@ export interface components {
             generated_at: string;
             /** Tickets */
             tickets: components["schemas"]["KitchenTicket"][];
+        };
+        /** SuggestionDecisionRequest */
+        SuggestionDecisionRequest: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "approved" | "declined";
+            /** Reason */
+            reason?: string | null;
+            /** Confirmed Price */
+            confirmed_price?: number | string | null;
+        };
+        /** SuggestionDecisionResult */
+        SuggestionDecisionResult: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "approved" | "declined";
+            /**
+             * Execution Status
+             * @enum {string}
+             */
+            execution_status: "manual" | "applied" | "not_requested";
+            /** Price Approval Id */
+            price_approval_id?: string | null;
+        };
+        /** SuggestionEffect */
+        SuggestionEffect: {
+            /**
+             * Amount
+             * @description Exact non-negative decimal amount, as a string.
+             */
+            amount: string;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "USD" | "LBP" | "minutes";
+        };
+        /** SuggestionEvidence */
+        SuggestionEvidence: {
+            /** Summary */
+            summary: string;
+            /** Summary Key */
+            summary_key?: string | null;
+            /** Details */
+            details: components["schemas"]["SuggestionEvidenceDetail"][];
+            /** Source */
+            source?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** SuggestionEvidenceDetail */
+        SuggestionEvidenceDetail: {
+            /** Label */
+            label: string;
+            /** Label Key */
+            label_key?: string | null;
+            /** Value */
+            value: string;
+        };
+        /** SuggestionPriceChange */
+        SuggestionPriceChange: {
+            /** Current Price */
+            current_price: string;
+            /** Proposed Price */
+            proposed_price: string;
+            /**
+             * Currency
+             * @enum {string}
+             */
+            currency: "USD" | "LBP";
         };
         /**
          * TableAlert
@@ -9493,6 +9653,154 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PriceChangeEffect"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    daily_suggestions_api_v1_restaurants__restaurant_id__insights_suggestions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailySuggestions"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    decide_suggestion_api_v1_restaurants__restaurant_id__insights_suggestions__suggestion_id__decision_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                suggestion_id: string;
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuggestionDecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestionDecisionResult"];
                 };
             };
             /** @description Unauthorized */

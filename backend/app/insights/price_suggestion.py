@@ -223,6 +223,10 @@ def _demand(basis: list[PastPriceChange], new: Decimal, old: Decimal) -> DemandE
     )
 
 
+def recommended_price(dish: MarginLoser) -> Decimal:
+    return (dish.price_end + dish.margin_lost_per_dish).quantize(CENT, ROUND_UP)
+
+
 def suggest(
     session: Session,
     restaurant_id: uuid.UUID,
@@ -232,7 +236,7 @@ def suggest(
     today: date,
 ) -> PriceSuggestion:
     """``today`` is the restaurant's current business date."""
-    suggested = (dish.price_end + dish.margin_lost_per_dish).quantize(CENT, ROUND_UP)
+    suggested = recommended_price(dish)
     margin_now = dish.price_end - dish.cost_end
     margin_new = suggested - dish.cost_end
     break_even = None

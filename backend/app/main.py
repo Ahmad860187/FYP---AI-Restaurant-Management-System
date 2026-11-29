@@ -31,6 +31,7 @@ from app.routers import (
     price_changes,
     price_rises,
     staff,
+    suggestions,
 )
 from app.schemas.orders import OrderChannel
 
@@ -93,6 +94,7 @@ for module in (
     invoices,
     margin_losers,
     price_changes,
+    suggestions,
 ):
     app.include_router(module.router, prefix=API_PREFIX)
 
