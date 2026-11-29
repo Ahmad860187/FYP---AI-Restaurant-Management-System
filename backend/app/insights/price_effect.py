@@ -91,7 +91,10 @@ def price_held(
     session: Session, approval: PriceChangeApproval, starts_at: datetime, ends_at: datetime
 ) -> bool:
     """True if the old price held from ``starts_at`` to the approval and the approved price
-    from then to ``ends_at``, with no other price in between."""
+    from then to ``ends_at``, with no other price in between.
+
+    Back-to-back rows with the same amount are one price: saving a price unchanged opens a
+    new history row but is not a change, so it must not invalidate the measurement."""
     price = MenuItemPrice
     rows = session.scalars(
         select(price)
@@ -104,15 +107,29 @@ def price_held(
         )
         .order_by(price.valid_from)
     ).all()
-    if len(rows) != 2:
+    spans: list[dict] = []  # amount, start, end, ids: unbroken runs of one amount
+    for row in rows:
+        last = spans[-1] if spans else None
+        if last and last["amount"] == row.amount and last["end"] == row.valid_from:
+            last["end"], last["ids"] = row.valid_to, [*last["ids"], row.id]
+        else:
+            spans.append(
+                {
+                    "amount": row.amount,
+                    "start": row.valid_from,
+                    "end": row.valid_to,
+                    "ids": [row.id],
+                }
+            )
+    if len(spans) != 2:
         return False
-    old, new = rows
+    old, new = spans
     return (
-        old.amount == approval.old_price
-        and old.valid_from <= starts_at
-        and old.valid_to == new.valid_from
-        and new.id == approval.price_id
-        and (new.valid_to is None or new.valid_to >= ends_at)
+        old["amount"] == approval.old_price
+        and old["start"] <= starts_at
+        and old["end"] == new["start"]
+        and new["ids"][0] == approval.price_id
+        and (new["end"] is None or new["end"] >= ends_at)
     )
 
 

@@ -139,26 +139,30 @@ def approve_price(
     """
     tenant = access.member.restaurant_id
     response.headers["Cache-Control"] = "no-store"
-    # A stale screen is refused first, whatever the list says now.
-    if menu_prices.current_price(session, tenant, menu_item_id) != Decimal(body.seen_price):
-        raise ApiError(409, "price_changed", "The price changed since; reopen the suggestion.")
+    # The price the owner saw is the reference for every check below: a stale screen is
+    # refused, and a price changed while the suggestion is recomputed is never overwritten.
+    seen, price = Decimal(body.seen_price), Decimal(body.price)
+    stale = ApiError(409, "price_changed", "The price changed since; reopen the suggestion.")
+    if menu_prices.current_price(session, tenant, menu_item_id) != seen:
+        raise stale
     shown = resolve_suggestion(session, tenant, menu_item_id, body.period)
+    if shown.dish.price_end != seen:
+        raise stale
     if shown.advice is None:
         raise ApiError(409, "margin_recovered", "The margin has recovered; nothing to approve.")
-    current, price = shown.dish.price_end, Decimal(body.price)
-    if price == current:
+    if price == seen:
         raise ApiError(422, "price_unchanged", "The approved price equals the current price.")
     closed, opened = menu_prices.set_price(
         session, tenant, menu_item_id, price, actor_id=access.user_id
     )
-    if closed.amount != current:  # changed between the read and the row lock
-        raise ApiError(409, "price_changed", "The price changed since; reopen the suggestion.")
+    if closed.amount != seen:  # changed after the reads, before the row lock
+        raise stale
     approval = PriceChangeApproval(
         restaurant_id=tenant,
         menu_item_id=menu_item_id,
         price_id=opened.id,
         currency=opened.currency,
-        old_price=current,
+        old_price=seen,
         new_price=price,
         suggested_price=shown.advice.suggested_price,
         cost_per_dish=shown.dish.cost_end,

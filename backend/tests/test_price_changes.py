@@ -30,6 +30,7 @@ from app.models import (
     StaffUser,
 )
 from app.recipes import add_component, change_ingredient_cost, mark_recipe_complete
+from app.routers import price_changes
 from app.schemas.insights import Period
 from scripts.seed import RESTAURANT_ID as R
 from tests.test_insights import add_order
@@ -307,3 +308,53 @@ def test_after_a_manual_price_edit_the_effect_withholds_its_margins(recipe_api):
         assert window["margin_per_day"] is None  # would value sales at the wrong price
         assert isinstance(window["dishes_sold"], int)  # the facts stay
     assert (effect["margin_change_per_day"], effect["verdict"]) == (None, None)
+
+
+def test_saving_the_same_price_again_is_not_a_price_change(session, hummus):
+    approval = _approve_in_the_past(session, days_ago=20)
+    _two_weeks_each_side(session, hummus)
+    approved = session.get(MenuItemPrice, approval.price_id)
+    approved.valid_to = _noon(15)  # a manager saves 7.00 again mid-window
+    session.flush()
+    session.add(
+        MenuItemPrice(
+            restaurant_id=R,
+            menu_item_id=HUMMUS_ITEM,
+            currency="USD",
+            amount=Decimal("7.00"),
+            valid_from=_noon(15),
+        )
+    )
+    session.flush()
+
+    effect = _measure(session, approval)
+
+    assert (effect.status, effect.verdict) == ("measured", "loss")
+    assert effect.margin_change_per_day == Decimal("-8.110")
+
+
+def test_a_price_changed_during_the_recompute_is_never_overwritten(recipe_api, monkeypatch):
+    client, engine = recipe_api
+    _losing_chicken(engine)
+    login(client)
+    original = price_changes.resolve_suggestion
+
+    def someone_edits_first(session, tenant, item_id, period):
+        # Another manager saves 15.00 after the owner's screen showed 16.50.
+        with Session(engine) as other:
+            owner = other.scalar(select(StaffUser.id).where(StaffUser.login == "test.owner"))
+            menu_prices.set_price(other, R, CHICKEN_ITEM, Decimal("15.00"), actor_id=owner)
+            other.commit()
+        return original(session, tenant, item_id, period)
+
+    monkeypatch.setattr(price_changes, "resolve_suggestion", someone_edits_first)
+
+    stale = client.post(
+        APPROVE.format(CHICKEN_ITEM),
+        json={"period": TODAY, "seen_price": "16.50", "price": "16.52"},
+    )
+
+    assert (stale.status_code, stale.json()["code"]) == (409, "price_changed")
+    assert _current_price(engine) == Decimal("15.00")  # the newer price stands
+    with Session(engine) as session:
+        assert session.scalar(select(PriceChangeApproval)) is None
