@@ -11,8 +11,10 @@ depends_on: str | Sequence[str] | None = None
 
 SENSITIVE_ACTIONS = """
     'menu.prices.update', 'discounts.apply', 'staff.grants', 'staff.enroll',
-    'staff.membership', 'staff.memberships.read', 'orders.void', 'payments.refund'
+    'staff.membership', 'staff.memberships.read', 'exchange_rate.update',
+    'staff.schedule.read', 'staff.schedule.publish'
 """
+AUDIT_COLUMNS = "id, restaurant_id, actor_id, action, outcome, target, detail, created_at"
 
 
 def upgrade() -> None:
@@ -24,10 +26,13 @@ def upgrade() -> None:
         "staff_sensitive_events",
         ["restaurant_id", "created_at"],
     )
-    op.execute("""
-        CREATE FUNCTION archive_sensitive_staff_event() RETURNS trigger LANGUAGE plpgsql AS $$
+    op.execute(f"""
+        CREATE FUNCTION archive_sensitive_staff_event() RETURNS trigger
+        LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
         BEGIN
-            INSERT INTO staff_sensitive_events SELECT NEW.*;
+            INSERT INTO public.staff_sensitive_events ({AUDIT_COLUMNS})
+            VALUES (NEW.id, NEW.restaurant_id, NEW.actor_id, NEW.action,
+                    NEW.outcome, NEW.target, NEW.detail, NEW.created_at);
             RETURN NEW;
         END;
         $$
@@ -39,9 +44,10 @@ def upgrade() -> None:
         WHEN (NEW.outcome = 'allowed' AND NEW.action IN ({SENSITIVE_ACTIONS}))
         EXECUTE FUNCTION archive_sensitive_staff_event()
     """)
+    op.execute("REVOKE EXECUTE ON FUNCTION archive_sensitive_staff_event() FROM PUBLIC")
     op.execute(f"""
-        INSERT INTO staff_sensitive_events
-        SELECT * FROM staff_access_events
+        INSERT INTO staff_sensitive_events ({AUDIT_COLUMNS})
+        SELECT {AUDIT_COLUMNS} FROM staff_access_events
         WHERE outcome = 'allowed' AND action IN ({SENSITIVE_ACTIONS})
     """)
     op.execute("""
@@ -56,9 +62,27 @@ def upgrade() -> None:
         BEFORE UPDATE OR DELETE OR TRUNCATE ON staff_sensitive_events FOR EACH STATEMENT
         EXECUTE FUNCTION reject_sensitive_staff_event_edits()
     """)
+    op.execute("""
+        CREATE TRIGGER reject_staff_event_reclassification
+        BEFORE UPDATE OF action, outcome ON staff_access_events FOR EACH ROW
+        WHEN (OLD.action IS DISTINCT FROM NEW.action OR OLD.outcome IS DISTINCT FROM NEW.outcome)
+        EXECUTE FUNCTION reject_sensitive_staff_event_edits()
+    """)
 
 
 def downgrade() -> None:
+    op.execute("LOCK TABLE staff_sensitive_events IN ACCESS EXCLUSIVE MODE")
+    op.execute("""
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM staff_sensitive_events) THEN
+                RAISE EXCEPTION 'Cannot downgrade: sensitive audit records must be retained.'
+                USING ERRCODE = '55000';
+            END IF;
+        END;
+        $$;
+    """)
+    op.execute("DROP TRIGGER reject_staff_event_reclassification ON staff_access_events")
     op.execute("DROP TRIGGER archive_sensitive_staff_event ON staff_access_events")
     op.execute("DROP FUNCTION archive_sensitive_staff_event()")
     op.drop_table("staff_sensitive_events")

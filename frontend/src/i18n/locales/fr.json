@@ -620,6 +620,16 @@
     "failed": "Impossible d'enregistrer le temps habituel. Réessayez."
   },
   "schedule": {
+    "personal": "Mon planning",
+    "roster": "Gérer les plannings",
+    "started": "Déjà commencé",
+    "errors": {
+      "failed": "Impossible de charger ou d’enregistrer le planning. Réessayez.",
+      "ambiguous_shift_time": "Choisissez une heure en dehors du changement d’heure.",
+      "shift_has_started": "Un service déjà commencé ne peut pas être ajouté, modifié ou supprimé.",
+      "stale_schedule": "Le planning a changé. Rouvrez la semaine avant de publier.",
+      "week_must_start_monday": "Choisissez un lundi pour le début de la semaine."
+    },
     "heading": "Planning de la semaine",
     "week": "Semaine commençant le lundi",
     "open": "Ouvrir la semaine",

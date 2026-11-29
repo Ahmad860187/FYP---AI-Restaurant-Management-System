@@ -639,6 +639,33 @@ class StaffShift(Base):
     )
 
 
+class StaffScheduleNotice(Base):
+    __tablename__ = "staff_schedule_notices"
+
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    member_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    week_start: Mapped[date] = mapped_column(Date, primary_key=True)
+    version: Mapped[int] = mapped_column(Integer)
+    seen_version: Mapped[int] = mapped_column(Integer, server_default=text("0"))
+
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["restaurant_id", "week_start"],
+            ["staff_weeks.restaurant_id", "staff_weeks.week_start"],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["restaurant_id", "member_id"],
+            ["staff_memberships.restaurant_id", "staff_memberships.id"],
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "version > 0 AND seen_version >= 0 AND seen_version <= version",
+            name="valid_versions",
+        ),
+    )
+
+
 class StaffSession(Base):
     __tablename__ = "staff_sessions"
     digest: Mapped[str] = mapped_column(String(64), primary_key=True)

@@ -26,11 +26,11 @@ export function SidebarAccount() {
         if (request !== version) return
         setAccount({ login: session.login, owner: access.owner })
         setStatus('signedIn')
-        const preview = await staffRequest<{ published_weeks: string[] }>(
+        const preview = await staffRequest<{ unread_weeks: string[] }>(
           tenantPath + '/staff/schedule?preview=true',
         ).catch(() => null)
         if (request === version)
-          setScheduleNotice(Boolean(preview?.published_weeks?.length))
+          setScheduleNotice(Boolean(preview?.unread_weeks?.length))
       } catch (error) {
         if (request !== version) return
         setAccount(null)
@@ -46,15 +46,26 @@ export function SidebarAccount() {
     const update = () => {
       void refresh()
     }
-    window.addEventListener('staff-session-changed', update)
+    const changeAccount = () => {
+      setAccount(null)
+      setScheduleNotice(false)
+      update()
+    }
+    const poll = window.setInterval(() => {
+      if (document.visibilityState === 'visible') update()
+    }, 30_000)
+    window.addEventListener('staff-session-changed', changeAccount)
     window.addEventListener('hashchange', update)
     window.addEventListener('staff-schedule-published', update)
+    window.addEventListener('staff-schedule-seen', update)
     window.addEventListener('focus', update)
     return () => {
       version++
-      window.removeEventListener('staff-session-changed', update)
+      window.clearInterval(poll)
+      window.removeEventListener('staff-session-changed', changeAccount)
       window.removeEventListener('hashchange', update)
       window.removeEventListener('staff-schedule-published', update)
+      window.removeEventListener('staff-schedule-seen', update)
       window.removeEventListener('focus', update)
     }
   }, [])

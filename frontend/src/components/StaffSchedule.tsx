@@ -1,14 +1,19 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { components } from '../api/schema'
+import { ApiFailure } from '../api/restaurant'
 import { staffRequest, tenantPath } from '../api/staff'
 
 type Schedule = components['schemas']['ScheduleView']
-type Shift = components['schemas']['ScheduleShift']
+type Shift = components['schemas']['ScheduleShiftInput'] & {
+  has_started: boolean
+}
 const path = tenantPath + '/staff/schedule'
 
 export function StaffSchedule({ canManage }: { canManage: boolean }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const [personal, setPersonal] = useState(false)
+  const manage = canManage && !personal
   const [week, setWeek] = useState('')
   const [schedule, setSchedule] = useState<Schedule | null>(null)
   const [shifts, setShifts] = useState<Shift[]>([])
@@ -16,6 +21,15 @@ export function StaffSchedule({ canManage }: { canManage: boolean }) {
   const [error, setError] = useState('')
   const [published, setPublished] = useState(false)
   const loadingWeek = !schedule && !error
+  const weekFormat = new Intl.DateTimeFormat(i18n.language, {
+    dateStyle: 'medium',
+    timeZone: 'UTC',
+  })
+  const shiftFormat = new Intl.DateTimeFormat(i18n.language, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'UTC',
+  })
 
   function show(next: Schedule) {
     setSchedule(next)
@@ -25,7 +39,7 @@ export function StaffSchedule({ canManage }: { canManage: boolean }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    const query = canManage ? '?manage=true' : ''
+    const query = manage ? '?manage=true' : ''
     staffRequest<Schedule>(path + query, 'GET', undefined, controller.signal)
       .then((next) => {
         if (!controller.signal.aborted) show(next)
@@ -34,7 +48,44 @@ export function StaffSchedule({ canManage }: { canManage: boolean }) {
         if (!controller.signal.aborted) setError(String(failure))
       })
     return () => controller.abort()
-  }, [canManage])
+  }, [manage])
+
+  useEffect(() => {
+    if (
+      manage ||
+      !schedule?.notice_version ||
+      !schedule.unread_weeks?.includes(schedule.week_start)
+    )
+      return
+    const controller = new AbortController()
+    void staffRequest<void>(
+      path + '/seen',
+      'POST',
+      {
+        week_start: schedule.week_start,
+        version: schedule.notice_version,
+      },
+      controller.signal,
+    )
+      .then(() => {
+        if (!controller.signal.aborted)
+          window.dispatchEvent(new Event('staff-schedule-seen'))
+      })
+      .catch(() => {
+        // The notice remains unread if the acknowledgement did not reach the server.
+      })
+    return () => controller.abort()
+  }, [manage, schedule])
+
+  function showError(failure: unknown) {
+    if (failure instanceof ApiFailure) {
+      setError(
+        t(`schedule.errors.${failure.code}`, { defaultValue: failure.message }),
+      )
+    } else {
+      setError(t('schedule.errors.failed'))
+    }
+  }
 
   async function load(requested: string) {
     setBusy(true)
@@ -43,11 +94,11 @@ export function StaffSchedule({ canManage }: { canManage: boolean }) {
     try {
       const query = new URLSearchParams({
         week_start: requested,
-        manage: String(canManage),
+        manage: String(manage),
       })
       show(await staffRequest<Schedule>(path + '?' + query))
     } catch (failure) {
-      setError(String(failure))
+      showError(failure)
     } finally {
       setBusy(false)
     }
@@ -61,13 +112,18 @@ export function StaffSchedule({ canManage }: { canManage: boolean }) {
       const saved = await staffRequest<Schedule>(path, 'PUT', {
         week_start: current.week_start,
         version: current.version,
-        shifts,
+        shifts: shifts.map(({ id, member_id, starts_at, ends_at }) => ({
+          id,
+          member_id,
+          starts_at,
+          ends_at,
+        })),
       })
       show(saved)
       setPublished(true)
       window.dispatchEvent(new Event('staff-schedule-published'))
     } catch (failure) {
-      setError(String(failure))
+      showError(failure)
     } finally {
       setBusy(false)
     }
@@ -76,6 +132,22 @@ export function StaffSchedule({ canManage }: { canManage: boolean }) {
   return (
     <section className="staff-card" aria-busy={busy}>
       <h2>{t('schedule.heading')}</h2>
+      {canManage && (
+        <button
+          type="button"
+          disabled={busy || loadingWeek}
+          onClick={() => {
+            setSchedule(null)
+            setWeek('')
+            setShifts([])
+            setPublished(false)
+            setError('')
+            setPersonal(!personal)
+          }}
+        >
+          {t(manage ? 'schedule.personal' : 'schedule.roster')}
+        </button>
+      )}
       <form
         className="staff-schedule-controls"
         onSubmit={(event) => {
@@ -98,7 +170,8 @@ export function StaffSchedule({ canManage }: { canManage: boolean }) {
       {schedule && (
         <>
           <p>
-            {schedule.week_start} · {schedule.timezone}
+            {weekFormat.format(new Date(schedule.week_start + 'T00:00:00Z'))} ·{' '}
+            {schedule.timezone}
           </p>
           {schedule.published_weeks.length > 0 && (
             <div className="staff-schedule-controls">
@@ -109,13 +182,12 @@ export function StaffSchedule({ canManage }: { canManage: boolean }) {
                   aria-pressed={start === schedule.week_start}
                   onClick={() => void load(start)}
                 >
-                  {start}
+                  {weekFormat.format(new Date(start + 'T00:00:00Z'))}
                 </button>
               ))}
             </div>
           )}
-          {schedule.published_at && <p role="status">{t('schedule.notice')}</p>}
-          {canManage ? (
+          {manage ? (
             <form
               onSubmit={(event) => {
                 event.preventDefault()
@@ -125,11 +197,15 @@ export function StaffSchedule({ canManage }: { canManage: boolean }) {
               <fieldset disabled={busy}>
                 <legend>{t('schedule.edit')}</legend>
                 {shifts.map((shift, index) => (
-                  <div className="staff-schedule-controls" key={index}>
+                  <div
+                    className="staff-schedule-controls"
+                    key={shift.id ?? index}
+                  >
                     <label>
                       {t('schedule.employee')}
                       <select
                         required
+                        disabled={shift.has_started}
                         aria-label={t('schedule.employee')}
                         value={shift.member_id}
                         onChange={(event) => {
@@ -161,6 +237,7 @@ export function StaffSchedule({ canManage }: { canManage: boolean }) {
                         <input
                           type="datetime-local"
                           required
+                          disabled={shift.has_started}
                           value={shift[field].slice(0, 16)}
                           onChange={(event) => {
                             const value = event.target.value
@@ -177,6 +254,7 @@ export function StaffSchedule({ canManage }: { canManage: boolean }) {
                     ))}
                     <button
                       type="button"
+                      disabled={shift.has_started}
                       onClick={() =>
                         setShifts((items) =>
                           items.filter((_, i) => i !== index),
@@ -185,6 +263,7 @@ export function StaffSchedule({ canManage }: { canManage: boolean }) {
                     >
                       {t('schedule.remove')}
                     </button>
+                    {shift.has_started && <span>{t('schedule.started')}</span>}
                   </div>
                 ))}
                 <button
@@ -192,7 +271,12 @@ export function StaffSchedule({ canManage }: { canManage: boolean }) {
                   onClick={() =>
                     setShifts((items) => [
                       ...items,
-                      { member_id: '', starts_at: '', ends_at: '' },
+                      {
+                        member_id: '',
+                        starts_at: '',
+                        ends_at: '',
+                        has_started: false,
+                      },
                     ])
                   }
                 >
@@ -206,14 +290,14 @@ export function StaffSchedule({ canManage }: { canManage: boolean }) {
           ) : (
             <ul>
               {schedule.shifts.map((shift) => (
-                <li key={shift.starts_at}>
-                  {shift.starts_at.slice(0, 16).replace('T', ' ')} –{' '}
-                  {shift.ends_at.slice(0, 16).replace('T', ' ')}
+                <li key={shift.id}>
+                  {shiftFormat.format(new Date(shift.starts_at + 'Z'))} –{' '}
+                  {shiftFormat.format(new Date(shift.ends_at + 'Z'))}
                 </li>
               ))}
             </ul>
           )}
-          {!canManage && !schedule.shifts.length && (
+          {!manage && !schedule.shifts.length && (
             <p>
               {t(
                 schedule.version

@@ -618,10 +618,20 @@
     "failed": "Could not save the usual time. Try again."
   },
   "schedule": {
+    "personal": "My schedule",
+    "roster": "Manage schedules",
+    "started": "Already started",
+    "errors": {
+      "failed": "The schedule could not be loaded or saved. Try again.",
+      "ambiguous_shift_time": "Choose a shift time outside the clock change.",
+      "shift_has_started": "A shift that already started cannot be added, changed, or removed.",
+      "stale_schedule": "The schedule changed. Open the week again before publishing.",
+      "week_must_start_monday": "Choose a Monday as the start of the week."
+    },
     "heading": "Weekly schedule",
     "week": "Week starting Monday",
     "open": "Open week",
-    "notice": "New schedule available",
+    "notice": "Your schedule was updated",
     "edit": "Edit shifts",
     "employee": "Employee",
     "chooseEmployee": "Choose employee",
