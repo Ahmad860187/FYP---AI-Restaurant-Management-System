@@ -269,6 +269,7 @@
     "createOrders": "Créer des commandes du personnel",
     "readKitchen": "Consulter les tickets cuisine",
     "updateKitchen": "Avancer les tickets cuisine",
+    "managePrepTimes": "Définir les temps de préparation par défaut",
     "Manager": "Responsable",
     "Waiter": "Serveur",
     "Cashier": "Caissier",

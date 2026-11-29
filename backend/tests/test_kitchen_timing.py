@@ -3,12 +3,16 @@
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
-from sqlalchemy import text
+import pytest
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.kitchen_timing import MIN_SAMPLES
+from app.models import MenuItem, StaffAudit
+from app.permissions import PREP_TIME_MANAGE
 from app.schemas.kitchen import kitchen_event_adapter
 from scripts.seed import seed_id
+from tests.conftest import reset_demo_rows
 from tests.test_kitchen_live import station, ws_path
 from tests.test_staff_access import BASE, enroll, login
 from tests.test_staff_access import staff_api as staff_api
@@ -130,10 +134,17 @@ def test_too_little_history_uses_the_chefs_default_and_says_it_is_an_estimate(st
     assert abs(minutes_from(at, hummus["start_at"]) - 2) < 0.2
 
     # The head chef sets hummus to 3 minutes: it now starts 9 minutes in, still an estimate.
+    enroll(client, "Head Chef")
+    actor = login(client, "test.waiter").json()["user_id"]
     path = BASE + f"/menu-items/{HUMMUS}/default-prep-time"
     response = client.put(path, json={"minutes": 3})
     assert response.status_code == 200, response.text
     assert response.json() == {"menu_item_id": HUMMUS, "minutes": 3}
+    with Session(engine) as session:
+        event = session.scalars(
+            select(StaffAudit).where(StaffAudit.action == PREP_TIME_MANAGE)
+        ).one()
+        assert (str(event.actor_id), event.target, event.outcome) == (actor, HUMMUS, "allowed")
     hummus, at = queued_line(client, cold, order["id"])
     assert hummus["start_time_estimated"]
     assert abs(minutes_from(at, hummus["start_at"]) - 9) < 0.2
@@ -147,10 +158,32 @@ def test_too_little_history_uses_the_chefs_default_and_says_it_is_an_estimate(st
     assert cleared.status_code == 200 and cleared.json()["minutes"] is None
 
 
-def test_only_kitchen_staff_set_default_times(staff_api):
-    client, _ = staff_api
+@pytest.fixture
+def prep_permission_api(staff_api):
+    """Remove the committed orders and prep defaults after each permission case."""
+    _, engine = staff_api
+    try:
+        yield staff_api
+    finally:
+        with engine.begin() as connection:
+            reset_demo_rows(connection)
+
+
+@pytest.mark.parametrize(
+    ("role_name", "start_status"), [("Kitchen", 200), ("Manager", 200), ("Waiter", 403)]
+)
+def test_kitchen_updates_do_not_grant_prep_time_edits(prep_permission_api, role_name, start_status):
+    client, engine = prep_permission_api
     login(client)
-    enroll(client, "Waiter")
-    login(client, "test.waiter")
     path = BASE + f"/menu-items/{HUMMUS}/default-prep-time"
-    assert client.put(path, json={"minutes": 3}).status_code == 403
+    assert client.put(path, json={"minutes": 7}).status_code == 200  # owner access
+    line = place(client, HUMMUS)["lines"][0]["id"]
+    enroll(client, role_name)
+    login(client, "test.waiter")
+
+    response = client.put(path, json={"minutes": 3})
+    assert response.status_code == 403 and response.json()["code"] == "permission_denied"
+    with Session(engine) as session:
+        assert session.get(MenuItem, UUID(HUMMUS)).default_prep_minutes == 7
+    advance_route = BASE + f"/order-lines/{line}"
+    assert client.patch(advance_route, json={"status": "preparing"}).status_code == start_status

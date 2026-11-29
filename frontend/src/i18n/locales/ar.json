@@ -279,6 +279,7 @@
     "createOrders": "إنشاء طلبات الموظفين",
     "readKitchen": "عرض تذاكر المطبخ",
     "updateKitchen": "تحديث حالة تذاكر المطبخ",
+    "managePrepTimes": "ضبط أوقات التحضير الافتراضية",
     "Manager": "المدير",
     "Waiter": "النادل",
     "Cashier": "أمين الصندوق",

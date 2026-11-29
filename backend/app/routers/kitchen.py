@@ -10,6 +10,8 @@ from fastapi import APIRouter, Depends
 from app import availability, kitchen_live, ordering, station_load
 from app.dependencies import DatabaseSession
 from app.errors import ApiError, error_responses
+from app.models import StaffAudit
+from app.permissions import PREP_TIME_MANAGE
 from app.schemas.kitchen import (
     DefaultPrepTime,
     DefaultPrepTimeSet,
@@ -109,7 +111,6 @@ def update_line_status(
 
 @router.put(
     "/menu-items/{menu_item_id}/default-prep-time",
-    dependencies=[Depends(require("kitchen.update"))],
     response_model=DefaultPrepTimeSet,
     responses=error_responses(HTTPStatus.NOT_FOUND, HTTPStatus.UNPROCESSABLE_ENTITY),
     summary="Set a dish's default preparation time",
@@ -119,12 +120,23 @@ def set_default_prep_time(
     menu_item_id: UUID,
     update: DefaultPrepTime,
     session: DatabaseSession,
+    access: Annotated[Access, Depends(require(PREP_TIME_MANAGE))],
 ) -> DefaultPrepTimeSet:
     """Used for start times while the dish has too little history (SCRUM-145 AC3).
 
+    Requires `kitchen.prep_time.manage`, granted to owners and the default Head Chef role.
     404 `restaurant_not_found` or `menu_item_not_found`.
     """
     result = ordering.set_default_prep_time(session, restaurant_id, menu_item_id, update)
+    session.add(
+        StaffAudit(
+            restaurant_id=restaurant_id,
+            actor_id=access.user_id,
+            action=PREP_TIME_MANAGE,
+            outcome="allowed",
+            target=str(menu_item_id),
+        )
+    )
     session.commit()
     return result
 

@@ -431,7 +431,9 @@ export function KitchenWorkspace() {
                         line={line}
                         checkedAt={currentQueue.generated_at}
                         canSetDefault={
-                          !!access?.permissions.includes('kitchen.update')
+                          !!access?.permissions.includes(
+                            'kitchen.prep_time.manage',
+                          )
                         }
                       />
                       {(line.modifiers || []).length > 0 && (

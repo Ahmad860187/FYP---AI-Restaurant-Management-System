@@ -36,6 +36,7 @@ export function KitchenStartTime({ line, checkedAt, canSetDefault }: Props) {
     return () => clearTimeout(timer)
   }, [saved])
   if (line.status !== 'queued' || !line.start_at) return null
+  const canEdit = line.start_time_estimated && canSetDefault
   const value = Number(minutes)
   const valid = /^\d{1,3}$/.test(minutes) && value >= 1 && value <= 240
   const wait = Math.ceil(
@@ -80,12 +81,12 @@ export function KitchenStartTime({ line, checkedAt, canSetDefault }: Props) {
           </span>
         )}
       </p>
-      {line.start_time_estimated && canSetDefault && !editing && (
+      {canEdit && !editing && (
         <button className="kitchen-link" onClick={() => setEditing(true)}>
           {t('kitchenTiming.setUsual')}
         </button>
       )}
-      {editing && (
+      {canEdit && editing && (
         <form
           onSubmit={(event) => {
             event.preventDefault()

@@ -35,6 +35,7 @@ const permissions = [
   'orders.create',
   'kitchen.read',
   'kitchen.update',
+  'kitchen.prep_time.manage',
   'staff.schedule.manage',
   'staff.payroll.read',
 ]
@@ -67,6 +68,7 @@ export function StaffWorkspace() {
     'orders.create': t('staff.createOrders'),
     'kitchen.read': t('staff.readKitchen'),
     'kitchen.update': t('staff.updateKitchen'),
+    'kitchen.prep_time.manage': t('staff.managePrepTimes'),
     'staff.schedule.manage': t('schedule.permission'),
     'staff.payroll.read': t('hours.permission'),
   }
