@@ -49,6 +49,7 @@ from sqlalchemy import (
     Integer,
     MetaData,
     Numeric,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -158,11 +159,18 @@ class Restaurant(Base):
     menu_currency: Mapped[str] = mapped_column(String(3), server_default=text("'USD'"))
     # IANA name; defines the business day for display numbers (see app/order_numbers.py).
     timezone: Mapped[str] = mapped_column(String(64), server_default=text(f"'{DEFAULT_TIMEZONE}'"))
+    # An ingredient cost rise above this percentage is reported as a finding (SCRUM-88).
+    price_rise_tolerance_percent: Mapped[Decimal] = mapped_column(
+        Numeric(5, 2, asdecimal=True), server_default=text("5.00")
+    )
     created_at: Mapped[datetime] = _created_at()
 
     __table_args__ = (
         # Target of orders' (restaurant_id, currency) FK.
         UniqueConstraint("id", "menu_currency"),
+        CheckConstraint(
+            "price_rise_tolerance_percent >= 0", name="price_rise_tolerance_not_negative"
+        ),
         CheckConstraint("btrim(name) <> ''", name="name_not_blank"),
         CheckConstraint(_in("menu_currency", SUPPORTED_CURRENCIES), name="menu_currency_supported"),
         CheckConstraint("btrim(timezone) <> ''", name="timezone_not_blank"),
@@ -216,6 +224,9 @@ class MenuItem(Base):
     # Restaurant-entered labels (US-019), not verified dietary claims.
     allergens: Mapped[list[str]] = _allergens()
     is_available: Mapped[bool] = mapped_column(Boolean, server_default=text("true"))
+    # Head chef's default preparation time, used while the dish has too little history
+    # (SCRUM-145). NULL: not set.
+    default_prep_minutes: Mapped[int | None] = mapped_column(SmallInteger)
     created_at: Mapped[datetime] = _created_at()
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
@@ -236,6 +247,10 @@ class MenuItem(Base):
         CheckConstraint("btrim(name) <> ''", name="name_not_blank"),
         CheckConstraint("sort_order >= 0", name="sort_order_not_negative"),
         CheckConstraint("array_position(allergens, NULL) IS NULL", name="allergens_no_nulls"),
+        CheckConstraint(
+            "default_prep_minutes IS NULL OR default_prep_minutes BETWEEN 1 AND 240",
+            name="default_prep_minutes_range",
+        ),
     )
 
 

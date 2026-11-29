@@ -29,6 +29,24 @@ export function ServiceAlertsWorkspace() {
   const [loads, setLoads] = useState<StationLoad[] | null>(null)
   const [tables, setTables] = useState<ServiceAlerts | null>(null)
   const [error, setError] = useState('')
+  // Bumped when the signed-in account changes or access is checked again, so every
+  // read from before is dropped and nothing from the previous account stays on screen.
+  const [session, setSession] = useState(0)
+
+  function restart() {
+    setAuth(true)
+    setAllowed(null)
+    setOnDuty(false)
+    setLoads(null)
+    setTables(null)
+    setError('')
+    setSession((n) => n + 1)
+  }
+
+  useEffect(() => {
+    window.addEventListener('staff-session-changed', restart)
+    return () => window.removeEventListener('staff-session-changed', restart)
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -44,14 +62,14 @@ export function ServiceAlertsWorkspace() {
       } catch (e) {
         if (!active) return
         if (e instanceof ApiFailure && e.status === 401) setAuth(false)
-        else setError(e instanceof Error ? e.message : t('alerts.loadError'))
+        else setError(t('alerts.accessError'))
       }
     }
     void start()
     return () => {
       active = false
     }
-  }, [t])
+  }, [session, t])
 
   useEffect(() => {
     if (!allowed) return
@@ -71,8 +89,16 @@ export function ServiceAlertsWorkspace() {
           setError('')
         }
       } catch (e) {
-        if (active && !controller.signal.aborted)
-          setError(e instanceof Error ? e.message : t('alerts.loadError'))
+        if (!active || controller.signal.aborted) return
+        // Signed out or access removed: drop the warnings, never show them as current.
+        if (e instanceof ApiFailure && (e.status === 401 || e.status === 403)) {
+          setLoads(null)
+          setTables(null)
+          if (e.status === 401) setAuth(false)
+          else setAllowed(false)
+          return
+        }
+        setError(e instanceof Error ? e.message : t('alerts.loadError'))
       }
     }
     void refresh()
@@ -82,7 +108,7 @@ export function ServiceAlertsWorkspace() {
       clearInterval(timer)
       controller?.abort()
     }
-  }, [allowed, onDuty, t])
+  }, [allowed, onDuty, session, t])
 
   if (!auth)
     return (
@@ -98,6 +124,8 @@ export function ServiceAlertsWorkspace() {
 
   const overloaded = (loads || []).filter((s) => s.state === 'overloaded')
   const learning = (loads || []).filter((s) => s.state === 'learning')
+  // Only stations with a measured normal level can be called normal.
+  const measured = (loads || []).filter((s) => s.state === 'normal')
   return (
     <section className="alerts-workspace" aria-label={t('alerts.label')}>
       {error && (
@@ -105,7 +133,12 @@ export function ServiceAlertsWorkspace() {
           {error}
         </p>
       )}
-      {!loads && !error && <p role="status">{t('alerts.checking')}</p>}
+      {error && allowed === null && (
+        <button onClick={restart}>{t('alerts.retry')}</button>
+      )}
+      {!loads && !error && allowed !== null && (
+        <p role="status">{t('alerts.checking')}</p>
+      )}
       {tables?.alerts.map((alert) => (
         <TableAlertCard alert={alert} key={alert.id} />
       ))}
@@ -140,9 +173,9 @@ export function ServiceAlertsWorkspace() {
           </p>
         </article>
       ))}
-      {loads && !overloaded.length && (
+      {loads && !overloaded.length && measured.length > 0 && (
         <p className="alerts-calm" role="status">
-          {t('alerts.allNormal')}
+          {learning.length ? t('alerts.measuredNormal') : t('alerts.allNormal')}
         </p>
       )}
       {learning.map((station) => (

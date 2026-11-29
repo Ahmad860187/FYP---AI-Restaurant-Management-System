@@ -5,6 +5,9 @@ import { useEffect, useRef, useState } from 'react'
 import type { components } from '../api/schema'
 import { restoreSession, staffRequest, tenantPath } from '../api/staff'
 import './ShiftBriefWorkspace.css'
+import { BriefEvidence } from './BriefEvidence'
+import type { BriefSource } from './BriefEvidence'
+import { ApiFailure } from '../api/restaurant'
 
 type Brief = components['schemas']['ShiftBrief']
 
@@ -14,12 +17,29 @@ export function ShiftBriefWorkspace() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [reload, setReload] = useState(0)
+  const [source, setSource] = useState<BriefSource | null>(null)
+  const trigger = useRef<HTMLButtonElement | null>(null)
+  const evidenceButton = (value: BriefSource) => (
+    <button
+      className="brief-evidence-link"
+      aria-haspopup="dialog"
+      aria-expanded={source === value}
+      aria-controls={source === value ? 'brief-source-records' : undefined}
+      onClick={(event) => {
+        trigger.current = event.currentTarget
+        setSource(value)
+      }}
+    >
+      {t('evidence.view')}
+    </button>
+  )
   const request = useRef<AbortController | null>(null)
   useEffect(() => {
     const changed = () => {
       // Invalidate immediately, before React batches the session-change render.
       request.current?.abort()
       setBrief(null)
+      setSource(null)
       setError('')
       setLoading(true)
       setReload((value) => value + 1)
@@ -45,7 +65,11 @@ export function ShiftBriefWorkspace() {
         if (!controller.signal.aborted) {
           setBrief(null)
           setError(
-            failure instanceof Error ? failure.message : t('brief.failure'),
+            failure instanceof ApiFailure && failure.status === 401
+              ? 'evidence.signinRequired'
+              : failure instanceof ApiFailure && failure.status === 403
+                ? 'evidence.permission'
+                : 'brief.failure',
           )
         }
       } finally {
@@ -54,7 +78,7 @@ export function ShiftBriefWorkspace() {
     }
     void load()
     return () => controller.abort()
-  }, [reload, t])
+  }, [reload])
   const rises = brief?.price_rises ?? []
   const hours = (row: Brief['sold_out']['rows'][number]) =>
     Number(row.measures.find((m) => m.name === 'hours_sold_out')?.value ?? 0)
@@ -70,8 +94,25 @@ export function ShiftBriefWorkspace() {
   const price = (rise: Brief['price_rises'][number]) => (
     <bdi dir="ltr">
       {rise.old_unit_cost} → {rise.new_unit_cost} {rise.currency}/
-      {rise.base_unit}
+      {t(`evidence.units.${rise.base_unit}` as 'evidence.units.g', {
+        defaultValue: rise.base_unit,
+      })}
     </bdi>
+  )
+  const refreshButton = (
+    <button
+      disabled={loading}
+      onClick={() => {
+        request.current?.abort()
+        setBrief(null)
+        setSource(null)
+        setError('')
+        setLoading(true)
+        setReload((v) => v + 1)
+      }}
+    >
+      {t('brief.refresh')}
+    </button>
   )
   return (
     <section
@@ -83,7 +124,8 @@ export function ShiftBriefWorkspace() {
       {loading && <p role="status">{t('brief.loading')}</p>}
       {error && (
         <p role="alert">
-          {error} <a href="#/staff">{t('staff.nav')}</a>
+          {t(error as 'brief.failure', { defaultValue: error })}{' '}
+          <a href="#/staff">{t('staff.nav')}</a>
         </p>
       )}
       {brief && (
@@ -93,7 +135,10 @@ export function ShiftBriefWorkspace() {
           </p>
           {brief.sales.status === 'ok' && (
             <section aria-label={t('brief.yesterdayLabel')}>
-              <h2>{t('brief.yesterday')}</h2>
+              <h2>
+                {t('brief.yesterday')}
+                {evidenceButton('sales')}
+              </h2>
               {brief.sales.rows.map((row, index) => {
                 const get = (name: string) =>
                   row.measures.find((m) => m.name === name)?.value ?? '0.00'
@@ -121,7 +166,10 @@ export function ShiftBriefWorkspace() {
           )}
           {rises.length > 0 && (
             <section aria-label={t('brief.priceLabel')}>
-              <h2>{t('brief.price', { count: brief.price_rise_count })}</h2>
+              <h2>
+                {t('brief.price', { count: brief.price_rise_count })}
+                {evidenceButton('prices')}
+              </h2>
               <p className="brief-highlight">
                 {rises[0].name}: {price(rises[0])}
               </p>
@@ -129,7 +177,10 @@ export function ShiftBriefWorkspace() {
           )}
           {sold.length > 0 && (
             <section aria-label={t('brief.soldLabel')}>
-              <h2>{t('brief.sold', { count: sold.length })}</h2>
+              <h2>
+                {t('brief.sold', { count: sold.length })}
+                {evidenceButton('sold_out')}
+              </h2>
               <p className="brief-highlight">
                 {sold[0].label} · {t('brief.hours', { count: hours(sold[0]) })}
                 {sold.length > 1
@@ -143,6 +194,17 @@ export function ShiftBriefWorkspace() {
               )}
             </section>
           )}
+          {source && (
+            <BriefEvidence
+              key={source}
+              brief={brief}
+              source={source}
+              close={() => {
+                setSource(null)
+                trigger.current?.focus()
+              }}
+            />
+          )}
           <p className="brief-missing">
             {t('brief.missing')}:{' '}
             {brief.missing_inputs
@@ -150,61 +212,53 @@ export function ShiftBriefWorkspace() {
               .join('; ')}
             .
           </p>
-          <details>
-            <summary>{t('brief.basis')}</summary>
-            <p>
-              {t('brief.generated', {
-                time: new Date(brief.generated_at).toLocaleString(
-                  i18n.language,
-                  { timeZone: brief.timezone },
-                ),
-              })}
-              .{' '}
-              {t('brief.covers', {
-                date: brief.business_date,
-                timezone: brief.timezone,
-              })}
-              .
-            </p>
-            {brief.sales.status === 'unavailable' && (
-              <p>{t('brief.noSales')}</p>
-            )}
-            <ul>
-              {[
-                ...brief.notes,
-                ...brief.sales.interpretation.notes,
-                ...brief.sold_out.interpretation.notes,
-              ].map((note, index) => (
-                <li key={index}>{metricText(note, t)}</li>
+          <div className="brief-footer">
+            <details>
+              <summary>{t('brief.basis')}</summary>
+              <p>
+                {t('brief.generated', {
+                  time: new Date(brief.generated_at).toLocaleString(
+                    i18n.language,
+                    { timeZone: brief.timezone },
+                  ),
+                })}
+                .{' '}
+                {t('brief.covers', {
+                  date: brief.business_date,
+                  timezone: brief.timezone,
+                })}
+                .
+              </p>
+              {brief.sales.status === 'unavailable' && (
+                <p>{t('brief.noSales')}</p>
+              )}
+              <ul>
+                {[
+                  ...brief.notes,
+                  ...brief.sales.interpretation.notes,
+                  ...brief.sold_out.interpretation.notes,
+                ].map((note, index) => (
+                  <li key={index}>{metricText(note, t)}</li>
+                ))}
+              </ul>
+              {rises.map((rise) => (
+                <p key={rise.source_id}>
+                  {rise.name}: {price(rise)} ·{' '}
+                  {t('brief.history', { id: rise.source_id })}
+                </p>
               ))}
-            </ul>
-            {rises.map((rise) => (
-              <p key={rise.source_id}>
-                {rise.name}: {price(rise)} ·{' '}
-                {t('brief.history', { id: rise.source_id })}
-              </p>
-            ))}
-            {sold.map((row, index) => (
-              <p key={index}>
-                {row.label}: {t('brief.hours', { count: hours(row) })}
-              </p>
-            ))}
-            <p>{t('brief.latest')}</p>
-          </details>
+              {sold.map((row, index) => (
+                <p key={index}>
+                  {row.label}: {t('brief.hours', { count: hours(row) })}
+                </p>
+              ))}
+              <p>{t('brief.latest')}</p>
+            </details>
+            {refreshButton}
+          </div>
         </>
       )}
-      <button
-        disabled={loading}
-        onClick={() => {
-          request.current?.abort()
-          setBrief(null)
-          setError('')
-          setLoading(true)
-          setReload((v) => v + 1)
-        }}
-      >
-        {t('brief.refresh')}
-      </button>
+      {!brief && refreshButton}
     </section>
   )
 }

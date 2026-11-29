@@ -166,6 +166,28 @@ export interface paths {
         patch: operations["update_line_status_api_v1_restaurants__restaurant_id__order_lines__order_line_id__patch"];
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/menu-items/{menu_item_id}/default-prep-time": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set a dish's default preparation time
+         * @description Used for start times while the dish has too little history (SCRUM-145 AC3).
+         *
+         *     404 `restaurant_not_found` or `menu_item_not_found`.
+         */
+        put: operations["set_default_prep_time_api_v1_restaurants__restaurant_id__menu_items__menu_item_id__default_prep_time_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/staff/session": {
         parameters: {
             query?: never;
@@ -589,6 +611,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Price Evidence
+         * @description Page the cost rises above the tolerance for an explicit restaurant business day.
+         */
+        get: operations["price_evidence_api_v1_restaurants__restaurant_id__insights_brief_price_evidence_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/restaurants/{restaurant_id}/insights/brief": {
         parameters: {
             query?: never;
@@ -602,7 +644,8 @@ export interface paths {
          *
          *     reports.read. Read-only and no-store. Produces a brief when opened, not a scheduled
          *     delivery. Missing demand/prep/shift sources are explicit; no generated estimates.
-         *     Price rises are the latest three events, with a total count and original costs.
+         *     Price rises are the latest three above the restaurant's tolerance (the SCRUM-88
+         *     rule), with a total count and original costs.
          */
         get: operations["read_brief_api_v1_restaurants__restaurant_id__insights_brief_get"];
         put?: never;
@@ -613,7 +656,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/restaurants/{restaurant_id}/service-alerts": {
+    "/api/v1/restaurants/{restaurant_id}/insights/price-rises": {
         parameters: {
             query?: never;
             header?: never;
@@ -621,12 +664,18 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Check tables and list today's table warnings
-         * @description Judges every open dine-in table, records a warning the first time a visit leaves
-         *     its normal range, and lists today's warnings (SCRUM-105). Repeating the request never
-         *     warns twice about the same visit. 404 `restaurant_not_found`.
+         * List ingredient price rises above the tolerance
+         * @description Read-only, `reports.read`, no-store. One finding per recorded ingredient cost change
+         *     whose rise is above the restaurant's tolerance, newest first, with the dishes affected.
+         *
+         *     The period is given as query parameters with the same rules as a metric period; with
+         *     none, the last 7 complete business days are used and `defaults_applied` says so. An
+         *     empty `findings` list means no recorded rise was above the tolerance.
+         *
+         *     - 422 `validation_error` / `period_in_future`: as for a metric query.
+         *     - 404 `not_found`, 403 `permission_denied`: as for every staff report.
          */
-        get: operations["get_service_alerts_api_v1_restaurants__restaurant_id__service_alerts_get"];
+        get: operations["list_price_rises_api_v1_restaurants__restaurant_id__insights_price_rises_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -690,6 +739,16 @@ export interface components {
             owner: boolean;
             /** Permissions */
             permissions: string[];
+        };
+        /** AffectedDish */
+        AffectedDish: {
+            /**
+             * Menu Item Id
+             * Format: uuid
+             */
+            menu_item_id: string;
+            /** Name */
+            name: string;
         };
         /** AskAnswer */
         AskAnswer: {
@@ -822,6 +881,24 @@ export interface components {
              */
             created_at: string;
         };
+        /** BriefPriceEvidence */
+        BriefPriceEvidence: {
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Timezone */
+            timezone: string;
+            /** Record Count */
+            record_count: number;
+            /** Offset */
+            offset: number;
+            /** Next Offset */
+            next_offset: number | null;
+            /** Records */
+            records: components["schemas"]["BriefPriceRise"][];
+        };
         /** BriefPriceRise */
         BriefPriceRise: {
             /** Source Id */
@@ -870,6 +947,27 @@ export interface components {
          * @enum {string}
          */
         Currency: "USD" | "LBP";
+        /**
+         * DefaultPrepTime
+         * @description The head chef's default preparation time for a dish with too little history.
+         */
+        DefaultPrepTime: {
+            /**
+             * Minutes
+             * @description Whole minutes; null removes the default (10 minutes is used).
+             */
+            minutes: number | null;
+        };
+        /** DefaultPrepTimeSet */
+        DefaultPrepTimeSet: {
+            /**
+             * Menu Item Id
+             * Format: uuid
+             */
+            menu_item_id: string;
+            /** Minutes */
+            minutes: number | null;
+        };
         /**
          * DineInOrderCreate
          * @description Order served at a table; `table_label` is required.
@@ -1049,6 +1147,12 @@ export interface components {
         EvidencePage: {
             /** Timezone */
             timezone: string;
+            /**
+             * Period Complete
+             * @description The business-day window has ended at the server's recomputation time.
+             * @default false
+             */
+            period_complete: boolean;
             /** Metric */
             metric: string;
             /**
@@ -1711,6 +1815,72 @@ export interface components {
             /** Amount */
             amount: string;
         };
+        /** PriceRiseFinding */
+        PriceRiseFinding: {
+            /**
+             * Kind
+             * @default ingredient_price_rise
+             * @constant
+             */
+            kind: "ingredient_price_rise";
+            /**
+             * Source Id
+             * @description The `ingredient_cost_changes` record behind the finding.
+             */
+            source_id: number;
+            /**
+             * Ingredient Id
+             * Format: uuid
+             */
+            ingredient_id: string;
+            /** Ingredient Name */
+            ingredient_name: string;
+            /**
+             * Supplier
+             * @description Always null until supplier invoices exist (SCRUM-83).
+             */
+            supplier: string | null;
+            /**
+             * Old Unit Cost
+             * @description Exact decimal string, per `base_unit`.
+             */
+            old_unit_cost: string;
+            /** New Unit Cost */
+            new_unit_cost: string;
+            /** Currency */
+            currency: string;
+            /** Base Unit */
+            base_unit: string;
+            /**
+             * Rise Percent
+             * @description Rounded up to 0.01. Null when the old cost was zero.
+             */
+            rise_percent: string | null;
+            /**
+             * Changed At
+             * Format: date-time
+             * @description RFC 3339 timestamp in UTC, always ending in Z.
+             * @example 2026-10-18T12:00:00Z
+             */
+            changed_at: string;
+            /**
+             * Dishes
+             * @description Dishes whose recipe uses the ingredient now, directly or in a sub-recipe.
+             */
+            dishes: components["schemas"]["AffectedDish"][];
+        };
+        /** PriceRiseFindings */
+        PriceRiseFindings: {
+            period: components["schemas"]["PeriodUsed"];
+            /** Defaults Applied */
+            defaults_applied: string[];
+            /** Tolerance Percent */
+            tolerance_percent: string;
+            /** Findings */
+            findings: components["schemas"]["PriceRiseFinding"][];
+            /** Notes */
+            notes: string[];
+        };
         /** RoleView */
         RoleView: {
             /**
@@ -1759,21 +1929,6 @@ export interface components {
              * @enum {string}
              */
             metric: "sales_summary";
-        };
-        /** ServiceAlerts */
-        ServiceAlerts: {
-            /** Business Date */
-            business_date: string;
-            /**
-             * Alerts
-             * @description Today's table warnings, newest first.
-             */
-            alerts: components["schemas"]["TableAlert"][];
-            /**
-             * Learning
-             * @description True when no dish on an open table has enough served orders (20 in 30 days) to know its normal range yet, so no table can be judged.
-             */
-            learning: boolean;
         };
         /** SessionView */
         SessionView: {
@@ -1869,7 +2024,7 @@ export interface components {
             state: "learning" | "normal" | "overloaded";
             /**
              * Open Items
-             * @description Lines at this station not ready yet.
+             * @description Lines at this station not ready yet, on orders of the current business day.
              */
             open_items: number;
             /**
@@ -1911,49 +2066,6 @@ export interface components {
             tickets: components["schemas"]["KitchenTicket"][];
         };
         /**
-         * TableAlert
-         * @description One deteriorating table visit, worded on the screen as table, one line, one action.
-         */
-        TableAlert: {
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Table Label */
-            table_label: string;
-            /**
-             * Detected At
-             * Format: date-time
-             * @description RFC 3339 timestamp in UTC, always ending in Z.
-             * @example 2026-10-18T12:00:00Z
-             */
-            detected_at: string;
-            /**
-             * Item Name
-             * @description The dish that waits longest beyond its normal range.
-             */
-            item_name: string;
-            /** Station Name */
-            station_name: string;
-            /**
-             * Waited Minutes
-             * @description Minutes since it was ordered, when detected.
-             */
-            waited_minutes: number;
-            /**
-             * Usual Minutes
-             * @description The top of the dish's normal range: 90% of its orders are served within it.
-             */
-            usual_minutes: number;
-            /**
-             * Suggestion
-             * @description `serve_ready`: the dish is ready at the pass, take it to the table. `check_station`: ask its station and tell the guests how long.
-             * @enum {string}
-             */
-            suggestion: "serve_ready" | "check_station";
-        };
-        /**
          * TakeawayOrderCreate
          * @description Order collected at the counter; sending `table_label` is rejected.
          */
@@ -1973,6 +2085,11 @@ export interface components {
              * Format: uuid
              */
             order_line_id: string;
+            /**
+             * Menu Item Id
+             * Format: uuid
+             */
+            menu_item_id: string;
             /** Name */
             name: string;
             /** Quantity */
@@ -1995,6 +2112,17 @@ export interface components {
              */
             modifiers?: components["schemas"]["ChosenModifier"][];
             status: components["schemas"]["LineStatus"];
+            /**
+             * Start At
+             * @description When to start this line so the order's lines are ready together (SCRUM-145). Only for lines not started yet; recalculated on every read, so a late start elsewhere in the order moves it. Advice only: any line can be started at any time.
+             */
+            start_at?: string | null;
+            /**
+             * Start Time Estimated
+             * @description True when the dish has too little preparation history, so the head chef's default time (or 10 minutes when none is set) is used instead of its measured time.
+             * @default false
+             */
+            start_time_estimated: boolean;
         };
         /**
          * TopDishesQuery
@@ -2479,6 +2607,78 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_default_prep_time_api_v1_restaurants__restaurant_id__menu_items__menu_item_id__default_prep_time_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                menu_item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefaultPrepTime"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefaultPrepTimeSet"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4420,6 +4620,77 @@ export interface operations {
             };
         };
     };
+    price_evidence_api_v1_restaurants__restaurant_id__insights_brief_price_evidence_get: {
+        parameters: {
+            query: {
+                business_date: string;
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefPriceEvidence"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     read_brief_api_v1_restaurants__restaurant_id__insights_brief_get: {
         parameters: {
             query?: never;
@@ -4487,9 +4758,17 @@ export interface operations {
             };
         };
     };
-    get_service_alerts_api_v1_restaurants__restaurant_id__service_alerts_get: {
+    list_price_rises_api_v1_restaurants__restaurant_id__insights_price_rises_get: {
         parameters: {
-            query?: never;
+            query?: {
+                preset?: ("today" | "yesterday" | "this_week" | "last_week" | "last_7_days" | "this_month" | "last_month") | null;
+                /** @description The most recent completed business day on this weekday. */
+                weekday?: ("monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday") | null;
+                /** @description With `weekday`: 1 is the same weekday one week earlier. */
+                weeks_back?: number;
+                start_date?: string | null;
+                end_date?: string | null;
+            };
             header?: never;
             path: {
                 restaurant_id: string;
@@ -4504,7 +4783,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ServiceAlerts"];
+                    "application/json": components["schemas"]["PriceRiseFindings"];
                 };
             };
             /** @description Unauthorized */
