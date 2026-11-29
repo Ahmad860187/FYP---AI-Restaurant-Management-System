@@ -1,6 +1,7 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { components } from '../api/schema'
+import { staffRequest, tenantPath } from '../api/staff'
 import { SourceEvidence } from './SourceEvidence'
 
 type Schemas = components['schemas']
@@ -9,7 +10,44 @@ type Finding = Schemas['SalesFinding']
 const hourLabel = (hour: number) =>
   `${String(hour).padStart(2, '0')}:00–${String((hour + 1) % 24).padStart(2, '0')}:00`
 
-export function DailySalesFindings({ daily }: { daily: Daily }) {
+function FindingCause({
+  finding,
+  currency,
+}: {
+  finding: Finding
+  currency: Daily['currency']
+}) {
+  const { t } = useTranslation()
+  const cause = finding.cause
+  if (!cause) return <p>{t('sourceEvidence.dailyNoCause')}</p>
+  const labels: Record<string, string> = {
+    discounts: t('evidence.fields.discounts'),
+    'channel:dine_in': t('evidence.filters.dine_in'),
+    'channel:takeaway': t('evidence.filters.takeaway'),
+  }
+  const key = cause.contributor_key.slice(
+    0,
+    cause.contributor_key.lastIndexOf(':'),
+  )
+  return (
+    <p>
+      {t('sourceEvidence.dailyCause', {
+        date: cause.comparison_date,
+        label: labels[key] ?? cause.label,
+        amount: cause.change,
+        currency,
+      })}
+    </p>
+  )
+}
+
+export function DailySalesFindings({
+  daily,
+  suggestions = false,
+}: {
+  daily: Daily
+  suggestions?: boolean
+}) {
   const { t, i18n } = useTranslation()
   const [source, setSource] = useState<{
     finding: Finding
@@ -28,9 +66,22 @@ export function DailySalesFindings({ daily }: { daily: Daily }) {
       return t('sourceEvidence.dailyMissing', { dates: missing.join(', ') })
     return t('sourceEvidence.dailyNormal')
   }
+  const heading = t(
+    suggestions
+      ? 'sourceEvidence.dailySuggestions'
+      : 'sourceEvidence.dailyHeading',
+  )
   return (
-    <section aria-label={t('sourceEvidence.dailyHeading')}>
-      <h2>{t('sourceEvidence.dailyHeading')}</h2>
+    <section aria-label={heading}>
+      <h2>{heading}</h2>
+      {suggestions && (
+        <p>
+          {t('brief.covers', {
+            date: daily.business_date,
+            timezone: daily.timezone,
+          })}
+        </p>
+      )}
       {daily.status === 'unusual' ? (
         <>
           <p>{t('sourceEvidence.dailyBasis')}</p>
@@ -48,8 +99,13 @@ export function DailySalesFindings({ daily }: { daily: Daily }) {
                     setSource({ finding, trigger: event.currentTarget })
                   }
                 >
-                  {t('evidence.view')}
+                  {t(
+                    suggestions
+                      ? 'sourceEvidence.dailyReviewOrders'
+                      : 'evidence.view',
+                  )}
                 </button>
+                <FindingCause finding={finding} currency={daily.currency} />
               </li>
             ))}
           </ul>
@@ -93,6 +149,10 @@ export function DailySalesFindings({ daily }: { daily: Daily }) {
                       currency: page.currency,
                     })}
                   </p>
+                  <FindingCause
+                    finding={page.finding}
+                    currency={page.currency}
+                  />
                   <ul>
                     {page.finding.history.map((sample) => (
                       <li key={sample.business_date}>
@@ -127,6 +187,14 @@ export function DailySalesFindings({ daily }: { daily: Daily }) {
                         currency: page.currency,
                       })}
                     </p>
+                    {order.cause_amount != null && (
+                      <p>
+                        {t('sourceEvidence.dailyCauseAmount', {
+                          amount: order.cause_amount,
+                          currency: page.currency,
+                        })}
+                      </p>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -135,5 +203,50 @@ export function DailySalesFindings({ daily }: { daily: Daily }) {
         </SourceEvidence>
       )}
     </section>
+  )
+}
+
+export function DailySalesSuggestions() {
+  const { t } = useTranslation()
+  const [daily, setDaily] = useState<Daily | 'unavailable' | null>(null)
+  useEffect(() => {
+    let controller: AbortController | undefined
+    function load() {
+      controller?.abort()
+      const request = new AbortController()
+      controller = request
+      void staffRequest<Daily>(
+        tenantPath + '/insights/daily-findings',
+        'GET',
+        undefined,
+        request.signal,
+      )
+        .then((result) => {
+          if (!request.signal.aborted) setDaily(result)
+        })
+        .catch(() => {
+          if (!request.signal.aborted) setDaily('unavailable')
+        })
+    }
+    function changeSession() {
+      setDaily(null)
+      load()
+    }
+    load()
+    window.addEventListener('staff-session-changed', changeSession)
+    return () => {
+      controller?.abort()
+      window.removeEventListener('staff-session-changed', changeSession)
+    }
+  }, [])
+
+  return (
+    <div className="ask-panel">
+      {daily === null && <p role="status">{t('app.loading')}</p>}
+      {daily === 'unavailable' && <p role="alert">{t('evidence.failure')}</p>}
+      {daily && daily !== 'unavailable' && (
+        <DailySalesFindings daily={daily} suggestions />
+      )}
+    </div>
   )
 }

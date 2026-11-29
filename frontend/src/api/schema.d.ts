@@ -764,6 +764,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/insights/daily-findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Daily Findings
+         * @description Read the same completed business-day report used by the pre-shift brief.
+         */
+        get: operations["read_daily_findings_api_v1_restaurants__restaurant_id__insights_daily_findings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/restaurants/{restaurant_id}/insights/brief/daily-sales-evidence": {
         parameters: {
             query?: never;
@@ -1025,6 +1045,35 @@ export interface paths {
          * @description Confirm a manual invoice and update its ingredients' base-unit costs together.
          */
         post: operations["confirm_invoice_api_v1_restaurants__restaurant_id__supplier_invoices_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/insights/margin-losers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the dishes losing the most margin
+         * @description Read-only, `reports.read`, no-store. Dishes ranked by margin lost per dish since
+         *     the period started multiplied by how many sold in the period, highest first. Dishes
+         *     without a recipe, with an unfinished recipe or without a price are in `unranked`.
+         *
+         *     The period is given as query parameters with the same rules as a metric period; with
+         *     none, the last 7 complete business days are used and `defaults_applied` says so.
+         *     Every figure is read from one database snapshot.
+         *
+         *     - 422 `validation_error` / `period_in_future`: as for a metric query.
+         *     - 404 `not_found`, 403 `permission_denied`: as for every staff report.
+         */
+        get: operations["list_margin_losers_api_v1_restaurants__restaurant_id__insights_margin_losers_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1363,6 +1412,35 @@ export interface components {
             starts_at: string | null;
             /** Ends At */
             ends_at: string | null;
+        };
+        /** CostChangeEvidence */
+        CostChangeEvidence: {
+            /**
+             * Source Id
+             * @description The `ingredient_cost_changes` record.
+             */
+            source_id: number;
+            /**
+             * Ingredient Id
+             * Format: uuid
+             */
+            ingredient_id: string;
+            /** Ingredient Name */
+            ingredient_name: string;
+            /**
+             * Old Unit Cost
+             * @description Exact decimal string, per the ingredient's unit.
+             */
+            old_unit_cost: string;
+            /** New Unit Cost */
+            new_unit_cost: string;
+            /**
+             * Changed At
+             * Format: date-time
+             * @description RFC 3339 timestamp in UTC, always ending in Z.
+             * @example 2026-10-18T12:00:00Z
+             */
+            changed_at: string;
         };
         /**
          * Currency
@@ -2103,6 +2181,95 @@ export interface components {
             login: string;
             /** Password */
             password: string;
+        };
+        /** MarginLoser */
+        MarginLoser: {
+            /**
+             * Menu Item Id
+             * Format: uuid
+             */
+            menu_item_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Units Sold
+             * @description Dishes sold in the period.
+             */
+            units_sold: number;
+            /**
+             * Price At Start
+             * @description Menu price at `compared_from`; exact decimal.
+             */
+            price_at_start: string;
+            /**
+             * Price At End
+             * @description Menu price at `compared_to`.
+             */
+            price_at_end: string;
+            /**
+             * Cost At Start
+             * @description Recipe cost of one dish at `compared_from`, rounded half up to 0.000001 (the precision of ingredient costs). Every figure below is exact from it.
+             */
+            cost_at_start: string;
+            /**
+             * Cost At End
+             * @description Recipe cost of one dish at `compared_to`.
+             */
+            cost_at_end: string;
+            /**
+             * Margin Lost Per Dish
+             * @description (price_at_start - cost_at_start) - (price_at_end - cost_at_end), exact.
+             */
+            margin_lost_per_dish: string;
+            /**
+             * Margin Lost
+             * @description margin_lost_per_dish x units_sold, exact; the rank.
+             */
+            margin_lost: string;
+            /**
+             * Cost Changes
+             * @description Cost changes between `compared_from` and `compared_to` of ingredients the dish uses.
+             */
+            cost_changes: components["schemas"]["CostChangeEvidence"][];
+        };
+        /** MarginLosers */
+        MarginLosers: {
+            period: components["schemas"]["PeriodUsed"];
+            /** Defaults Applied */
+            defaults_applied: string[];
+            /** Currency */
+            currency: string;
+            /**
+             * Compared From
+             * Format: date-time
+             * @description When prices and costs are first read.
+             * @example 2026-10-18T12:00:00Z
+             */
+            compared_from: string;
+            /**
+             * Compared To
+             * Format: date-time
+             * @description When they are read again: the end of the period, or now if it has not ended. Changes after it are not counted.
+             * @example 2026-10-18T12:00:00Z
+             */
+            compared_to: string;
+            /**
+             * Ranked
+             * @description Highest margin lost first.
+             */
+            ranked: components["schemas"]["MarginLoser"][];
+            /**
+             * Ranked Count
+             * @description Dishes losing margin, before `limit`.
+             */
+            ranked_count: number;
+            /**
+             * Unranked
+             * @description Dishes whose margin cannot be computed, most sold first. Never ranked.
+             */
+            unranked: components["schemas"]["UnrankedDish"][];
+            /** Notes */
+            notes: string[];
         };
         /**
          * Measure
@@ -2918,6 +3085,20 @@ export interface components {
              */
             by: "hour" | "weekday";
         };
+        /** SalesCause */
+        SalesCause: {
+            /**
+             * Comparison Date
+             * Format: date
+             */
+            comparison_date: string;
+            /** Contributor Key */
+            contributor_key: string;
+            /** Label */
+            label: string;
+            /** Change */
+            change: string;
+        };
         /**
          * SalesChangeQuery
          * @description Why net sales changed between two periods: contributors by channel, hour and dish.
@@ -2957,6 +3138,7 @@ export interface components {
             upper: string;
             /** History */
             history: components["schemas"]["SalesSample"][];
+            cause?: components["schemas"]["SalesCause"] | null;
         };
         /** SalesOrderSource */
         SalesOrderSource: {
@@ -2985,6 +3167,8 @@ export interface components {
             discounts: string;
             /** Net Sales */
             net_sales: string;
+            /** Cause Amount */
+            cause_amount?: string | null;
         };
         /** SalesSample */
         SalesSample: {
@@ -3437,6 +3621,24 @@ export interface components {
             code: "no_data";
             /** Message */
             message: string;
+        };
+        /** UnrankedDish */
+        UnrankedDish: {
+            /**
+             * Menu Item Id
+             * Format: uuid
+             */
+            menu_item_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Reason
+             * @description `new_since_start`: no menu price at `compared_from`, only later. `no_price`: no menu price at `compared_to`.
+             * @enum {string}
+             */
+            reason: "no_recipe" | "recipe_incomplete" | "new_since_start" | "no_price";
+            /** Units Sold */
+            units_sold: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -6661,6 +6863,73 @@ export interface operations {
             };
         };
     };
+    read_daily_findings_api_v1_restaurants__restaurant_id__insights_daily_findings_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailyFindings"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     daily_sales_evidence_api_v1_restaurants__restaurant_id__insights_brief_daily_sales_evidence_get: {
         parameters: {
             query: {
@@ -7517,6 +7786,83 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_margin_losers_api_v1_restaurants__restaurant_id__insights_margin_losers_get: {
+        parameters: {
+            query?: {
+                preset?: ("today" | "yesterday" | "this_week" | "last_week" | "last_7_days" | "this_month" | "last_month") | null;
+                /** @description The most recent completed business day on this weekday. */
+                weekday?: ("monday" | "tuesday" | "wednesday" | "thursday" | "friday" | "saturday" | "sunday") | null;
+                /** @description With `weekday`: 1 is the same weekday one week earlier. */
+                weeks_back?: number;
+                start_date?: string | null;
+                end_date?: string | null;
+                /** @description How many ranked dishes to return. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarginLosers"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

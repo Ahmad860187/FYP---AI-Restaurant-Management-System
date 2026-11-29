@@ -119,6 +119,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/notice` | A brief notice for the signed-in member's published shift during the hour before it starts; `reports.read`, no-store. | US-027a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence` | Recorded price rises for an explicit `business_date`, with bounded `offset`/`limit`; `reports.read`, no-store, audited. | US-028 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/brief/daily-sales-evidence` | Orders behind one completed-day sales finding and its historical comparison; `reports.read`, no-store, audited. | SCRUM-72 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/daily-findings` | The latest completed business day's findings shared by the brief and Daily suggestions. Requires `reports.read` and returns `Cache-Control: no-store`. | SCRUM-147 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/prep-suggestions/evidence` | Orders, booking input and stockout exclusions for a single dish and daypart; `kitchen.read`, no-store, audited. | SCRUM-72 |
 | `GET /api/v1/restaurants/{restaurant_id}/staff/payroll/evidence` | Published shifts and clock punches behind one payroll row; `staff.payroll.read`, no-store, audited. | SCRUM-72 |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/ask` | Ask in plain language (English, Arabic, Arabizi, French). The model picks one metric and words the answer; the server fills every figure and adds a `basis` sentence (branch, period, filters). `reports.read`, CSRF/Origin; audited as `reports.read`. Returns 200 with `status: "unavailable"` when AI cannot answer. The owner screen is `#/ask` (SCRUM-67). | US-026a |
@@ -128,6 +129,7 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `GET /api/v1/restaurants/{restaurant_id}/supplier-invoices/ingredients` | List ingredients, base units and the restaurant’s costing currency. Owner only (`staff.manage`). `Cache-Control: no-store`. | SCRUM-72 |
 | `POST /api/v1/restaurants/{restaurant_id}/supplier-invoices/preview` | Compare current and proposed ingredient costs without saving. Owner only (`staff.manage`), CSRF/Origin and `Cache-Control: no-store`. | SCRUM-72 |
 | `POST /api/v1/restaurants/{restaurant_id}/supplier-invoices` | Confirm a supplier invoice and record its ingredient costs. Owner only (`staff.manage`), CSRF/Origin and `Idempotency-Key`. `Cache-Control: no-store`. | SCRUM-72 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/margin-losers` | Dishes ranked by margin lost between the start and end of the period times dishes sold, with the cost changes behind each; dishes without a known margin listed apart. `reports.read`, no-store, one snapshot; audited as `reports.read`. Backend only: no screen calls it yet. | US-037a |
 
 ### Placing an order
 
@@ -311,6 +313,11 @@ the screen warns when recomputed rows or counts differ from the original brief.
 returns yesterday's completed business-day sales, sold-out history and the latest
 three recorded ingredient price rises above the tolerance with their total count. Money stays
 in exact strings and separate currencies; input gaps are listed explicitly.
+
+The brief and Daily suggestions use the same hourly sales findings. A finding's
+`cause` gives the largest supported contributor and the date of the same-hour
+comparison. In `brief/daily-sales-evidence`, the order amounts under `cause_amount`
+reconcile that contributor across the two named dates.
 The response is `no-store`. Each report reads a database snapshot started after
 authorization and audits successful access.
 
@@ -323,6 +330,17 @@ excluded. Warnings and recorded actions come from the last shift that ended
 by the selected shift's start, or by the current time when no shift is selected.
 The app polls for a brief notice while the workspace is visible and shows a
 direct link during the hour before the member's next shift.
+
+## Dishes losing the most margin (SCRUM-90)
+
+`GET …/insights/margin-losers` answers "where do I look first?" (US-037a AC1).
+
+- **Period:** the metric period query parameters, with the same rules and errors (default: the last 7 complete business days, said in `defaults_applied`), plus `limit` (1–50, default 10) for the ranked list.
+- **Margin** of a dish is its menu price minus its recipe cost (SCRUM-41). It is compared at `compared_from` (the start of the period) and `compared_to` (the end of the period, or now if it has not ended), both with **today's recipe**, so only ingredient cost changes (rebuilt exactly from `ingredient_cost_changes`) and menu price changes (`menu_item_prices` history) inside that window move it. A change after a past period is never blamed on it. Both are read as in effect just before each instant, so a price or cost change starting exactly at the end (the next business day's 04:00) belongs to the next day.
+- **Rank:** `margin_lost = margin_lost_per_dish × units_sold`, highest first, where `units_sold` counts the order lines on the period's business days. `ranked_count` is the number of losing dishes before `limit`. Dishes that sold none or lost no margin are not listed.
+- **Evidence:** each ranked dish has `price_at_start`, `price_at_end`, `cost_at_start`, `cost_at_end` and `cost_changes`: the cost-change records (`source_id`, ingredient, old and new cost, `changed_at`) between `compared_from` and `compared_to` of ingredients it uses, directly or through a sub-recipe.
+- **`unranked`:** dishes whose margin cannot be computed, never ranked and never shown as zero, most sold first, with the first `reason` that applies: `no_recipe`, `recipe_incomplete` (the dish recipe or a sub-recipe is not marked complete), `no_price` (no menu price at `compared_to`) or `new_since_start` (priced only after `compared_from`).
+- Money is in the menu currency as exact decimal strings. A dish's cost is rounded half up to 0.000001 (the precision of ingredient costs) and every other figure is exact from it, so `margin_lost_per_dish × units_sold` always equals `margin_lost`; round for display only. Menu prices are never changed; suggesting a price is SCRUM-91.
 
 ## Impact on other tickets
 

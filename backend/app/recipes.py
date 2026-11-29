@@ -28,9 +28,11 @@ are never changed automatically.
 
 import uuid
 from dataclasses import dataclass
+from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import select, update
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import Session
 
 from app.models import (
@@ -95,9 +97,16 @@ class RecipeCost:
 
 
 class _Costing:
-    """Costs every recipe in one restaurant, loading each table once."""
+    """Costs every recipe in one restaurant, loading each table once.
 
-    def __init__(self, session: Session, restaurant_id: uuid.UUID) -> None:
+    With ``costs_at``, ingredients cost what they did at that instant, rebuilt from the
+    append-only cost history: the old cost of the first change made at or after it.
+    Recipes are always today's.
+    """
+
+    def __init__(
+        self, session: Session, restaurant_id: uuid.UUID, costs_at: datetime | None = None
+    ) -> None:
         self.recipes = {
             recipe.id: recipe
             for recipe in session.scalars(
@@ -117,6 +126,17 @@ class _Costing:
             .order_by(RecipeComponent.sort_order, RecipeComponent.id)
         ):
             self.components.setdefault(component.recipe_id, []).append(component)
+        self.unit_costs = {item.id: item.unit_cost for item in self.ingredients.values()}
+        if costs_at is not None:
+            change = IngredientCostChange
+            self.unit_costs.update(
+                session.execute(
+                    select(change.ingredient_id, change.old_unit_cost)
+                    .where(change.restaurant_id == restaurant_id, change.changed_at >= costs_at)
+                    .order_by(change.ingredient_id, change.changed_at, change.id)
+                    .ext(distinct_on(change.ingredient_id))
+                ).all()
+            )
         self._batch_costs: dict[uuid.UUID, Decimal] = {}
         self._allergens: dict[uuid.UUID, frozenset[str]] = {}
 
@@ -151,7 +171,7 @@ class _Costing:
         if component.ingredient_id is not None:
             ingredient = self.ingredients[component.ingredient_id]
             amount = convert(component.quantity, component.unit, ingredient.base_unit)
-            unit_cost = ingredient.unit_cost
+            unit_cost = self.unit_costs[ingredient.id]
         else:
             sub_recipe = self.recipes[component.sub_recipe_id]
             amount = convert(component.quantity, component.unit, sub_recipe.yield_unit)
@@ -472,3 +492,39 @@ def _is_complete(costing: _Costing, recipe_id: uuid.UUID) -> bool:
             if component.sub_recipe_id is not None
         )
     return True
+
+
+@dataclass(frozen=True)
+class DishCostSince:
+    """One dish recipe costed with the ingredient costs at two instants (SCRUM-90)."""
+
+    recipe: Recipe
+    complete: bool  # the dish recipe and every sub-recipe it uses are marked complete
+    cost_start: Decimal  # one dish (batch / yield), unrounded
+    cost_end: Decimal
+    uses: frozenset[uuid.UUID]  # the asked ingredients the dish uses, directly or not
+
+
+def dish_costs_since(
+    session: Session,
+    restaurant_id: uuid.UUID,
+    since: datetime,
+    until: datetime | None,
+    ingredient_ids: set[uuid.UUID],
+) -> dict[uuid.UUID, DishCostSince]:
+    """Every dish recipe by menu item, costed at ``since`` and at ``until`` (None: now),
+    with today's recipe at both instants."""
+
+    now = _Costing(session, restaurant_id, until)
+    then = _Costing(session, restaurant_id, since)
+    return {
+        recipe.menu_item_id: DishCostSince(
+            recipe=recipe,
+            complete=_is_complete(now, recipe.id),
+            cost_start=then.unit_cost(recipe.id),
+            cost_end=now.unit_cost(recipe.id),
+            uses=frozenset(i for i in ingredient_ids if _uses_ingredient(now, recipe.id, i)),
+        )
+        for recipe in now.recipes.values()
+        if recipe.menu_item_id is not None
+    }

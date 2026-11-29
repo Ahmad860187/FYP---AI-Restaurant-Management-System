@@ -268,6 +268,32 @@ def price_evidence(
     )
 
 
+@router.get("/daily-findings", response_model=daily_findings.DailyFindings)
+def read_daily_findings(
+    access: Annotated[Access, Depends(require("reports.read"))],
+    session: DatabaseSession,
+    response: Response,
+) -> daily_findings.DailyFindings:
+    """Read the same completed business-day report used by the pre-shift brief."""
+    tenant = access.member.restaurant_id
+    response.headers["Cache-Control"] = "no-store"
+    session.commit()
+    session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+    today = metrics._restaurant(session, tenant).today
+    result = daily_findings.for_brief(session, tenant, today - timedelta(days=1))
+    session.add(
+        db.StaffAudit(
+            restaurant_id=tenant,
+            actor_id=access.user_id,
+            action="reports.read",
+            outcome="allowed",
+            target="daily_findings",
+        )
+    )
+    session.commit()
+    return result
+
+
 @router.get("/brief/daily-sales-evidence", response_model=daily_findings.DailySalesEvidence)
 def daily_sales_evidence(
     business_date: date,

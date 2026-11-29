@@ -355,7 +355,12 @@ def _compared(
 
 
 def _sales(
-    session: Session, scope: Scope, query: s.SalesChangeQuery, period: change.PeriodName
+    session: Session,
+    scope: Scope,
+    query: s.SalesChangeQuery,
+    period: change.PeriodName,
+    *,
+    hour_of_day: int | None = None,
 ) -> list[change.Sale]:
     """One period's orders with their line sales per dish, in ONE statement.
 
@@ -379,6 +384,8 @@ def _sales(
     ).outerjoin(item, _same(item, db.Order, "order_id"))
     # Business days, cut at ends_at when the periods are compared up to the same time.
     rows = _orders_in(scope, rows, query.channel).where(db.Order.created_at < scope.ends_at)
+    if hour_of_day is not None:
+        rows = rows.where(hour == hour_of_day)
     rows = rows.group_by(db.Order.id, item.menu_item_id)
     sales: dict[UUID, change.Sale] = {}
     for row in session.execute(rows.order_by(db.Order.created_at, db.Order.id, item.menu_item_id)):
@@ -403,15 +410,20 @@ def _change_label(key: str, names: dict[UUID, str]) -> str:
 
 
 def explain_change(
-    session: Session, scope: Scope, query: s.SalesChangeQuery, max_days: int | None = None
+    session: Session,
+    scope: Scope,
+    query: s.SalesChangeQuery,
+    max_days: int | None = None,
+    *,
+    hour_of_day: int | None = None,
 ) -> Change:
     """Why net sales changed (SCRUM-143). ``max_days`` caps the comparison (evidence pages)."""
     explained, compared, reported, defaults, notes = _compared(session, scope, query)
     if max_days is not None and (compared.end - compared.start).days >= max_days:
         message = f"Evidence covers at most {max_days} business days in each period."
         raise ApiError(422, "evidence_period_too_long", message)
-    before = _sales(session, compared, query, "compared")
-    after = _sales(session, explained, query, "explained")
+    before = _sales(session, compared, query, "compared", hour_of_day=hour_of_day)
+    after = _sales(session, explained, query, "explained", hour_of_day=hour_of_day)
     dish_ids = {dish for sale in before + after for dish in sale.dishes}
     dish = db.MenuItem
     names = dict(
