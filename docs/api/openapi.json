@@ -984,7 +984,7 @@
           "kitchen"
         ],
         "summary": "Set a dish's default preparation time",
-        "description": "Used for start times while the dish has too little history (SCRUM-145 AC3).\n\n404 `restaurant_not_found` or `menu_item_not_found`.",
+        "description": "Used for start times while the dish has too little history (SCRUM-145 AC3).\n\nRequires `kitchen.prep_time.manage`, granted to owners and the default Head Chef role.\n404 `restaurant_not_found` or `menu_item_not_found`.",
         "operationId": "set_default_prep_time_api_v1_restaurants__restaurant_id__menu_items__menu_item_id__default_prep_time_put",
         "parameters": [
           {
@@ -7532,6 +7532,445 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/insights/price-changes/{approval_id}/effect/orders": {
+      "get": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "List orders behind an approved price effect",
+        "operationId": "price_effect_orders_api_v1_restaurants__restaurant_id__insights_price_changes__approval_id__effect_orders_get",
+        "parameters": [
+          {
+            "name": "approval_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Approval Id"
+            }
+          },
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "before",
+                "after"
+              ],
+              "type": "string",
+              "title": "Window"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceEffectOrders"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/insights/suggestions": {
+      "get": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "List up to three evidence-backed actions",
+        "description": "Use the restaurant's business day and current recorded evidence.",
+        "operationId": "daily_suggestions_api_v1_restaurants__restaurant_id__insights_suggestions_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailySuggestions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/insights/suggestions/outcomes": {
+      "get": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "Show approved suggestions and measured results by approval month",
+        "description": "Sum measured outcomes by currency and list all approved actions for the month.",
+        "operationId": "suggestion_outcomes_api_v1_restaurants__restaurant_id__insights_suggestions_outcomes_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestionOutcomes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/insights/suggestions/{suggestion_id}/decision": {
+      "post": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "Record an owner's decision and apply an explicitly confirmed price",
+        "description": "An executable price and its decision commit together. Retries return the first result.",
+        "operationId": "decide_suggestion_api_v1_restaurants__restaurant_id__insights_suggestions__suggestion_id__decision_post",
+        "parameters": [
+          {
+            "name": "suggestion_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$",
+              "title": "Suggestion Id"
+            }
+          },
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SuggestionDecisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestionDecisionResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "summary": "Health",
@@ -8997,6 +9436,161 @@
         ],
         "title": "DailySalesEvidence"
       },
+      "DailySuggestion": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "sales",
+              "cost",
+              "prep",
+              "service"
+            ],
+            "title": "Kind"
+          },
+          "subject": {
+            "type": "string",
+            "title": "Subject"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "title_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title Key"
+          },
+          "title_params": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Title Params"
+          },
+          "expected_effect": {
+            "$ref": "#/components/schemas/SuggestionEffect"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/SuggestionEvidence"
+          },
+          "price_change": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SuggestionPriceChange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "approved",
+                  "declined"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
+          },
+          "execution_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "manual",
+                  "applied",
+                  "not_requested"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Execution Status"
+          },
+          "price_approval_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Approval Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "subject",
+          "title",
+          "expected_effect",
+          "evidence"
+        ],
+        "title": "DailySuggestion"
+      },
+      "DailySuggestions": {
+        "properties": {
+          "business_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Business Date"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "can_decide": {
+            "type": "boolean",
+            "title": "Can Decide",
+            "description": "Only owners can record decisions in this release."
+          },
+          "suggestions": {
+            "items": {
+              "$ref": "#/components/schemas/DailySuggestion"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "title": "Suggestions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "business_date",
+          "timezone",
+          "can_decide",
+          "suggestions"
+        ],
+        "title": "DailySuggestions"
+      },
       "DaypartDemand": {
         "properties": {
           "expected_orders": {
@@ -9603,7 +10197,8 @@
                   "window_open",
                   "price_changed",
                   "not_enough_days",
-                  "interval_overlaps_zero"
+                  "interval_overlaps_zero",
+                  "other_order_volume_changed"
                 ]
               },
               {
@@ -13214,6 +13809,69 @@
         ],
         "title": "PriceChangeEffect"
       },
+      "PriceEffectOrder": {
+        "properties": {
+          "order_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Order Id"
+          },
+          "business_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Business Date"
+          },
+          "display_number": {
+            "type": "integer",
+            "title": "Display Number"
+          },
+          "dishes_sold": {
+            "type": "integer",
+            "title": "Dishes Sold"
+          }
+        },
+        "type": "object",
+        "required": [
+          "order_id",
+          "business_date",
+          "display_number",
+          "dishes_sold"
+        ],
+        "title": "PriceEffectOrder"
+      },
+      "PriceEffectOrders": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/PriceEffectOrder"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "dishes_sold": {
+            "type": "integer",
+            "title": "Dishes Sold"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "dishes_sold",
+          "next_offset"
+        ],
+        "title": "PriceEffectOrders"
+      },
       "PriceRiseFinding": {
         "properties": {
           "kind": {
@@ -14688,6 +15346,341 @@
         ],
         "title": "StationQueue",
         "description": "Authoritative snapshot of a station's open tickets, oldest first.\n\nKitchen screens reload this after (re)connecting, so a missed event never loses an order."
+      },
+      "SuggestionDecisionRequest": {
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "declined"
+            ],
+            "title": "Decision"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 240
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "confirmed_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Price"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "decision"
+        ],
+        "title": "SuggestionDecisionRequest"
+      },
+      "SuggestionDecisionResult": {
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "declined"
+            ],
+            "title": "Decision"
+          },
+          "execution_status": {
+            "type": "string",
+            "enum": [
+              "manual",
+              "applied",
+              "not_requested"
+            ],
+            "title": "Execution Status"
+          },
+          "price_approval_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Approval Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "decision",
+          "execution_status"
+        ],
+        "title": "SuggestionDecisionResult"
+      },
+      "SuggestionEffect": {
+        "properties": {
+          "amount": {
+            "type": "string",
+            "title": "Amount",
+            "description": "Exact non-negative decimal amount, as a string."
+          },
+          "unit": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "LBP",
+              "minutes"
+            ],
+            "title": "Unit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "amount",
+          "unit"
+        ],
+        "title": "SuggestionEffect"
+      },
+      "SuggestionEvidence": {
+        "properties": {
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          },
+          "summary_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary Key"
+          },
+          "details": {
+            "items": {
+              "$ref": "#/components/schemas/SuggestionEvidenceDetail"
+            },
+            "type": "array",
+            "title": "Details"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          }
+        },
+        "type": "object",
+        "required": [
+          "summary",
+          "details"
+        ],
+        "title": "SuggestionEvidence"
+      },
+      "SuggestionEvidenceDetail": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "label_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label Key"
+          },
+          "value": {
+            "type": "string",
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "value"
+        ],
+        "title": "SuggestionEvidenceDetail"
+      },
+      "SuggestionOutcomeRow": {
+        "properties": {
+          "suggestion": {
+            "$ref": "#/components/schemas/DailySuggestion"
+          },
+          "approved_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Approved On"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "measuring",
+              "measured",
+              "uncertain",
+              "unavailable"
+            ],
+            "title": "Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "measured_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measured From"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "margin_difference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Difference"
+          }
+        },
+        "type": "object",
+        "required": [
+          "suggestion",
+          "approved_on",
+          "status",
+          "reason"
+        ],
+        "title": "SuggestionOutcomeRow"
+      },
+      "SuggestionOutcomeTotal": {
+        "properties": {
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "margin_difference": {
+            "type": "string",
+            "title": "Margin Difference"
+          },
+          "action_count": {
+            "type": "integer",
+            "title": "Action Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "currency",
+          "margin_difference",
+          "action_count"
+        ],
+        "title": "SuggestionOutcomeTotal"
+      },
+      "SuggestionOutcomes": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "title": "Month"
+          },
+          "totals": {
+            "items": {
+              "$ref": "#/components/schemas/SuggestionOutcomeTotal"
+            },
+            "type": "array",
+            "title": "Totals"
+          },
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/SuggestionOutcomeRow"
+            },
+            "type": "array",
+            "title": "Actions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "totals",
+          "actions"
+        ],
+        "title": "SuggestionOutcomes"
+      },
+      "SuggestionPriceChange": {
+        "properties": {
+          "current_price": {
+            "type": "string",
+            "title": "Current Price"
+          },
+          "proposed_price": {
+            "type": "string",
+            "title": "Proposed Price"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "LBP"
+            ],
+            "title": "Currency"
+          }
+        },
+        "type": "object",
+        "required": [
+          "current_price",
+          "proposed_price",
+          "currency"
+        ],
+        "title": "SuggestionPriceChange"
       },
       "TableAlert": {
         "properties": {

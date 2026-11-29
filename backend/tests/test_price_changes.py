@@ -151,6 +151,19 @@ def test_an_inconclusive_comparison_keeps_sale_records_and_withholds_totals(sess
     assert effect.outcome() == price_effect.Outcome("uncertain", "interval_overlaps_zero")
 
 
+def test_a_shift_in_other_order_traffic_withholds_the_price_result(session, hummus):
+    approval = _approve_in_the_past(session, days_ago=20)
+    _two_weeks_each_side(session, hummus)
+    chicken = session.get(MenuItem, CHICKEN_ITEM)
+    for step in range(14):
+        add_order(session, R, _noon(19 - step), [(chicken, 1, "10.00")])
+
+    effect = _measure(session, approval)
+    assert effect.outcome() == price_effect.Outcome("uncertain", "other_order_volume_changed")
+    assert effect.margin_change_per_day is None
+    assert effect.after.dishes_sold == 112
+
+
 def test_a_later_ingredient_change_leaves_a_finished_result_unchanged(session, hummus, menu):
     approval = _approve_in_the_past(session, days_ago=20)
     _two_weeks_each_side(session, hummus)

@@ -1,0 +1,95 @@
+"""SCRUM-149 approval-month totals and source records against migrated PostgreSQL."""
+
+from sqlalchemy.orm import Session
+
+from app.insights import metrics
+from app.models import MenuItem, SuggestionDecision
+from scripts.seed import RESTAURANT_ID
+from tests.test_price_changes import EFFECT, _approve_in_the_past, _two_weeks_each_side
+from tests.test_recipes import HUMMUS_ITEM
+from tests.test_staff_access import BASE, enroll, login
+from tests.test_staff_access import staff_api as staff_api
+
+URL = BASE + "/insights/suggestions/outcomes"
+
+
+def _snapshot(number, kind, unit):
+    return {
+        "id": f"{number:064x}",
+        "kind": kind,
+        "subject": str(HUMMUS_ITEM),
+        "title": f"Action {number}",
+        "expected_effect": {"amount": "45.00", "unit": unit},
+        "evidence": {"summary": "Synthetic prior estimate", "details": []},
+    }
+
+
+def test_monthly_report_keeps_losses_excludes_estimates_and_opens_records(staff_api):
+    client, engine = staff_api
+    login(client)
+    with Session(engine) as session:
+        approval = _approve_in_the_past(session, days_ago=20)
+        _two_weeks_each_side(session, session.get(MenuItem, HUMMUS_ITEM))
+        day = approval.approved_at.date()
+        approval_id = approval.id
+        for number, decision, status, kind, unit, linked in (
+            (1, "approved", "applied", "cost", "USD", approval_id),
+            (2, "approved", "manual", "service", "minutes", None),
+            (3, "declined", "not_requested", "prep", "USD", None),
+        ):
+            proposal = _snapshot(number, kind, unit)
+            session.add(
+                SuggestionDecision(
+                    restaurant_id=RESTAURANT_ID,
+                    fingerprint=proposal["id"],
+                    business_date=day,
+                    decision=decision,
+                    execution_status=status,
+                    price_approval_id=linked,
+                    proposal=proposal,
+                )
+            )
+        session.commit()
+
+    response = client.get(URL, params={"month": day.isoformat()[:7]})
+    assert response.status_code == 200, response.text
+    assert response.headers["cache-control"] == "no-store"
+    report = response.json()
+    assert report["totals"] == [
+        {"currency": "USD", "margin_difference": "-113.54", "action_count": 1}
+    ]
+    measured, manual = sorted(report["actions"], key=lambda row: row["suggestion"]["id"])
+    assert measured["status"] == "measured"
+    assert measured["margin_difference"] == "-113.54"
+    assert measured["suggestion"]["price_approval_id"] == str(approval_id)
+    assert manual["reason"] == "manual_followup"
+    assert manual["margin_difference"] is None
+    assert manual["suggestion"]["expected_effect"] == {"amount": "45.00", "unit": "minutes"}
+
+    url = EFFECT.format(approval_id) + "/orders"
+    before = client.get(url, params={"window": "before"}).json()
+    assert sum(row["dishes_sold"] for row in before["rows"]) == before["dishes_sold"] == 140
+    first = client.get(url, params={"window": "after", "limit": 8})
+    assert first.status_code == 200, first.text
+    assert first.headers["cache-control"] == "no-store"
+    first_page = first.json()
+    last = client.get(url, params={"window": "after", "offset": first_page["next_offset"]}).json()
+    assert first_page["next_offset"] == 8
+    assert last["next_offset"] is None
+    rows = first_page["rows"] + last["rows"]
+    assert len({row["order_id"] for row in rows}) == 14
+    assert sum(row["dishes_sold"] for row in rows) == first_page["dishes_sold"] == 112
+
+
+def test_month_and_permissions_for_approved_action_report(staff_api):
+    client, engine = staff_api
+    assert client.get(URL).status_code == 401
+    login(client)
+    with Session(engine) as session:
+        month = metrics.restaurant_context(session, RESTAURANT_ID).today.isoformat()[:7]
+    assert client.get(URL).json() == {"month": month, "totals": [], "actions": []}
+    assert client.get(URL, params={"month": "2026-13"}).status_code == 422
+    assert client.get(URL, params={"month": "0000-01"}).status_code == 422
+    enroll(client, "Waiter")
+    login(client, "test.waiter")
+    assert client.get(URL).status_code == 403

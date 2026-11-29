@@ -164,7 +164,7 @@ def require(permission: str):
             keys = PERMISSIONS if member.is_owner else frozenset(role.permissions if role else [])
         allowed = member is not None and (
             (permission == "staff.access")
-            or (permission == "staff.manage" and member.is_owner)
+            or (permission in {"staff.manage", "suggestions.decide"} and member.is_owner)
             or (permission in PERMISSIONS and permission in keys)
         )
         if not allowed:

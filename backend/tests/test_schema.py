@@ -43,8 +43,10 @@ from app.models import (
     OrderItemStatusEvent,
     OrderNumberCounter,
     Restaurant,
+    StaffRole,
 )
 from app.order_numbers import RestaurantNotFoundError, allocate_display_number
+from app.permissions import PREP_TIME_MANAGE
 from scripts import seed as seed_module
 from tests.conftest import alembic_config, reset_test_schema
 
@@ -108,6 +110,48 @@ def test_migrations_create_schema_from_empty_database_and_reverse(database_url):
         assert EXPECTED_TABLES <= set(inspect(engine).get_table_names())
     finally:
         engine.dispose()
+
+
+def test_prep_time_migration_grants_only_the_default_head_chef_role(database_url):
+    config = alembic_config(database_url)
+    chef_grants = ["kitchen.read", "kitchen.update", "menu.recipes.manage"]
+    customized_grants = [*chef_grants, "reports.read"]
+    engine = create_engine(database_url)
+    try:
+        reset_test_schema(engine)
+        command.upgrade(config, "0036")
+        with Session(engine) as session, session.begin():
+            restaurants = [Restaurant(name=name) for name in ("Default", "Customized")]
+            session.add_all(restaurants)
+            session.flush()
+            for restaurant, grants in zip(
+                restaurants, (chef_grants, customized_grants), strict=True
+            ):
+                session.add(
+                    StaffRole(restaurant_id=restaurant.id, name="Head Chef", permissions=grants)
+                )
+
+        def read_grants():
+            with Session(engine) as session:
+                return dict(
+                    session.execute(
+                        select(Restaurant.name, StaffRole.permissions).join(StaffRole)
+                    ).all()
+                )
+
+        expected = {"Default": [*chef_grants, PREP_TIME_MANAGE], "Customized": customized_grants}
+        command.upgrade(config, "0038")
+        assert read_grants() == expected
+        command.downgrade(config, "0036")
+        assert read_grants() == {"Default": chef_grants, "Customized": customized_grants}
+        command.upgrade(config, "0038")
+        assert read_grants() == expected
+    finally:
+        try:
+            reset_test_schema(engine)
+            command.upgrade(config, "head")
+        finally:
+            engine.dispose()
 
 
 def test_models_match_migrations(connection: Connection):

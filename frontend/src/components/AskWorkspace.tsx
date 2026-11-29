@@ -7,8 +7,9 @@ import { restoreSession, staffRequest, tenantPath } from '../api/staff'
 import type { StaffAccess } from '../api/staff'
 import { ConnectionRequired } from '../connectivity'
 import type en from '../i18n/locales/en.json'
+import { ActionOutcomes } from './ActionOutcomes'
 import { AskContributorEvidence } from './AskContributorEvidence'
-import { DailySalesSuggestions } from './DailySalesFindings'
+import { DailySuggestions } from './DailySuggestions'
 import './AskWorkspace.css'
 
 // Shown as written, whatever the screen language: the server answers in the
@@ -146,7 +147,8 @@ export function AskWorkspace() {
   const filters = Object.entries(interpretation?.filters ?? {})
   return (
     <section className="ask-workspace" aria-label={t('ask.label')}>
-      {allowed && <DailySalesSuggestions />}
+      {allowed && <DailySuggestions />}
+      {allowed && <ActionOutcomes />}
       {allowed && (
         <form
           className="ask-panel ask-form"
