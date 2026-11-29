@@ -489,7 +489,7 @@
     "noSales": "Aucune commande pendant cette période.",
     "closeEvidence": "Retour au brief",
     "evidenceChanged": "Les enregistrements ont changé depuis le chargement de ce résumé. Actualisez-le avant de comparer les totaux.",
-    "priceEvidenceBasis": "Les coûts des ingrédients sont par unité de base, pas des prix de vente, et gardent leur précision enregistrée. Ces pages incluent chaque hausse enregistrée depuis le début de la journée précédente jusqu’à la lecture du briefing, la même période que le briefing.",
+    "priceEvidenceBasis": "Les coûts des ingrédients sont par unité de base, pas des prix de vente, et gardent leur précision enregistrée. Ces pages incluent chaque hausse enregistrée dans la période indiquée ci-dessus : du début de la journée du dernier service du restaurant (hier au plus tard, 31 jours en arrière au maximum) jusqu’à la lecture du briefing. C’est la même période que le briefing.",
     "priceCovers": "Hausses de prix du {{start}} au {{end}} · {{timezone}}"
   },
   "metricNotes": {

@@ -487,7 +487,7 @@
     "noSales": "No orders were placed in this period.",
     "closeEvidence": "Back to brief",
     "evidenceChanged": "The records changed since this brief was loaded. Refresh the brief before comparing totals.",
-    "priceEvidenceBasis": "Ingredient costs are per base unit, not dish selling prices, and keep their recorded precision. These pages include every recorded increase from the start of the previous business day until the brief was read, the same window as the brief.",
+    "priceEvidenceBasis": "Ingredient costs are per base unit, not dish selling prices, and keep their recorded precision. These pages include every recorded increase in the window shown above: from the start of the business day of the restaurant's last service (yesterday at the latest, at most 31 days back) until the brief was read. It is the same window as the brief.",
     "priceCovers": "Price rises from {{start}} to {{end}} · {{timezone}}"
   },
   "metricNotes": {
