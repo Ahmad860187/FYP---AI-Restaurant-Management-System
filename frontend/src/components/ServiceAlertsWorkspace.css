@@ -23,3 +23,10 @@
 .alerts-error {
   color: var(--danger, #b42318);
 }
+
+.table-alert h2 {
+  font-size: 1.5rem;
+}
+.alert-action {
+  font-size: 1.05rem;
+}

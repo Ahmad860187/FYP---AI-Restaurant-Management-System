@@ -686,6 +686,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/service-alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check tables and list today's table warnings
+         * @description Judges every open dine-in table, records a warning the first time a visit leaves
+         *     its normal range, and lists today's warnings (SCRUM-105). Repeating the request never
+         *     warns twice about the same visit. 404 `restaurant_not_found`.
+         */
+        get: operations["get_service_alerts_api_v1_restaurants__restaurant_id__service_alerts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -1934,6 +1956,21 @@ export interface components {
              */
             metric: "sales_summary";
         };
+        /** ServiceAlerts */
+        ServiceAlerts: {
+            /** Business Date */
+            business_date: string;
+            /**
+             * Alerts
+             * @description Today's table warnings, newest first.
+             */
+            alerts: components["schemas"]["TableAlert"][];
+            /**
+             * Learning
+             * @description True when no dish on an open table has enough served orders (20 in 30 days) to know its normal range yet, so no table can be judged.
+             */
+            learning: boolean;
+        };
         /** SessionView */
         SessionView: {
             /**
@@ -2068,6 +2105,49 @@ export interface components {
             generated_at: string;
             /** Tickets */
             tickets: components["schemas"]["KitchenTicket"][];
+        };
+        /**
+         * TableAlert
+         * @description One deteriorating table visit, worded on the screen as table, one line, one action.
+         */
+        TableAlert: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Table Label */
+            table_label: string;
+            /**
+             * Detected At
+             * Format: date-time
+             * @description RFC 3339 timestamp in UTC, always ending in Z.
+             * @example 2026-10-18T12:00:00Z
+             */
+            detected_at: string;
+            /**
+             * Item Name
+             * @description The dish that waits longest beyond its normal range.
+             */
+            item_name: string;
+            /** Station Name */
+            station_name: string;
+            /**
+             * Waited Minutes
+             * @description Minutes since it was ordered, when detected.
+             */
+            waited_minutes: number;
+            /**
+             * Usual Minutes
+             * @description The top of the dish's normal range: 90% of its orders are served within it.
+             */
+            usual_minutes: number;
+            /**
+             * Suggestion
+             * @description `serve_ready`: the dish is ready at the pass, take it to the table. `check_station`: ask its station and tell the guests how long.
+             * @enum {string}
+             */
+            suggestion: "serve_ready" | "check_station";
         };
         /**
          * TakeawayOrderCreate
@@ -4788,6 +4868,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PriceRiseFindings"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_service_alerts_api_v1_restaurants__restaurant_id__service_alerts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceAlerts"];
                 };
             };
             /** @description Unauthorized */

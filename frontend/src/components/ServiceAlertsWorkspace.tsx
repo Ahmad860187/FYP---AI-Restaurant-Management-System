@@ -1,27 +1,33 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { getServiceAlerts } from '../api/alerts'
+import type { ServiceAlerts } from '../api/alerts'
 import { getStationLoads } from '../api/kitchen'
 import type { StationLoad } from '../api/kitchen'
 import { ApiFailure } from '../api/restaurant'
 import { restoreSession, staffRequest, tenantPath } from '../api/staff'
 import type { StaffAccess } from '../api/staff'
 import { formatList } from '../domain/menu'
+import { TableAlertCard } from './TableAlertCard'
 import './ServiceAlertsWorkspace.css'
 
 /** How often the manager's screen checks the stations during service. */
 export const ALERTS_REFRESH_MS = 15000
 
 /**
- * Service alerts for the manager on the floor. An overloaded station is one warning
- * naming its tables and the expected delay (SCRUM-108); a station with too little
- * timing data says it is still learning instead of warning.
+ * Service alerts for the manager on the floor. A deteriorating table is one warning
+ * with one suggested action (SCRUM-105, for staff with both the orders and kitchen
+ * grants). An overloaded station is one warning naming its tables and the expected
+ * delay (SCRUM-108); a station with too little timing data says it is still learning.
  */
 export function ServiceAlertsWorkspace() {
   const { t, i18n } = useTranslation()
   const language = i18n.resolvedLanguage || 'en'
   const [auth, setAuth] = useState(true)
   const [allowed, setAllowed] = useState<boolean | null>(null)
+  const [onDuty, setOnDuty] = useState(false)
   const [loads, setLoads] = useState<StationLoad[] | null>(null)
+  const [tables, setTables] = useState<ServiceAlerts | null>(null)
   const [error, setError] = useState('')
   // Bumped when the signed-in account changes or access is checked again, so every
   // read from before is dropped and nothing from the previous account stays on screen.
@@ -34,7 +40,9 @@ export function ServiceAlertsWorkspace() {
     generation.current += 1
     setAuth(true)
     setAllowed(null)
+    setOnDuty(false)
     setLoads(null)
+    setTables(null)
     setError('')
     setSession((n) => n + 1)
   }
@@ -54,7 +62,9 @@ export function ServiceAlertsWorkspace() {
         const access = await staffRequest<StaffAccess>(
           tenantPath + '/staff/access',
         )
-        if (current()) setAllowed(access.permissions.includes('kitchen.read'))
+        if (!current()) return
+        setOnDuty(access.permissions.includes('orders.read'))
+        setAllowed(access.permissions.includes('kitchen.read'))
       } catch (e) {
         if (!current()) return
         if (e instanceof ApiFailure && e.status === 401) setAuth(false)
@@ -81,9 +91,13 @@ export function ServiceAlertsWorkspace() {
       const current = () =>
         active && !request.signal.aborted && generation.current === mine
       try {
-        const next = await getStationLoads(request.signal)
+        const [next, table] = await Promise.all([
+          getStationLoads(request.signal),
+          onDuty ? getServiceAlerts(request.signal) : null,
+        ])
         if (current()) {
           setLoads(next)
+          setTables(table)
           setError('')
         }
       } catch (e) {
@@ -91,6 +105,7 @@ export function ServiceAlertsWorkspace() {
         // Signed out or access removed: drop the warnings, never show them as current.
         if (e instanceof ApiFailure && (e.status === 401 || e.status === 403)) {
           setLoads(null)
+          setTables(null)
           if (e.status === 401) setAuth(false)
           else setAllowed(false)
           return
@@ -105,7 +120,7 @@ export function ServiceAlertsWorkspace() {
       clearInterval(timer)
       controller?.abort()
     }
-  }, [allowed, session, t])
+  }, [allowed, onDuty, session, t])
 
   if (!auth)
     return (
@@ -135,6 +150,12 @@ export function ServiceAlertsWorkspace() {
       )}
       {!loads && !error && allowed !== null && (
         <p role="status">{t('alerts.checking')}</p>
+      )}
+      {tables?.alerts.map((alert) => (
+        <TableAlertCard alert={alert} key={alert.id} />
+      ))}
+      {tables?.learning && (
+        <p className="alerts-learning">{t('alerts.tablesLearning')}</p>
       )}
       {overloaded.map((station) => (
         <article

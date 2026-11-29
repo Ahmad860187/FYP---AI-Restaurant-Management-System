@@ -1209,3 +1209,48 @@ class AiQuestion(Base):
         Index("ix_ai_questions_restaurant_id_business_date", "restaurant_id", "business_date"),
         Index("ix_ai_questions_asked_at", "asked_at"),
     )
+
+
+ALERT_SUGGESTIONS = ("serve_ready", "check_station")
+
+
+class ServiceAlert(Base):
+    """One warning to the manager on duty about a deteriorating table visit (SCRUM-105).
+
+    A table is already warned for its current visit when its latest warning came after
+    its oldest open line was ordered, so a later party at the same table is warned again.
+    One warning per line at most. Facts are stored, not text, so the screen words them in
+    the reader's language.
+    """
+
+    __tablename__ = "service_alerts"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    restaurant_id: Mapped[uuid.UUID] = _restaurant_id()
+    business_date: Mapped[date] = mapped_column(Date)
+    table_label: Mapped[str] = mapped_column(String(MAX_TABLE_LABEL_LENGTH))
+    detected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    # The line that waits longest beyond its dish's normal range, as it was when detected.
+    order_item_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True))
+    item_name: Mapped[str] = mapped_column(String(200))
+    station_name: Mapped[str] = mapped_column(String(100))
+    waited_minutes: Mapped[int] = mapped_column(Integer)
+    usual_minutes: Mapped[int] = mapped_column(Integer)
+    suggestion: Mapped[str] = mapped_column(String(30))
+
+    __table_args__ = (
+        ForeignKeyConstraint(["restaurant_id"], ["restaurants.id"], ondelete="RESTRICT"),
+        ForeignKeyConstraint(
+            ["restaurant_id", "order_item_id"],
+            ["order_items.restaurant_id", "order_items.id"],
+            ondelete="RESTRICT",
+        ),
+        UniqueConstraint("restaurant_id", "order_item_id"),
+        Index("ix_service_alerts_restaurant_id_business_date", "restaurant_id", "business_date"),
+        CheckConstraint("btrim(table_label) <> ''", name="table_label_not_blank"),
+        CheckConstraint("waited_minutes > usual_minutes", name="waited_beyond_usual"),
+        CheckConstraint("usual_minutes > 0", name="usual_minutes_positive"),
+        CheckConstraint(_in("suggestion", ALERT_SUGGESTIONS), name="suggestion_known"),
+    )

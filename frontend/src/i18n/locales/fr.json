@@ -639,6 +639,13 @@
     "learning": "{{station}} : niveau normal encore en apprentissage, donc pas encore d'alerte.",
     "accessError": "Impossible de vérifier votre accès.",
     "retry": "Réessayer",
-    "measuredNormal": "Les postes avec assez de données sont à leur niveau normal."
+    "measuredNormal": "Les postes avec assez de données sont à leur niveau normal.",
+    "tableTitle": "Table {{table}}",
+    "waiting": "{{item}} attend depuis {{waited}} min (d'habitude jusqu'à {{usual}})",
+    "suggest": {
+      "serve_ready": "Apportez maintenant {{item}}, prêt, à la table.",
+      "check_station": "Demandez à {{station}} où en est {{item}} et dites aux clients combien de temps."
+    },
+    "tablesLearning": "Les plats des tables ouvertes n'ont pas encore assez d'historique, donc les tables ne sont pas évaluées."
   }
 }
