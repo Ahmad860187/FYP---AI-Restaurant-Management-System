@@ -1,20 +1,22 @@
 """Rank today’s actions and record an owner’s explicit decision (SCRUM-148)."""
 
+from calendar import monthrange
 from collections import defaultdict
 from datetime import date
 from decimal import Decimal
 from itertools import zip_longest
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
+from pydantic import BaseModel
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app import models as db
 from app.dependencies import DatabaseSession
 from app.errors import ApiError, error_responses
-from app.insights import metrics, suggestions
+from app.insights import metrics, price_effect, suggestions
 from app.routers.price_changes import PriceApproval, record_price_approval
 from app.schemas.insights import Period
 from app.schemas.suggestions import (
@@ -116,6 +118,129 @@ def daily_suggestions(
         timezone=context.timezone,
         can_decide=access.member.is_owner,
         suggestions=_visible(session, tenant, context.today),
+    )
+
+
+class SuggestionOutcomeRow(BaseModel):
+    suggestion: DailySuggestion
+    approved_on: date
+    status: Literal["measuring", "measured", "uncertain", "unavailable"]
+    reason: str | None
+    measured_from: date | None = None
+    currency: str | None = None
+    margin_difference: str | None = None
+
+
+class SuggestionOutcomeTotal(BaseModel):
+    currency: str
+    margin_difference: str
+    action_count: int
+
+
+class SuggestionOutcomes(BaseModel):
+    month: str
+    totals: list[SuggestionOutcomeTotal]
+    actions: list[SuggestionOutcomeRow]
+
+
+@router.get(
+    "/outcomes",
+    response_model=SuggestionOutcomes,
+    responses=error_responses(422),
+    summary="Show approved suggestions and measured results by approval month",
+)
+def suggestion_outcomes(
+    access: ReportAccess,
+    session: DatabaseSession,
+    response: Response,
+    month: Annotated[str | None, Query(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$")] = None,
+) -> SuggestionOutcomes:
+    """Sum measured outcomes by currency and list all approved actions for the month."""
+    tenant = access.member.restaurant_id
+    response.headers["Cache-Control"] = "no-store"
+    session.commit()
+    session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+    context = metrics.restaurant_context(session, tenant)
+    try:
+        start = date.fromisoformat(f"{month}-01") if month else context.today.replace(day=1)
+    except ValueError as exc:
+        raise ApiError(422, "invalid_month", "Choose a valid approval month.") from exc
+    end = start.replace(day=monthrange(start.year, start.month)[1])
+    decision, price = db.SuggestionDecision, db.PriceChangeApproval
+    rows = session.execute(
+        select(decision, price)
+        .outerjoin(
+            price,
+            and_(price.id == decision.price_approval_id, price.restaurant_id == tenant),
+        )
+        .where(
+            decision.restaurant_id == tenant,
+            decision.decision == "approved",
+            decision.business_date.between(start, end),
+        )
+        .order_by(decision.business_date.desc(), decision.created_at.desc(), decision.fingerprint)
+    )
+    totals: dict[str, Decimal] = defaultdict(Decimal)
+    counts: dict[str, int] = defaultdict(int)
+    actions = []
+    for recorded, approval in rows:
+        snapshot = DailySuggestion.model_validate(recorded.proposal)
+        snapshot.decision = "approved"
+        snapshot.execution_status = recorded.execution_status
+        snapshot.price_approval_id = approval.id if approval else None
+        if approval is None:
+            actions.append(
+                SuggestionOutcomeRow(
+                    suggestion=snapshot,
+                    approved_on=recorded.business_date,
+                    status="unavailable",
+                    reason=(
+                        "manual_followup"
+                        if recorded.execution_status == "manual"
+                        else "record_missing"
+                    ),
+                )
+            )
+            continue
+        effect = price_effect.measure(session, approval, context.timezone, context.today)
+        outcome = effect.outcome()
+        difference = None
+        if outcome.margin_difference is not None:
+            difference = metrics.fixed(outcome.margin_difference)
+            totals[approval.currency] += outcome.margin_difference
+            counts[approval.currency] += 1
+        actions.append(
+            SuggestionOutcomeRow(
+                suggestion=snapshot,
+                approved_on=recorded.business_date,
+                status=outcome.status,
+                reason=outcome.reason,
+                measured_from=effect.measured_from,
+                currency=approval.currency,
+                margin_difference=difference,
+            )
+        )
+    session.add(
+        db.StaffAudit(
+            restaurant_id=tenant,
+            actor_id=access.user_id,
+            action="reports.read",
+            outcome="allowed",
+            target="suggestions:outcomes",
+        )
+    )
+    session.commit()
+    return SuggestionOutcomes(
+        month=start.isoformat()[:7],
+        totals=[
+            SuggestionOutcomeTotal(
+                currency=currency,
+                margin_difference=metrics.fixed(total),
+                action_count=counts[currency],
+            )
+            for currency, total in sorted(totals.items())
+        ],
+        actions=actions,
     )
 
 

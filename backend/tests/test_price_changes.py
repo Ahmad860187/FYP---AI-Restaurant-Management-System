@@ -54,7 +54,13 @@ def _noon(days_ago: int) -> datetime:
     )
 
 
-def _approve_in_the_past(session: Session, days_ago: int, measure_days: int = 14):
+def _approve_in_the_past(
+    session: Session,
+    days_ago: int,
+    measure_days: int = 14,
+    *,
+    cost_per_dish: Decimal = Decimal("0.445"),
+):
     """Hummus 6.50 -> 7.00 approved ``days_ago`` days ago, with its price history."""
     owner = StaffUser(login="owner.price-effect", password_hash="synthetic-hash")
     session.add(owner)
@@ -79,7 +85,7 @@ def _approve_in_the_past(session: Session, days_ago: int, measure_days: int = 14
         old_price=Decimal("6.50"),
         new_price=Decimal("7.00"),
         suggested_price=Decimal("7.00"),
-        cost_per_dish=Decimal("0.445"),
+        cost_per_dish=cost_per_dish,
         period_start=approved_at.date() - timedelta(days=7),
         period_end=approved_at.date() - timedelta(days=1),
         measure_days=measure_days,
@@ -121,12 +127,50 @@ def test_an_approved_change_is_measured_against_the_days_before_it(session, humm
     assert effect.margin_change_per_day == Decimal("-8.110")
     assert effect.margin_change_low < effect.margin_change_per_day < effect.margin_change_high < 0
     assert effect.verdict == "loss"
+    outcome = effect.outcome()
+    assert outcome.status == "measured"
+    assert outcome.expected_margin == Decimal("847.70")
+    assert outcome.observed_margin == Decimal("734.16")
+    assert outcome.margin_difference == Decimal("-113.54")
+    assert sum(effect.after.sales_by_day.values()) == 112
+    assert list(effect.after.sales_by_day) == sorted(effect.after.sales_by_day)
 
 
 def _two_weeks_each_side(session: Session, hummus) -> None:
     for step in range(14):
         add_order(session, R, _noon(34 - step), [(hummus, 9 + 2 * (step % 2), "6.50")])
         add_order(session, R, _noon(19 - step), [(hummus, 7 + 2 * (step % 2), "7.00")])
+
+
+def test_an_inconclusive_comparison_keeps_sale_records_and_withholds_totals(session, hummus):
+    approval = _approve_in_the_past(session, days_ago=20)
+    for step in range(14):
+        units = 3 + 14 * (step % 2)
+        add_order(session, R, _noon(34 - step), [(hummus, units, "6.50")])
+        add_order(session, R, _noon(19 - step), [(hummus, units, "7.00")])
+
+    effect = _measure(session, approval)
+    assert effect.before.open_days == effect.after.open_days == 14
+    assert (
+        sum(effect.before.sales_by_day.values()) == sum(effect.after.sales_by_day.values()) == 140
+    )
+    assert effect.outcome() == price_effect.Outcome("uncertain", "interval_overlaps_zero")
+
+
+def test_a_shift_in_total_order_traffic_withholds_the_price_result(session, hummus):
+    approval = _approve_in_the_past(session, days_ago=20)
+    _two_weeks_each_side(session, hummus)
+    chicken = session.get(MenuItem, CHICKEN_ITEM)
+    for step in range(14):
+        # The chicken quantity is unchanged, but it is split across more orders.
+        add_order(session, R, _noon(34 - step), [(chicken, 2, "10.00")])
+        for _ in range(2):
+            add_order(session, R, _noon(19 - step), [(chicken, 1, "10.00")])
+
+    effect = _measure(session, approval)
+    assert effect.outcome() == price_effect.Outcome("uncertain", "other_order_volume_changed")
+    assert effect.margin_change_per_day is None
+    assert effect.after.dishes_sold == 112
 
 
 def test_a_later_ingredient_change_leaves_a_finished_result_unchanged(session, hummus, menu):
@@ -165,6 +209,7 @@ def test_a_manual_price_edit_inside_a_window_gives_no_result(session, hummus):
         None,
         None,
     )
+    assert effect.outcome() == price_effect.Outcome("unavailable", "price_changed")
 
 
 def test_a_second_approval_while_measuring_shows_at_once(session, hummus):
@@ -193,6 +238,7 @@ def test_too_few_open_days_are_not_a_result(session, hummus):
     effect = _measure(session, approval)
 
     assert (effect.status, effect.verdict) == ("not_enough_days", None)
+    assert effect.outcome() == price_effect.Outcome("unavailable", "not_enough_days")
 
 
 @pytest.fixture
@@ -283,6 +329,13 @@ def test_a_price_changes_only_when_the_owner_approves_it(recipe_api):
     assert effect.status_code == 200, effect.text
     assert effect.headers["Cache-Control"] == "no-store"
     assert (effect.json()["status"], effect.json()["verdict"]) == ("measuring", None)
+    assert effect.json()["outcome"] == {
+        "status": "measuring",
+        "reason": "window_open",
+        "expected_margin": None,
+        "observed_margin": None,
+        "margin_difference": None,
+    }
     assert effect.json()["cost_per_dish"] == "0.062500"  # frozen: 5 g x 0.0125
 
     enroll(client, "Waiter")

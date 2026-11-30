@@ -7,6 +7,7 @@ import { restoreSession, staffRequest, tenantPath } from '../api/staff'
 import type { StaffAccess } from '../api/staff'
 import { ConnectionRequired } from '../connectivity'
 import type en from '../i18n/locales/en.json'
+import { ActionOutcomes } from './ActionOutcomes'
 import { AskContributorEvidence } from './AskContributorEvidence'
 import { DailySuggestions } from './DailySuggestions'
 import './AskWorkspace.css'
@@ -147,6 +148,7 @@ export function AskWorkspace() {
   return (
     <section className="ask-workspace" aria-label={t('ask.label')}>
       {allowed && <DailySuggestions />}
+      {allowed && <ActionOutcomes />}
       {allowed && (
         <form
           className="ask-panel ask-form"

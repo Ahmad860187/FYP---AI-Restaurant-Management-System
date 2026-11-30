@@ -1307,6 +1307,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/insights/price-changes/{approval_id}/effect/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List orders behind an approved price effect */
+        get: operations["price_effect_orders_api_v1_restaurants__restaurant_id__insights_price_changes__approval_id__effect_orders_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/restaurants/{restaurant_id}/insights/suggestions": {
         parameters: {
             query?: never;
@@ -1319,6 +1336,26 @@ export interface paths {
          * @description Use the restaurant's business day and current recorded evidence.
          */
         get: operations["daily_suggestions_api_v1_restaurants__restaurant_id__insights_suggestions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/insights/suggestions/outcomes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Show approved suggestions and measured results by approval month
+         * @description Sum measured outcomes by currency and list all approved actions for the month.
+         */
+        get: operations["suggestion_outcomes_api_v1_restaurants__restaurant_id__insights_suggestions_outcomes_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1936,6 +1973,16 @@ export interface components {
              */
             by_reason: components["schemas"]["GiveawayReason"][];
         };
+        /** DailyEffectSales */
+        DailyEffectSales: {
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Dishes Sold */
+            dishes_sold: number;
+        };
         /** DailyFindings */
         DailyFindings: {
             /**
@@ -2283,6 +2330,31 @@ export interface components {
             /** Available */
             available: boolean;
         };
+        /** EffectOutcome */
+        EffectOutcome: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "measuring" | "measured" | "uncertain" | "unavailable";
+            /** Reason */
+            reason: ("window_open" | "price_changed" | "not_enough_days" | "interval_overlaps_zero" | "other_order_volume_changed") | null;
+            /**
+             * Expected Margin
+             * @description Estimated margin without the price change over the open days after approval.
+             */
+            expected_margin: string | null;
+            /**
+             * Observed Margin
+             * @description Margin on recorded sales at the approved price.
+             */
+            observed_margin: string | null;
+            /**
+             * Margin Difference
+             * @description Observed margin minus the estimated baseline. Null for inconclusive outcomes.
+             */
+            margin_difference: string | null;
+        };
         /** EffectWindow */
         EffectWindow: {
             /** Start Date */
@@ -2296,6 +2368,11 @@ export interface components {
             open_days: number;
             /** Dishes Sold */
             dishes_sold: number;
+            /**
+             * Sales By Day
+             * @description Dish quantities grouped by the business day of the source orders.
+             */
+            sales_by_day: components["schemas"]["DailyEffectSales"][];
             /**
              * Dishes Per Day
              * @description To 0.01.
@@ -3820,6 +3897,7 @@ export interface components {
             cost_per_dish: string;
             before: components["schemas"]["EffectWindow"];
             after: components["schemas"]["EffectWindow"];
+            outcome: components["schemas"]["EffectOutcome"];
             /**
              * Margin Change Per Day
              * @description after - before, to the cent.
@@ -3839,6 +3917,32 @@ export interface components {
             verdict: ("gain" | "loss" | "uncertain") | null;
             /** Notes */
             notes: string[];
+        };
+        /** PriceEffectOrder */
+        PriceEffectOrder: {
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /**
+             * Business Date
+             * Format: date
+             */
+            business_date: string;
+            /** Display Number */
+            display_number: number;
+            /** Dishes Sold */
+            dishes_sold: number;
+        };
+        /** PriceEffectOrders */
+        PriceEffectOrders: {
+            /** Rows */
+            rows: components["schemas"]["PriceEffectOrder"][];
+            /** Dishes Sold */
+            dishes_sold: number;
+            /** Next Offset */
+            next_offset: number | null;
         };
         /** PriceRiseFinding */
         PriceRiseFinding: {
@@ -4561,6 +4665,46 @@ export interface components {
             label_key?: string | null;
             /** Value */
             value: string;
+        };
+        /** SuggestionOutcomeRow */
+        SuggestionOutcomeRow: {
+            suggestion: components["schemas"]["DailySuggestion"];
+            /**
+             * Approved On
+             * Format: date
+             */
+            approved_on: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "measuring" | "measured" | "uncertain" | "unavailable";
+            /** Reason */
+            reason: string | null;
+            /** Measured From */
+            measured_from?: string | null;
+            /** Currency */
+            currency?: string | null;
+            /** Margin Difference */
+            margin_difference?: string | null;
+        };
+        /** SuggestionOutcomeTotal */
+        SuggestionOutcomeTotal: {
+            /** Currency */
+            currency: string;
+            /** Margin Difference */
+            margin_difference: string;
+            /** Action Count */
+            action_count: number;
+        };
+        /** SuggestionOutcomes */
+        SuggestionOutcomes: {
+            /** Month */
+            month: string;
+            /** Totals */
+            totals: components["schemas"]["SuggestionOutcomeTotal"][];
+            /** Actions */
+            actions: components["schemas"]["SuggestionOutcomeRow"][];
         };
         /** SuggestionPriceChange */
         SuggestionPriceChange: {
@@ -9762,6 +9906,87 @@ export interface operations {
             };
         };
     };
+    price_effect_orders_api_v1_restaurants__restaurant_id__insights_price_changes__approval_id__effect_orders_get: {
+        parameters: {
+            query: {
+                window: "before" | "after";
+                offset?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                approval_id: string;
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriceEffectOrders"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     daily_suggestions_api_v1_restaurants__restaurant_id__insights_suggestions_get: {
         parameters: {
             query?: never;
@@ -9816,6 +10041,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    suggestion_outcomes_api_v1_restaurants__restaurant_id__insights_suggestions_outcomes_get: {
+        parameters: {
+            query?: {
+                month?: string | null;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SuggestionOutcomes"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description Service Unavailable */

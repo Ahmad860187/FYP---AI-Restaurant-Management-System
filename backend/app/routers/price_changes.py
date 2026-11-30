@@ -1,12 +1,14 @@
 """SCRUM-92: approve a suggested price explicitly, then measure its effect."""
 
+from datetime import date
 from decimal import Decimal
 from types import SimpleNamespace
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import menu_prices
@@ -64,15 +66,46 @@ class ApprovedPriceChange(BaseModel):
     price_id: UUID = Field(description="The menu price record the approval opened.")
 
 
+class DailyEffectSales(BaseModel):
+    business_date: date
+    dishes_sold: int
+
+
 class EffectWindow(BaseModel):
     start_date: str
     end_date: str
     open_days: int = Field(description="Days in the window with any order.")
     dishes_sold: int
+    sales_by_day: list[DailyEffectSales] = Field(
+        description="Dish quantities grouped by the business day of the source orders."
+    )
     dishes_per_day: str | None = Field(description="To 0.01.")
     margin_per_day: str | None = Field(
         description="Dishes per open day x (price - the frozen cost), to the cent. Null when "
         "`status` is `price_changed`, since another price was in effect."
+    )
+
+
+class EffectOutcome(BaseModel):
+    status: Literal["measuring", "measured", "uncertain", "unavailable"]
+    reason: (
+        Literal[
+            "window_open",
+            "price_changed",
+            "not_enough_days",
+            "interval_overlaps_zero",
+            "other_order_volume_changed",
+        ]
+        | None
+    )
+    expected_margin: str | None = Field(
+        description="Estimated margin without the price change over the open days after approval."
+    )
+    observed_margin: str | None = Field(
+        description="Margin on recorded sales at the approved price."
+    )
+    margin_difference: str | None = Field(
+        description="Observed margin minus the estimated baseline. Null for inconclusive outcomes."
     )
 
 
@@ -90,6 +123,7 @@ class PriceChangeEffect(BaseModel):
     )
     before: EffectWindow
     after: EffectWindow
+    outcome: EffectOutcome
     margin_change_per_day: str | None = Field(description="after - before, to the cent.")
     margin_change_low: str | None = Field(description="Low end of the 95% range.")
     margin_change_high: str | None
@@ -97,6 +131,19 @@ class PriceChangeEffect(BaseModel):
         description="`uncertain` when the 95% range includes zero: never a firm number."
     )
     notes: list[str]
+
+
+class PriceEffectOrder(BaseModel):
+    order_id: UUID
+    business_date: date
+    display_number: int
+    dishes_sold: int
+
+
+class PriceEffectOrders(BaseModel):
+    rows: list[PriceEffectOrder]
+    dishes_sold: int
+    next_offset: int | None
 
 
 def _approved(approval: PriceChangeApproval) -> ApprovedPriceChange:
@@ -203,8 +250,49 @@ def _window(window: price_effect.Window) -> EffectWindow:
         end_date=window.end.isoformat(),
         open_days=window.open_days,
         dishes_sold=window.dishes_sold,
+        sales_by_day=[
+            DailyEffectSales(business_date=day, dishes_sold=int(quantity))
+            for day, quantity in window.sales_by_day.items()
+        ],
         dishes_per_day=_money(window.dishes_per_day),
         margin_per_day=_money(window.margin_per_day),
+    )
+
+
+def effect_response(effect: price_effect.PriceEffect) -> PriceChangeEffect:
+    approval = effect.approval
+    outcome = effect.outcome()
+    return PriceChangeEffect(
+        approval=_approved(approval),
+        effective_date=effect.effective_date.isoformat(),
+        status=effect.status,
+        measured_from=effect.measured_from.isoformat(),
+        cost_per_dish=format(effect.cost_per_dish, "f"),
+        before=_window(effect.before),
+        after=_window(effect.after),
+        outcome=EffectOutcome(
+            status=outcome.status,
+            reason=outcome.reason,
+            expected_margin=_money(outcome.expected_margin),
+            observed_margin=_money(outcome.observed_margin),
+            margin_difference=_money(outcome.margin_difference),
+        ),
+        margin_change_per_day=_money(effect.margin_change_per_day),
+        margin_change_low=_money(effect.margin_change_low),
+        margin_change_high=_money(effect.margin_change_high),
+        verdict=effect.verdict,
+        notes=[
+            "Margin per open day is dishes sold that day times (price - the recipe cost "
+            "frozen at approval), so later ingredient changes do not move the result. The "
+            "change day is left out, and a result needs the old and approved prices to have "
+            "held through their windows.",
+            "This is a historical comparison. Shifts in total orders per open day or in "
+            "sales of other dishes, including a shared daily spike, can make the effect "
+            "uncertain. Guests switching to other dishes can also affect the comparison.",
+            "The expected margin uses the old average margin per open day and the number "
+            "of open days after the change. The observed margin uses recorded sales at "
+            "the approved price and the same frozen cost.",
+        ],
     )
 
 
@@ -235,27 +323,7 @@ def price_change_effect(
     # Only the restaurant's timezone and business date are needed, not a period.
     restaurant, _, _ = metrics.resolve_scope(session, tenant, SimpleNamespace(period=Period()))
     effect = price_effect.measure(session, approval, restaurant.timezone, restaurant.today)
-    result = PriceChangeEffect(
-        approval=_approved(approval),
-        effective_date=effect.effective_date.isoformat(),
-        status=effect.status,
-        measured_from=effect.measured_from.isoformat(),
-        cost_per_dish=format(effect.cost_per_dish, "f"),
-        before=_window(effect.before),
-        after=_window(effect.after),
-        margin_change_per_day=_money(effect.margin_change_per_day),
-        margin_change_low=_money(effect.margin_change_low),
-        margin_change_high=_money(effect.margin_change_high),
-        verdict=effect.verdict,
-        notes=[
-            "Margin per open day is dishes sold that day times (price - the recipe cost "
-            "frozen at approval), so later ingredient changes do not move the result. The "
-            "change day is left out, and a result needs the old and approved prices to have "
-            "held through their windows.",
-            "Seasons, events or other menu changes are not separated out: an `uncertain` "
-            "verdict means the change cannot be told apart from day-to-day variation.",
-        ],
-    )
+    result = effect_response(effect)
     session.add(
         StaffAudit(
             restaurant_id=tenant,
@@ -267,3 +335,55 @@ def price_change_effect(
     )
     session.commit()
     return result
+
+
+@router.get(
+    "/price-changes/{approval_id}/effect/orders",
+    response_model=PriceEffectOrders,
+    summary="List orders behind an approved price effect",
+)
+def price_effect_orders(
+    approval_id: UUID,
+    window: Literal["before", "after"],
+    access: Annotated[Access, Depends(require("reports.read"))],
+    session: DatabaseSession,
+    response: Response,
+    offset: Annotated[int, Query(ge=0, le=2**31 - 1)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+) -> PriceEffectOrders:
+    tenant = access.member.restaurant_id
+    response.headers["Cache-Control"] = "no-store"
+    session.commit()
+    session.connection(execution_options={"isolation_level": "REPEATABLE READ"})
+    approval = price_effect.find(session, tenant, approval_id)
+    if approval is None:
+        raise ApiError(404, "not_found", "No such approval in the restaurant.")
+    context = metrics.restaurant_context(session, tenant)
+    result = price_effect.measure(session, approval, context.timezone, context.today)
+    selected = result.before if window == "before" else result.after
+    query = price_effect.order_evidence(approval, selected.start, selected.end).subquery()
+    rows = (
+        session.execute(
+            select(query)
+            .order_by(query.c.business_date, query.c.display_number, query.c.order_id)
+            .offset(offset)
+            .limit(limit + 1)
+        )
+        .mappings()
+        .all()
+    )
+    session.add(
+        StaffAudit(
+            restaurant_id=tenant,
+            actor_id=access.user_id,
+            action="reports.read",
+            outcome="allowed",
+            target="price_changes:effect_orders",
+        )
+    )
+    session.commit()
+    return PriceEffectOrders(
+        rows=[PriceEffectOrder.model_validate(row) for row in rows[:limit]],
+        dishes_sold=selected.dishes_sold,
+        next_offset=offset + limit if len(rows) > limit else None,
+    )

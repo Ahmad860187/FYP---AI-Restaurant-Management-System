@@ -33,3 +33,51 @@ export function decideSuggestion(
     signal,
   )
 }
+
+export type OutcomeReport = Schemas['SuggestionOutcomes']
+export type PriceEffect = Schemas['PriceChangeEffect']
+export type EffectOrders = Schemas['PriceEffectOrders']
+
+export function getSuggestionOutcomes(month: string, signal: AbortSignal) {
+  const query = month ? '?' + new URLSearchParams({ month }) : ''
+  return staffRequest<OutcomeReport>(
+    path + '/outcomes' + query,
+    'GET',
+    undefined,
+    signal,
+  )
+}
+
+const effectPath = (approvalId: string) =>
+  tenantPath +
+  '/insights/price-changes/' +
+  encodeURIComponent(approvalId) +
+  '/effect'
+
+export function getPriceEffect(approvalId: string, signal: AbortSignal) {
+  return staffRequest<PriceEffect>(
+    effectPath(approvalId),
+    'GET',
+    undefined,
+    signal,
+  )
+}
+
+export function getPriceEffectOrders(
+  approvalId: string,
+  window: 'before' | 'after',
+  offset: number,
+  signal: AbortSignal,
+) {
+  const query = new URLSearchParams({
+    window,
+    offset: String(offset),
+    limit: '50',
+  })
+  return staffRequest<EffectOrders>(
+    effectPath(approvalId) + '/orders?' + query,
+    'GET',
+    undefined,
+    signal,
+  )
+}

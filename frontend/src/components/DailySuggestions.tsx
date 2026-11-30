@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { ApiFailure } from '../api/restaurant'
 import { decideSuggestion, getDailySuggestions } from '../api/suggestions'
 import type { Suggestion, SuggestionDecision } from '../api/suggestions'
+import { suggestionTitle } from '../domain/suggestionText'
 import { DailySalesOrderEvidence } from './DailySalesFindings'
 import { EvidenceDrawer } from './EvidenceDrawer'
 import './DailySuggestions.css'
@@ -15,21 +16,6 @@ const errorMessage = {
   save: 'suggestions.saveFailed',
   stale: 'suggestions.stale',
 } as const
-
-function suggestionTitle(suggestion: Suggestion, t: TFunction) {
-  if (!suggestion.title_key) return suggestion.title
-  const params = suggestion.title_params ?? {}
-  const part = params.part
-  const localizedPart =
-    typeof part === 'string'
-      ? t('suggestions.dayparts.' + part, { defaultValue: part })
-      : part
-  return t('suggestions.titles.' + suggestion.title_key, {
-    ...params,
-    part: localizedPart,
-    defaultValue: suggestion.title,
-  })
-}
 
 function suggestionSummary(evidence: Suggestion['evidence'], t: TFunction) {
   return evidence.summary_key

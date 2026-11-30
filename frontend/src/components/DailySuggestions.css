@@ -40,3 +40,21 @@
   margin: 4px 0 0;
   color: var(--muted);
 }
+
+.outcome-inputs {
+  inline-size: 100%;
+  margin-block: 1rem;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.outcome-inputs caption {
+  text-align: start;
+  font-weight: 600;
+}
+.outcome-inputs th,
+.outcome-inputs td {
+  padding: 0.5rem 0.25rem;
+  border-block-end: 1px solid var(--border);
+  text-align: start;
+  vertical-align: top;
+}

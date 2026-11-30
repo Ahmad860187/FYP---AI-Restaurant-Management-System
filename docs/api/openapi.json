@@ -7608,6 +7608,146 @@
         }
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/insights/price-changes/{approval_id}/effect/orders": {
+      "get": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "List orders behind an approved price effect",
+        "operationId": "price_effect_orders_api_v1_restaurants__restaurant_id__insights_price_changes__approval_id__effect_orders_get",
+        "parameters": [
+          {
+            "name": "approval_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Approval Id"
+            }
+          },
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "window",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "enum": [
+                "before",
+                "after"
+              ],
+              "type": "string",
+              "title": "Window"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceEffectOrders"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/restaurants/{restaurant_id}/insights/suggestions": {
       "get": {
         "tags": [
@@ -7685,6 +7825,107 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/insights/suggestions/outcomes": {
+      "get": {
+        "tags": [
+          "insights"
+        ],
+        "summary": "Show approved suggestions and measured results by approval month",
+        "description": "Sum measured outcomes by currency and list all approved actions for the month.",
+        "operationId": "suggestion_outcomes_api_v1_restaurants__restaurant_id__insights_suggestions_outcomes_get",
+        "parameters": [
+          {
+            "name": "restaurant_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Restaurant Id"
+            }
+          },
+          {
+            "name": "month",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SuggestionOutcomes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
                 }
               }
             }
@@ -9137,6 +9378,25 @@
         ],
         "title": "CurrencyGiveaways"
       },
+      "DailyEffectSales": {
+        "properties": {
+          "business_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Business Date"
+          },
+          "dishes_sold": {
+            "type": "integer",
+            "title": "Dishes Sold"
+          }
+        },
+        "type": "object",
+        "required": [
+          "business_date",
+          "dishes_sold"
+        ],
+        "title": "DailyEffectSales"
+      },
       "DailyFindings": {
         "properties": {
           "business_date": {
@@ -10013,6 +10273,83 @@
         ],
         "title": "DishAvailability"
       },
+      "EffectOutcome": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "measuring",
+              "measured",
+              "uncertain",
+              "unavailable"
+            ],
+            "title": "Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "window_open",
+                  "price_changed",
+                  "not_enough_days",
+                  "interval_overlaps_zero",
+                  "other_order_volume_changed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "expected_margin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Margin",
+            "description": "Estimated margin without the price change over the open days after approval."
+          },
+          "observed_margin": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Observed Margin",
+            "description": "Margin on recorded sales at the approved price."
+          },
+          "margin_difference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Difference",
+            "description": "Observed margin minus the estimated baseline. Null for inconclusive outcomes."
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "reason",
+          "expected_margin",
+          "observed_margin",
+          "margin_difference"
+        ],
+        "title": "EffectOutcome"
+      },
       "EffectWindow": {
         "properties": {
           "start_date": {
@@ -10031,6 +10368,14 @@
           "dishes_sold": {
             "type": "integer",
             "title": "Dishes Sold"
+          },
+          "sales_by_day": {
+            "items": {
+              "$ref": "#/components/schemas/DailyEffectSales"
+            },
+            "type": "array",
+            "title": "Sales By Day",
+            "description": "Dish quantities grouped by the business day of the source orders."
           },
           "dishes_per_day": {
             "anyOf": [
@@ -10063,6 +10408,7 @@
           "end_date",
           "open_days",
           "dishes_sold",
+          "sales_by_day",
           "dishes_per_day",
           "margin_per_day"
         ],
@@ -13478,6 +13824,9 @@
           "after": {
             "$ref": "#/components/schemas/EffectWindow"
           },
+          "outcome": {
+            "$ref": "#/components/schemas/EffectOutcome"
+          },
           "margin_change_per_day": {
             "anyOf": [
               {
@@ -13547,6 +13896,7 @@
           "cost_per_dish",
           "before",
           "after",
+          "outcome",
           "margin_change_per_day",
           "margin_change_low",
           "margin_change_high",
@@ -13554,6 +13904,69 @@
           "notes"
         ],
         "title": "PriceChangeEffect"
+      },
+      "PriceEffectOrder": {
+        "properties": {
+          "order_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Order Id"
+          },
+          "business_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Business Date"
+          },
+          "display_number": {
+            "type": "integer",
+            "title": "Display Number"
+          },
+          "dishes_sold": {
+            "type": "integer",
+            "title": "Dishes Sold"
+          }
+        },
+        "type": "object",
+        "required": [
+          "order_id",
+          "business_date",
+          "display_number",
+          "dishes_sold"
+        ],
+        "title": "PriceEffectOrder"
+      },
+      "PriceEffectOrders": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/PriceEffectOrder"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "dishes_sold": {
+            "type": "integer",
+            "title": "Dishes Sold"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "dishes_sold",
+          "next_offset"
+        ],
+        "title": "PriceEffectOrders"
       },
       "PriceRiseFinding": {
         "properties": {
@@ -15243,6 +15656,133 @@
           "value"
         ],
         "title": "SuggestionEvidenceDetail"
+      },
+      "SuggestionOutcomeRow": {
+        "properties": {
+          "suggestion": {
+            "$ref": "#/components/schemas/DailySuggestion"
+          },
+          "approved_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Approved On"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "measuring",
+              "measured",
+              "uncertain",
+              "unavailable"
+            ],
+            "title": "Status"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "measured_from": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Measured From"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "margin_difference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin Difference"
+          }
+        },
+        "type": "object",
+        "required": [
+          "suggestion",
+          "approved_on",
+          "status",
+          "reason"
+        ],
+        "title": "SuggestionOutcomeRow"
+      },
+      "SuggestionOutcomeTotal": {
+        "properties": {
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "margin_difference": {
+            "type": "string",
+            "title": "Margin Difference"
+          },
+          "action_count": {
+            "type": "integer",
+            "title": "Action Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "currency",
+          "margin_difference",
+          "action_count"
+        ],
+        "title": "SuggestionOutcomeTotal"
+      },
+      "SuggestionOutcomes": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "title": "Month"
+          },
+          "totals": {
+            "items": {
+              "$ref": "#/components/schemas/SuggestionOutcomeTotal"
+            },
+            "type": "array",
+            "title": "Totals"
+          },
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/SuggestionOutcomeRow"
+            },
+            "type": "array",
+            "title": "Actions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "totals",
+          "actions"
+        ],
+        "title": "SuggestionOutcomes"
       },
       "SuggestionPriceChange": {
         "properties": {
