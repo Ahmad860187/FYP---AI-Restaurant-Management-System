@@ -1132,6 +1132,20 @@
     "failed": "Le rapport n’a pas pu être chargé. Réessayez.",
     "nav": "Remises",
     "open": "Rapport des remises, annulations, offerts et remboursements",
-    "pagesChanged": "Les remises ont changé pendant le chargement des pages ; ces enregistrements peuvent ne pas concorder. Fermez puis rouvrez-les."
+    "pagesChanged": "Les remises ont changé pendant le chargement des pages ; ces enregistrements peuvent ne pas concorder. Fermez puis rouvrez-les.",
+    "services": "Remises par service en {{currency}}",
+    "items": "Remises par plat en {{currency}}",
+    "serviceName": "Service",
+    "item": "Plat",
+    "service": {
+      "morning": "Matin (04:00–12:00)",
+      "lunch": "Midi (12:00–17:00)",
+      "evening": "Soir (17:00–04:00)"
+    },
+    "lines_one": "{{count}} ligne sur {{orders}} commande(s)",
+    "lines_other": "{{count}} lignes sur {{orders}} commande(s)",
+    "unallocated": "Non réparti (lignes de commande sans valeur)",
+    "sharesTitle": "Parts de remise derrière ce chiffre",
+    "shareOf": "{{share}} sur {{discount}}"
   }
 }

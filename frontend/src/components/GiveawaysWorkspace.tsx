@@ -10,9 +10,16 @@ import './GiveawaysWorkspace.css'
 
 type Report = components['schemas']['GiveawayReport']
 type Records = components['schemas']['DiscountRecords']
-type Currency = Report['currencies'][number]
-/** What a "View records" button opens: all discounts, or one reason's. */
-type Opened = { currency: string; reason?: Currency['by_reason'][number] }
+type Shares = components['schemas']['ItemShareRecords']
+/** What a "View records" button opens: the records behind one figure. */
+type Opened = {
+  currency: string
+  figure: string
+  label: string
+  /** `discounts` lists whole discounts, `item-shares` each line's part of one. */
+  source: 'discounts' | 'item-shares'
+  filter: Record<string, string>
+}
 
 const PAGE = 50
 
@@ -172,7 +179,13 @@ export function GiveawaysWorkspace() {
                               type="button"
                               onClick={(event) =>
                                 open(
-                                  { currency: total.currency },
+                                  {
+                                    currency: total.currency,
+                                    figure: total.total_given_away,
+                                    label: t('giveaways.kind.discounts'),
+                                    source: 'discounts',
+                                    filter: {},
+                                  },
                                   event.currentTarget,
                                 )
                               }
@@ -228,7 +241,13 @@ export function GiveawaysWorkspace() {
                             type="button"
                             onClick={(event) =>
                               open(
-                                { currency: total.currency, reason },
+                                {
+                                  currency: total.currency,
+                                  figure: reason.amount,
+                                  label: reason.reason_label,
+                                  source: 'discounts',
+                                  filter: { reason_id: reason.reason_id },
+                                },
                                 event.currentTarget,
                               )
                             }
@@ -241,6 +260,66 @@ export function GiveawaysWorkspace() {
                   </tbody>
                 </table>
               )}
+              <Breakdown
+                label={t('giveaways.services', { currency: total.currency })}
+                heading={t('giveaways.serviceName')}
+                rows={total.by_service.map((row) => ({
+                  key: row.service,
+                  name: t(
+                    `giveaways.service.${row.service}` as 'giveaways.service.morning',
+                  ),
+                  amount: money(row.amount, total.currency),
+                  share: row.share_of_sales_percent,
+                  count: t('giveaways.discounts', {
+                    count: row.discounts,
+                    orders: row.orders,
+                  }),
+                  opened: {
+                    currency: total.currency,
+                    figure: row.amount,
+                    label: t(
+                      `giveaways.service.${row.service}` as 'giveaways.service.morning',
+                    ),
+                    source: 'discounts',
+                    filter: { service: row.service },
+                  },
+                }))}
+                open={open}
+              />
+              {total.by_item.length > 0 && (
+                <Breakdown
+                  label={t('giveaways.items', { currency: total.currency })}
+                  heading={t('giveaways.item')}
+                  rows={total.by_item.map((row) => {
+                    const name =
+                      row.menu_item_id === null
+                        ? t('giveaways.unallocated')
+                        : row.item_label
+                    const filter: Record<string, string> =
+                      row.menu_item_id === null
+                        ? { unallocated: 'true' }
+                        : { menu_item_id: row.menu_item_id }
+                    return {
+                      key: row.menu_item_id ?? 'unallocated',
+                      name,
+                      amount: money(row.amount, total.currency),
+                      share: row.share_of_sales_percent,
+                      count: t('giveaways.lines', {
+                        count: row.lines,
+                        orders: row.orders,
+                      }),
+                      opened: {
+                        currency: total.currency,
+                        figure: row.amount,
+                        label: name,
+                        source: 'item-shares',
+                        filter,
+                      },
+                    }
+                  })}
+                  open={open}
+                />
+              )}
             </article>
           ))}
           <ul className="giveaways-notes">
@@ -249,7 +328,7 @@ export function GiveawaysWorkspace() {
             ))}
           </ul>
           {opened && (
-            <DiscountEvidence
+            <RecordsDrawer
               report={report}
               opened={opened}
               money={money}
@@ -275,8 +354,67 @@ function failureText(failure: unknown, t: TFunction) {
   return t('giveaways.failed')
 }
 
-/** The discounts behind one figure, for the same period, with their sum (AC2). */
-function DiscountEvidence({
+type Row = {
+  key: string
+  name: string
+  amount: string
+  share: string | null
+  count: string
+  opened: Opened
+}
+
+/** One breakdown of the total (by service or by item), each row opening its records. */
+function Breakdown({
+  label,
+  heading,
+  rows,
+  open,
+}: {
+  label: string
+  heading: string
+  rows: Row[]
+  open: (next: Opened, button: HTMLButtonElement) => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <table aria-label={label}>
+      <thead>
+        <tr>
+          <th scope="col">{heading}</th>
+          <th scope="col">{t('giveaways.amount')}</th>
+          <th scope="col">{t('giveaways.share')}</th>
+          <th scope="col">{t('giveaways.count')}</th>
+          <th scope="col">
+            <span className="sr-only">{t('giveaways.records')}</span>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.key}>
+            <th scope="row">{row.name}</th>
+            <td>
+              <bdi>{row.amount}</bdi>
+            </td>
+            <td>{row.share === null ? '—' : `${row.share}%`}</td>
+            <td>{row.count}</td>
+            <td>
+              <button
+                type="button"
+                onClick={(event) => open(row.opened, event.currentTarget)}
+              >
+                {t('giveaways.view')}
+              </button>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+/** The records behind one figure, for the same period, with their sum (AC2). */
+function RecordsDrawer({
   report,
   opened,
   money,
@@ -288,7 +426,7 @@ function DiscountEvidence({
   close: () => void
 }) {
   const { t } = useTranslation()
-  const [pages, setPages] = useState<Records[]>([])
+  const [pages, setPages] = useState<(Records | Shares)[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(true)
   const [offset, setOffset] = useState(0)
@@ -301,9 +439,10 @@ function DiscountEvidence({
       offset: String(offset),
       limit: String(PAGE),
     })
-    if (opened.reason) params.set('reason_id', opened.reason.reason_id)
-    staffRequest<Records>(
-      `${tenantPath}/insights/giveaways/discounts?${params}`,
+    for (const [key, value] of Object.entries(opened.filter))
+      params.set(key, value)
+    staffRequest<Records | Shares>(
+      `${tenantPath}/insights/giveaways/${opened.source}?${params}`,
       'GET',
       undefined,
       request.signal,
@@ -321,15 +460,11 @@ function DiscountEvidence({
   }, [offset, opened, report, t])
 
   const first = pages[0]
-  const records = pages.flatMap((page) => page.records)
   // No matching discount at all is a sum of zero, not a missing figure.
   const sum =
     first?.totals.find((item) => item.currency === opened.currency)?.amount ??
     '0.00'
-  const figure = opened.reason
-    ? opened.reason.amount
-    : report.currencies.find((item) => item.currency === opened.currency)!
-        .total_given_away
+  const figure = opened.figure
   // Each page is its own read: if a later page reports another count or total, the
   // records were edited between pages, so they cannot be shown as one reconciled list.
   const drifted = pages.some(
@@ -341,8 +476,12 @@ function DiscountEvidence({
   return (
     <EvidenceDrawer
       id="giveaways-evidence"
-      title={t('giveaways.recordsTitle')}
-      context={opened.reason?.reason_label ?? t('giveaways.kind.discounts')}
+      title={t(
+        opened.source === 'discounts'
+          ? 'giveaways.recordsTitle'
+          : 'giveaways.sharesTitle',
+      )}
+      context={opened.label}
       closeLabel={t('giveaways.close')}
       onClose={close}
       busy={busy}
@@ -371,21 +510,50 @@ function DiscountEvidence({
       )}
       {first && first.record_count === 0 && <p>{t('giveaways.none')}</p>}
       <ul className="giveaways-records">
-        {records
-          .filter((record) => record.currency === opened.currency)
-          .map((record) => (
-            <li key={record.discount_id}>
-              <strong>
-                {t('giveaways.order', {
-                  number: record.display_number,
-                  date: record.business_date,
-                })}
-              </strong>{' '}
-              · <bdi>{money(record.amount, record.currency)}</bdi> ·{' '}
-              {record.reason_label}
-              {record.percent !== null && ` · ${record.percent}%`}
-            </li>
-          ))}
+        {pages.flatMap((page) =>
+          'unallocated' in page
+            ? page.records
+                .filter((record) => record.currency === opened.currency)
+                .map((record) => (
+                  <li key={`${record.discount_id}:${record.order_item_id}`}>
+                    <strong>
+                      {t('giveaways.order', {
+                        number: record.display_number,
+                        date: record.business_date,
+                      })}
+                    </strong>{' '}
+                    ·{' '}
+                    {record.order_item_id === null
+                      ? t('giveaways.unallocated')
+                      : `${record.item_label} × ${record.quantity}`}{' '}
+                    ·{' '}
+                    <bdi>
+                      {t('giveaways.shareOf', {
+                        share: money(record.share, record.currency),
+                        discount: money(
+                          record.discount_amount,
+                          record.currency,
+                        ),
+                      })}
+                    </bdi>
+                  </li>
+                ))
+            : page.records
+                .filter((record) => record.currency === opened.currency)
+                .map((record) => (
+                  <li key={record.discount_id}>
+                    <strong>
+                      {t('giveaways.order', {
+                        number: record.display_number,
+                        date: record.business_date,
+                      })}
+                    </strong>{' '}
+                    · <bdi>{money(record.amount, record.currency)}</bdi> ·{' '}
+                    {record.reason_label}
+                    {record.percent !== null && ` · ${record.percent}%`}
+                  </li>
+                )),
+        )}
       </ul>
       {next !== null && (
         <button

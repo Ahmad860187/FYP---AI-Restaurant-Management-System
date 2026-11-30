@@ -102,7 +102,8 @@ def test_discounts_are_shown_in_money_and_as_a_share_of_sales_by_reason(week):
         "2026-11-13",
     )
     [usd] = report["currencies"]
-    assert {key: usd[key] for key in usd if key not in ("categories", "by_reason")} == {
+    breakdowns = ("categories", "by_reason", "by_service", "by_item")
+    assert {key: usd[key] for key in usd if key not in breakdowns} == {
         "currency": "USD",
         "orders": 3,
         "gross_sales": "33.00",
