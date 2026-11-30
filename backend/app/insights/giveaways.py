@@ -22,7 +22,14 @@ from sqlalchemy import Select, Text, and_, case, cast, extract, func, select
 from sqlalchemy.orm import Session
 
 from app.insights.metrics import CENT
-from app.models import DiscountReason, MenuItem, Order, OrderDiscount, OrderItem
+from app.models import (
+    DiscountReason,
+    MenuItem,
+    Order,
+    OrderDiscount,
+    OrderItem,
+    OrderItemStatusEvent,
+)
 from app.service_periods import START_HOURS, Part
 
 PERCENT_STEP = Decimal("0.01")
@@ -283,13 +290,27 @@ class ItemShare:
     amount: Decimal
 
 
+def _first_event():
+    """The identity of a line's first status event: the order it was submitted in."""
+    return (
+        select(func.min(OrderItemStatusEvent.id))
+        .where(
+            OrderItemStatusEvent.restaurant_id == OrderItem.restaurant_id,
+            OrderItemStatusEvent.order_item_id == OrderItem.id,
+            OrderItemStatusEvent.from_status.is_(None),
+        )
+        .scalar_subquery()
+    )
+
+
 def item_shares(
     session: Session, restaurant_id: uuid.UUID, start: date, end: date
 ) -> list[ItemShare]:
     """Every discount of the period split over its order's lines (``allocate``).
 
-    By order time, then when the discount was applied, then line order (when the line
-    was added, then id). A share that rounds to zero is left out; a discount on an order
+    By order time, then when the discount was applied, then line order: the receipt's
+    order (the line's first status event, as ``ordering._lines``), then when the line was
+    added, then id. A share that rounds to zero is left out; a discount on an order
     whose lines are worth nothing is one share without a line.
     """
     found = session.execute(
@@ -320,7 +341,7 @@ def item_shares(
             )
             .exists()
         )
-        .order_by(OrderItem.created_at, OrderItem.id)
+        .order_by(_first_event().nulls_last(), OrderItem.created_at, OrderItem.id)
     ).all()
     lines: dict[uuid.UUID, list[Line]] = {}
     for item, name in found:

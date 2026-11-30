@@ -21,7 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.insights.giveaways import allocate
-from app.models import MenuItem, OrderItem, StaffAudit, StaffUser
+from app.models import MenuItem, OrderItem, OrderItemStatusEvent, StaffAudit, StaffUser
 from scripts.seed import RESTAURANT_ID, seed_id
 from tests.test_giveaways import FRIDAY, OTHER_URL, RECORDS, URL, read
 from tests.test_giveaways import staff_api as staff_api
@@ -175,6 +175,46 @@ def test_discounts_by_item_split_each_discount_over_its_lines(services):
         ("Hummus & warm pita", "0.33", "1.00", "9.00"),
         ("Mint lemonade", "0.33", "1.00", "9.00"),
     ]
+
+
+def test_a_tied_cent_goes_to_the_line_submitted_first(week):
+    """Same value, same timestamp, ids sorting against the submission: receipt order wins."""
+    client, engine, _ = week
+    first, second = UUID(int=2**128 - 1), UUID(int=1)  # hummus submitted first, id sorts last
+    with Session(engine) as session:
+        owner = session.scalar(select(StaffUser.id).where(StaffUser.login == "test.owner"))
+        placed = utc("2026-11-13T09:00")
+        order_id = add_order(session, RESTAURANT_ID, placed, [], by=owner, discount="0.01")
+        for line_id, dish in ((first, HUMMUS), (second, LEMONADE)):
+            session.add(
+                OrderItem(
+                    id=line_id,
+                    restaurant_id=RESTAURANT_ID,
+                    order_id=UUID(order_id),
+                    menu_item_id=dish,
+                    station_id=session.get(MenuItem, dish).station_id,
+                    item_name=session.get(MenuItem, dish).name,
+                    quantity=1,
+                    unit_price=Decimal("3.00"),
+                    currency="USD",
+                    created_at=placed,
+                )
+            )
+            session.flush()
+            session.add(
+                OrderItemStatusEvent(
+                    restaurant_id=RESTAURANT_ID, order_item_id=line_id, to_status="queued"
+                )
+            )
+            session.flush()
+        session.commit()
+
+    shares = [
+        (row["order_item_id"], row["share"])
+        for row in read(client, SHARES, **FRIDAY).json()["records"]
+        if row["order_id"] == order_id
+    ]
+    assert shares == [(str(first), "0.01")]
 
 
 def test_item_shares_reproduce_every_item_figure_across_pages(services):
