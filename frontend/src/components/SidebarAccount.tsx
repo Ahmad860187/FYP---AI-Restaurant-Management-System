@@ -40,7 +40,7 @@ export function SidebarAccount({
           access.owner || access.permissions?.includes('menu.recipes.manage'),
         )
         const allowed =
-          access.owner || access.permissions?.includes('reports.read')
+          access.owner || access.permissions?.includes('brief.read')
         if (!allowed) onBriefNotice?.(null)
         const [preview, notice] = await Promise.all([
           staffRequest<{ unread_weeks: string[] }>(

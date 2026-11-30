@@ -207,7 +207,7 @@ def suggestion_outcomes(
         difference = None
         if outcome.margin_difference is not None:
             difference = metrics.fixed(outcome.margin_difference)
-            totals[approval.currency] += Decimal(difference)
+            totals[approval.currency] += outcome.margin_difference
             counts[approval.currency] += 1
         actions.append(
             SuggestionOutcomeRow(

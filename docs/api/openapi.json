@@ -4719,7 +4719,7 @@
           "insights"
         ],
         "summary": "Price Evidence",
-        "description": "Page the cost rises above the tolerance for an explicit restaurant business day.",
+        "description": "Page cost rises in the current brief or the exact window of an opened brief.\n\nA brief reference preserves its bounds across requests in the same staff session.\nHistorical ranges outside the brief require `reports.read`.",
         "operationId": "price_evidence_api_v1_restaurants__restaurant_id__insights_brief_price_evidence_get",
         "parameters": [
           {
@@ -4765,6 +4765,63 @@
               "default": 50,
               "title": "Limit"
             }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The brief's `price_rises_until`, so both cover the same window.",
+              "title": "Until"
+            },
+            "description": "The brief's `price_rises_until`, so both cover the same window."
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The brief's `price_rises_since`; defaults to `business_date`'s start.",
+              "title": "Since"
+            },
+            "description": "The brief's `price_rises_since`; defaults to `business_date`'s start."
+          },
+          {
+            "name": "brief_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The brief's `price_evidence_brief_id`.",
+              "title": "Brief Id"
+            },
+            "description": "The brief's `price_evidence_brief_id`."
           }
         ],
         "responses": {
@@ -8556,6 +8613,24 @@
             "type": "string",
             "title": "Timezone"
           },
+          "starts_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Starts At",
+            "description": "`since`, or the start of `business_date`.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          },
+          "ends_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ends At",
+            "description": "`until`, or now: the window's exclusive end.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          },
           "record_count": {
             "type": "integer",
             "title": "Record Count"
@@ -8587,6 +8662,8 @@
         "required": [
           "business_date",
           "timezone",
+          "starts_at",
+          "ends_at",
           "record_count",
           "offset",
           "next_offset",
@@ -15146,6 +15223,35 @@
             "type": "array",
             "title": "Price Rises"
           },
+          "price_rises_since": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Price Rises Since",
+            "description": "Start of the price window based on the previous restaurant service.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          },
+          "can_open_sales_records": {
+            "type": "boolean",
+            "title": "Can Open Sales Records",
+            "description": "Whether this member may open the sales and sold-out records behind the brief (`POST …/insights/evidence`, `reports.read`). Price, demand and prep evidence need only `brief.read`."
+          },
+          "price_rises_until": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Price Rises Until",
+            "description": "When the brief was read, the exclusive end of its price window.",
+            "examples": [
+              "2026-10-18T12:00:00Z"
+            ]
+          },
+          "price_evidence_brief_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Price Evidence Brief Id",
+            "description": "Reference for this brief's price window."
+          },
           "missing_inputs": {
             "items": {
               "type": "string"
@@ -15211,6 +15317,10 @@
           "sold_out",
           "price_rise_count",
           "price_rises",
+          "price_rises_since",
+          "can_open_sales_records",
+          "price_rises_until",
+          "price_evidence_brief_id",
           "missing_inputs",
           "still_sold_out",
           "notes",

@@ -18,7 +18,7 @@ comparison cannot identify an unrecorded holiday or event by name.
 import uuid
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from statistics import mean, stdev
 from typing import Literal
 from zoneinfo import ZoneInfo
@@ -26,6 +26,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
+from app.insights.metrics import CENT
 from app.insights.price_suggestion import Z95, business_date, spread
 from app.models import (
     BUSINESS_DAY_ROLLOVER_HOURS,
@@ -89,8 +90,12 @@ class PriceEffect:
             return Outcome("unavailable", "not_enough_days")
         if self.verdict == "uncertain":
             return Outcome("uncertain", self.uncertainty_reason)
-        expected = self.before.margin_per_day * self.after.open_days
-        observed = self.after.dishes_sold * (self.approval.new_price - self.cost_per_dish)
+        expected = (self.before.margin_per_day * self.after.open_days).quantize(
+            CENT, rounding=ROUND_HALF_UP
+        )
+        observed = (
+            self.after.dishes_sold * (self.approval.new_price - self.cost_per_dish)
+        ).quantize(CENT, rounding=ROUND_HALF_UP)
         return Outcome(
             "measured",
             expected_margin=expected,

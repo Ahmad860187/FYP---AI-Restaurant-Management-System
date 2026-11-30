@@ -117,15 +117,15 @@ Domain checks (`menu_item_*`) run only after the schema passes, and report **eve
 | `POST /api/v1/restaurants/{restaurant_id}/orders/{order_id}/discounts` | Give a discount (`percent` or `amount`) with a mandatory reason; `discounts.apply`, CSRF/Origin and `Idempotency-Key`. The server computes the amount. | US-003a |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/metrics` | Catalog of safe metrics: name, description and JSON Schema of parameters, plus today's business date; `reports.read`. | US-026a |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/metrics/query` | Compute one metric with the interpretation it used and its evidence; `reports.read`, CSRF/Origin. Read-only; audited as `reports.read`. | US-026a |
-| `GET /api/v1/restaurants/{restaurant_id}/insights/brief` | Completed-day figures, demand and prep for the current or next shift, and previous-shift warnings; `reports.read`. | US-027a |
-| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/notice` | A brief notice for the signed-in member's published shift during the hour before it starts; `reports.read`, no-store. | US-027a |
-| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence` | Recorded price rises for an explicit `business_date`, with bounded `offset`/`limit`; `reports.read`, no-store, audited. | US-028 |
-| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/daily-sales-evidence` | Orders behind one completed-day sales finding and its historical comparison; `reports.read`, no-store, audited. | SCRUM-72 |
-| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/demand-evidence` | Matching-weekday counts and paged contributing orders for one forecast daypart. Use the brief’s prep `business_date` and `today` (as `as_of`); `reports.read`, no-store, audited. | SCRUM-72 |
-| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/prep-evidence` | Paged orders and stockout exclusions for a brief dish and daypart, using the brief’s reference date and its zero-booking assumption; `reports.read`, no-store, audited. | SCRUM-72 |
-| `GET /api/v1/restaurants/{restaurant_id}/insights/daily-findings` | The latest completed business day's findings shared by the brief and Daily Suggestions. Requires `reports.read` and returns `Cache-Control: no-store`. | SCRUM-147 |
-| `GET /api/v1/restaurants/{restaurant_id}/insights/suggestions/outcomes` | Approval-month report for approved actions, with signed totals for measured effects by currency. Defaults to the current business month; `month=YYYY-MM` selects another. `reports.read`, no-store. | SCRUM-149 |
-| `GET /api/v1/restaurants/{restaurant_id}/insights/price-changes/{approval_id}/effect/orders` | Paginated counted orders, dates and dish quantities for `window=before` or `after`, with the full quantity for that window. `reports.read`, no-store. | SCRUM-149 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief` | Completed-day figures, prep, previous-shift warnings and price rises. Accepts the notice's optional `shift_id`. Returns the price window and `price_evidence_brief_id`. Requires `brief.read`, granted to Kitchen, Head Chef and Manager by default. | US-027a |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/notice` | A brief notice for the signed-in member's published shift during the hour before it starts; `brief.read`, no-store. | US-027a |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/price-evidence` | Pages price rises in the current brief or the original window sent with `brief_id`, `since` and `until`. Historical ranges outside the brief require `reports.read`. Returns `starts_at` and `ends_at`. Reads and access denials are audited. | US-028 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/daily-sales-evidence` | Orders behind one completed-day sales finding and its historical comparison; `reports.read` (order-level sales), no-store, audited. | SCRUM-72 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/demand-evidence` | Matching-weekday counts and paged contributing orders for one forecast daypart. Use the brief’s prep `business_date` and `today` (as `as_of`); `brief.read`, no-store, audited. | SCRUM-72 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/brief/prep-evidence` | Paged orders and stockout exclusions for a brief dish and daypart, using the brief’s reference date and its zero-booking assumption; `brief.read`, no-store, audited. | SCRUM-72 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/daily-findings` | The latest completed business day's findings shared by the brief and Daily suggestions. Requires `reports.read` and returns `Cache-Control: no-store`. | SCRUM-147 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/suggestions/outcomes` | Approval-month report for approved actions, with signed observed margin differences by currency. Defaults to the current business month; `month=YYYY-MM` selects another. `reports.read`, no-store, audited. | SCRUM-149 |
+| `GET /api/v1/restaurants/{restaurant_id}/insights/price-changes/{approval_id}/effect/orders` | Paginated counted orders, dates and dish quantities for `window=before` or `after`, with the full quantity for that window. `reports.read`, no-store, audited. | SCRUM-149 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/suggestions` | Up to three actions with an estimated effect, the assumption behind it, supporting figures and source references. The read requires `reports.read`. | SCRUM-148 |
 | `POST /api/v1/restaurants/{restaurant_id}/insights/suggestions/{suggestion_id}/decision` | Owners can decide in this release. Managers with `reports.read` can view the list. A price approval also requires `menu.prices.update`. Decisions are append-only and retries return the first decision. Requires a staff session, Origin and CSRF. | SCRUM-148 |
 | `GET /api/v1/restaurants/{restaurant_id}/insights/prep-suggestions/evidence` | Orders, booking input and stockout exclusions for a single dish and daypart; `kitchen.read`, no-store, audited. | SCRUM-72 |
@@ -337,19 +337,31 @@ Each evidence response reads from a single database snapshot. `offset` starts at
 The brief's View evidence controls open records in place, without reselecting
 the date. Sales and sold-out history send the original `evidence.recompute`
 body to the evidence endpoint. Ingredient price rises use
-`GET .../insights/brief/price-evidence?business_date=YYYY-MM-DD&offset=0&limit=50`:
-all rises above the restaurant's tolerance (the SCRUM-88 rule) in that
-restaurant's 04:00-to-04:00 business day, latest first,
-with exact recorded costs, source IDs, timestamps and a total event count.
+`GET .../insights/brief/price-evidence` with the brief's `business_date`,
+`price_rises_since` as `since`, `price_rises_until` as `until`, and
+`price_evidence_brief_id` as `brief_id`. The server checks those exact bounds
+against the brief issued to this staff member in the current session. The response
+lists qualifying rises latest first with recorded costs and any linked supplier
+invoice source.
 The default page size is 50, maximum 100; offsets must be 0–2147483647.
 Each page uses a consistent database snapshot after authorization and records
 an `evidence:brief_prices` audit entry. This is cost-change history, not invoice
 evidence. Figures and records are current reads, not saved historical snapshots;
 the screen warns when recomputed rows or counts differ from the original brief.
 
-`GET /restaurants/{restaurant_id}/insights/brief` requires `reports.read` and
+`GET /restaurants/{restaurant_id}/insights/brief` requires `brief.read` and
 returns yesterday's completed business-day sales, sold-out history and the latest
-three recorded ingredient price rises above the tolerance with their total count. Money stays
+three recorded ingredient price rises above the tolerance with their total count.
+Price rises run up to now from the start of yesterday or, if earlier, from the start of
+the business day of the restaurant's previous service (the last published shift,
+anyone's), at most 31 days back
+(`price_rises_since`, `price_rises_until`). A rise confirmed earlier today, or after
+the last shift before days without one, is in the next brief (SCRUM-88 AC1). `brief.read` (SCRUM-88, migration
+`0040`) opens the brief and its operational evidence pages. It is granted to
+Kitchen, Head Chef and Manager roles and to every role that could already read reports.
+Sales, sold-out and daily-sales records behind the brief require `reports.read`.
+The screen shows the corresponding actions when `can_open_sales_records` is true.
+The price-evidence drawer labels the window in the restaurant's timezone. Money stays
 in exact strings and separate currencies; input gaps are listed explicitly.
 
 The brief and Daily suggestions use the same hourly sales findings. A finding's
@@ -403,7 +415,7 @@ No price changes from a suggestion without the owner's explicit approval (US-037
 
 - **Approve:** `POST …/margin-losers/{menu_item_id}/suggestion/approve` with `period` (the list the suggestion came from), `seen_price` (the price the owner saw), `price` (the price approved: the suggestion, or another) and `measure_days` (7–56, default 14). The price is changed through the same code as `PUT …/menu-items/{item_id}/price`, so open POS and QR menus refresh and it is audited as `menu.prices.update`; a `price_change_approvals` row (migration `0036`) keeps the old, new and suggested price, the dish's recipe cost at that moment (`cost_per_dish`, frozen), the period, who and when. 409 `price_changed` if the price is no longer `seen_price` (checked before, against the recomputed suggestion, and again under the row lock, so a price changed meanwhile is never overwritten), 409 `margin_recovered`, 422 `price_unchanged`, and 404 as for the suggestion.
 - **Measure:** `GET …/price-changes/{approval_id}/effect`. The `measure_days` business days before the day the price took effect and the same number after it (the change day is left out). Until the after window is complete, `status` is `measuring` and no figure is shown. Then margin per open day = dishes sold that day × (price − `cost_per_dish`), so later ingredient changes never move a result. The old price must have held through the whole before window and the approved price through the whole after window; another price in effect (a manual edit or a later approval; saving the same amount again is not a change) gives `price_changed` and no figure: the change, the verdict and both windows' `margin_per_day` are null, while the sales counts stay. `margin_change_per_day` is after − before with a 95% range from the day-to-day spread; `verdict` is `gain`, `loss` or `uncertain` (the range includes zero), never a firm number when uncertain. Fewer than 7 open days on a side, or no complete recipe, gives `not_enough_days`.
-- **Outcome evidence (SCRUM-149):** Approval-month outcomes use the restaurant's business dates. Totals sum only measured results, including losses, separately per currency. Manual follow-up is listed as unavailable because an execution or result was not recorded. The effect drawer compares the observed margin at the approved price with the estimated no-change margin (the prior margin per open day times the number of open days afterward), and pages the source order IDs and quantities for both windows. Dates without a sale of the dish still count when the restaurant had orders in the approval currency. If the confidence range crosses zero, another price was in effect, or traffic in orders without the dish changes significantly, the result has a reason and no amount counts toward the total. The comparison cannot identify an unrecorded holiday by name.
+- **Outcome evidence (SCRUM-149).** Approval months use the restaurant's business dates. Each currency total sums completed comparisons, including losses. Manual follow-up stays unavailable until execution is recorded. The drawer shows the open days, sold quantities, average margin per open day, menu prices, and frozen recipe cost. The expected margin multiplies the unrounded before-window margin per open day by the after-window open days. The observed margin uses the recorded after-window quantities at the approved price and frozen cost. The signed difference subtracts the cent-rounded expected margin from the cent-rounded observed margin. Orders and quantities are paginated for both windows, and days with other orders in the approval currency count as open. The report withholds the amount when the confidence range includes zero, another price was in effect, order volume or other-dish quantities shifted substantially, or there was a shared one-day sales spike. Both outcome and evidence reads are audited. Other changes may have contributed to an observed difference.
 - Seasons, events or other menu changes are not separated out. Approving several suggestions at once and the one-tap daily list are SCRUM-148, which can reuse this record.
 
 ## Impact on other tickets

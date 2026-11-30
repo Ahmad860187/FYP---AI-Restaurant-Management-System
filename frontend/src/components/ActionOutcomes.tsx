@@ -13,11 +13,18 @@ import type {
 import { cents, formatCents } from '../domain/menu'
 import { suggestionTitle } from '../domain/suggestionText'
 import { EvidenceDrawer } from './EvidenceDrawer'
+import './DailySuggestions.css'
 
-function money(amount: string, currency: string, language: string) {
+function money(
+  amount: string,
+  currency: string,
+  language: string,
+  signed = false,
+) {
   const negative = amount.startsWith('-')
   const units = cents(negative ? amount.slice(1) : amount)
-  return (negative ? '−' : '') + formatCents(units, currency, language)
+  const sign = units === 0n ? '' : negative ? '−' : signed ? '+' : ''
+  return sign + formatCents(units, currency, language)
 }
 
 type ChosenAction = {
@@ -63,7 +70,9 @@ function MonthlyOutcomes() {
   const visible = report && (!month || report.month === month) ? report : null
   return (
     <>
-      <p className="ask-hint">{t('outcomes.monthBasis')}</p>
+      <p className="ask-hint">
+        {t('outcomes.monthBasis')} {t('outcomes.comparisonNote')}
+      </p>
       <label>
         {t('outcomes.month')}
         <input
@@ -98,7 +107,12 @@ function MonthlyOutcomes() {
           {visible.totals.map((total) => (
             <p key={total.currency}>
               <bdi>
-                {money(total.margin_difference, total.currency, i18n.language)}
+                {money(
+                  total.margin_difference,
+                  total.currency,
+                  i18n.language,
+                  true,
+                )}
               </bdi>
               {' · '}
               {t('outcomes.actionCount', { count: total.action_count })}
@@ -132,6 +146,7 @@ function MonthlyOutcomes() {
                             row.margin_difference,
                             row.currency,
                             i18n.language,
+                            true,
                           )}
                         </bdi>
                       </p>
@@ -244,6 +259,7 @@ function OutcomeEvidence({
   }
 
   const period = result?.[window]
+  const comparisonWindows = result ? [result.before, result.after] : []
   const stale = Boolean(
     page && period && page.dishes_sold !== period.dishes_sold,
   )
@@ -260,7 +276,9 @@ function OutcomeEvidence({
       {failed && <p role="alert">{t('outcomes.failed')}</p>}
       {result && (
         <>
-          <p>{t('outcomes.method')}</p>
+          <p>
+            {t('outcomes.method')} {t('outcomes.comparisonNote')}
+          </p>
           <p>
             {t('outcomes.price')}{' '}
             <bdi>
@@ -273,7 +291,8 @@ function OutcomeEvidence({
               {result.cost_per_dish} {result.approval.currency}
             </bdi>
           </p>
-          {result.outcome.expected_margin !== null &&
+          {result.outcome.margin_difference !== null &&
+            result.outcome.expected_margin !== null &&
             result.outcome.observed_margin !== null && (
               <dl className="suggestion-evidence">
                 <div>
@@ -300,8 +319,72 @@ function OutcomeEvidence({
                     </bdi>
                   </dd>
                 </div>
+                <div>
+                  <dt>{t('outcomes.difference')}</dt>
+                  <dd>
+                    <bdi>
+                      {money(
+                        result.outcome.margin_difference,
+                        result.approval.currency,
+                        i18n.language,
+                        true,
+                      )}
+                    </bdi>
+                  </dd>
+                </div>
               </dl>
             )}
+          <table className="outcome-inputs">
+            <caption>{t('outcomes.comparisonInputs')}</caption>
+            <thead>
+              <tr>
+                <td />
+                <th scope="col">{t('outcomes.before')}</th>
+                <th scope="col">{t('outcomes.after')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">{t('outcomes.dates')}</th>
+                {comparisonWindows.map((period) => (
+                  <td key={period.start_date}>
+                    <bdi>{period.start_date}</bdi> –{' '}
+                    <bdi>{period.end_date}</bdi>
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row">{t('outcomes.dishesSold')}</th>
+                {comparisonWindows.map((period) => (
+                  <td key={period.start_date}>{period.dishes_sold}</td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row">{t('outcomes.openDays')}</th>
+                {comparisonWindows.map((period) => (
+                  <td key={period.start_date}>{period.open_days}</td>
+                ))}
+              </tr>
+              <tr>
+                <th scope="row">{t('outcomes.marginPerOpenDay')}</th>
+                {comparisonWindows.map((period) => (
+                  <td key={period.start_date}>
+                    {period.margin_per_day === null ? (
+                      '—'
+                    ) : (
+                      <bdi>
+                        {money(
+                          period.margin_per_day,
+                          result.approval.currency,
+                          i18n.language,
+                        )}
+                      </bdi>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
           <div className="suggestion-actions">
             <button
               type="button"
@@ -318,15 +401,9 @@ function OutcomeEvidence({
               {t('outcomes.after')}
             </button>
           </div>
-          {period && (
-            <p>
-              {period.start_date} – {period.end_date}
-            </p>
-          )}
           {stale && <p role="alert">{t('outcomes.evidenceChanged')}</p>}
           {page && !stale && (
             <>
-              <p>{t('outcomes.dishCount', { count: page.dishes_sold })}</p>
               <ul className="brief-evidence-records">
                 {page.rows.map((row) => (
                   <li key={row.order_id}>

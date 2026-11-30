@@ -1,5 +1,7 @@
 """SCRUM-149 approval-month totals and source records against migrated PostgreSQL."""
 
+from decimal import Decimal
+
 import pytest
 from sqlalchemy.orm import Session
 
@@ -26,11 +28,21 @@ def _snapshot(number, kind, unit):
     }
 
 
-def test_monthly_report_keeps_losses_excludes_estimates_and_opens_records(staff_api):
+@pytest.mark.parametrize(
+    ("cost_per_dish", "expected", "observed", "difference"),
+    [
+        (Decimal("0.445"), "847.70", "734.16", "-113.54"),
+        (Decimal("0.445123"), "847.68", "734.15", "-113.53"),
+    ],
+    ids=["exact_cents", "fractional_cents"],
+)
+def test_monthly_report_keeps_losses_excludes_estimates_and_opens_records(
+    staff_api, cost_per_dish, expected, observed, difference
+):
     client, engine = staff_api
     login(client)
     with Session(engine) as session:
-        approval = _approve_in_the_past(session, days_ago=20)
+        approval = _approve_in_the_past(session, days_ago=20, cost_per_dish=cost_per_dish)
         _two_weeks_each_side(session, session.get(MenuItem, HUMMUS_ITEM))
         day = approval.approved_at.date()
         approval_id = approval.id
@@ -58,17 +70,29 @@ def test_monthly_report_keeps_losses_excludes_estimates_and_opens_records(staff_
     assert response.headers["cache-control"] == "no-store"
     report = response.json()
     assert report["totals"] == [
-        {"currency": "USD", "margin_difference": "-113.54", "action_count": 1}
+        {"currency": "USD", "margin_difference": difference, "action_count": 1}
     ]
     measured, manual = sorted(report["actions"], key=lambda row: row["suggestion"]["id"])
     assert measured["status"] == "measured"
-    assert measured["margin_difference"] == "-113.54"
+    assert measured["margin_difference"] == difference
     assert measured["suggestion"]["price_approval_id"] == str(approval_id)
     assert manual["reason"] == "manual_followup"
     assert manual["margin_difference"] is None
     assert manual["suggestion"]["expected_effect"] == {"amount": "45.00", "unit": "minutes"}
 
-    url = EFFECT.format(approval_id) + "/orders"
+    effect_url = EFFECT.format(approval_id)
+    effect = client.get(effect_url)
+    assert effect.status_code == 200, effect.text
+    assert effect.json()["outcome"] == {
+        "status": "measured",
+        "reason": None,
+        "expected_margin": expected,
+        "observed_margin": observed,
+        "margin_difference": difference,
+    }
+    assert Decimal(observed) - Decimal(expected) == Decimal(difference)
+
+    url = effect_url + "/orders"
     before = client.get(url, params={"window": "before"}).json()
     assert sum(row["dishes_sold"] for row in before["rows"]) == before["dishes_sold"] == 140
     first = client.get(url, params={"window": "after", "limit": 8})

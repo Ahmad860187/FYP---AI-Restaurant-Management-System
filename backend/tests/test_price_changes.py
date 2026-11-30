@@ -54,7 +54,13 @@ def _noon(days_ago: int) -> datetime:
     )
 
 
-def _approve_in_the_past(session: Session, days_ago: int, measure_days: int = 14):
+def _approve_in_the_past(
+    session: Session,
+    days_ago: int,
+    measure_days: int = 14,
+    *,
+    cost_per_dish: Decimal = Decimal("0.445"),
+):
     """Hummus 6.50 -> 7.00 approved ``days_ago`` days ago, with its price history."""
     owner = StaffUser(login="owner.price-effect", password_hash="synthetic-hash")
     session.add(owner)
@@ -79,7 +85,7 @@ def _approve_in_the_past(session: Session, days_ago: int, measure_days: int = 14
         old_price=Decimal("6.50"),
         new_price=Decimal("7.00"),
         suggested_price=Decimal("7.00"),
-        cost_per_dish=Decimal("0.445"),
+        cost_per_dish=cost_per_dish,
         period_start=approved_at.date() - timedelta(days=7),
         period_end=approved_at.date() - timedelta(days=1),
         measure_days=measure_days,

@@ -69,8 +69,11 @@ test('shows measured losses separately from original estimates and manual action
   openReport()
   expect(await screen.findByText(/1 measured action/)).toBeVisible()
   expect(
-    screen.getByRole('heading', { name: 'Net estimated margin impact' }),
+    screen.getByRole('heading', {
+      name: 'Observed margin difference vs. historical baseline',
+    }),
   ).toBeVisible()
+  expect(screen.getByText(/Other changes may have contributed/)).toBeVisible()
   expect(screen.getByText(/Measured loss/)).toBeVisible()
   expect(screen.getAllByText(/−USD\s+113\.54/)).toHaveLength(2)
   expect(screen.getByText(/no recorded execution to measure/)).toBeVisible()
@@ -81,16 +84,24 @@ test('opens the effect and pages the source orders for the chosen window', async
   const effect = {
     approval: { old_price: '6.50', new_price: '7.00', currency: 'USD' },
     cost_per_dish: '0.445000',
-    outcome: { expected_margin: '847.70', observed_margin: '734.16' },
+    outcome: {
+      expected_margin: '847.70',
+      observed_margin: '734.16',
+      margin_difference: '-113.54',
+    },
     before: {
       start_date: '2026-10-22',
       end_date: '2026-11-04',
       dishes_sold: 140,
+      open_days: 14,
+      margin_per_day: '60.55',
     },
     after: {
       start_date: '2026-11-06',
       end_date: '2026-11-19',
       dishes_sold: 112,
+      open_days: 14,
+      margin_per_day: '52.44',
     },
   }
   request
@@ -126,6 +137,29 @@ test('opens the effect and pages the source orders for the chosen window', async
   )
   const drawer = screen.getByRole('dialog', { name: 'View outcome evidence' })
   expect(await within(drawer).findByText(/Order #4/)).toBeVisible()
+  expect(
+    within(drawer).getByText(/Other changes may have contributed/),
+  ).toBeVisible()
+  expect(within(drawer).getByText(/USD\s+847\.70/)).toBeVisible()
+  expect(within(drawer).getByText(/USD\s+734\.16/)).toBeVisible()
+  expect(within(drawer).getByText(/−USD\s+113\.54/)).toBeVisible()
+  const inputs = within(drawer).getByRole('table', {
+    name: 'Margin comparison inputs',
+  })
+  expect(
+    within(inputs).getByRole('columnheader', { name: 'Before change' }),
+  ).toBeVisible()
+  expect(
+    within(inputs).getByRole('columnheader', { name: 'After change' }),
+  ).toBeVisible()
+  expect(
+    within(inputs).getByRole('row', { name: /^Open days 14 14$/ }),
+  ).toBeVisible()
+  expect(
+    within(inputs).getByRole('row', {
+      name: /^Margin per open day USD\s+60\.55 USD\s+52\.44$/,
+    }),
+  ).toBeVisible()
   fireEvent.click(within(drawer).getByRole('button', { name: 'Next orders' }))
   expect(await within(drawer).findByText(/Order #52/)).toBeVisible()
   expect(request).toHaveBeenLastCalledWith(
