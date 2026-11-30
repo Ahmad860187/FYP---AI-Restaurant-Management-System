@@ -157,12 +157,15 @@ def test_an_inconclusive_comparison_keeps_sale_records_and_withholds_totals(sess
     assert effect.outcome() == price_effect.Outcome("uncertain", "interval_overlaps_zero")
 
 
-def test_a_shift_in_other_order_traffic_withholds_the_price_result(session, hummus):
+def test_a_shift_in_total_order_traffic_withholds_the_price_result(session, hummus):
     approval = _approve_in_the_past(session, days_ago=20)
     _two_weeks_each_side(session, hummus)
     chicken = session.get(MenuItem, CHICKEN_ITEM)
     for step in range(14):
-        add_order(session, R, _noon(19 - step), [(chicken, 1, "10.00")])
+        # The chicken quantity is unchanged, but it is split across more orders.
+        add_order(session, R, _noon(34 - step), [(chicken, 2, "10.00")])
+        for _ in range(2):
+            add_order(session, R, _noon(19 - step), [(chicken, 1, "10.00")])
 
     effect = _measure(session, approval)
     assert effect.outcome() == price_effect.Outcome("uncertain", "other_order_volume_changed")

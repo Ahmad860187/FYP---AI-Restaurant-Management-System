@@ -804,7 +804,7 @@
       "price_changed": "A different price was in effect during the comparison.",
       "not_enough_days": "There are too few recorded open days to compare.",
       "interval_overlaps_zero": "The range includes zero, so a gain or a loss cannot be distinguished.",
-      "other_order_volume_changed": "Order volume or sales of other dishes also shifted. The price effect cannot be isolated.",
+      "other_order_volume_changed": "Total orders or sales of other dishes shifted. Diners switching dishes can also make the price effect uncertain.",
       "manual_followup": "The owner approved manual follow-up. There is no recorded execution to measure.",
       "record_missing": "The linked price approval is unavailable."
     }

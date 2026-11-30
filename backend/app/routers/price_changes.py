@@ -286,8 +286,9 @@ def effect_response(effect: price_effect.PriceEffect) -> PriceChangeEffect:
             "frozen at approval), so later ingredient changes do not move the result. The "
             "change day is left out, and a result needs the old and approved prices to have "
             "held through their windows.",
-            "This is a historical comparison. Changes in order volume or sales of other "
-            "dishes, including a shared daily spike, can make the effect uncertain.",
+            "This is a historical comparison. Shifts in total orders per open day or in "
+            "sales of other dishes, including a shared daily spike, can make the effect "
+            "uncertain. Guests switching to other dishes can also affect the comparison.",
             "The expected margin uses the old average margin per open day and the number "
             "of open days after the change. The observed margin uses recorded sales at "
             "the approved price and the same frozen cost.",

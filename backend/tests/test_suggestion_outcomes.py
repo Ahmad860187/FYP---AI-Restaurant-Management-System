@@ -107,6 +107,53 @@ def test_monthly_report_keeps_losses_excludes_estimates_and_opens_records(
     assert sum(row["dishes_sold"] for row in rows) == first_page["dishes_sold"] == 112
 
 
+def test_declining_dish_uptake_with_steady_traffic_counts_as_a_monthly_loss(staff_api):
+    client, engine = staff_api
+    login(client)
+    with Session(engine) as session:
+        approval = _approve_in_the_past(session, days_ago=20)
+        hummus = session.get(MenuItem, HUMMUS_ITEM)
+        chicken = session.get(MenuItem, CHICKEN_ITEM)
+        for start, uptake, price in ((34, 10, "6.50"), (19, 6, "7.00")):
+            for step in range(14):
+                for order in range(12):
+                    lines = [(chicken, 1, "10.00")]
+                    if order < uptake:
+                        lines.append((hummus, 1, price))
+                    add_order(session, RESTAURANT_ID, _noon(start - step), lines)
+        day = approval.approved_at.date()
+        approval_id = approval.id
+        proposal = _snapshot(1, "cost", "USD")
+        session.add(
+            SuggestionDecision(
+                restaurant_id=RESTAURANT_ID,
+                fingerprint=proposal["id"],
+                business_date=day,
+                decision="approved",
+                execution_status="applied",
+                price_approval_id=approval_id,
+                proposal=proposal,
+            )
+        )
+        session.commit()
+
+    response = client.get(EFFECT.format(approval_id))
+    assert response.status_code == 200, response.text
+    effect = response.json()
+    assert effect["verdict"] == "loss"
+    assert effect["outcome"]["margin_difference"] == "-297.08"
+
+    response = client.get(URL, params={"month": day.isoformat()[:7]})
+    assert response.status_code == 200, response.text
+    report = response.json()
+    (action,) = report["actions"]
+    assert action["status"] == "measured"
+    assert action["margin_difference"] == "-297.08"
+    assert report["totals"] == [
+        {"currency": "USD", "margin_difference": "-297.08", "action_count": 1}
+    ]
+
+
 @pytest.mark.parametrize("busy_days", [1, 14])
 def test_shared_sales_bump_stays_out_of_monthly_total(staff_api, busy_days):
     client, engine = staff_api

@@ -806,7 +806,7 @@
       "price_changed": "Un autre prix était en vigueur pendant la comparaison.",
       "not_enough_days": "Il y a trop peu de jours ouverts enregistrés pour comparer.",
       "interval_overlaps_zero": "L’intervalle inclut zéro. Il est impossible de distinguer un gain d’une perte.",
-      "other_order_volume_changed": "Le volume des commandes ou les ventes d’autres plats ont aussi changé. Il est impossible d’isoler l’effet du prix.",
+      "other_order_volume_changed": "Le nombre total de commandes ou les ventes d’autres plats ont changé. Si les clients se tournent vers d’autres plats, l’effet du prix peut aussi devenir incertain.",
       "manual_followup": "Le propriétaire a approuvé un suivi manuel. Aucune exécution enregistrée ne peut être mesurée.",
       "record_missing": "L’approbation du prix correspondante est indisponible."
     }

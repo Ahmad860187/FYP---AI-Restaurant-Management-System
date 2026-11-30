@@ -10,9 +10,9 @@ The effect is margin per open day (a day with any order): dishes sold that day t
 from later ingredient changes, so a finished result never moves. It is only computed
 while the old price held through the whole before window and the approved price
 through the whole after window; any other price in effect gives ``price_changed``.
-The 95% range uses day-to-day variation. A range crossing zero, shifted order
-traffic or a shared sales spike makes the result uncertain. The historical
-comparison cannot identify an unrecorded holiday or event by name.
+The 95% range uses day-to-day variation. A range crossing zero, shifts in total
+orders or other-dish sales, or a shared sales spike makes the result uncertain.
+The historical comparison cannot identify an unrecorded holiday or event by name.
 """
 
 import uuid
@@ -145,14 +145,14 @@ def _window(
             daily.c.business_date,
             func.sum(daily.c.dishes_sold),
             func.sum(daily.c.other_dishes_sold),
-            func.count().filter(daily.c.dishes_sold == 0),
+            func.count(),
         )
         .group_by(daily.c.business_date)
         .order_by(daily.c.business_date)
     ).all()
     sales = {day: Decimal(units) for day, units, _, _ in rows}
     other_sales = {day: Decimal(units) for day, _, units, _ in rows}
-    other_orders = [Decimal(count) for _, _, _, count in rows]
+    order_counts = [Decimal(count) for _, _, _, count in rows]
     days = list(sales.values())
     margins = [units * (price - approval.cost_per_dish) for units in days]
     return (
@@ -167,7 +167,7 @@ def _window(
             other_sales_by_day=other_sales,
         ),
         margins,
-        other_orders,
+        order_counts,
     )
 
 
@@ -270,14 +270,14 @@ def measure(
     days = timedelta(days=approval.measure_days)
     cost = approval.cost_per_dish
     last_complete = today - timedelta(days=1)
-    before, margins_before, other_before = _window(
+    before, margins_before, orders_before = _window(
         session,
         approval,
         effective - days,
         effective - timedelta(days=1),
         approval.old_price,
     )
-    after, margins_after, other_after = _window(
+    after, margins_after, orders_after = _window(
         session,
         approval,
         effective + timedelta(days=1),
@@ -309,7 +309,7 @@ def measure(
         change = after.margin_per_day - before.margin_per_day
         low, high = _difference_range(margins_before, margins_after)
         if (
-            _volume_shifted(other_before, other_after)
+            _volume_shifted(orders_before, orders_after)
             or _volume_shifted(
                 list(before.other_sales_by_day.values()), list(after.other_sales_by_day.values())
             )
