@@ -12,6 +12,9 @@ dependencies = [
   "alembic==1.20.0",
   "anthropic==2.5.0",
   "fastapi==0.143.3",
+  # FastAPI 0.143.3 calls get_logger(name, version, ...) positionally; 1.46.0 made
+  # version keyword-only, which fails every request. Pin until FastAPI supports it.
+  "opentelemetry-api==1.45.3",
   "psycopg[binary]==3.3.6",
   "sqlalchemy==2.1.4",
   "uvicorn[standard]==0.54.0",
