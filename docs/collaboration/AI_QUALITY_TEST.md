@@ -11,6 +11,7 @@ prove it", typed questions).
 | The 60 questions, with the expected metric and arguments | `backend/scripts/quality_questions.json` |
 | The runner and the scoring | `backend/scripts/quality_test.py` |
 | Stand-in data until SCRUM-155 (delete it then) | `backend/scripts/quality_stand_in.py` |
+| Second SCRUM-155 restaurant for the official run | `backend/scripts/quality_second_restaurant.py` |
 | Offline tests (fake model, no key, run in CI) | `backend/tests/test_quality_test.py` |
 
 ## The questions
@@ -106,6 +107,36 @@ two small synthetic restaurants ("Quality stand-in" and "Quality stand-in other"
 two months of orders and sell-outs, and adds only missing days on later runs. It never deletes
 or changes other rows. **A stand-in run is a rehearsal: it never counts as the Rule 6 run**, and
 its report says so in the title.
+
+### Preparing the official run (two SCRUM-155 restaurants)
+
+SCRUM-155's generator builds only the demo restaurant, with fixed ids, so it can't build two
+restaurants in one database. Generate two histories with different seeds in two fresh
+databases, then copy the second one's restaurant into the first under new ids and the name
+"History restaurant B (synthetic, second seed)". Different seeds give different figures,
+which the leak check needs. Never use the demo-day database.
+
+```powershell
+# From backend/, with a database role that may create databases. End date: yesterday.
+# Use createdb, or "docker compose exec db createdb -U restaurant_app <name>".
+createdb -h 127.0.0.1 -U restaurant_app rule6_a_demo
+createdb -h 127.0.0.1 -U restaurant_app rule6_b_demo
+$base = 'postgresql+psycopg://restaurant_app:YOUR_LOCAL_PASSWORD@127.0.0.1:5432'
+$env:APP_ENV = 'development'
+$env:DATABASE_URL = "$base/rule6_a_demo"; python -m scripts.demo_history --migrate --seed 42 --end-date <yesterday>
+$env:DATABASE_URL = "$base/rule6_b_demo"; python -m scripts.demo_history --migrate --seed 73 --end-date <yesterday>
+$env:DATABASE_URL = "$base/rule6_a_demo"; python -m scripts.quality_second_restaurant --source-url "$base/rule6_b_demo"
+```
+
+The last command prints the two ids for the official run (`--restaurant` is the demo
+restaurant, `c8fc168c-b516-5055-8a32-7ab06d0332f6`; `--other-restaurant` is the copy,
+`0c7a5d87-2756-5533-9782-9a954308af25`). Both database names must end in `_demo` or
+`_test`. Nothing in either database is changed or deleted, and a second run refuses. Each
+history prompts for a new demo-only password; it is never printed. The runner needs order
+history in the last 31 days, so rebuild with a recent end date when that window has passed.
+
+Before the run, a native Lebanese reader checks the 60 questions and the Lebanese word list
+in `instructions.py`, and records their name and date in the PR that ships the feature.
 
 ## Results
 
