@@ -42,6 +42,26 @@ def _preset(preset: str, today: date) -> tuple[date, date]:
     }[preset]
 
 
+def preset_dates(today: date) -> str:
+    """Every preset's dates on ``today``, for the runtime model's context line (ADR-0004
+    Rule 3 sends dates only), so a model that writes dates still matches the preset."""
+    parts = []
+    for name in (
+        "today",
+        "yesterday",
+        "this_week",
+        "last_week",
+        "last_7_days",
+        "this_month",
+        "last_month",
+    ):
+        start, end = _preset(name, today)
+        parts.append(
+            f"{name} {start.isoformat()}" + ("" if start == end else f" to {end.isoformat()}")
+        )
+    return "; ".join(parts)
+
+
 # Defaults stated in an answer's basis; app.ai.wording translates each one for Arabic.
 DEFAULT_PERIOD = "No period was given, so the last 7 complete business days were used."
 COMPARE_SAME_WEEKDAY = (

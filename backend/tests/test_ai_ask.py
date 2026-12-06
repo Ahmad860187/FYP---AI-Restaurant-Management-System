@@ -9,7 +9,7 @@ import re
 import subprocess
 import sys
 import threading
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import get_args
 from uuid import uuid4
@@ -24,7 +24,7 @@ from app.ai.model import Choice, ModelUnavailable, Usage, Wording
 from app.ai.usage import cost
 from app.ai.wording import future_period_answer, not_supported_answer, redact, unavailable_answer
 from app.insights.metrics import METRICS
-from app.insights.periods import show
+from app.insights.periods import preset_dates, show
 from app.main import app
 from app.models import (
     AiQuestion,
@@ -179,8 +179,10 @@ def test_model_words_the_answer_and_the_server_fills_every_figure(ai):
     weekday = WEEKDAYS[today.weekday()].title()
     assert choose["context"] == (
         f"Today's business date: {today.isoformat()} ({weekday}). "
-        "Timezone: Asia/Beirut. Currency: USD."
+        "Timezone: Asia/Beirut. Currency: USD. "
+        f"Period presets on this date: {preset_dates(today)}."
     )
+    assert f"last_7_days {(today - timedelta(days=7)).isoformat()} to " in choose["context"]
     assert [tool.name for tool in choose["tools"]] == list(METRICS)
     assert all("restaurant_id" not in tool.parameters["properties"] for tool in choose["tools"])
     assert 0 < word["timeout"] <= choose["timeout"] <= TIMEOUT_SECONDS
