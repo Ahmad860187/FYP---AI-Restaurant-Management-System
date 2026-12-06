@@ -147,7 +147,9 @@ error or Ctrl-C keeps the answers already paid for. The exit code
 is 0 when every pass mark is met and 1 when one is missed.
 
 Put the Markdown report in the PR that ships the AI feature (ADR-0004 Rule 6) and add its short
-result to the Jira ticket.
+result to the Jira ticket. Copy an **official** run's `.md` and `.json` into
+[docs/ai-quality/](../ai-quality/README.md) and add a row there, so the evidence is committed;
+rehearsals stay git-ignored.
 
 ## After the run
 

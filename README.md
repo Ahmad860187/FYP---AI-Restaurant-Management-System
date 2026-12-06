@@ -9,8 +9,12 @@ React/TypeScript, FastAPI and PostgreSQL. The frontend reads the seeded menu fro
 API and submits dine-in or takeaway orders to the database. The core schema, migrations
 and synthetic seed data are described in the [schema notes](docs/architecture/ordering-schema.md).
 Staff authentication and owner-managed permissions are implemented in SCRUM-48;
-see [setup and limits](docs/design/SCRUM-48/PLAN.md). Production hosting and runtime
-AI features are not implemented.
+see [setup and limits](docs/design/SCRUM-48/PLAN.md). Runtime AI for owner questions
+follows [ADR-0004](docs/architecture/ADR-0004-runtime-ai-model.md). Claude Haiku 5.5,
+called only by the backend, picks one read-only metric and words the answer; the server
+computes every figure. It is off unless `AI_ENABLED=true` and a key are set. It passed the
+official Rule 6 quality test on 6 Dec 2026 ([results](docs/ai-quality/README.md)).
+Production hosting is not implemented.
 
 - **Product direction:** [Working project brief](docs/PROJECT_BRIEF.md), derived from the September 2026 Product Vision and Market Analysis.
 - **Work tracking:** [Jira SCRUM project](https://fyp-ai-restaurant-manager.atlassian.net/jira/software/projects/SCRUM/boards/1), with existing backlog and four current workflow statuses.
