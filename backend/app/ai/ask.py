@@ -25,8 +25,14 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.ai import usage
-from app.ai.config import MAX_CONCURRENT_QUESTIONS, TIMEOUT_SECONDS, AiSettings, load_settings
+from app.ai import instructions, usage
+from app.ai.config import (
+    MAX_CALLS,
+    MAX_CONCURRENT_QUESTIONS,
+    TIMEOUT_SECONDS,
+    AiSettings,
+    load_settings,
+)
 from app.ai.model import LanguageModel, ModelUnavailable, ToolSpec, Usage
 from app.ai.wording import (
     basis,
@@ -66,6 +72,10 @@ _OTHER_RESTAURANT_ARGUMENTS = {
     "branch",
     "branch_id",
 }
+
+# One more choose call when the catalog rejects the first choice; the last call is kept for
+# the wording, so choose calls plus the wording never exceed MAX_CALLS.
+CHOOSE_RETRIES = MAX_CALLS - 2
 
 # Builds the model from ready settings; called only once the question has a slot.
 ModelFactory = Callable[[AiSettings], LanguageModel]
@@ -131,26 +141,38 @@ def _answer(
     session.commit()  # ends the read: no transaction stays open during a model call
     deadline = monotonic() + TIMEOUT_SECONDS
 
-    tally.calls += 1
-    try:
-        choice = model.choose(
-            question=redacted, tools=tools, context=context, timeout=deadline - monotonic()
-        )
-    except ModelUnavailable as error:
-        tally.used += error.usage
-        return _unavailable(error.reason, guess_language(question))
-    tally.used += choice.usage
-    language = choice.language
-    if choice.metric is None:
-        return _not_supported(choice.not_supported or "not_in_catalog", language, choice.missing)
-    if _OTHER_RESTAURANT_ARGUMENTS & set(choice.arguments):
-        return _not_supported("other_restaurant", language)
-    try:
-        query = metrics.parse_query(choice.metric, choice.arguments)
-    except (ApiError, ValidationError) as error:
-        # The type only: a validation message may echo what the model wrote.
-        logger.info("AI choice rejected by the catalog: %s", type(error).__name__)
-        return _not_supported("not_understood", language)
+    # A choice the catalog rejects (for example end_date without start_date) is asked once
+    # more with a fixed note, never with the validation message, which may echo the model.
+    # The retry keeps one of MAX_CALLS for the wording and stays inside the same deadline.
+    language = guess_language(question)  # until a choice reports the question's language
+    for attempt in range(1 + CHOOSE_RETRIES):
+        tally.calls += 1
+        note = f"{context}\n\n{instructions.RETRY}" if attempt else context
+        try:
+            choice = model.choose(
+                question=redacted, tools=tools, context=note, timeout=deadline - monotonic()
+            )
+        except ModelUnavailable as error:
+            tally.used += error.usage
+            if attempt:
+                return _not_supported("not_understood", language)
+            return _unavailable(error.reason, language)
+        tally.used += choice.usage
+        language = choice.language
+        if choice.metric is None:
+            return _not_supported(
+                choice.not_supported or "not_in_catalog", language, choice.missing
+            )
+        if _OTHER_RESTAURANT_ARGUMENTS & set(choice.arguments):
+            return _not_supported("other_restaurant", language)
+        try:
+            query = metrics.parse_query(choice.metric, choice.arguments)
+            break
+        except (ApiError, ValidationError) as error:
+            # The type only: a validation message may echo what the model wrote.
+            logger.info("AI choice rejected by the catalog: %s", type(error).__name__)
+            if attempt == CHOOSE_RETRIES or deadline - monotonic() <= 0:
+                return _not_supported("not_understood", language)
     tally.metric = query.metric
     try:
         result = metrics.run(session, restaurant_id, query)
