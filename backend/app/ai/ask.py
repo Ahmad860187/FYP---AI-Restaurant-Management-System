@@ -43,6 +43,7 @@ from app.ai.wording import (
 )
 from app.errors import ApiError
 from app.insights import metrics
+from app.insights.periods import preset_dates
 from app.models import Restaurant
 from app.schemas.ask import (
     AskAnswer,
@@ -231,7 +232,8 @@ def _context(session: Session, restaurant_id: UUID, catalog: MetricCatalog) -> t
     today, weekday = catalog.today, WEEKDAYS[catalog.today.weekday()].title()
     return branch, (
         f"Today's business date: {today.isoformat()} ({weekday}). "
-        f"Timezone: {catalog.timezone}. Currency: {currency}."
+        f"Timezone: {catalog.timezone}. Currency: {currency}. "
+        f"Period presets on this date: {preset_dates(today)}."
     )
 
 
