@@ -19,6 +19,7 @@ from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.ai import ask as ask_module
+from app.ai import instructions
 from app.ai.config import MAX_CONCURRENT_QUESTIONS, TIMEOUT_SECONDS
 from app.ai.model import Choice, ModelUnavailable, Usage, Wording
 from app.ai.usage import cost
@@ -68,6 +69,7 @@ class FakeModel:
             "sales_summary", {"period": FRIDAY}, "en", usage=CHOOSE_USAGE
         )
         self.wording: Wording | Exception = Wording(WORDED, WORD_USAGE)
+        self.choices: list[Choice | Exception] = []  # used first, one per choose call
         self.built: list = []
         self.calls: list[tuple[str, dict]] = []
 
@@ -78,7 +80,7 @@ class FakeModel:
     def choose(self, question, tools, context, timeout):
         arguments = {"question": question, "tools": tools, "context": context, "timeout": timeout}
         self.calls.append(("choose", arguments))
-        return self._reply(self.choice)
+        return self._reply(self.choices.pop(0) if self.choices else self.choice)
 
     def word(self, question, language, facts, placeholders, timeout):
         arguments = {
@@ -430,8 +432,45 @@ def test_arguments_the_catalog_rejects_are_not_supported(ai, metric, arguments, 
         "not_supported", not_supported_answer(reason, "en"), not_supported_reason=reason
     )
     assert "700" not in json.dumps(answer)
-    assert fake.names == ["choose"]
-    assert recorded(engine) == [("not_supported", None, 1, 0, 0)]
+    # Another restaurant is never asked again; a choice the catalog rejects is, once.
+    calls = 1 if reason == "other_restaurant" else 2
+    assert fake.names == ["choose"] * calls
+    assert recorded(engine) == [("not_supported", None, calls, 0, 0)]
+    if calls == 2:
+        assert fake.calls[1][1]["context"].endswith(instructions.RETRY)
+        assert instructions.RETRY not in fake.calls[0][1]["context"]
+
+
+def test_a_rejected_choice_is_asked_again_once_and_then_answered(ai):
+    """The model's half period ("end_date" alone) gets one more try with a fixed note."""
+    client, engine, _, fake = ai
+    fake.choices = [Choice("sales_summary", {"period": {"end_date": "2026-11-13"}}, "en")]
+    answer = post(client)
+
+    assert answer["status"] == "answered" and answer["worded_by"] == "model"
+    assert fake.names == ["choose", "choose", "word"]
+    retry = fake.calls[1][1]
+    assert retry["context"] == fake.calls[0][1]["context"] + "\n\n" + instructions.RETRY
+    assert "end_date" not in retry["question"]  # the question is the owner's, unchanged
+    assert 0 < retry["timeout"] <= fake.calls[0][1]["timeout"]
+    assert recorded(engine)[0][:3] == ("answered", "sales_summary", 3)
+
+
+def test_a_failed_retry_is_not_understood_never_unavailable(ai):
+    client, engine, _, fake = ai
+    fake.choices = [
+        Choice("sales_summary", {"period": {"end_date": "2026-11-13"}}, "en"),
+        ModelUnavailable("timeout"),
+    ]
+    answer = post(client)
+
+    assert answer == server_answer(
+        "not_supported",
+        not_supported_answer("not_understood", "en"),
+        not_supported_reason="not_understood",
+    )
+    assert fake.names == ["choose", "choose"]
+    assert recorded(engine)[0][:3] == ("not_supported", None, 2)
 
 
 def test_the_restaurant_always_comes_from_the_session(ai):
