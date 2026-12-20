@@ -1,55 +1,84 @@
-# AI Restaurant Management System — Final Year Project
+# Mise
 
-A research-led final-year project exploring a cloud-based restaurant management and intelligent decision-support product, with a potential commercial continuation.
+A restaurant management system for small restaurants in Lebanon: waiter and QR-table ordering, a live kitchen display, bills paid in USD and LBP, recipe costing and stock, and an owner assistant that answers questions about the business in English, Arabic, Lebanese Arabizi and French. The language model only picks which server-side query to run and how to phrase the reply. Every figure it shows comes from PostgreSQL, never from the model.
 
-## State of implementation
+Final year project at the American University of Beirut (AUB), built October to December 2026. All restaurant data in this repository is synthetic.
 
-The application follows [ADR-0001](docs/architecture/ADR-0001-application-stack.md):
-React/TypeScript, FastAPI and PostgreSQL. The frontend reads the seeded menu from the
-API and submits dine-in or takeaway orders to the database. The core schema, migrations
-and synthetic seed data are described in the [schema notes](docs/architecture/ordering-schema.md).
-Staff authentication and owner-managed permissions are implemented in SCRUM-48;
-see [setup and limits](docs/design/SCRUM-48/PLAN.md). Runtime AI for owner questions
-follows [ADR-0004](docs/architecture/ADR-0004-runtime-ai-model.md). Claude Haiku 5.5,
-called only by the backend, picks one read-only metric and words the answer; the server
-computes every figure. It is off unless `AI_ENABLED=true` and a key are set. It passed the
-official Rule 6 quality test on 6 Dec 2026 ([results](docs/ai-quality/README.md)).
-Production hosting is not implemented.
+![New order screen](docs/design/SCRUM-139/after-order.jpg)
 
-- **Product direction:** [Working project brief](docs/PROJECT_BRIEF.md), derived from the September 2026 Product Vision and Market Analysis.
-- **Work tracking:** [Jira SCRUM project](https://fyp-ai-restaurant-manager.atlassian.net/jira/software/projects/SCRUM/boards/1), with existing backlog and four current workflow statuses.
-- **How we work (start here):** [team workflow](docs/collaboration/WORKFLOW.md) — ticket ownership, development, teammate review, summaries, Slack threads and merge rules.
-- **Agent rules:** [AGENTS.md](AGENTS.md), imported by [CLAUDE.md](CLAUDE.md).
-- **Setup for each teammate:** [development tools and team access](docs/collaboration/SETUP.md); [contributing in short](CONTRIBUTING.md).
-- **Project context:** [canonical locations and common pitfalls](docs/collaboration/PROJECT_CONTEXT.md).
-- **Architecture research and decisions:** [decision protocol](docs/architecture/DECISION_PROTOCOL.md) and [ADR template](docs/architecture/ADR_TEMPLATE.md).
-- **Startup discovery:** [product validation process](docs/product/DISCOVERY_LOOP.md).
-- **Known identifier discrepancies:** [traceability notes](docs/TRACEABILITY.md).
+## What it does
 
-## Sprint planning and routine Jira progress
+Guests open a table link from a QR code (`/#/table/T7`), read the menu in their phone's language, and order with modifiers and an allergy note per line. No app and no account. The order goes through the same API as a waiter's, so the server prices it and routes each line to its kitchen station.
 
-The team prepares a **PROPOSED** plan using the [sprint planning protocol](docs/collaboration/SPRINT_PLANNING.md). The Product Owner orders the backlog and the team agrees on scope, owners and reviewers before recording the plan in Jira. Ticket owners keep status current; teammates review code and approve changes on GitHub before merging. CI checks and Slack notifications support the process.
+Floor and kitchen staff take dine-in and takeaway orders, then work from per-station kitchen queues that update over a WebSocket. The kitchen screen suggests when to start each dish so a table's plates finish together, and managers are warned when a station is overloaded. Bills take discounts (with a required reason) and split payments in cash or card across USD and LBP.
 
-## First working slice
+Owners get recipe costing, stock drawn down as orders are saved, allergens derived from recipes, a pre-shift brief, reports where every figure links back to its source records, and the Ask screen for plain-language questions. If the internet drops, one computer in the restaurant can run the whole stack on the local network ([ADR-0003](docs/architecture/ADR-0003-in-restaurant-server.md)), and a CI job checks an order end to end with the containers cut off from the internet.
 
-The first Jira foundation tasks (SCRUM-126 to SCRUM-132) cover architecture selection and a vertical slice: menu retrieval, order creation, storage, a basic frontend and a reproducible integration demonstration. Each task retains its existing Jira assignee. A Jira item being present does not imply an approved technology or a completed implementation.
+![Pre-shift brief with source records](docs/design/SCRUM-72-brief-desktop.png)
 
-## Run the application foundation
+## How it's built
 
-For the repeatable synthetic fall rehearsal (recipes, stock, modifiers and staff
-roles), use [the SCRUM-153 setup and reset guide](docs/collaboration/FALL_DEMO.md).
+```mermaid
+flowchart LR
+    subgraph Devices["Browsers (React PWA)"]
+        G["Guest phone<br/>QR table menu"]
+        W["Waiter / POS"]
+        K["Kitchen display"]
+        O["Owner: brief, reports, Ask"]
+    end
 
-The frontend loads the synthetic restaurant menu from FastAPI. At `/#/menu` or
-`/#/orders/new`, add items, review the order and place it; the receipt is returned by
-the backend. Staff can sign in at `/#/staff` and view station tickets at
-`/#/kitchen`. See the
-[Sprint 1 demo and verification guide](docs/collaboration/SPRINT1_DEMO.md) and the
-[original SCRUM-131 design record](docs/design/SCRUM-131/README.md).
+    Devices -->|"REST /api/v1"| API["FastAPI backend"]
+    K <-->|"WebSocket per station"| API
+    API --> DB[("PostgreSQL 18<br/>Alembic migrations")]
+    API -->|"owner questions only<br/>strict tool calls"| LLM["Claude Haiku 5.5"]
+    SCH["Daily findings scheduler<br/>(asyncio task in the API process)"] --> DB
+```
 
-### Option 1: Docker Compose
+The frontend (`frontend/`) is React 19 with TypeScript and Vite, installable as a PWA, in English, Arabic (right to left) and French. Waiter orders made offline go into an outbox and are applied exactly once on reconnect (`src/offline/outbox.ts`).
 
-Install Docker with Compose, then run from the repository root. Migrate and seed
-before opening the frontend; `up` alone does not initialize the database:
+The backend (`backend/`) is FastAPI with SQLAlchemy 2, Alembic (34 migrations) and Pydantic. Money is `Decimal` end to end and USD and LBP are never added together. Every restaurant-owned row carries `restaurant_id`, and child tables use composite `(restaurant_id, id)` foreign keys, so the database itself rejects a cross-restaurant reference (`app/models.py`). The OpenAPI snapshot in `docs/api/openapi.json` is checked in CI and the frontend's TypeScript types are generated from it. Staff sign in with server sessions and Argon2 hashes, with owner-managed role permissions and an audit trail ([ADR-0002](docs/architecture/ADR-0002-staff-access.md)).
+
+## The owner assistant
+
+The design goal was that the model can never state a number the database did not produce, and can never reach another restaurant's data. One question goes through these steps (`backend/app/ai/ask.py`):
+
+1. The server checks that AI is enabled, limits each process to four questions at once so a slow provider cannot starve ordering, and reserves a row in `ai_questions` under a PostgreSQL advisory lock to enforce a daily limit and a monthly USD budget per restaurant (`app/ai/usage.py`).
+2. Email addresses and phone numbers are replaced, and the question is wrapped in `<question>` tags and treated as data (`app/ai/wording.py`).
+3. The model picks one of six metrics from `app/insights/metrics.py` through strict tool calls, or a `not_supported` tool for questions about other restaurants, about people, about data we don't have, or asking to change something. The tool schemas are generated from the Pydantic query models, and the system prompt (`app/ai/instructions.py`) includes the Lebanese Arabic and Arabizi words owners use for days, periods and sales.
+4. The server re-validates the arguments, asks the model once more if they don't fit, refuses any argument that names a restaurant, and runs fixed SQL for the restaurant in the staff session.
+5. The model words the answer from a result where every figure, date and dish name is a placeholder such as `{{r1.net_sales}}`. A checker rejects any reply containing a digit in any script or an unknown placeholder, then the server fills in the real values. If anything fails, the server answers with its own fixed sentence in the same language.
+
+The whole question has one 20 s deadline, no retries on provider errors, and logs carry only error classes and request ids, never the question or the figures.
+
+### Evaluation
+
+Before the assistant could be switched on, [ADR-0004](docs/architecture/ADR-0004-runtime-ai-model.md) set a quality bar: 60 hand-written questions, 20 each in English, Arabic and Arabizi (14 answerable, 3 needing data we don't record and 3 adversarial per language). The answerable ones cover 4 of the 6 metrics. `backend/scripts/quality_test.py` runs them against two synthetic restaurants with 90 days of history, signed in as one of them, and checks the chosen metric and arguments, that unsupported questions are declined, that nothing leaks from the other restaurant, that no number was written by the model and that nothing in the database changed.
+
+| Official run, 6 Dec 2026 | Right metric and arguments | Declined | Median / slowest | Cost |
+|---|---|---|---|---|
+| 11:54 UTC | 40/42 (two English misses) | 18/18 | 3.34 s / 15.45 s | $0.062 |
+| 12:43 UTC | 42/42 | 18/18 | 3.0 s / 16.7 s | $0.064 |
+
+The pass mark was 90% overall and 85% per language, so the first run already passed. Both of its misses were arguments that failed validation, so before the second run I added one retry when the model's arguments don't fit, and ran the same question set again. Both runs had zero cross-restaurant leaks, zero model-written numbers and zero changes. Reports and full JSON are in [docs/ai-quality](docs/ai-quality/README.md). The question set does not cover French yet.
+
+## Analytics without a model
+
+Most of the "smart" features are plain statistics on recorded data, each returned with the records behind it:
+
+| Feature | How | Code |
+|---|---|---|
+| Why did sales change | Splits the change in net sales by channel, two-hour band and dish so each split adds up exactly to the total | `app/insights/change.py` |
+| Unusual hours yesterday | Each hour against the same hour on the previous eight matching weekdays, Tukey fences (1.5 IQR) | `app/insights/sales_baseline.py` |
+| Prep quantities | Median demand on comparable weekdays over eight weeks, raised for table bookings | `app/insights/prep_suggestions.py` |
+| Price for a dish losing margin | Restores the margin from the start of the period; demand effect from an arc elasticity over the dish's own past price changes, with a 95% range | `app/insights/price_suggestion.py` |
+| Kitchen start times | Median of each dish's recent started-to-ready times | `app/kitchen_timing.py` |
+| Station overload | 90th percentile of the station's own open-item counts, delay estimated with Little's law | `app/station_load.py` |
+
+Prices are never changed automatically, and staff are never ranked.
+
+## Running it locally
+
+You need Docker with Compose. From the repository root:
 
 ```bash
 docker compose up -d db
@@ -58,190 +87,38 @@ docker compose run --rm backend python -m scripts.seed
 docker compose up --build -d backend frontend
 ```
 
-Open the frontend at http://localhost:5173 and the backend health response at
-http://localhost:8000/health. The frontend's `/api` requests are proxied to
-FastAPI. Copy `.env.example` to `.env` only if you need to override the
-development defaults. Never put real credentials in either file.
-
-### Option 2: Run with local tools
-
-Requirements: Node.js 24 LTS, Python 3.11–3.14 and a migrated/seeded PostgreSQL
-database (see the Docker commands above). Set `DATABASE_URL` for the local backend
-to point to that database.
-
-In one terminal:
+The app is at http://localhost:5173 and the API health check at http://localhost:8000/health. The seed creates one synthetic restaurant. To use the staff screens, create the first owner (the command asks for a password), then sign in at `/#/staff`:
 
 ```bash
-cd backend
-python -m venv .venv
-# PowerShell: .venv\Scripts\Activate.ps1
-# macOS/Linux: source .venv/bin/activate
-python -m pip install -e ".[dev]"
-uvicorn app.main:app --reload
+docker compose run --rm backend python -m scripts.staff --restaurant c8fc168c-b516-5055-8a32-7ab06d0332f6 --login your.owner
 ```
 
-In a second terminal:
-
-```bash
-cd frontend
-npm ci
-npm run dev
-```
-
-For local development, the Vite server proxies `/api` to `http://127.0.0.1:8000`;
-set `API_PROXY_TARGET` if your backend runs elsewhere. Keep
-`VITE_API_BASE_URL=/api/v1` unless you intentionally configure another API path.
-
-## Database
-
-PostgreSQL 18 runs in Docker Compose; the schema is created by Alembic migrations in
-`backend/alembic/versions`, never by hand. All seed data is synthetic.
-
-With Docker only (from the repository root):
-
-```bash
-docker compose up -d db
-docker compose run --rm migrate
-docker compose run --rm backend python -m scripts.seed
-docker compose up --build -d backend frontend
-```
-
-With a local Python environment (`backend/.venv` as above) and the database from `docker compose up -d db`:
-
-```bash
-cd backend
-DATABASE_URL=postgresql+psycopg://restaurant_app:local_dev_only@127.0.0.1:5432/restaurant_dev \
-  APP_DB_PASSWORD=runtime_dev_only python -m scripts.migrate_database
-export DATABASE_URL=postgresql+psycopg://restaurant_runtime:runtime_dev_only@127.0.0.1:5432/restaurant_dev
-python -m scripts.seed        # load the demo restaurant; safe to run repeatedly
-```
-
-After the stack is running, verify the menu, one new order, its retry safety and
-the persisted order items:
-
-```bash
-docker compose exec -T backend python -m scripts.smoke_sprint1
-```
-
-This creates one synthetic order each run in your local development database.
-For the UI walkthrough and limitations, use the [Sprint 1 demo guide](docs/collaboration/SPRINT1_DEMO.md).
-
-Use `127.0.0.1` rather than `localhost`: on some Windows machines `localhost` tries IPv6 first
-and stalls before connecting. The password is a local-development placeholder; override it in
-`.env` if you like and never reuse it anywhere real.
-
-To change the schema, edit `backend/app/models.py`, run
-`alembic revision --autogenerate -m "short description"`, review the generated file by hand and
-commit both. `tests/test_schema.py` fails if the models and migrations drift apart.
-
-## Staff permissions
-
-Open `/#/staff` for sign-in and owner-managed role permissions. Staff accounts are
-not seeded with a default password. After migrating, create the initial owner with
-`docker compose run --rm backend python -m scripts.staff --restaurant c8fc168c-b516-5055-8a32-7ab06d0332f6 --login your.owner`;
-the command prompts for a password. Existing owners are never replaced by bootstrap.
-See the [staff runbook](docs/design/SCRUM-48/PLAN.md) for password recovery, the
-sensitive-action scope, guest receipt authorization and deployment requirements.
-Set explicit STAFF_ALLOWED_ORIGINS and non-development APP_ENV when deploying.
-
-## Kitchen display
-
-Open `/#/kitchen` after staff sign-in, then select a station. Tickets update live;
-large buttons advance items from queued to cooking, ready and served. Notes and
-allergen snapshots stay visible. A failed refresh or offline connection pauses
-actions. The initial live broadcaster supports one backend process, per ADR-0001.
-See [kitchen acceptance and device checks](docs/collaboration/KITCHEN_WORKFLOW.md).
-
-## Guest menu from a table code
-
-A table's QR code holds the link `<site>/#/table/<label>`, for example `/#/table/T7`
-or `/#/table/Terrace%202` (labels up to 20 characters). Guests read the current menu
-with no app, account or sign-in, in the phone's language where a translation exists.
-The page downloads only the menu, never the staff, kitchen or waiter ordering screens.
-
-With a table in the link, guests also order from the phone (SCRUM-55): add available
-dishes, choose modifiers and state an allergy per line, review, then **Send order**.
-The order goes through the same public order API as a waiter's dine-in order, so the
-server prices it, sends each line to its kitchen station and lists it on the bills
-screen under that table. A retry after a lost answer reuses the order's Idempotency-Key,
-so it is applied once. Guests have no offline queue: without a connection they are
-told the order was not sent and to ask their server. Generating and printing the codes
-is not built.
-
-## In-restaurant server
-
-[ADR-0003](docs/architecture/ADR-0003-in-restaurant-server.md) (accepted, SCRUM-111) runs
-the whole system on one computer in the restaurant, so order capture and kitchen dispatch
-continue on the local network when the internet is down. Setup, device certificates and
-limits: [deploy/restaurant](deploy/restaurant/README.md). CI job `restaurant-offline` proves
-the server side with the internet cut; real staff devices are not tested yet. Staff devices
-only: guests' phones, and printing and cash during an outage (SCRUM-112), are not covered.
+To try the Ask screen, set `AI_ENABLED=true` and `AI_MODEL_API_KEY` (an Anthropic key) in `.env`, copied from `.env.example`. For a restaurant with 90 days of history to ask about, see [SYNTHETIC_HISTORY.md](docs/collaboration/SYNTHETIC_HISTORY.md). To run the backend or frontend outside Docker, use `uvicorn app.main:app --reload` in `backend/` and `npm run dev` in `frontend/`, with `DATABASE_URL` pointing at the Compose database.
 
 ## Verify changes
 
-Connection loss, elapsed-time indicators and action limits are documented in
-[Connection status (SCRUM-113)](docs/collaboration/OFFLINE_STATUS.md).
-
-Backend (the schema tests need PostgreSQL; they are **skipped** without `TEST_DATABASE_URL`
-locally and fail in CI, which provides its own PostgreSQL service):
+CI (`.github/workflows/application.yml`) runs ruff and pytest on the backend against a PostgreSQL service, the contract check, lint, Vitest and the production build on the frontend, a Compose smoke test, the offline restaurant-server test, and the Playwright suite with every test run twice. Locally:
 
 ```bash
-cd backend
-# PowerShell: $env:TEST_DATABASE_URL = "postgresql+psycopg://restaurant_app:local_dev_only@127.0.0.1:5432/restaurant_test"
-export TEST_DATABASE_URL=postgresql+psycopg://restaurant_app:local_dev_only@127.0.0.1:5432/restaurant_test
-python -m ruff format --check .
-python -m ruff check .
-python -m pytest
+cd backend    # database tests need TEST_DATABASE_URL, a database whose name ends in _test
+python -m ruff format --check . && python -m ruff check . && python -m pytest
+cd ../frontend
+npm run api:check && npm run format && npm run lint && npm test && npm run build
 ```
 
-The tests create `restaurant_test` if needed and drop/recreate its schema; they refuse any
-database whose name does not end in `_test`.
+Schema changes go through Alembic, and `tests/test_schema.py` fails if the models and migrations drift apart. The review process is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
-Frontend (after any API contract change, regenerate the types with `npm run api:types` and commit them):
+## Limits
 
-```bash
-cd frontend
-npm run api:check   # generated src/api/schema.d.ts matches docs/api/openapi.json
-npm run format
-npm run lint
-npm test
-npm run build
-```
+- Production hosting is not set up; the project runs locally or on the in-restaurant server.
+- Generating and printing table QR codes is not built.
+- During an outage, guests' phones cannot reach the local server, and offline printing and cash handling are deferred.
+- The analytics and the evaluation use synthetic data only.
 
-Browser end-to-end tests require a migrated, seeded backend on port 8000 and an
-isolated synthetic restaurant with no existing owner. From the repository root,
-bootstrap the synthetic E2E owner once (the password is entered interactively):
+## Process
 
-```bash
-docker compose run --rm backend python -m scripts.staff --restaurant c8fc168c-b516-5055-8a32-7ab06d0332f6 --login e2e.owner
-```
+Work was planned in Jira, every change went through a reviewed pull request, and decisions are recorded as ADRs in [docs/architecture](docs/architecture).
 
-From `frontend/`, set E2E_STAFF_PASSWORD to that password in the current shell
-without committing it. PowerShell uses `$env:E2E_STAFF_PASSWORD`; bash uses
-`export E2E_STAFF_PASSWORD`. Then run:
+## License
 
-```bash
-npx playwright install chromium   # once; or set E2E_BROWSER_CHANNEL=msedge to use installed Edge
-npm run e2e
-```
-
-Playwright starts the Vite dev server itself, or reuses one already on port 5173, and
-builds the app for `vite preview` on port 4173. Each run
-places one synthetic dine-in order in the development database, then checks the receipt and
-both authenticated kitchen station queues. A second test signs in as the owner,
-changes a role permission, reloads to verify persistence and restores the original
-grant. CI generates an ephemeral password and runs both tests twice (`browser-e2e`), keeping
-the screenshots and trace as an artifact when it fails. The guest test opens
-`/#/table/T7` on a phone set to Arabic, with Slow 4G and a 4× slower CPU, and requires
-the first dish within three seconds on the production build. With E2E_BASE_URL set,
-it times only a build named by E2E_BUILD_URL.
-
-The existing governance tests remain available from the repository root:
-
-```bash
-python -m unittest discover -s tests -v
-```
-
-## Contribution
-
-Start from an assigned Jira task, follow the [team workflow](docs/collaboration/WORKFLOW.md), develop on a focused branch and submit a Jira-linked PR. A teammate reviews the code and acceptance criteria before approving; merge only after review conversations are resolved and CI passes. See [CONTRIBUTING.md](CONTRIBUTING.md) for the checklist.
+MIT, see [LICENSE](LICENSE).

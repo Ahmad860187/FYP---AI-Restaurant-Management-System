@@ -102,7 +102,7 @@ budget cap stays.
 ### Stand-in data until SCRUM-155
 
 The official run needs SCRUM-155's synthetic history for two restaurants with different
-figures, signed in as one of them. SCRUM-155 is not built yet. Until then `--stand-in` creates
+figures, signed in as one of them. SCRUM-155 now provides that history (below); for rehearsals `--stand-in` still creates
 two small synthetic restaurants ("Quality stand-in" and "Quality stand-in other") with about
 two months of orders and sell-outs, and adds only missing days on later runs. It never deletes
 or changes other rows. **A stand-in run is a rehearsal: it never counts as the Rule 6 run**, and

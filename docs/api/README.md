@@ -2,7 +2,7 @@
 
 Jira: [SCRUM-129](https://fyp-ai-restaurant-manager.atlassian.net/browse/SCRUM-129) · Owner: Ahmad Karnib · Architecture: [ADR-0001](../architecture/ADR-0001-application-stack.md) (Accepted)
 
-Status: **HTTP contract merged in PR #12**. SCRUM-130 implements the original six HTTP routes; implementation notes are in [backend/SCRUM-130-DRAFT.md](../../backend/SCRUM-130-DRAFT.md). SCRUM-48 adds staff authority and SCRUM-21 implements authenticated station WebSocket dispatch.
+Status: **HTTP contract merged in PR #12**. SCRUM-130 implements the original six HTTP routes; implementation notes are in [docs/design/SCRUM-130.md](../design/SCRUM-130.md). SCRUM-48 adds staff authority and SCRUM-21 implements authenticated station WebSocket dispatch.
 
 ## Files
 
