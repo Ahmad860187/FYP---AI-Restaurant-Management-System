@@ -28,7 +28,7 @@ def disable_daily_findings_scheduler(monkeypatch: pytest.MonkeyPatch) -> None:
 def _test_database_url() -> str:
     url = os.getenv("TEST_DATABASE_URL", "").strip()
     if not url:
-        message = "TEST_DATABASE_URL is not set; see README 'Database' section."
+        message = "TEST_DATABASE_URL is not set; see README 'Verify changes'."
         if os.getenv("CI"):
             pytest.fail(message)
         pytest.skip(message)

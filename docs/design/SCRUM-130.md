@@ -4,8 +4,8 @@ Jira: https://fyp-ai-restaurant-manager.atlassian.net/browse/SCRUM-130
 
 PR: https://github.com/Ahmad860187/FYP---AI-Restaurant-Management-System/pull/14
 
-The filename is retained for existing links; this is no longer a validation-only
-draft. PR #12's contract and PR #13's reviewed schema are merged. PR #14 includes
+Implementation notes for PR #14 (moved here from `backend/SCRUM-130-DRAFT.md`).
+PR #12's contract and PR #13's reviewed schema are merged. PR #14 includes
 main `5f866ab` through a history-preserving merge. No schema, migration, seed,
 frontend or teammate-branch changes are part of SCRUM-130.
 
