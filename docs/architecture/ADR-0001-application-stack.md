@@ -18,7 +18,7 @@ SCRUM-126 acceptance criteria:
 - The repository structure and local environments are agreed. → [Repository structure](#repository-structure), [Local environment strategy](#local-environment-strategy) and [Human approval](#human-approval)
 - The team has reviewed the decisions and unresolved risks are listed. → [Risks and unresolved questions](#risks-and-unresolved-questions) and [Human approval](#human-approval)
 
-Sources: Jira SCRUM-126 to SCRUM-132 (read 2026-10-16; no comments on any of them), [AGENTS.md](https://github.com/Ahmad860187/FYP---AI-Restaurant-Management-System/blob/0da47fce86a08ca3f61c45df1bd25daa7e4665ac/AGENTS.md) (team rules at the time; the product constraints now live in [WORKFLOW.md](../collaboration/WORKFLOW.md#8-product-constraints)), [PROJECT_BRIEF.md](../PROJECT_BRIEF.md) and the decision owner's stated project requirements.
+Sources: Jira SCRUM-126 to SCRUM-132 (read 2026-10-16; no comments on any of them), [AGENTS.md](../../AGENTS.md), [PROJECT_BRIEF.md](../PROJECT_BRIEF.md) and the decision owner's stated project requirements.
 
 Product Vision and Market Analysis (September 2026), sections cited in Ahmad's [PR #2 review](https://github.com/Ahmad860187/FYP---AI-Restaurant-Management-System/pull/2#pullrequestreview-5559194834) of 2026-10-17. The ADR author has not independently re-read the report, so the page references are as given by that review:
 - **Section 9.4, CF-10** (printed p.42 / PDF p.43): bounded offline scope covers order capture, kitchen dispatch, printing and cash payment. Globally dependent actions are refused. Reconciliation conflicts go to a named person.
