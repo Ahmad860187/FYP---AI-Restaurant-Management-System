@@ -2,7 +2,7 @@
 
 A restaurant management system for small restaurants in Lebanon: waiter and QR-table ordering, a live kitchen display, bills paid in USD and LBP, recipe costing and stock, and an owner assistant that answers questions about the business in English, Arabic, Lebanese Arabizi and French. The language model only picks which server-side query to run and how to phrase the reply. Every figure it shows comes from PostgreSQL, never from the model.
 
-Final year project at the American University of Beirut (AUB) by a team of four, built October to December 2026. All restaurant data in this repository is synthetic.
+Final year project at the American University of Beirut (AUB), built October to December 2026. All restaurant data in this repository is synthetic.
 
 ![New order screen](docs/design/SCRUM-139/after-order.jpg)
 
@@ -52,7 +52,7 @@ The whole question has one 20 s deadline, no retries on provider errors, and log
 
 ### Evaluation
 
-Before the assistant could be switched on, [ADR-0004](docs/architecture/ADR-0004-runtime-ai-model.md) set a quality bar: 60 questions written by the team, 20 each in English, Arabic and Arabizi (14 answerable, 3 needing data we don't record and 3 adversarial per language). The answerable ones cover 4 of the 6 metrics. `backend/scripts/quality_test.py` runs them against two synthetic restaurants with 90 days of history, signed in as one of them, and checks the chosen metric and arguments, that unsupported questions are declined, that nothing leaks from the other restaurant, that no number was written by the model and that nothing in the database changed.
+Before the assistant could be switched on, [ADR-0004](docs/architecture/ADR-0004-runtime-ai-model.md) set a quality bar: 60 hand-written questions, 20 each in English, Arabic and Arabizi (14 answerable, 3 needing data we don't record and 3 adversarial per language). The answerable ones cover 4 of the 6 metrics. `backend/scripts/quality_test.py` runs them against two synthetic restaurants with 90 days of history, signed in as one of them, and checks the chosen metric and arguments, that unsupported questions are declined, that nothing leaks from the other restaurant, that no number was written by the model and that nothing in the database changed.
 
 | Official run, 6 Dec 2026 | Right metric and arguments | Declined | Median / slowest | Cost |
 |---|---|---|---|---|
@@ -106,7 +106,7 @@ cd ../frontend
 npm run api:check && npm run format && npm run lint && npm test && npm run build
 ```
 
-Schema changes go through Alembic, and `tests/test_schema.py` fails if the models and migrations drift apart. The team's review process is in [CONTRIBUTING.md](CONTRIBUTING.md).
+Schema changes go through Alembic, and `tests/test_schema.py` fails if the models and migrations drift apart. The review process is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Limits
 
@@ -115,20 +115,9 @@ Schema changes go through Alembic, and `tests/test_schema.py` fails if the model
 - During an outage, guests' phones cannot reach the local server, and offline printing and cash handling are deferred.
 - The analytics and the evaluation use synthetic data only.
 
-## Team
-
-- Ahmad A. Karnib ([@Ahmad860187](https://github.com/Ahmad860187)): owner assistant and its evaluation, API contract, English/Arabic/French interface, guest QR ordering, in-restaurant server, original UI design, CI and team tooling.
-- Theana Mansour ([@theanamansour](https://github.com/theanamansour)): order backend, pre-shift brief and evidence, daily findings, prep suggestions, food cost and waiting-time explanations, invoices, schedules and time clock, synthetic history generator.
-- Sidra Smadi ([@sidrasmadi](https://github.com/sidrasmadi)): database schema, recipe costing, allergens, modifiers, stock, ingredient price rises, margin losers, suggested and approved prices.
-- Sleiman Koumaira ([@koumaira](https://github.com/koumaira)): staff access and sessions, kitchen dispatch and display, bills, discounts and mixed-currency payments, offline order queue, station and table alerts, kitchen timing.
+## Process
 
 Work was planned in Jira, every change went through a reviewed pull request, and decisions are recorded as ADRs in [docs/architecture](docs/architecture).
-
-### My part (Ahmad)
-
-- The owner assistant end to end: the model decision (ADR-0004), the metric catalog, the Claude adapter with strict tool schemas, redaction and the placeholder check, usage limits and budget, and the Ask screen.
-- The 60-question evaluation, its runner and the official results above.
-- The sales-change explanation, the API contract, the three-language interface with translated menus, guest QR ordering, the in-restaurant server and its offline CI test, the first UI, and the repo's PR checks.
 
 ## License
 
