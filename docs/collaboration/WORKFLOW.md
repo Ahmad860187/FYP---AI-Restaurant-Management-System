@@ -151,9 +151,9 @@ Preserve teammates' work and discuss ownership conflicts before proceeding.
 
 ## Agent-assisted work
 
-[AGENTS.md](../../AGENTS.md) remains the authoritative agent rulebook and is imported by [CLAUDE.md](../../CLAUDE.md). Follow the agent connection instructions in [SETUP.md](SETUP.md).
+This document is the rulebook for any assistant a teammate uses; point it here at the start of a session. Connection steps are in [SETUP.md](SETUP.md).
 
-The author's agent never approves or merges its own PR. The reviewer's agent may merge only when its human asks and every merge rule above holds. Only humans change priority, scope, estimates, sprint contents or another person's assignment; agents follow [the Jira rules](../../AGENTS.md#jira). Sprint plans stay proposed until the team approves them.
+The author's agent never approves or merges its own PR. The reviewer's agent may merge only when its human asks and every merge rule above holds. Only humans change priority, scope, estimates, sprint contents or another person's assignment. An agent may move a ticket to In Progress (`start`), to In Review (`open the PR`), back to In Progress while fixing, and to Done after a merge it made on its human's command, adding the short summary as a Jira comment each time. Sprint plans stay proposed until the team approves them.
 
 ### What to say to your agent
 

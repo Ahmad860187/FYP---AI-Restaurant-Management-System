@@ -21,13 +21,10 @@ backend and frontend.
    reaches the site `fyp-ai-restaurant-manager` (not a work or other site).
 3. **Slack** — connect the workspace **FYP--Resto** (channel #all-fyp-resto). If several Slack
    accounts are connected, check which one is FYP--Resto.
-4. **Rules loading:**
-   - Claude Code: run it from the repo root; `CLAUDE.md` loads `AGENTS.md` automatically.
-   - Codex: reads `AGENTS.md` automatically.
-   - ChatGPT on the web: start with *"Read AGENTS.md and docs/collaboration/WORKFLOW.md from
-     the main branch of the FYP repo and follow them."*
-5. Ask your agent: *"What are the team rules and what is my next ticket?"* — it should answer
-   from AGENTS.md and live Jira. If it cannot, the connection is not working yet.
+4. **Rules:** start each session with *"Read docs/collaboration/WORKFLOW.md from the main
+   branch of the FYP repo and follow it."*
+5. Ask your agent: *"What are the team rules and what is my next ticket?"* It should answer
+   from WORKFLOW.md and live Jira. If it cannot, the connection is not working yet.
 
 ## Let the Slack bot mention you
 
